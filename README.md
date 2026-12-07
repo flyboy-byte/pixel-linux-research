@@ -1,6 +1,6 @@
 # Pixel Linux Research
 
-Independent research supporting [Omamobile](https://github.com/derekross/omamobile), not a new distribution. Initial target: Google Pixel 7 (`panther`, Tensor G2/gs201), pending acquisition. Pixel 7 Pro (`cheetah`) is the reference platform, not a drop-in equivalent.
+Independent research supporting [Omamobile](https://github.com/derekross/omamobile), not a new distribution. Initial target: two Google Pixel 7 devices (`panther`, Tensor G2/gs201): Device A is the maintainer's old phone with OEM unlocking grayed out; Device B is an incoming second phone intended as the Omamobile bench. Its bootloader eligibility is unverified. Pixel 7 Pro (`cheetah`) is the reference platform, not a drop-in equivalent.
 
 ## Objective
 
@@ -11,6 +11,7 @@ Start with [the upstream agent instructions](https://github.com/derekross/omamob
 ## Repository contents
 
 - AGENTS.md: operating contract for coding agents.
+- [docs/DEVICES-AND-UNLOCK.md](docs/DEVICES-AND-UNLOCK.md): two-device roles and OEM unlocking eligibility investigation.
 - docs/UPSTREAM.md: authoritative references and source setup.
 - docs/STATUS.md: provisional hardware baseline and candidate work.
 - docs/WORKFLOW.md: experiment and contribution procedure.
@@ -20,7 +21,7 @@ Start with [the upstream agent instructions](https://github.com/derekross/omamob
 
 ## First milestone
 
-Acquire a bootloader-unlockable device; verify exact codename and upstream install/recovery instructions. Record a stock Android reference and a known-good Omamobile baseline. Select one upstream issue that has not already been solved. Do not start with a new distro, a custom agent framework or a new driver without comparing existing work.
+Investigate Device A's OEM unlock eligibility independently. Receive Device B, confirm ownership and bootloader unlock eligibility; verify exact codename and upstream install/recovery instructions. Record a stock Android reference and a known-good Omamobile baseline. Select one upstream issue that has not already been solved. Do not start with a new distro, a custom agent framework or a new driver without comparing existing work.
 
 ## Licensing
 
