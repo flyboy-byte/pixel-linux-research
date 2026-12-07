@@ -1,0 +1,12 @@
+private/
+logs/
+build/
+firmware/
+*.img
+*.bin
+*.elf
+*.log
+baseline*.txt
+.env
+*.key
+*.pem
