@@ -39,3 +39,13 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 - Windows: with `multi_windows` each app is its own window and `phone.lua` maximizes it, but Android draws at its own small size in the corner (upstream plan W8, not ours to fix first). Full-screen mode (`waydroid show-full-ui`) fills the screen.
 - The session must run as a user service (`systemd-run --user`), not from an ssh command, or it stops when that command ends. `phone android on` does this.
 - Not tested: an app that needs the GPU hard, sound, the keyboard bridge, touch accuracy, battery cost.
+
+### Android, same day, later: window size, cost, one crash (MEASURED on kernel `7.3.0-rc6-omamobile-push1-gf5f293f59a1e`, `omamobile-waydroid` 0.1.6, Waydroid 1.6.3, LineageOS 20 images)
+- **F-Droid** (signing certificate checked against the fingerprint F-Droid publishes: `43238D51...CCAB`) installs with `waydroid app install`, opens, loads its catalogue over the internet.
+- **Window size (upstream's W8):** Android opens each app as a small freeform window; Android's display itself is 1080x2136 and resizes with the focused window.
+  `am task resize <task> 0 0 1080 2136` (run as root with `waydroid shell --`) makes the app fill the phone. Done by `phone-android-fit`, used by `phone android app <pkg>`.
+  `am start --windowingMode 1` did not help (the display stays in freeform).
+- **Cost with the phone on the cable:** container frozen (no Android window open): 0% CPU, 2.4 GB RAM held. Android open and idle: under 0.3% of one core, 2.2 GB RAM (of 7.4 GB).
+  Waydroid freezes the container when nothing is showing. **Not measured:** power draw while an app is in use, and battery impact unplugged.
+- **One crash seen:** SurfaceFlinger died once (logcat "ComposerService remote (surfaceflinger) died", 21:57:46 UTC) while I force-stopped and resized apps in quick succession.
+  No tombstone, no SIGSEGV line found, Android recovered and the next launch worked. Upstream #767 reports SurfaceFlinger crashes about 6 an hour on the 7 Pro; this may or may not be the same. Needs a longer, plain-use soak before any claim.

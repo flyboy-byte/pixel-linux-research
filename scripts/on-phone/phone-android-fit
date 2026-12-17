@@ -1,0 +1,15 @@
+#!/bin/bash
+# Make one Android app (Waydroid) fill the display. Android opens apps as small freeform windows; this resizes the task.
+# Usage: phone-android-fit <package>   (run as root). Upstream's WAYDROID-PLAN calls this gap W8.
+set -u
+pkg=${1:?usage: phone-android-fit <package>}
+size=$(waydroid shell -- wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+[[ -n $size ]] || { echo "Android isn't running"; exit 1; }
+id=
+for _ in $(seq 25); do
+  id=$(waydroid shell -- dumpsys activity activities | grep -oE "Task\{[0-9a-f]+ #[0-9]+ type=standard A=[0-9]+:$pkg" | head -1 | grep -oE '#[0-9]+' | tr -d '#')
+  [[ -n $id ]] && break; sleep 1
+done
+[[ -n $id ]] || { echo "$pkg has no window yet"; exit 1; }
+sleep 1
+waydroid shell -- am task resize "$id" 0 0 "${size%x*}" "${size#*x}" >/dev/null && echo "opened full size (task $id, $size)"

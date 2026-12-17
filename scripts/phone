@@ -247,11 +247,14 @@ PY
   android)
     case "${2:-status}" in
       on)  r 'systemctl start waydroid-container' </dev/null
-           u systemd-run --user --unit=wd-session --collect waydroid session start </dev/null 2>&1 | tail -1
+           u systemd-run --user --unit=wd-session --collect waydroid session start </dev/null >/dev/null 2>&1
            for _ in $(seq 40); do u waydroid status </dev/null 2>/dev/null | grep -q 'Session:.*RUNNING' && break; sleep 2; done
-           u bash -c 'nohup waydroid show-full-ui >/dev/null 2>&1 &' </dev/null; echo "Android is starting: its own home screen fills the phone" ;;
-      off) u waydroid session stop </dev/null 2>&1 | tail -1; r 'systemctl stop waydroid-container' </dev/null; echo "Android stopped" ;;
-      app) [[ -n ${3:-} ]] || { echo "usage: phone android app <package>"; exit 2; }; u waydroid app launch "$3" </dev/null ;;
+           u systemd-run --user --unit=wd-ui --collect waydroid show-full-ui </dev/null >/dev/null 2>&1; echo "Android is starting: its own home screen fills the phone" ;;
+      off) u systemctl --user stop wd-ui wd-session </dev/null >/dev/null 2>&1; u waydroid session stop </dev/null 2>&1 | tail -1; r 'systemctl stop waydroid-container' </dev/null; echo "Android stopped" ;;
+      app) [[ -n ${3:-} ]] || { echo "usage: phone android app <package>"; exit 2; }
+           u waydroid app launch "$3" </dev/null
+           # Android opens it as a small freeform window; this resizes it to the display (upstream's W8)
+           r "phone-android-fit '$3'" </dev/null ;;
       status) u waydroid status </dev/null 2>&1 | head -4 ;;
       *) echo "usage: phone android on|off|status|app <package>"; exit 2 ;;
     esac ;;
