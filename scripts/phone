@@ -8,6 +8,7 @@
 #   phone logs           save journal, kernel log and battery history to private/logs/, show what failed
 #  Use
 #   phone pulse          who merged what upstream in the last 30 days (read-only)
+#   phone power a|start|result|save   the #867 power-baseline recipe: start it, unplug, leave it ~15 min, plug back in, result
 #   phone android on|off|status|app <pkg>   Android (Waydroid): start it full-screen, stop it, or open one app
 #   phone sensors        install the sensor package and the 7a's registry if missing, then show orientation, light, proximity
 #   phone try <name>     one step: build the kernel tree's current commit into a set, flash it, boot it, run phone test
@@ -244,6 +245,14 @@ PY
       gh pr list -R "derekross/$rp" --state open --json number --jq "\"$rp: \(length) open\""
     done
     echo "phones with a folder upstream: $(ls "$repo/upstream/omamobile/device" 2>/dev/null | wc -l)  (git -C upstream/omamobile pull first for a fresh count)" ;;
+  power)
+    case "${2:-help}" in
+      a) r 'phone-power a' </dev/null ;;
+      start) r "PWR_WAIT=${PWR_WAIT:-600} PWR_N=${PWR_N:-12} phone-power start" </dev/null ;;
+      result) r 'phone-power result' </dev/null ;;
+      save) d=$repo/private/logs/power-$(date +%F_%H%M); mkdir -p "$d"; r 'cd "$(cat /var/log/phone-power/latest)" && tar -cf - .' </dev/null | tar -C "$d" -xf - && echo "saved to $d" ;;
+      *) echo "usage: phone power a|start|result|save   (start, then unplug the cable and leave the phone; result and save after plugging back in)"; exit 2 ;;
+    esac ;;
   android)
     case "${2:-status}" in
       on)  r 'systemctl start waydroid-container' </dev/null

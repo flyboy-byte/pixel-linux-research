@@ -1,0 +1,62 @@
+#!/bin/bash
+# The #867 power-baseline recipe (omamobile issue 867), packaged so it runs by itself on the phone.
+#   phone-power a        part A: the settings that decide power (any time, a minute)
+#   phone-power start    parts B and C detached: screen off, wait, log 3 minutes, then who is awake. Survives unplugging.
+#   phone-power result   summary of the newest run
+# Read-only apart from turning the screen off and back on. PWR_WAIT (default 600 s) and PWR_N (default 12 samples) shorten it for a test.
+out=/var/log/phone-power
+user=$(id -nu 1000)
+hc() { systemd-run -q --pipe -M "$user@" --user hyprctl "$@" >/dev/null 2>&1; }
+battery() { for d in /sys/class/power_supply/*; do [ "$(cat "$d/type")" = Battery ] && echo "$d"; done | head -1; }
+partA() {
+  uname -r; tr -d '\0' < /proc/device-tree/model; echo
+  tr ' ' '\n' < /proc/cmdline | grep -E 'ignore_unused|mem_sleep'
+  cat /sys/power/mem_sleep
+  echo "cpuidle driver: $(cat /sys/devices/system/cpu/cpuidle/current_driver 2>/dev/null)"
+  grep . /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/usage 2>/dev/null || echo "cpu0 has no idle states"
+  grep . /sys/devices/system/cpu/cpufreq/policy*/scaling_governor /sys/devices/system/cpu/cpufreq/policy*/scaling_max_freq
+  ls /sys/class/devfreq/
+  grep . /sys/class/devfreq/*/governor /sys/class/devfreq/*/cur_freq 2>/dev/null
+  for z in /sys/class/thermal/thermal_zone*; do
+    echo "$(cat $z/type) temp=$(cat $z/temp) policy=$(cat $z/policy)"
+    grep . $z/trip_point_*_type $z/trip_point_*_temp 2>/dev/null
+  done
+  grep . /sys/class/thermal/cooling_device*/type
+  for i in $(iw dev | awk '$1=="Interface"{print $2}'); do echo "$i: $(iw dev $i get power_save)"; done
+  head -40 /sys/kernel/debug/pm_genpd/pm_genpd_summary
+  echo "--- conditions"; echo "pacman: $(pacman -Q omamobile-device-lynx omamobile-shell 2>/dev/null | tr '\n' ' ')"
+  echo "android container: $(waydroid status 2>/dev/null | awk '/Container/{print $2}')"; echo "date: $(date -Is)"
+}
+partB() {
+  B=$(battery); echo "gauge: $B"; sleep "${PWR_WAIT:-600}"
+  for i in $(seq "${PWR_N:-12}"); do
+    echo "$(date +%T) $(cat $B/status) $(cat $B/current_now) uA batt=$(cat $B/temp) zones: $(cat /sys/class/thermal/thermal_zone*/temp | tr '\n' ' ')"
+    sleep 15
+  done
+}
+partC() {
+  a=$(awk '/^intr/{print $2}' /proc/stat); c=$(awk '/^ctxt/{print $2}' /proc/stat); sleep 60
+  echo "$(( ($(awk '/^intr/{print $2}' /proc/stat) - a) / 60 )) interrupts/s, $(( ($(awk '/^ctxt/{print $2}' /proc/stat) - c) / 60 )) context switches/s"
+  top -b -w 200 -d 30 -n 2 -o %CPU | awk '/^top -/{n++} n==2' | head -15
+  sort -k3 -nr /sys/kernel/debug/wakeup_sources | head -15
+}
+case "${1:-help}" in
+  a) partA ;;
+  run)
+    d=$out/$(date +%F_%H%M%S); mkdir -p "$d"; echo "$d" > $out/latest
+    partA > "$d/A.txt" 2>&1
+    hc dispatch dpms off
+    partB > "$d/floor.txt" 2>&1
+    partC > "$d/C.txt" 2>&1
+    hc dispatch dpms on
+    echo done > "$d/DONE" ;;
+  start)
+    mkdir -p $out; systemd-run -q --unit=phone-power --collect -E PWR_WAIT="${PWR_WAIT:-600}" -E PWR_N="${PWR_N:-12}" /usr/local/bin/phone-power run
+    echo "started: screen goes off now; about $(( (${PWR_WAIT:-600} + ${PWR_N:-12}*15 + 90) / 60 )) minutes. Unplug and leave it." ;;
+  result)
+    d=$(cat $out/latest 2>/dev/null) || { echo "no run yet"; exit 1; }
+    [ -f "$d/DONE" ] && echo "run: $d (finished)" || echo "run: $d (NOT finished yet)"
+    echo "floor, discharging samples:"; awk '$2=="Discharging"{print $3}' "$d/floor.txt" | sort -n | awk '{a[NR]=$1} END{if(NR) printf "  %d samples, median %d uA (%d mA), min %d, max %d\n", NR, a[int((NR+1)/2)], a[int((NR+1)/2)]/1000, a[1], a[NR]; else print "  none were Discharging (cable in?)"}'
+    grep -c Charging "$d/floor.txt" | sed 's/^/  samples while Charging: /'; head -1 "$d/C.txt" ;;
+  *) sed -n '2,6p' "$0" ;;
+esac

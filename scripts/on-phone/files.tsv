@@ -25,3 +25,4 @@ preview/phone-preview	/usr/local/bin/phone-preview	755
 preview/phone-preview@.service	/etc/systemd/system/phone-preview@.service	644
 phone-sleeptest	/usr/local/bin/phone-sleeptest	755
 phone-android-fit	/usr/local/bin/phone-android-fit	755
+phone-power	/usr/local/bin/phone-power	755
