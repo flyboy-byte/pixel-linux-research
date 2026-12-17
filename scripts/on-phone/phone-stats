@@ -1,0 +1,15 @@
+#!/bin/bash
+# One line a minute about battery, heat and load, in /var/log/phone-stats.csv. Read-only apart from that file.
+out=/var/log/phone-stats.csv
+b=/sys/class/power_supply/max170xx_battery
+[[ -s $out ]] || echo "time,kernel,plugged,percent,mA_avg,volts,batt_C,cpu_C,gpu_C,load1,mem_used_MB,top_process" > "$out"
+r() { cat "$1" 2>/dev/null || echo 0; }
+zone() { local z; for z in /sys/class/thermal/thermal_zone*; do [[ $(r "$z/type") == "$1" ]] && { echo $(( $(r "$z/temp") / 1000 )); return; }; done; echo; }
+while :; do
+  mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int((t-a)/1024)}' /proc/meminfo)
+  top=$(top -bn2 -d2 -o %CPU -w 120 | awk '/^ *PID/{n++; next} n==2 && $12!="top"{gsub(/,/,"",$12); print $12" "int($9)"%"; exit}')
+  volts=$(awk '{printf "%.2f", $1/1e6}' "$b/voltage_now")
+  batt=$(awk '{printf "%.1f", $1/10}' "$b/temp")
+  echo "$(date '+%F %T'),$(uname -r),$(r /sys/class/power_supply/max77759-charger/online),$(r $b/capacity),$(( $(r $b/current_avg) / 1000 )),$volts,$batt,$(zone big-thermal),$(zone gpu-thermal),$(cut -d' ' -f1 /proc/loadavg),$mem,$top" >> "$out"
+  sleep 58
+done

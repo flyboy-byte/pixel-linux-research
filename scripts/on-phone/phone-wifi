@@ -1,0 +1,32 @@
+#!/bin/bash
+# Pixel 7a bench: bring up Wi-Fi (WCN6855, ath11k) by hand, after the audio chip. Needs kernel set 4-wifi.
+#   phone-wifi start | status
+# Order and board file method from FlorencioJP's omamobile-lynx-lab (device/lynx/lab/wifi-baseline).
+# The Wi-Fi chip's memory access is not confined on this kernel: our own test phone only, don't package this.
+set -u
+aoc=/sys/bus/platform/devices/181d0000.aoc
+src=/usr/local/lib/lynx-wifi
+fw=/usr/lib/firmware/updates/ath11k/WCN6855/hw2.1
+mark=/run/phone-wifi-tried
+die() { echo "stopped: $*"; exit 1; }
+online() { grep -q '^Services : [1-9]' $aoc/services 2>/dev/null; }
+case ${1:-status} in
+  start)
+    [[ $EUID == 0 ]] || die "run as root"
+    grep -qs okay /proc/device-tree/soc@0/pcie@14520000/status || die "this kernel doesn't have Wi-Fi switched on (flash 4-wifi)"
+    online || /usr/local/bin/phone-mic start || die "the audio chip has to be running first"
+    [[ ! -e $mark ]] || die "already tried since the last restart; restart the phone to try again"
+    touch $mark
+    for m in phy_gs201_pcie pwrseq_qcom_wcn pci_pwrctrl_pwrseq pcie_gs201; do echo "loading $m"; modprobe $m || die "$m"; done
+    for _ in {1..20}; do grep -qs 0x1103 /sys/bus/pci/devices/*/device && break; sleep 0.5; done
+    grep -qs 0x1103 /sys/bus/pci/devices/*/device || die "the Wi-Fi chip didn't show up on PCIe"
+    online || die "the audio chip went down"
+    mkdir -p $fw; cp $src/m3.bin $src/regdb.bin $fw/; cp $src/amss20.bin $fw/amss.bin
+    python3 -I $src/board.py $src/bdwlan.elf $fw/board-2.bin || die "board file"
+    echo "loading ath11k_pci"; modprobe qrtr_mhi; modprobe ath11k_pci || die "ath11k_pci"
+    for _ in {1..30}; do ls /sys/class/ieee80211/phy* >/dev/null 2>&1 && break; sleep 1; done
+    ls /sys/class/ieee80211/phy* >/dev/null 2>&1 || die "no Wi-Fi interface (see dmesg)"
+    nmcli radio wifi on; sleep 3; echo "Wi-Fi is up. Networks in range: $(nmcli -t -f SSID dev wifi list 2>/dev/null | grep -c .)" ;;
+  status) nmcli -t -f DEVICE,TYPE,STATE dev 2>/dev/null | grep :wifi: || echo "no Wi-Fi yet" ;;
+  *) sed -n '2,5p' "$0"; exit 2 ;;
+esac

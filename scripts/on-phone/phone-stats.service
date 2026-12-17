@@ -1,0 +1,10 @@
+[Unit]
+Description=Log battery, heat and load once a minute
+
+[Service]
+ExecStart=/usr/local/bin/phone-stats
+Nice=19
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

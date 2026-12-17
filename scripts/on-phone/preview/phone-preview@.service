@@ -1,0 +1,7 @@
+[Unit]
+Description=Switch Omamobile interface previews %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/phone-preview %i
+TimeoutStartSec=180

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Phone-sized squeekboard with a terminal key row you can hit (Omamobile, tested on a Pixel 7a).
+# Also stops systemd's pager chopping long lines off on a narrow screen.
+# Run on the phone as the desktop user. `keyboard-setup undo` puts the packaged layout back.
+# `keyboard-setup keys on|off` changes only the terminal key row, `keyboard-setup keys` says which it is.
+set -euo pipefail
+dir=$HOME/.local/share/squeekboard/keyboards/terminal
+pkg=/usr/share/omamobile/squeekboard/keyboards/terminal
+# squeekboard picks the _wide file when it thinks the screen is wide, so do both
+files=(us.yaml us_wide.yaml)
+scale=sm.puri.Squeekboard
+only_keys=
+if [[ ${1:-} == keys ]]; then
+  case ${2:-} in
+    on) only_keys=1; set -- ;;
+    off) only_keys=1; set -- undo ;;
+    *) [[ -L $dir/us.yaml || ! -e $dir/us.yaml ]] && echo off || echo on; exit ;;
+  esac
+fi
+if [[ ${1:-} == undo ]]; then
+  for f in "${files[@]}"; do ln -sfn "$pkg/$f" "$dir/$f"; done
+  [[ $only_keys ]] || gsettings reset $scale scale-in-vertical-screen-orientation
+  [[ $only_keys ]] || sed -i '/# keyboard-setup: wrap long lines$/d' "$HOME/.bashrc"
+else
+  for f in "${files[@]}"; do
+    tmp=$(mktemp "$dir/$f.XXXXXX")
+    # the outlines used by the Esc/Tab/Ctrl/Alt/arrows row, 32 -> 46
+    sed -E '/^ +(small-row|term-key|term-narrow):/s/height: *[0-9.]+/height: 46/' "$pkg/$f" > "$tmp"
+    grep -qE '^ +term-key:.*height: 46' "$tmp" || { rm "$tmp"; echo "$f changed upstream, not touching it"; exit 1; }
+    chmod 644 "$tmp"; mv -T "$tmp" "$dir/$f"
+  done
+  [[ $only_keys ]] || gsettings set $scale scale-in-vertical-screen-orientation 1.9
+  [[ $only_keys ]] || grep -q '# keyboard-setup: wrap long lines$' "$HOME/.bashrc" || echo 'export SYSTEMD_LESS=FRXMK # keyboard-setup: wrap long lines' >> "$HOME/.bashrc"
+fi
+# squeekboard may be running outside its service; the new one can't start until it is gone
+systemctl --user stop mobi.phosh.OSK.service || true
+pkill -x -u "$(id -u)" squeekboard || true
+for _ in 1 2 3 4 5; do pgrep -x -u "$(id -u)" squeekboard >/dev/null || break; sleep 1; done
+systemctl --user reset-failed mobi.phosh.OSK.service 2>/dev/null || true
+systemctl --user start mobi.phosh.OSK.service

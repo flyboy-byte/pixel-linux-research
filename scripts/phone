@@ -1,0 +1,234 @@
+#!/usr/bin/env bash
+# Remote control for a Linux phone on USB (Omamobile). Run on the laptop.
+#   phone status         battery, uptime, lock state, and how it is connected
+#   phone screen [file]  screenshot to the laptop (default: private/screens/<time>.png)
+#   phone wake | lock
+#   phone unlock         asks for the phone's password here and types it on the lock screen; nothing is stored
+#   phone run <cmd...>   run a command as the phone user, inside its session
+#   phone ssh            root shell
+#   phone battery        battery now, plus the last 15 minutes from the on-phone logger
+#   phone usage          what is using CPU, memory and disk right now
+#   phone logs           save journal, kernel log and battery history to private/logs/, show what failed
+#   phone claude         Claude Code on the phone, in this terminal, using this laptop's internet (no sudo)
+#   phone flash <set>    flash a prepared folder from upstream/work/tonight/ to slot B and boot it (waits for the bootloader)
+#   phone buzz [ms]      vibrate (default 400 ms)
+#   phone torch on|off   the rear flashlight, at a low level
+#   phone internet on|off  share the laptop's internet over the USB cable (asks for the laptop's sudo password)
+#   phone usbc on|status the USB-C port as host: Ethernet adapters, hubs, drives (parked kernel: upstream/work/parked/usbc)
+#   phone mic on|test    start the built-in microphones; test records 5 s to private/ (kernel 3-mic)
+#   phone wifi on|status start Wi-Fi after the audio chip (kernel 4-wifi), then pick a network on the phone
+#   phone preview [on|off|check|update]  unreleased Omamobile interface changes (scripts/phone-preview)
+#   phone reboot | bootloader
+# It finds the phone on the USB cable first, then on the local network (logan-phone.local).
+set -euo pipefail
+LAN=${PHONE_LAN:-logan-phone.local}
+USER_ON_PHONE=${PHONE_USER:-$(id -un)}
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+mkdir -p "$repo/private"
+# The phone's host key is kept apart from ~/.ssh: learned on first use, checked after that.
+O=(-o ConnectTimeout=5 -o LogLevel=ERROR -o StrictHostKeyChecking=accept-new -o "UserKnownHostsFile=$repo/private/phone-known-hosts")
+# the same phone, whichever way we reach it
+O+=(-o HostKeyAlias=172.16.42.1)
+via=cable
+if [[ -n ${PHONE_HOST:-} ]]; then HOST=$PHONE_HOST; via=$HOST
+elif [[ ${1:-status} != flash ]] && ! timeout 1 bash -c '</dev/tcp/172.16.42.1/22' 2>/dev/null && timeout 3 bash -c "</dev/tcp/$LAN/22" 2>/dev/null; then HOST=root@$LAN; via=network
+else HOST=root@172.16.42.1; fi
+r() { ssh "${O[@]}" "$HOST" "$@"; }
+u() { local q; q=$(printf '%q ' "$@"); r "systemd-run -q --pipe -M ${USER_ON_PHONE}@ --user $q"; }
+locked() { u omarchy-shell lock status </dev/null | grep -q '"locked":true'; }
+# Restart into the bootloader, if the running kernel has the reboot-reason driver bound
+to_bootloader() {
+  r 'modprobe nvmem_max77759 2>/dev/null; for _ in 1 2 3 4 5; do ls -d /sys/bus/platform/drivers/nvmem-reboot-mode/*/ >/dev/null 2>&1 && ok=1 && break; sleep 0.4; done
+     [ -n "${ok:-}" ] || exit 3; nohup sh -c "sleep 1; systemctl reboot --reboot-argument=bootloader" >/dev/null 2>&1 &' </dev/null
+}
+# The display driver reports the true screen size, so the enlarged keyboard must go back to normal (and the other way round)
+after_flash() {
+  case $1 in 0-undo|1-*) k=1.9 ;; *) k=1.0 ;; esac
+  for _ in $(seq 1 20); do u true </dev/null 2>/dev/null && break; sleep 2; done
+  u gsettings set sm.puri.Squeekboard scale-in-vertical-screen-orientation $k </dev/null 2>/dev/null && echo "keyboard scale set to $k" || echo "couldn't set the keyboard scale (log in first, then: phone run gsettings set sm.puri.Squeekboard scale-in-vertical-screen-orientation $k)"
+}
+case "${1:-status}" in
+  status)
+    echo "connected by $via"
+    r 'echo "battery $(cat /sys/class/power_supply/*battery*/capacity 2>/dev/null | head -1)%   $(uptime -p)   kernel $(uname -r)"' </dev/null
+    if locked; then echo "locked"; else echo "unlocked"; fi ;;
+  screen)
+    out=${2:-$repo/private/screens/$(date +%F_%H%M%S).png}
+    mkdir -p "$(dirname -- "$out")"
+    u grim - </dev/null > "$out.part" || { rm -f "$out.part"; echo "screenshot failed" >&2; exit 1; }
+    mv "$out.part" "$out"
+    echo "$out" ;;
+  wake)   u omarchy-system-wake </dev/null ;;
+  lock)   u omarchy-system-lock </dev/null ;;
+  unlock)
+    locked || { echo "already unlocked"; exit 0; }
+    read -rsp "Phone password: " pw; echo
+    u omarchy-system-wake </dev/null || true
+    printf '%s' "$pw" | u wtype -
+    unset pw
+    u wtype -k Return </dev/null
+    sleep 2
+    if locked; then echo "still locked"; exit 1; else echo "unlocked"; fi ;;
+  run)    shift; u "$@" ;;
+  buzz)
+    [[ ${2:-} == builtin ]] && { r /usr/local/bin/phone-buzz-builtin </dev/null; exit; }
+    ms=${2:-400}; [[ $ms =~ ^[0-9]+$ ]] && ((ms > 0 && ms <= 3000)) || { echo "usage: phone buzz [1-3000 ms]"; exit 2; }
+    r "python3 - $ms" <<'PY'
+import fcntl, glob, os, struct, sys, time
+ms = int(sys.argv[1])
+dev = next(("/dev/input/" + os.path.basename(e) for d in glob.glob("/sys/class/input/input*")
+            if open(d + "/name").read().strip() == "cs40l26_vibra" for e in glob.glob(d + "/event*")), None)
+if not dev: sys.exit("no vibration device")
+fd = os.open(dev, os.O_RDWR)
+e = bytearray(48)
+struct.pack_into("=HhHHHHH", e, 0, 0x50, -1, 0, 0, 0, ms, 0)
+struct.pack_into("=HH", e, 16, 0xc000, 0xc000)
+fcntl.ioctl(fd, 0x40304580, e)
+i = struct.unpack_from("=h", e, 2)[0]
+os.write(fd, struct.pack("=qqHHi", 0, 0, 0x15, i, 1))
+time.sleep(ms / 1000 + 0.2)
+os.close(fd)
+print("buzzed")
+PY
+    ;;
+  torch)
+    case "${2:-}" in
+      on)  r 'd=/sys/class/leds/white:torch; m=$(cat $d/max_brightness); echo $(( m / 3 > 0 ? m / 3 : 1 )) > $d/brightness' </dev/null; echo "torch on" ;;
+      off) r 'echo 0 > /sys/class/leds/white:torch/brightness' </dev/null; echo "torch off" ;;
+      *) echo "usage: phone torch on|off"; exit 2 ;;
+    esac ;;
+  flash)
+    base=$repo/upstream/work/tonight; set_=${2:-}
+    [[ -n $set_ && -d $base/$set_ ]] || { echo "usage: phone flash <$(cd "$base" && ls -d */ | tr -d / | paste -sd'|')>"; exit 2; }
+    (cd "$base" && grep -F "  $set_/" SHA256SUMS | sha256sum -c --quiet) || { echo "STOP: an image doesn't match its checksum; nothing written"; exit 1; }
+    gv() { { timeout 8 fastboot getvar "$1" 2>&1 || true; } | sed -n "s/^$1: //p" | head -1; }
+    for img in "$base/$set_"/*.img; do
+      case $(basename "$img" .img) in boot|init_boot|vendor_boot|vendor_kernel_boot|dtbo) ;; *) echo "STOP: unexpected image $(basename "$img"); nothing written"; exit 1;; esac
+    done
+    # Hands-off when this kernel can do it; otherwise the buttons
+    if [[ -z ${PHONE_NO_AUTO:-} ]] && to_bootloader 2>/dev/null; then echo "asked the phone to restart into the bootloader"; echo "if it comes back to Linux instead, hold Power + Volume Down"
+    else echo "hold Power + Volume Down to reach the bootloader (waiting up to 30 min)..."; fi
+    end=$((SECONDS + 1800))
+    until [[ $(gv product) == lynx ]]; do ((SECONDS < end)) || { echo "STOP: no Pixel 7a in the bootloader; nothing written"; exit 1; }; sleep 3; done
+    [[ $(gv unlocked) == yes ]] || { echo "STOP: bootloader is not unlocked; nothing written"; exit 1; }
+    echo "found the 7a. slot $(gv current-slot), tries left on b: $(gv slot-retry-count:b)"
+    timeout 20 fastboot --set-active=b || { echo "STOP: could not select slot b"; exit 1; }
+    for img in "$base/$set_"/*.img; do
+      p=$(basename "$img" .img)
+      case $p in boot|init_boot|vendor_boot|vendor_kernel_boot|dtbo) ;; *) echo "STOP: unexpected image $p"; exit 1;; esac
+      timeout 120 fastboot flash "${p}_b" "$img" || { echo "STOP: writing ${p}_b failed. Phone left in the bootloader, NOT rebooted. Run this again, or: phone flash 0-undo"; exit 1; }
+    done
+    echo "tries on b: $(gv slot-retry-count:b). booting..."
+    timeout 20 fastboot reboot
+    for _ in $(seq 1 60); do
+      if out=$(timeout 10 ssh "${O[@]}" -o BatchMode=yes -o ConnectTimeout=2 "$HOST" 'uname -r' 2>/dev/null </dev/null); then echo "Linux is up: $out"; after_flash "$set_"; exit 0; fi
+      sleep 2
+    done
+    echo "Linux didn't answer over USB. To go back: Power + Volume Down, then: phone flash 0-undo"; exit 1 ;;
+  battery)
+    ssh "${O[@]}" "$HOST" 'b=/sys/class/power_supply/max170xx_battery
+      f=$(cat $b/charge_full); d=$(cat $b/charge_full_design)
+      echo "$(cat $b/capacity)%  $(( $(cat $b/current_avg) / 1000 )) mA  $(( $(cat $b/temp) / 10 )) C  plugged in: $(cat /sys/class/power_supply/max77759-charger/online)  reported health: $(( f * 100 / d ))%"
+      echo; { echo "time,%,mA,batt C,cpu C,gpu C,load,RAM MB,busiest"; tail -n +2 /var/log/phone-stats.csv | tail -15 | awk -F, -v OFS=, "{split(\$1,t,\" \"); print t[2],\$4,\$5,\$7,\$8,\$9,\$10,\$11,\$12}"; } | column -t -s,' ;;
+  usage)
+    ssh "${O[@]}" "$HOST" 'uptime; free -h | head -2; df -h / | tail -1; echo; ps -eo pcpu,rss,comm --sort=-pcpu | head -9 | awk "NR==1{print \"cpu%   RAM MB  process\"; next} {printf \"%-6s %-7d %s\n\", \$1, \$2/1024, \$3}"' ;;
+  logs)
+    d=$repo/private/logs/$(date +%F_%H%M%S); mkdir -p "$d"
+    ssh "${O[@]}" "$HOST" 'journalctl -b --no-pager -o short-precise' > "$d/journal.txt"
+    ssh "${O[@]}" "$HOST" 'dmesg' > "$d/kernel.txt"
+    ssh "${O[@]}" "$HOST" 'cat /var/log/phone-stats.csv' > "$d/battery.csv"
+    echo "saved to $d"
+    echo "== failed services"; ssh "${O[@]}" "$HOST" 'systemctl --failed --no-legend --plain | cut -d" " -f1'
+    echo "== errors this boot, most repeated first"
+    ssh "${O[@]}" "$HOST" 'journalctl -b -p err --no-pager -o cat' | sed -E 's/[0-9]+/N/g' | cut -c1-150 | sort | uniq -c | sort -rn | head -10 ;;
+  claude)
+    port=18443
+    python3 -I "$repo/scripts/phone-proxy.py" $port & proxy=$!
+    trap 'kill $proxy 2>/dev/null' EXIT
+    sleep 1; kill -0 $proxy 2>/dev/null || { echo "couldn't start the proxy on port $port"; exit 1; }
+    shift
+    cmd="HTTPS_PROXY=http://127.0.0.1:$port HTTP_PROXY=http://127.0.0.1:$port exec ~/.local/bin/claude"
+    for x in "$@"; do cmd+=" $(printf %q "$x")"; done
+    t=(); [[ -t 0 ]] && t=(-t)
+    ssh "${t[@]}" "${O[@]}" -o ExitOnForwardFailure=yes -R 127.0.0.1:$port:127.0.0.1:$port "$HOST" \
+      "exec runuser -l logan -c $(printf %q "$cmd")" ;;
+  reboot) r 'nohup sh -c "sleep 1; systemctl reboot" >/dev/null 2>&1 &' </dev/null; echo "restarting" ;;
+  bootloader)
+    if to_bootloader; then echo "restarting into the bootloader"; else echo "this kernel can't do it: hold Power + Volume Down"; exit 1; fi ;;
+  usbc)
+    case "${2:-status}" in
+      on) r 'test -e /sys/bus/i2c/devices/*-0025/of_node/connector/ports 2>/dev/null || { echo "this kernel has no USB-C host mode (parked set: usbc)"; exit 1; }
+             nohup sh -c "modprobe gpio_max77759; modprobe tcpci_maxim" >/dev/null 2>&1 &' </dev/null || exit 1
+          sleep 6; echo "port driver started; the cable link drops for a moment"; "$0" usbc status ;;
+      status)
+          r 'for p in /sys/class/typec/port0; do [ -e $p ] && echo "power: $(cat $p/power_role)  data: $(cat $p/data_role)" || echo "USB-C host mode is off"; done
+             lsusb 2>/dev/null | grep -v "root hub"; ip -br addr | grep -vE "^(lo|usb0)"; ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 && echo "internet: yes" || echo "internet: no"' </dev/null ;;
+      *) echo "usage: phone usbc on|status"; exit 2 ;;
+    esac ;;
+  mic)
+    case "${2:-test}" in
+      on) r '/usr/local/bin/phone-mic start' </dev/null ;;
+      test)
+        out=$repo/private/mic-$(date +%H%M%S).wav
+        src=$(u pactl list short sources </dev/null | awk '$2 ~ /^alsa_input/ {print $2; exit}')
+        [[ -n $src ]] || { echo "no built-in microphone yet (phone mic on)"; exit 1; }
+        echo "recording 5 seconds: talk, loud and clear, near the bottom edge"
+        u timeout -s INT 5 pw-record --target "$src" --rate 48000 --channels 2 --format s32 /tmp/phone-mic.wav </dev/null || true
+        r 'cat /tmp/phone-mic.wav; rm -f /tmp/phone-mic.wav' </dev/null > "$out.raw"
+        python3 -I - "$out.raw" "$out" <<'PY'
+import sys, wave
+import numpy as np   # on the laptop
+w = wave.open(sys.argv[1]); ch, sr = w.getnchannels(), w.getframerate()
+x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int32).reshape(-1, ch).astype(float) / 2**31
+db = lambda v: 20 * np.log10(v + 1e-9)
+for c in range(ch):
+    s = x[:, c]; F = np.abs(np.fft.rfft(s * np.hanning(len(s)))) ** 2; fr = np.fft.rfftfreq(len(s), 1 / sr); t = F.sum() + 1e-30
+    print(f"channel {c}: loudest {db(np.abs(s).max()):.0f} dB, average {db(np.sqrt((s ** 2).mean())):.0f} dB, energy above 500 Hz {F[fr >= 500].sum() / t * 100:.0f} % (speech: a third or more; a hum or rumble: near 0)")
+m = x.mean(axis=1)[:: sr // 16000][: int(len(x) / sr * 16000)]   # plain decimation is fine for a quick check: speech sits well under 8 kHz
+out = wave.open(sys.argv[2], "wb"); out.setnchannels(1); out.setsampwidth(2); out.setframerate(16000)
+out.writeframes((np.clip(m, -1, 1) * 32767).astype("<i2").tobytes()); out.close()
+p = np.abs(m).max()
+print(f"{len(m) / 16000:.1f} s saved for Tokalot:", "silence" if p < 0.001 else "sound came in")
+PY
+        rm -f "$out.raw"
+        echo "$out" ;;
+      *) echo "usage: phone mic on|test"; exit 2 ;;
+    esac ;;
+  wifi)
+    case "${2:-status}" in
+      on|status) r "/usr/local/bin/phone-wifi $([[ ${2:-} == on ]] && echo start || echo status)" </dev/null ;;
+      *) echo "usage: phone wifi on|status"; exit 2 ;;
+    esac ;;
+  internet)
+    con=omamobile-phone
+    dev=$(nmcli -g GENERAL.DEVICES con show "$con")
+    [[ -n $dev ]] || { echo "the phone's USB connection isn't up"; exit 1; }
+    out=(DOCKER-USER -i "$dev" -j ACCEPT)
+    back=(DOCKER-USER -o "$dev" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT)
+    case "${2:-}" in
+      on)
+        nmcli con mod "$con" ipv4.method shared
+        nmcli con up "$con" >/dev/null
+        # Docker sets the laptop to drop forwarded traffic; let this one link through.
+        if sudo iptables -nL DOCKER-USER >/dev/null 2>&1; then
+          sudo iptables -C "${out[@]}" 2>/dev/null || sudo iptables -I "${out[@]}"
+          sudo iptables -C "${back[@]}" 2>/dev/null || sudo iptables -I "${back[@]}"
+        fi
+        sleep 3
+        if r 'ping -c2 -W3 1.1.1.1 >/dev/null' </dev/null; then echo "the phone is online"; else echo "sharing is on, but the phone still can't reach the internet"; exit 1; fi ;;
+      off)
+        sudo iptables -D "${out[@]}" 2>/dev/null || true
+        sudo iptables -D "${back[@]}" 2>/dev/null || true
+        nmcli con mod "$con" ipv4.method manual
+        nmcli con up "$con" >/dev/null
+        echo "sharing is off" ;;
+      *) echo "usage: phone internet on|off"; exit 2 ;;
+    esac ;;
+  preview)
+    case ${2:-status} in
+      status|list|on|off) r "phone-preview ${2:-status}" </dev/null ;;
+      *) exec "$repo/scripts/phone-preview" "${@:2}" ;;
+    esac ;;
+  ssh)    exec ssh "${O[@]}" "$HOST" ;;
+  *)      sed -n '2,/^set -/p' "$0" | grep '^#'; exit 2 ;;
+esac

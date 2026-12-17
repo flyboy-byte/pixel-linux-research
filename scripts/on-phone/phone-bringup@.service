@@ -1,0 +1,7 @@
+[Unit]
+Description=Start experimental phone hardware: %i
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/phone-%i start
+TimeoutStartSec=180

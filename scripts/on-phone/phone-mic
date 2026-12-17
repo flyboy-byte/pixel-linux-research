@@ -1,0 +1,20 @@
+#!/bin/bash
+# Pixel 7a: start the audio chip (AoC) by hand and turn on the built-in microphones. Speakers stay muted.
+#   phone-mic start   once per boot; needs the kernel set 3-mic
+#   phone-mic status
+# Uses upstream's hang-safe start (a start that hangs is skipped on the next boot: phone-mic start --retry).
+set -u
+node=/sys/bus/platform/devices/181d0000.aoc
+case ${1:-status} in
+  start)
+    [[ $EUID == 0 ]] || { echo "run as root"; exit 2; }
+    [[ -e $node ]] || { echo "this kernel doesn't have the audio chip switched on (flash 3-mic)"; exit 1; }
+    /usr/local/bin/omamobile-aoc-start ${2:+"$2"} || exit 1
+    grep -q '^Services : [1-9]' $node/services 2>/dev/null || { echo "the audio chip didn't start"; exit 1; }
+    /usr/bin/omamobile-speaker-protection mics || exit 1
+    grep . /proc/asound/cards ;;
+  status)
+    if [[ -e $node ]]; then head -1 $node/services 2>/dev/null || echo "audio chip present, not started"; else echo "no audio chip on this kernel"; fi
+    grep . /proc/asound/cards 2>/dev/null || echo "no sound card" ;;
+  *) sed -n '2,5p' "$0"; exit 2 ;;
+esac

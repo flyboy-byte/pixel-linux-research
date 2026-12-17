@@ -1,0 +1,29 @@
+#!/bin/bash
+# One short, weak buzz from the CS40L26's built-in ROM firmware, with no firmware file. Then the normal driver comes back.
+set -u
+[[ $EUID == 0 ]] || { echo "run as root"; exit 1; }
+test_ko=/usr/local/lib/lynx-haptics/$(uname -r)/cs40l26-vibra.ko
+if [[ -f $test_ko ]]; then load() { insmod "$test_ko" rom_only=1 max_buzz_ms=300; }
+elif modinfo -p cs40l26_vibra | grep -q ^rom_only; then load() { modprobe cs40l26_vibra rom_only=1 max_buzz_ms=300; }
+else echo "no test driver for kernel $(uname -r)"; exit 1; fi
+back() { rmmod cs40l26_vibra 2>/dev/null; modprobe cs40l26_vibra && echo "normal haptics driver is back"; }
+trap back EXIT
+modprobe cs_dsp; modprobe ff_memless; rmmod cs40l26_vibra 2>/dev/null
+mark="phone-buzz-builtin $$"; echo "$mark" > /dev/kmsg
+load; sleep 2
+dmesg | sed -n "/$mark/,\$p" | grep cs40l26
+dmesg | sed -n "/$mark/,\$p" | grep -q "Using the ROM firmware" || { echo "FAIL: built-in mode didn't start, nothing was played"; exit 1; }
+python3 - <<'P'
+import fcntl, glob, os, struct, sys, time
+dev = next(("/dev/input/" + os.path.basename(e) for d in glob.glob("/sys/class/input/input*")
+            if open(d + "/name").read().strip() == "cs40l26_vibra" for e in glob.glob(d + "/event*")), None)
+if not dev: sys.exit("no vibration device")
+fd = os.open(dev, os.O_RDWR); e = bytearray(48)
+struct.pack_into("=HhHHHHH", e, 0, 0x50, -1, 0, 0, 0, 200, 0)
+struct.pack_into("=HH", e, 16, 0x4000, 0)
+fcntl.ioctl(fd, 0x40304580, e)
+os.write(fd, struct.pack("=qqHHi", 0, 0, 0x15, struct.unpack_from("=h", e, 2)[0], 1))
+time.sleep(0.6); os.close(fd)
+print("asked for one 200 ms buzz at a quarter strength. Did you feel it?")
+P
+dmesg | sed -n "/$mark/,\$p" | grep cs40l26 | grep -iE "fail|not ack|error|short" || echo "no errors from the chip"

@@ -1,0 +1,28 @@
+#!/bin/bash
+# Unreleased Omamobile interface changes: switch between our preview packages and the official ones.
+#   phone-preview status | list
+#   phone-preview on | off        (root) install the preview build, or go back to the official packages
+# A preview is the official version plus "-1.1", so any newer official release replaces it on a normal update.
+set -u
+dir=/usr/local/share/phone-preview; pkgs=(omamobile-shell omamobile-settings)
+case ${1:-status} in
+  status)
+    n=0; for p in "${pkgs[@]}"; do [[ $(pacman -Q $p) == *-1.1 ]] && n=$((n+1)); done
+    case $n in 0) echo official ;; ${#pkgs[@]}) echo preview ;; *) echo mixed ;; esac ;;
+  list) cat $dir/list.tsv ;;
+  on|off)
+    [[ $EUID == 0 ]] || exec systemctl start phone-preview@$1.service
+    src=$dir/preview; [[ $1 == off ]] && src=$dir/official
+    files=($src/*.pkg.tar.*); [[ -e ${files[0]} ]] || { echo "no packages in $src"; exit 1; }
+    if [[ $1 == on ]]; then   # never step back behind a newer official release
+      for f in "${files[@]}"; do read -r p v < <(pacman -Qp "$f"); (( $(vercmp "$v" "$(pacman -Q $p | cut -d' ' -f2)") >= 0 )) || { echo "the official $p is newer than this preview: update the preview first"; exit 1; }; done
+    fi
+    pacman -U --noconfirm "${files[@]}" || exit 1
+    # each logged-in person's shell picks the new files up
+    for d in /run/user/[1-9]*; do
+      u=$(id -nu "${d##*/}") || continue
+      systemd-run -q --collect -M "$u@" --user -p Environment=PATH=/usr/share/omarchy/bin:/usr/local/bin:/usr/bin bash -c 'omamobile-setup-user; omarchy-restart-shell' || true
+    done
+    exit 0 ;;
+  *) sed -n '2,6p' "$0"; exit 2 ;;
+esac

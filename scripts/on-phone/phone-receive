@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Accept files sent to the phone over Bluetooth (Android's Share > Bluetooth, or a laptop).
+
+obexd refuses every push unless an agent answers for it, and nothing in this desktop does.
+Only paired devices are accepted. Files go to ~/Downloads and never overwrite anything."""
+import os, shutil, subprocess, uuid, dbus, dbus.mainloop.glib, dbus.service
+from gi.repository import GLib
+
+AGENT, OBEX, PROPS = "org.bluez.obex.Agent1", "org.bluez.obex", "org.freedesktop.DBus.Properties"
+DEST = os.path.expanduser("~/Downloads")
+CACHE = os.path.expanduser("~/.cache/obexd")  # the only folder obexd will write to
+
+class Rejected(dbus.DBusException):
+    _dbus_error_name = "org.bluez.obex.Error.Rejected"
+
+def say(title, body=""):
+    print(title, flush=True)
+    subprocess.Popen(["notify-send", "-a", "Bluetooth", title, body], stderr=subprocess.DEVNULL)
+
+def props(bus, name, path, iface):
+    return dbus.Interface(bus.get_object(name, path), PROPS).GetAll(iface)
+
+def paired_name(address):
+    objects = dbus.Interface(dbus.SystemBus().get_object("org.bluez", "/"),
+                             "org.freedesktop.DBus.ObjectManager").GetManagedObjects()
+    for ifaces in objects.values():
+        d = ifaces.get("org.bluez.Device1")
+        if d and str(d["Address"]).upper() == address.upper() and d["Paired"]:
+            return str(d["Alias"])
+
+def free_path(name):
+    name = os.path.basename(name.replace("\\", "/")).lstrip(".") or "bluetooth-file"
+    stem, ext = os.path.splitext(name)
+    path, n = os.path.join(DEST, name), 1
+    while os.path.lexists(path):
+        path, n = os.path.join(DEST, f"{stem} ({n}){ext}"), n + 1
+    return path
+
+class Agent(dbus.service.Object):
+    names = {}
+    @dbus.service.method(AGENT, in_signature="o", out_signature="s")
+    def AuthorizePush(self, transfer):
+        t = props(session, OBEX, transfer, "org.bluez.obex.Transfer1")
+        s = props(session, OBEX, t["Session"], "org.bluez.obex.Session1")
+        who = paired_name(str(s["Destination"]))
+        if not who:
+            say("Refused a Bluetooth file", "The sender isn't paired with this phone")
+            raise Rejected("not paired")
+        temp = "incoming-" + uuid.uuid4().hex
+        self.names[str(transfer)] = (temp, str(t.get("Name", "")), who)
+        return temp
+    @dbus.service.method(AGENT)
+    def Cancel(self): pass
+    @dbus.service.method(AGENT)
+    def Release(self): loop.quit()
+
+def changed(iface, values, _gone, path=None):
+    state = str(values.get("Status", ""))
+    if path in Agent.names and state in ("complete", "error"):
+        temp, name, who = Agent.names.pop(path)
+        temp = os.path.join(CACHE, temp)
+        if state == "complete":
+            os.makedirs(DEST, exist_ok=True)
+            final = free_path(name)
+            shutil.move(temp, final)
+            say(f"Received {os.path.basename(final)}", f"From {who}, in Downloads")
+        else:
+            if os.path.exists(temp): os.unlink(temp)
+            say("A Bluetooth file didn't arrive", f"{name} from {who}")
+
+dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+session, loop = dbus.SessionBus(), GLib.MainLoop()
+agent = Agent(session, "/phone/receive")
+session.add_signal_receiver(changed, "PropertiesChanged", PROPS, OBEX, path_keyword="path")
+dbus.Interface(session.get_object(OBEX, "/org/bluez/obex"), "org.bluez.obex.AgentManager1").RegisterAgent("/phone/receive")
+print("ready for Bluetooth files", flush=True)
+loop.run()

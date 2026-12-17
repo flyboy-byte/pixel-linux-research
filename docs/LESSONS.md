@@ -1,0 +1,44 @@
+# Lessons from real runs
+
+Last updated 2026-12-15. Raw material for the mobile Linux skill and for checks other phones can reuse. Each one comes from
+something that happened on Device B; the [experiment log](../experiments/2026-12-15-device-b-first-install.md) has the evidence.
+
+## Before the install
+1. **Keep stock Android offline, with automatic system updates off, until the install is done.** Ours updated itself and
+   moved to slot B, where Linux goes. Fix: flash that same build's factory image to slot A.
+2. **Never flash an older factory image than the phone has run.** Anti-rollback can stop it from booting.
+3. **Flash with `TMPDIR` on disk.** `/tmp` in memory was too small for the factory image.
+4. **Set the password with the keyboard layout you will log in with.** Our first one was not accepted; Num Lock was the suspect.
+
+## Boot slots
+1. Each boot not marked successful spends one of 3 tries. At 0 the phone goes to slot A, and stock's first boot can wipe the
+   Linux install. `fastboot --set-active=b` resets the count.
+2. Read `slot-retry-count` before every boot and write it down.
+3. The `devinfo` layout version changes with the bootloader. Decode a backup copy on the laptop before any write.
+
+## Debugging a flaky link
+1. **Watch from the side that can see it.** The phone logged nothing; the laptop's kernel log had the signal errors.
+2. **Compare with the board's own stock device tree**, not only the chip's. Google publishes it, and the 7a's values differed
+   from its siblings'.
+3. **Change one thing, fix the pass mark first, then put the old version back.** The control made the result worth sending.
+4. Say what is not ruled out. "Cable ruled out" was claimed too early here.
+5. Lost pings are not a lost link. Check the USB log and what else is using the link.
+
+## Checking what is switched on
+1. **`systemctl is-enabled` says "disabled" for units the package itself links in** (`/usr/lib/systemd/system/*.wants/`). Use
+   `systemctl show -p WantedBy <unit>` and the journal of earlier boots. We nearly "fixed" two services that already ran.
+2. **A driver being installed does not mean it loads.** Check for a `blacklist` line in `modprobe.d` first.
+
+## Candidates for reusable tools (PROPOSED, Claude)
+1. A script that resets the tries, flashes one boot image, boots and checks SSH. Ours works for the 7a only.
+2. A checker that compares the stock `dtbo` with what the Linux driver sets. It would have found the USB bug on paper.
+3. A link test that logs drops, signal errors and pings for a set time.
+
+## 2026-12-16
+- **`bin/omamobile` builds in Docker and mounts only `KERNEL_BASE`.** With the kernel outside `~/omamobile-kernel`, set `KERNEL_BASE` to its parent, or make fails with "No rule to make target 'defconfig'".
+- **Overlays come from `device/<codename>/device.conf` (`DTB_OVERLAYS`).** An exported `DEV_DTB_OVERLAYS` is overwritten. Check the "DTB overlays:" line in the images log before copying a set.
+- **`images` doesn't pack modules.** Run `bin/omamobile modules`, then unpack `modules-<release>.tar.zst` into `/lib/modules` on the phone and run `depmod`. The archive is relative to `/lib/modules`.
+- **A header change such as `swiotlb.h` rebuilds every module**, about 25 minutes on this laptop.
+- **A restricted pool needs room for the driver's largest coherent buffer, not only the firmware loader's.** ath11k's link descriptor banks are 2 MiB. Read the counters in `/sys/kernel/debug/swiotlb/<pool>/` to size the pool; mainline ath11k keeps about 54 MiB resident.
+- **Test a peer's script on the phone before installing it.** A script that passes `bash -n` can still miss its own error text.
+

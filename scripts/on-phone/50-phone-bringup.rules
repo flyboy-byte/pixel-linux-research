@@ -1,0 +1,8 @@
+// The Dashboard's Start buttons: the person at the phone may start these units, nothing else.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" && action.lookup("verb") == "start" &&
+        ["phone-bringup@mic.service", "phone-bringup@wifi.service",
+         "phone-preview@on.service", "phone-preview@off.service"].indexOf(action.lookup("unit")) >= 0 &&
+        subject.local && subject.active && subject.isInGroup("wheel"))
+        return polkit.Result.YES;
+});

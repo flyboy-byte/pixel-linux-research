@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Keep the phone's preview of unreleased Omamobile interface changes current. Run on the laptop, as `phone preview ...`.
+#   check    what happened upstream to each change: merged, closed, new commits, or a new official version
+#   update   take upstream's main and every new commit, test, rebuild, put the packages on the phone (then: phone preview on)
+# A merged change comes from upstream's main instead and leaves the list. On a conflict it stops and the phone keeps what it has.
+# These are other people's unmerged commits: `update` shows what is new and asks before building it.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+list=$repo/scripts/on-phone/preview/list.tsv; wt=$repo/upstream/wt-preview; url=https://github.com/derekross/omamobile
+g() { git -C "$wt" "$@"; }
+K=(-o ConnectTimeout=5 -o LogLevel=ERROR -o "UserKnownHostsFile=$repo/private/phone-known-hosts" -o HostKeyAlias=172.16.42.1)
+r() { ssh "${K[@]}" "${PHONE_HOST:-root@172.16.42.1}" "$@"; }
+fetch() { local refs=(+main:refs/up/main) n; while IFS=$'\t' read -r n _; do refs+=("+refs/pull/$n/head:refs/pr/$n"); done < "$list"; g fetch -q "$url" "${refs[@]}"; }
+check() {
+  local n pkg what st new p
+  while IFS=$'\t' read -r n pkg what; do
+    st=$(gh pr view "$n" -R derekross/omamobile --json state -q .state </dev/null 2>/dev/null)
+    new=$(g rev-list --count "preview/ui..refs/pr/$n")
+    printf '%-7s %-6s %s%s\n' "$st" "#$n" "$what" "$([[ $new == 0 ]] || echo "  [$new new commits]")"
+  done < "$list"
+  for p in shell settings; do echo "official omamobile-$p: $(g show refs/up/main:packages/omamobile-$p/version)   ours is built on: $(g show preview/ui:packages/omamobile-$p/version)"; done
+}
+build() {
+  local kind ref p nc b stamp; stamp=$(date +%Y%m%d-%H%M%S); b=/home/logan/.cache/phone-preview/$stamp
+  for kind in official preview; do
+    ref=refs/up/main; [[ $kind == preview ]] && ref=preview/ui
+    g archive "$ref" packages/omamobile-shell packages/omamobile-settings | r "runuser -u logan -- sh -c 'mkdir -p $b/$kind && tar -C $b/$kind -x'"
+    for p in shell settings; do
+      [[ $kind == preview ]] && r "sed -i 's/^pkgrel=1\$/pkgrel=1.1/' $b/$kind/packages/omamobile-$p/PKGBUILD"
+      # the shell's tests run on the laptop (they need node); the Settings app's run on the phone, where it is compiled
+      nc=; [[ $p == shell ]] && nc=--nocheck
+      r "cd $b/$kind/packages/omamobile-$p && runuser -u logan -- env HOME=/home/logan nice makepkg -f --nodeps $nc > $b/build.log 2>&1 || { tail -25 $b/build.log; exit 1; }" </dev/null
+      echo "built $kind omamobile-$p"
+    done
+    # a new folder each time; the link moves only when both packages are there
+    r "d=/usr/local/share/phone-preview; install -d \$d/$stamp/$kind && cp $b/$kind/packages/*/*.pkg.tar.* \$d/$stamp/$kind/ && ln -sfn $stamp/$kind \$d/$kind" </dev/null
+  done
+  r 'install -m644 /dev/stdin /usr/local/share/phone-preview/list.tsv' < "$list"
+  r 'ls -l /usr/local/share/phone-preview/ /usr/local/share/phone-preview/{official,preview}/' </dev/null
+}
+case ${1:-check} in
+  check) fetch; check ;;
+  build) build ;;
+  update)
+    [[ -z $(g status --porcelain) ]] || { echo "$wt has uncommitted work"; exit 1; }
+    fetch; check; g checkout -q preview/ui; old=$(g rev-parse HEAD)
+    while IFS=$'\t' read -r n _; do g --no-pager diff --stat "$old...refs/pr/$n" | tail -1 | sed "s/^/#$n new: /"; done < "$list"
+    read -rp "Build these on the phone? Read the new commits first. [y/N] " a; [[ $a == y ]] || exit 1
+    stop() { g merge --abort 2>/dev/null || true; g reset -q --hard "$old"; echo "$1 no longer fits with the rest. Nothing changed; ask Claude to resolve it."; exit 1; }
+    keep=$(cat "$list")
+    for ref in refs/up/main $(cut -f1 "$list" | sed 's|^|refs/pr/|'); do
+      n=${ref##*/}
+      if [[ $ref == refs/pr/* && $(gh pr view "$n" -R derekross/omamobile --json state -q .state) == MERGED ]]; then keep=$(grep -v "^$n"$'\t' <<<"$keep" || true); continue; fi
+      g merge -q --no-edit "$ref" >/dev/null 2>&1 || {
+        for f in $(g diff --name-only --diff-filter=U | grep '/version$' || true); do g checkout -q --ours -- "$f"; g add "$f"; done
+        [[ -z $(g diff --name-only --diff-filter=U) ]] || stop "$ref"
+        g commit -q --no-edit; }
+    done
+    for p in shell settings; do g show refs/up/main:packages/omamobile-$p/version > "$wt/packages/omamobile-$p/version"; done
+    g commit -qam "preview: upstream's version numbers" || true
+    (cd "$wt/packages/omamobile-shell" && ./test/all > "$repo/logs/preview-test.log" 2>&1) || { tail -5 "$repo/logs/preview-test.log"; stop "The shell's test suite"; }
+    printf '%s\n' "$keep" > "$list"; build; echo "Ready. Switch with: phone preview on" ;;
+  *) sed -n '2,6p' "$0"; exit 2 ;;
+esac

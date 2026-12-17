@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Stay awake while a computer is connected over USB, idle normally otherwise.
+# Runs on the phone as a user service. Acts only when the state changes, so a manual toggle holds until the next plug or unplug.
+last=
+while sleep 5; do
+  if grep -qx configured /sys/class/udc/*/state 2>/dev/null; then now=stay-awake; else now=allow-idle; fi
+  [[ $now == "$last" ]] && { pending=; continue; }
+  # two readings in a row, so a brief USB reset doesn't flip it
+  [[ ${pending:-} == "$now" ]] || { pending=$now; continue; }
+  omarchy-toggle-idle "$now" >/dev/null && last=$now && echo "$now"
+done

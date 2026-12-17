@@ -1,0 +1,9 @@
+887	omamobile-shell	Swipe up always goes home. Stop and hold for recent apps
+582	omamobile-shell	Back works inside Quick Settings, the app drawer, recent apps and Chromium
+553	omamobile-shell	Swipe up closes the notification shade from anywhere on it
+1150	omamobile-shell	Recent apps in last-used order, and they open sooner
+1444	omamobile-shell	Quick Settings tiles show their state faster
+1059	omamobile-shell	Settings icon on a new home screen
+1003	omamobile-settings	Settings: Accessibility page
+1006	omamobile-settings	Settings: Apps page
+1007	omamobile-settings	Settings: Notifications page
