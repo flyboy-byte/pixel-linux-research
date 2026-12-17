@@ -15,7 +15,7 @@ Rule: the owner of an area goes first; we send what only this phone can show. Ru
 | # | What | Why it is ours | State |
 |---|---|---|---|
 | 1 | Merge of #429 (USB) | Our PR | Approved. Only answer questions; push nothing |
-| 2 | **Fastboot restart for the 7a**: kernel device tree, plus the package blacklist line | No thread covers it. The 7 Pro got the same two halves (omamobile#534) | **SENT 2026-12-16: linux-omamobile#434**, signed off by Logan, all checks pass locally. The package half is committed on `device-lynx-reboot-reason` (`upstream/wt-lynx-reboot-pkg`, 0.2.14); open it when #434 merges |
+| 2 | **Fastboot restart for the 7a**: kernel device tree, plus the package blacklist line | No thread covers it. The 7 Pro got the same two halves (omamobile#534) | **Kernel half MERGED 2026-12-17 (linux-omamobile#434).** Package half open as omamobile#1488 |
 | 3 | **Wi-Fi from the pool survives sleep**: 13 of 13 | Answers the next question on #255 | **SENT 2026-12-16** |
 | 4 | Power baseline row for the 7a | Table has no 7a row; the maintainer invites them | After the recipe run in [TESTS.md](TESTS.md) |
 | 5 | Test of #427 (vibration stopped before sleep) | Its author says no phone has booted it | **SENT 2026-12-16:** it fixes a real case. Without it, a vibration playing at sleep gets its stop 5 s after the wake |

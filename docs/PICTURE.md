@@ -40,7 +40,7 @@ Nothing has to be typed after a restart (checked 2026-12-16). `phone boot off` u
 | linux-omamobile #255 | latentoperator's lynx Wi-Fi node | Our pool test report posted 2026-12-16 |
 | omamobile #887, #1150 | Home swipe, recents | Short 7a reports posted 2026-12-16 |
 | omamobile #36, #804 | Lynx port thread, slot marking | Commented earlier; #804 blocks slot marking |
-| Kernel, local only | `omamobile-gs201-lynx-reboot-mode` (fastboot fix) | **PR #434, open**; package half ready |
+| Kernel, local only | `omamobile-gs201-lynx-reboot-mode` (fastboot fix) | **#434 merged 2026-12-17**; package half is omamobile#1488 |
 | Kernel, local only | `test/lynx-haptics-rom` (ROM buzz fallback) | Proven on the phone. **PR candidate; Logan signs** |
 | Kernel, local only | `test/lynx-next` (`IO_TLB_SEGSIZE` 2048, 64 MiB pool) | Bench change. Upstream form = per-pool limit, not written |
 | Kernel, local only | `test/lynx-usbc` | Parked |

@@ -31,7 +31,7 @@ The running record is `experiments/2026-12-15-device-b-first-install.md`; reusab
 | 1. Install on my phone | **Done.** Starts by itself with screen, GPU, Wi-Fi, microphone, Bluetooth, vibration | Keep it through updates |
 | 2. Usable, Android apps | Online, dictation, sleep and wake (13 of 13 timed). No speakers, calls or camera | One night on battery, then one Android app in Waydroid |
 | 3. Repo and skill | `phone test`, `phone setup`, `phone build` and `phone upstream` make the work repeatable | Put those steps in the skill, then try it in a fresh session |
-| 4. Contribute | PR #429 approved, PR #434 open, test reports on #255, #427, #887, #1150, #36, #804 | Answer reviews; then the 7a power baseline ([CONTRIBUTIONS.md](CONTRIBUTIONS.md)) |
+| 4. Contribute | First merge: #434 (2026-12-17). #429 approved, omamobile#1488 open, test reports on #255, #427, #887, #1150, #36, #804 | Answer reviews; then the 7a power baseline ([CONTRIBUTIONS.md](CONTRIBUTIONS.md)) |
 | 5. Frameworks for more phones | Device facts now sit in one file, `scripts/devices/lynx.sh` | Only when a second phone or another porter wants it |
 | 6. Research hub | [PICTURE](PICTURE.md), [TESTS](TESTS.md), [CONTRIBUTIONS](CONTRIBUTIONS.md), [UPSTREAM](UPSTREAM.md) | Keep them short and current |
 
@@ -40,7 +40,7 @@ The running record is `experiments/2026-12-15-device-b-first-install.md`; reusab
 | # | Milestone | Done when | State |
 | --- | --- | --- | --- |
 | M1 | Installed on the 7a | Boots from slot B, smoke test passes | Done 2026-12-15 |
-| M2 | First contribution | A PR merged | Approved, waiting for the merge |
+| M2 | First contribution | A PR merged | **Done 2026-12-17: linux-omamobile#434** |
 | M3 | Bluetooth | A headset plays, written up | Done for music. Calls wait for omamobile#833 |
 | M4 | Skill v1 | A fresh session can build, install and test from the skill alone | Open |
 | M5 | Android apps | One app opens on the GPU in Waydroid | Nothing blocks it now |
