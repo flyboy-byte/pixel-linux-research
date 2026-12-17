@@ -43,7 +43,7 @@ The running record is `experiments/2026-12-15-device-b-first-install.md`; reusab
 | M2 | First contribution | A PR merged | **Done 2026-12-17: linux-omamobile#434** |
 | M3 | Bluetooth | A headset plays, written up | Done for music. Calls wait for omamobile#833 |
 | M4 | Skill v1 | A fresh session can build, install and test from the skill alone | Open |
-| M5 | Android apps | One app opens on the GPU in Waydroid | Nothing blocks it now |
+| M5 | Android apps | One app opens on the GPU in Waydroid | **Android 13 boots and draws on the GPU (2026-12-17)**; Settings opens; internet works. App windows come up small (upstream W8); full-screen Android works: `phone android on` |
 | M6 | More phones | Another port uses one piece of ours | Open |
 | M7 | A day in the pocket | A full day unplugged, no restart, no cable, no laptop | Open; the night test is its first half |
 

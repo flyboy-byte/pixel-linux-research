@@ -8,6 +8,7 @@
 #   phone logs           save journal, kernel log and battery history to private/logs/, show what failed
 #  Use
 #   phone pulse          who merged what upstream in the last 30 days (read-only)
+#   phone android on|off|status|app <pkg>   Android (Waydroid): start it full-screen, stop it, or open one app
 #   phone sensors        install the sensor package and the 7a's registry if missing, then show orientation, light, proximity
 #   phone try <name>     one step: build the kernel tree's current commit into a set, flash it, boot it, run phone test
 #   phone mod <file.c>   rebuild one driver against the running kernel and swap it in, no flash (module name = file name)
@@ -243,6 +244,17 @@ PY
       gh pr list -R "derekross/$rp" --state open --json number --jq "\"$rp: \(length) open\""
     done
     echo "phones with a folder upstream: $(ls "$repo/upstream/omamobile/device" 2>/dev/null | wc -l)  (git -C upstream/omamobile pull first for a fresh count)" ;;
+  android)
+    case "${2:-status}" in
+      on)  r 'systemctl start waydroid-container' </dev/null
+           u systemd-run --user --unit=wd-session --collect waydroid session start </dev/null 2>&1 | tail -1
+           for _ in $(seq 40); do u waydroid status </dev/null 2>/dev/null | grep -q 'Session:.*RUNNING' && break; sleep 2; done
+           u bash -c 'nohup waydroid show-full-ui >/dev/null 2>&1 &' </dev/null; echo "Android is starting: its own home screen fills the phone" ;;
+      off) u waydroid session stop </dev/null 2>&1 | tail -1; r 'systemctl stop waydroid-container' </dev/null; echo "Android stopped" ;;
+      app) [[ -n ${3:-} ]] || { echo "usage: phone android app <package>"; exit 2; }; u waydroid app launch "$3" </dev/null ;;
+      status) u waydroid status </dev/null 2>&1 | head -4 ;;
+      *) echo "usage: phone android on|off|status|app <package>"; exit 2 ;;
+    esac ;;
   sensors)
     reg=$repo/private/firmware-lynx-cp4a-aoc/usr/share/omamobile/sensors
     [[ -d $reg/registry ]] || { echo "no registry in private/: extract it from the 7a's own factory image first (docs/RADIOS.md)"; exit 1; }

@@ -32,3 +32,10 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 | Earbuds: music, then dictation | Music stays on music quality | Earbuds |
 | File from the Pixel 9 | Arrives in Downloads | Pixel 9 |
 | Interface previews #582 #553 #1444 #1003 #1006 #1007 | Each does what its PR says | 5 minutes |
+
+## Android (Waydroid), 2026-12-17: first run on the 7a (MEASURED)
+- `omamobile-waydroid check`: every kernel and GPU line ok (Panthor render node). Installed `omamobile-waydroid` 0.1.6 from the phone's repo, `init` fetched the LineageOS 20 (Android 13) images, 2.4 GB, in about 2 minutes.
+- Container and session run; Android's lock screen and Settings draw on the GPU; ping from inside Android: 3 of 3, 25 ms.
+- Windows: with `multi_windows` each app is its own window and `phone.lua` maximizes it, but Android draws at its own small size in the corner (upstream plan W8, not ours to fix first). Full-screen mode (`waydroid show-full-ui`) fills the screen.
+- The session must run as a user service (`systemd-run --user`), not from an ssh command, or it stops when that command ends. `phone android on` does this.
+- Not tested: an app that needs the GPU hard, sound, the keyboard bridge, touch accuracy, battery cost.
