@@ -31,7 +31,7 @@ His branch has parts for modem, GPS, NFC, sensors and camera on a 7a, built as o
 shows GPU, buttons, torch, battery, USB, charging, vibration and 39 sensor entries checked on his phone; modem, GPS, NFC and camera
 are not in that table. So: the pieces are started, none is proven.
 
-## Closed and open: where the line is (Logan's focus, 2026-12-17)
+## FOSS line: what is closed and what we make open (Logan's rule, 2026-12-17)
 We can't replace signed firmware, and nobody here is trying to. The work is the open layer around it: kernel drivers, wrappers, packages,
 and a clear map of what stays closed. Tags: DOCUMENTED = upstream's files say so; INFERRED = from how it's built, not checked on the 7a.
 | Function | Closed, can't be replaced | Open, ours or upstream's to make |
@@ -44,7 +44,7 @@ and a clear map of what stays closed. Tags: DOCUMENTED = upstream's files say so
 | Boot chain, secure world | bootloader, TrustZone, GSA (signed; the unlock question in `DEVICES-AND-UNLOCK.md`) | nothing; we only choose the kernel in slot B |
 Rules that follow: closed files are extracted from the owner's own factory image, never committed or redistributed; each wrapper should
 say which closed file it needs and fail clearly if it's missing; where a function works with no closed piece (haptics ROM mode), prefer that.
-The aim per function is the smallest closed core with everything around it open and upstreamable.
+Everything we write is FOSS and goes upstream. The aim per function is the smallest closed core with everything around it open.
 
 ## Order, and what each needs from Logan
 1. **Radio backup: DONE 2026-12-17** (read-only, six partitions, checksums matched twice, kept in `private/radio-backup-lynx/`). Upstream's #1380 names them.
