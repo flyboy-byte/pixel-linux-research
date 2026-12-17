@@ -49,3 +49,11 @@ something that happened on Device B; the [experiment log](../experiments/2026-12
 - **Check the fallback still works.** The undo kernel's driver files had been cleaned off the phone. `phone flash` now installs them if missing.
 - **A test that can't fail proves nothing.** The "can restart to the bootloader" check matched a folder that is always there.
 - **Timed sleep needs nobody:** `rtcwake` sets the clock alarm, `systemctl suspend` sleeps through the normal path.
+
+## Maintainer asks (keep these)
+- **Every test report names the exact kernel: `uname -r` of the running kernel** (derekross on omamobile#1488, 2026-12-17), plus the package versions
+  involved. It ties the result to the device-tree nodes that kernel carries. Our standing format: kernel, package versions, what ran, what it printed,
+  what was not tested.
+- A maintainer may push a small fix onto our PR branch; don't push over it, fetch first.
+- Evidence for a modprobe or boot change that the maintainer called "exactly what I'd want": a three-way test (on, off, by hand) with the same
+  kernel in each row.
