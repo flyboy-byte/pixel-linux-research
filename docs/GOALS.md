@@ -24,6 +24,22 @@ This is a contributor project as well as a personal install. Log the basics as w
 wrong), write docs a later person can follow, and keep the pieces general enough to become frameworks for other phones.
 The running record is `experiments/2026-12-15-device-b-first-install.md`; reusable lessons move into docs and the skill.
 
+## Balance: personal goals drive, contribution discipline shapes (Logan, 2026-12-17)
+Things are being tested and merged fast, so the whole picture and good dev practice matter more now. The personal goals (usability, a phone that
+works for Logan) stay: they are what keeps the work going. The change is how each piece is done: as a contribution first, with the personal
+benefit riding along.
+Each piece of work ends with these, before it counts as done:
+1. **Intent check:** does it fit upstream's direction (Omamobile, not another distribution), and is the thing already done or in progress there?
+   Look first (`phone upstream`, the plan files); reuse theirs before writing ours.
+2. **Pinned and tagged:** name the kernel, package and image versions; tag claims MEASURED / DOCUMENTED / REPORTED / INFERRED / UNKNOWN.
+3. **Smallest change:** fix one thing; test it on the phone; keep the untested part stated, not implied.
+4. **An output upstream can use:** a test report, a PR, a doc fix or a question, written for a reader who hasn't seen our session. If nothing
+   is worth a maintainer's time, say so in our notes and stop; don't post for the sake of posting.
+5. **Written down here:** result in `TESTS.md` or `RADIOS.md`, state in `GOALS.md`; the closed-vs-open line stays visible.
+Order of work when both fit: what unlocks one of the six usable-phone checkpoints AND has an upstream gap comes first (for example the
+7a's missing sensor registry, Android window sizing). Pure personal tweaks (theme, widgets) are fine, kept small and local.
+Review before pushing code to others: PRs follow `oss-contribute` (draft until the evidence is in, one topic, honest "not tested").
+
 ## Progress (2026-12-16)
 
 | Goal | Where it stands | Next step that moves it |
