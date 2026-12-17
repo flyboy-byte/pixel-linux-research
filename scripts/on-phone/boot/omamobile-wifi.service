@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Wi-Fi at boot on the 7a, after the audio chip. Modelled on omamobile-device-panther's unit of the same name.
+# The script refuses a kernel without the restricted DMA pool (upstream's condition for Wi-Fi at boot).
+[Unit]
+Description=Bring up Wi-Fi (hang-safe)
+Requires=omamobile-aoc.service
+After=omamobile-aoc.service local-fs.target
+ConditionPathExists=/sys/bus/platform/devices/14520000.pcie
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/omamobile-wifi-start
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

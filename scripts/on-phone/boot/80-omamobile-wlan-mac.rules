@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MIT
+# The phone's own Wi-Fi address from the bootloader, before NetworkManager takes the link. From omamobile-device-panther.
+ACTION=="add", SUBSYSTEM=="net", DRIVERS=="ath11k_pci", KERNEL!="p2p*", RUN+="/usr/local/bin/omamobile-wlan-mac $name"

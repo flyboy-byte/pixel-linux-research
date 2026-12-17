@@ -1,7 +1,8 @@
 # Next build: what goes into the next kernel and boot images
 
-Status 2026-12-16 (night): item 1 is **built** as set `6-pool4m` (kernel `g8e30c79116fb`, branch `test/lynx-next` in `upstream/kernel-tonight/linux`, one commit on top of `5-wifi-pool`: `IO_TLB_SEGSIZE` 2048, lynx pool 64 MiB). Not flashed yet. Items 2-4 are not built. Logan first said not to build, then "start building the next kernel update".
-Today's sets are in `upstream/work/tonight/` (`0-undo` to `5-wifi-pool`). For daily use the phone should run `4-wifi` (Wi-Fi, mic, graphics; the only difference from `3-mic` is the Wi-Fi device tree).
+Status 2026-12-16 (23:00): **no new build is needed now.** Item 1 runs as `6-pool4m`, and start-up, sleep, haptics and Bluetooth needed no
+kernel change. Build the next one when one of these happens: #255 gets an answer on the segment size, #181/#202 land, or the logo is
+wanted. Command: `phone build 7-<name>` (needs the kernel change committed first; trial run passed 2026-12-16), then `phone flash 7-<name>`.
 One build, flashed once, is the aim, so add items here instead of building one at a time. Each item says what proves it.
 
 | # | Item | Why (evidence) | Change | Proof it worked |

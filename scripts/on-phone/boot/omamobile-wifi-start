@@ -1,0 +1,45 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# Pixel 7a Wi-Fi (WCN6855, ath11k) at boot, hang-safe. Structure from omamobile-device-panther's omamobile-wifi-start;
+# module order and board-file method from FlorencioJP's omamobile-lynx-lab (device/lynx/lab/wifi-baseline).
+# A marker is synced before the hardware is touched and removed at the end: if a boot hangs here, the next one skips Wi-Fi.
+#   omamobile-wifi-start [--retry] [--no-pool]     --no-pool: bench only, for a kernel without the DMA pool (4-wifi)
+set -uo pipefail
+state=/var/lib/omamobile; marker=$state/wifi-bringup-started; tried=/run/omamobile/wifi-tried
+dt=/proc/device-tree; aoc=/sys/bus/platform/devices/181d0000.aoc
+src=/usr/local/lib/lynx-wifi; fw=/usr/lib/firmware/updates/ath11k/WCN6855/hw2.1
+needpool=1
+log() { echo "omamobile-wifi: $*"; }
+okay() { [[ -d $1 ]] && { [[ ! -e $1/status ]] || [[ $(tr -d '\0' < "$1/status") == okay ]]; }; }
+for a; do case $a in --retry) rm -f "$marker" ;; --no-pool) needpool=0 ;; *) log "unknown argument $a"; exit 2 ;; esac; done
+
+compgen -G '/sys/class/ieee80211/phy*' >/dev/null && { log "already up"; exit 0; }
+[[ ! -e $marker ]] || { log "the last bring-up ($(cat "$marker")) never finished; Wi-Fi stays off this boot. Retry: omamobile-wifi-start --retry"; exit 0; }
+okay "$dt/soc@0/pcie@14520000" || { log "this kernel doesn't have Wi-Fi switched on; nothing to do"; exit 0; }
+if ((needpool)) && ! { okay $dt/reserved-memory/wifi-dma-pool && [[ -e $dt/soc@0/pcie@14520000/memory-region ]]; }; then
+  log "no Wi-Fi DMA pool in this kernel; not powering the Wi-Fi chip"; exit 1
+fi
+grep -q '^Services : [1-9]' $aoc/services 2>/dev/null || { log "the audio chip isn't running, and Wi-Fi needs it"; exit 1; }
+[[ ! -e $tried ]] || { log "already tried since the last restart; restart the phone to try again"; exit 1; }
+
+mkdir -p "$state" "$fw" "${tried%/*}"; touch "$tried"
+date -Is > "$marker"; sync -f "$marker"
+finish() { rm -f "$marker"; sync -f "$state"; exit "$1"; }
+fail() { log "$*"; finish 1; }
+
+# The chip's firmware comes from this phone's own stock image and is never in the repo
+for p in m3.bin:m3.bin regdb.bin:regdb.bin amss20.bin:amss.bin; do
+  cmp -s "$src/${p%:*}" "$fw/${p#*:}" || cp "$src/${p%:*}" "$fw/${p#*:}" || fail "firmware ${p%:*} is missing"
+done
+for m in phy_gs201_pcie pwrseq_qcom_wcn pci_pwrctrl_pwrseq pcie_gs201; do modprobe "$m" || fail "$m failed"; done
+for _ in {1..40}; do grep -qs 0x1103 /sys/bus/pci/devices/*/device && break; sleep 0.25; done
+grep -qs 0x1103 /sys/bus/pci/devices/*/device || fail "the Wi-Fi chip didn't show up on PCIe"
+python3 -I $src/board.py $src/bdwlan.elf $fw/board-2.bin || fail "board file"
+modprobe qrtr_mhi && modprobe ath11k_pci || fail "ath11k_pci failed"
+for _ in {1..60}; do
+  for dev in /sys/class/net/*; do
+    [[ $(readlink -f "$dev/device/driver") == */ath11k_pci ]] && { log "up: ${dev##*/}"; finish 0; }
+  done
+  sleep 0.5
+done
+fail "no Wi-Fi interface after 30 s (see dmesg)"

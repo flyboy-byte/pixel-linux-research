@@ -1,0 +1,29 @@
+# repo (os = omamobile, kernel = linux-omamobile)	number	why we watch it
+kernel	429	our PR: 7a USB tuning, approved, waits for CI and the merge
+kernel	255	7a Wi-Fi: our pool report; the maintainer's answer decides the segment limit and who sends what
+kernel	251	7a Wi-Fi series
+kernel	252	7a Wi-Fi series
+kernel	253	7a Wi-Fi series
+kernel	254	7a Wi-Fi series: PCIe MSI
+kernel	181	gs201 display base; #202 waits for it
+kernel	202	7a panel and display path; runs on our phone
+kernel	193	gs201 sound card
+kernel	412	gs201 wake interrupt banks
+kernel	427	stops vibration before sleep; same driver as our ROM fallback
+kernel	384	same vibration driver, other chip; conflicts with our ROM fallback
+kernel	376	USB-C dual role and the PHY tables we touch
+kernel	344	memory clock scaling, needed for 120 Hz and power
+os	36	the Pixel 7a thread: FlorencioJP, pgattic, our install report and microphone question
+os	804	slot never marked successful on newer bootloaders; our evidence
+os	829	7a display overlay package
+os	1273	fingerprint: owner's consent before the permanent write
+os	1437	7a fingerprint profile, merges after #1273
+os	1424	Bluetooth RFCOMM missing; our 7a and earbuds can test
+os	1439	RFCOMM; the maintainer leans to #833 instead
+os	833	RFCOMM plus the rule that keeps earbuds on music quality; we run RFCOMM without that rule
+os	1079	Bluetooth address unit; we run its rule
+os	867	power baseline recipe; a 7a row is open
+os	943	power baselines
+os	1012	Wi-Fi stays off after an interrupted sleep
+os	887	gesture: our test report
+os	1150	recent apps: our test report

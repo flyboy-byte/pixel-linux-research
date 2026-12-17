@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Audio chip (AoC) at boot. Same unit and name as omamobile-device-panther's, which the 7a package doesn't ship yet, so
+# omamobile-audio-mics.service finds it. If a start hangs, the next boot leaves the chip off (see the script).
+# Wi-Fi and Bluetooth on the 7a wait for this chip.
+[Unit]
+Description=Boot the AoC audio and sensor DSP (hang-safe)
+After=local-fs.target systemd-modules-load.service
+ConditionPathExists=/sys/bus/platform/devices/181d0000.aoc
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/omamobile-aoc-start
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

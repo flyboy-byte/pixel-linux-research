@@ -12,12 +12,13 @@ Kernel `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`), a local test kern
 |---|---|
 | Screen, touch, GPU (panthor), 60 Hz | Smooth (Logan). 120 Hz not done |
 | USB (charging, network, ssh) | PR #429 tuning. Stalls under a 750 MB copy, cause unknown |
-| Wi-Fi | Restricted 64 MiB pool. 54-94 Mbit/s down. **Started by hand each boot** |
-| Microphones | **Started by hand each boot.** Muffled: little energy above 500 Hz |
+| Wi-Fi | Restricted 64 MiB pool. 54-94 Mbit/s down. Starts at boot, back 5-7 s after sleep |
+| Microphones | Start at boot. Muffled: little energy above 500 Hz |
 | Dictation | Mic key → Omamobile voice bar → Voxtype → Groq + light cleanup. "Works amazing" (Logan). Needs internet, by choice |
 | Bluetooth | Music to JLab earbuds works. Phone pairing drops back to "paired" |
-| Vibration | Built-in ROM buzz, no firmware file |
-| Restart into the bootloader without buttons | After `modprobe nvmem_max77759` |
+| Vibration | Driver with the owner's extracted firmware; a no-firmware fallback is in the kernel |
+| Restart into the bootloader without buttons | Driver loads at boot |
+| Sleep and wake | 13 of 13 timed sleeps (2026-12-16), on the cable |
 | Interface previews | 6 shell PRs + 3 Settings PRs, switchable with `phone preview on/off` |
 
 | Does not work / not tried | Why |
@@ -26,11 +27,10 @@ Kernel `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`), a local test kern
 | Speakers, earpiece | Both amplifiers held muted: no speaker protection yet |
 | Calls, SMS, mobile data | Not started |
 | Camera, fingerprint, GPS, NFC | Not started (fingerprint: nothing that writes RPMB without Logan's yes) |
-| Sleep and wake, battery life | Never tested |
+| Battery life | Never measured |
 | Boot logo | Plymouth runs in text mode (no `splash` on the command line). Parked |
 
-Each boot today: `modprobe nvmem_max77759`, `phone mic on`, `phone wifi on`. Until those run by themselves, the phone needs the
-cable after every boot.
+Nothing has to be typed after a restart (checked 2026-12-16). `phone boot off` undoes that; `phone test` checks it.
 
 ## 2. Our work, by repo
 
@@ -46,12 +46,14 @@ cable after every boot.
 | Kernel, local only | `test/lynx-usbc` | Parked |
 | Omamobile, local only | `test/native-groq` (voice bar knows about remote speech) | Installed by hand over package files. **A package update overwrites it.** PR candidate |
 | Omamobile, local only | `preview/ui`, `test/lynx-tonight-overlays` | Local test builds, not for upstream |
-| This repo (public) | `b72b07a`, `49766ba` | **2 commits not pushed** |
+| This repo (public) | Local commits ahead of GitHub | **Not pushed** |
+
+What to send and what waits: [CONTRIBUTIONS.md](CONTRIBUTIONS.md).
 
 ## 3. Features left, all of them (rough order of value)
 
-1. Start the audio chip and Wi-Fi at boot.
-2. Sleep and wake.
+1. ~~Start the audio chip and Wi-Fi at boot~~ DONE 2026-12-16.
+2. ~~Sleep and wake~~ works on timed tests; battery use is next.
 3. Mic quality (mixer controls first; may need no kernel).
 4. Slot marking (#804; the `devinfo` write is Logan's, after the maintainer agrees).
 5. Speakers with protection.
@@ -68,26 +70,15 @@ cable after every boot.
 16. Upstream: a per-pool swiotlb limit.
 17. Upstream: the fastboot-fix PR and the haptics PR.
 
-## 4. Tests to run
-
-| Test | Why | Needs |
-|---|---|---|
-| Overnight: unplugged, Wi-Fi on, screen off | Battery drain and whether anything dies | Logan unplugs at night; the log in `/var/log/phone-stats.csv` |
-| Sleep and wake, 10 cycles | Decides whether this is a phone | Power button |
-| Wi-Fi for hours, and across sleep | Pool spare is about 10 MiB | Wi-Fi on |
-| Reboot tries | Confirm a normal reboot keeps slot B for 3 boots | 2 reboots |
-| Dictation edge cases | Self-correction, Cancel, switching apps, no network | Logan's voice |
-| Terminal key row in Foot | It should show only in a terminal | Logan |
-| Edge back, shade swipe, Quick Settings, Settings pages | Preview PRs #582 #553 #1444 #1003 #1006 #1007 | Logan |
-| Keyboard size after a reboot | It was found back at 1.9 tonight, cause unknown | 1 reboot |
-| Earbuds call mic (#1079), Pixel 9 file send (#1424) | Upstream asked | Earbuds, Pixel 9 |
+## 4. Tests
+[TESTS.md](TESTS.md): what passed, what Claude runs alone, what needs Logan.
 
 ## 5. Userspace, as we go
 
 - **Dashboard** (Now, Setup, Gestures) is installed. It uses about 230 MB while open.
-- **Duplicate helpers:** after the shell restarts tonight, three `omamobile-osk-watch` and two `omamobile-call-watch` copies run. A reboot clears them; worth reporting upstream if it repeats.
+- **Helpers:** three `omamobile-osk-watch` and two `omamobile-call-watch` run from a clean boot too, so they are not leftovers from a shell restart.
 - **Voxtype on-screen display:** about 230 MB (`qs`). The shell itself is about 720 MB.
-- **Keyboard size:** set back to 1.0 tonight. Find what sets 1.9.
+- **Keyboard size:** our own `keyboard-setup` set 1.9. It now picks the size from the screen driver.
 - **Voice bar patch:** goes when `omamobile-shell` updates. Upstream it, or reapply after updates.
 - **Tokalot:** deleted and out of scope. The Groq key stays in the keyring (`phone-voxtype` reads it).
 

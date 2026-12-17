@@ -17,7 +17,7 @@ Start with [the upstream agent instructions](https://github.com/derekross/omamob
 - [docs/STATUS.md](docs/STATUS.md): current state, next steps and what was sent upstream.
 - [docs/LESSONS.md](docs/LESSONS.md): reusable lessons from real runs, the raw material for the skill.
 - docs/WORKFLOW.md: experiment and contribution procedure.
-- [docs/CONTRIBUTION-PLAN.md](docs/CONTRIBUTION-PLAN.md): Device B's state, who owns what upstream, and the contribution path.
+- [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md): Device B's state, who owns what upstream, and the contribution path.
 - [docs/TOOLING-AND-VERIFICATION.md](docs/TOOLING-AND-VERIFICATION.md): tools to install, what gets built, and the checks before installing.
 - scripts/collect-baseline.sh: local, read-only Linux diagnostic collection.
 - experiments/TEMPLATE.md: reproducible experiment record.

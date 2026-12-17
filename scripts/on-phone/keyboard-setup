@@ -9,6 +9,8 @@ pkg=/usr/share/omamobile/squeekboard/keyboards/terminal
 # squeekboard picks the _wide file when it thinks the screen is wide, so do both
 files=(us.yaml us_wide.yaml)
 scale=sm.puri.Squeekboard
+# Only the plain boot framebuffer hides the screen's real size; with the panel driver (DSI output) the normal size is right
+size=1.9; compgen -G '/sys/class/drm/card*-DSI-*' >/dev/null && size=1.0
 only_keys=
 if [[ ${1:-} == keys ]]; then
   case ${2:-} in
@@ -29,7 +31,7 @@ else
     grep -qE '^ +term-key:.*height: 46' "$tmp" || { rm "$tmp"; echo "$f changed upstream, not touching it"; exit 1; }
     chmod 644 "$tmp"; mv -T "$tmp" "$dir/$f"
   done
-  [[ $only_keys ]] || gsettings set $scale scale-in-vertical-screen-orientation 1.9
+  [[ $only_keys ]] || gsettings set $scale scale-in-vertical-screen-orientation $size
   [[ $only_keys ]] || grep -q '# keyboard-setup: wrap long lines$' "$HOME/.bashrc" || echo 'export SYSTEMD_LESS=FRXMK # keyboard-setup: wrap long lines' >> "$HOME/.bashrc"
 fi
 # squeekboard may be running outside its service; the new one can't start until it is gone

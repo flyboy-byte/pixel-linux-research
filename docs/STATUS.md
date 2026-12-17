@@ -1,12 +1,13 @@
 # Hardware status and game plan
 
-Last updated 2026-12-16 (late night). **Whole picture on one page: [PICTURE.md](PICTURE.md).** **Tonight's steps: [TONIGHT.md](TONIGHT.md). Next kernel list: [NEXT-BUILD.md](NEXT-BUILD.md).** Evidence: [experiment log](../experiments/2026-12-15-device-b-first-install.md).
+Last updated 2026-12-16 (late night). **Whole picture on one page: [PICTURE.md](PICTURE.md).** **Next session: [TONIGHT.md](TONIGHT.md). Tests: [TESTS.md](TESTS.md). Upstream: [CONTRIBUTIONS.md](CONTRIBUTIONS.md). Next kernel list: [NEXT-BUILD.md](NEXT-BUILD.md).** Evidence: [experiment log](../experiments/2026-12-15-device-b-first-install.md).
 Why we are doing this: [GOALS.md](GOALS.md). Lessons to reuse: [LESSONS.md](LESSONS.md).
 
 - **Device A**, Pixel 7 (`panther`): OEM unlocking grayed out. Nothing done on it.
 - **Device B**, Pixel 7a (`lynx`): **daily kernel `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`), slot B.** Works:
   USB, graphics (panthor, 60 Hz), built-in buzz (ROM), microphones (muffled), **Wi-Fi from a 64 MiB restricted pool**,
-  hands-off restart to the bootloader. Each boot: `modprobe nvmem_max77759`, `phone mic on`, `phone wifi on`.
+  hands-off restart to the bootloader, timed sleep and wake (13 of 13). **Starts by itself since 2026-12-16** (`scripts/on-phone/boot/`, upstream's
+  own services adapted); nothing to type after a restart.
   Stock `CP4A.261205.008.B2` on slot A, bootloader `lynx-17.0-16466937` on both slots.
 - **Dictation: native Voxtype + Groq, built by Codex, deployed 2026-12-16** (see `docs/KEYBOARD-ASSESSMENT.md`). Codex had
   it for one stretch only; either agent may work on it after checking the other is not mid-edit.
@@ -25,8 +26,8 @@ Why we are doing this: [GOALS.md](GOALS.md). Lessons to reuse: [LESSONS.md](LESS
 | Bluetooth | Pairs and connects with a Pixel 9 (REPORTED by Logan), then falls back to "paired"; reconnects by itself after a boot. File sharing works from the laptop (RFCOMM module plus `phone-receive`); Pixel 9 and headset calls untested |
 | `tools/phone-smoke` | Required checks pass |
 | Radio backup | 7 partitions, checksums verified, in gitignored `private/`. Never share it |
-| Vibration | Driver runs with the owner's extracted firmware. Built-in-firmware version (no file) compiled, not run |
-| Mic, Wi-Fi, GPU | Kernels compiled and staged 2026-12-16 (`upstream/work/tonight/`). None has booted yet |
+| Vibration | Driver runs with the owner's extracted firmware. The built-in version (no file) buzzed too (2026-12-16) |
+| Mic, Wi-Fi, GPU | All work on `6-pool4m`. FlorencioJP had Wi-Fi, mic and speakers on another 7a before us (omamobile#36) |
 | Marking slot B good | Refused every boot (`devinfo` 3.19; upstream #804), so each boot spends one of 3 tries |
 
 ## Until slot B is marked

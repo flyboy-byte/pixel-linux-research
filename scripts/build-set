@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Build a kernel and its boot images into a new set for `phone flash`. Run on the laptop.
+#   build-set <name> [overlays]     e.g. build-set 7-logo   or   build-set 7-nowifi "torch display aoc"
+# Uses upstream's own builder (bin/omamobile) on the tree named in scripts/devices/<device>.sh. Commit kernel changes first:
+# the commit is part of the kernel's name, and the phone's driver files are found by that name.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+# shellcheck source=devices/lynx.sh
+source "$repo/scripts/devices/${PHONE_DEVICE:-lynx}.sh"
+name=${1:-}; over=${2:-$BUILD_OVERLAYS}
+[[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || { sed -n '2,5p' "$0"; exit 2; }
+[[ ! -e $SETS/$name ]] || { echo "$name exists already; pick a new name"; exit 1; }
+export DEVICE=$PRODUCT KERNEL_BASE=$BUILD_KERNEL_BASE KERNEL_DIR=$BUILD_KERNEL_BASE/linux KERNEL_OUT=$BUILD_KERNEL_BASE/out WORK=$repo/upstream/work TMPDIR=$repo/upstream/work/tmp
+[[ -z $(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no) ]] || { echo "the kernel tree has uncommitted changes; commit them first"; exit 1; }
+conf=$BUILD_ROOT/device/$PRODUCT/device.conf
+git -C "$BUILD_ROOT" diff --quiet -- "$conf" || { echo "$conf is already edited; put it back first"; exit 1; }
+log=$WORK/build-$name.log; mkdir -p "$TMPDIR"; cd "$BUILD_ROOT"
+# the builder reads the overlay list only from device.conf, so it is changed for the length of this build
+trap 'git -C "$BUILD_ROOT" checkout -q -- "$conf"' EXIT
+sed -i "s/^DTB_OVERLAYS=.*/DTB_OVERLAYS=\"$over\"/" "$conf"
+grep -qxF "DTB_OVERLAYS=\"$over\"" "$conf" || { echo "couldn't set the overlays in device.conf"; exit 1; }
+echo "building $(git -C "$KERNEL_DIR" log -1 --format='%h %s'); overlays: $over; log: $log"
+for step in kernel modules images; do
+  echo "$step..."; nice -n 10 bin/omamobile $step >> "$log" 2>&1 || { echo "$step failed:"; tail -15 "$log"; exit 1; }
+done
+rel=$(cat "$KERNEL_OUT/include/config/kernel.release")
+[[ -s $KERNEL_OUT/modules-$rel.tar.zst ]] || { echo "no driver archive for $rel"; exit 1; }
+new=$(mktemp -d "$SETS/.new.XXXX")
+for i in boot init_boot vendor_boot vendor_kernel_boot dtbo; do cp "$KERNEL_OUT/images/$i.img" "$new/"; done
+echo "$rel" > "$new/RELEASE"; { git -C "$KERNEL_DIR" log -1 --format='%H %s'; echo "overlays: $over"; } > "$new/SOURCE"
+chmod 755 "$new"; mv -T "$new" "$SETS/$name"
+(cd "$SETS" && sha256sum "$name"/*.img >> SHA256SUMS)
+echo "ready: phone flash $name   ($rel)"

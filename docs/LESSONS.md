@@ -42,3 +42,10 @@ something that happened on Device B; the [experiment log](../experiments/2026-12
 - **A restricted pool needs room for the driver's largest coherent buffer, not only the firmware loader's.** ath11k's link descriptor banks are 2 MiB. Read the counters in `/sys/kernel/debug/swiotlb/<pool>/` to size the pool; mainline ath11k keeps about 54 MiB resident.
 - **Test a peer's script on the phone before installing it.** A script that passes `bash -n` can still miss its own error text.
 
+
+## Making bring-up permanent (2026-12-16)
+- **Look at the sibling phone's package before writing a boot service.** The Pixel 7 already had hang-safe start scripts for the same audio chip and Wi-Fi slot; ours needed only another driver name and one more step.
+- **Hang-safe start:** write a marker, touch the hardware, remove the marker. A boot that hangs is skipped next time instead of looping.
+- **Check the fallback still works.** The undo kernel's driver files had been cleaned off the phone. `phone flash` now installs them if missing.
+- **A test that can't fail proves nothing.** The "can restart to the bootloader" check matched a folder that is always there.
+- **Timed sleep needs nobody:** `rtcwake` sets the clock alarm, `systemctl suspend` sleeps through the normal path.

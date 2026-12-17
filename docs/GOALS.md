@@ -1,6 +1,6 @@
 # Goals
 
-Last updated 2026-12-15. The goals are Logan's. Everything under "Proposed path" is **PROPOSED (Claude)**, not decided.
+Last updated 2026-12-16. The goals are Logan's. Everything under "Proposed path" is **PROPOSED (Claude)**, not decided.
 Upstream facts were read at omamobile `b101b53` (2026-12-14) and move daily.
 
 ## Goals (Logan, 2026-12-15)
@@ -24,32 +24,33 @@ This is a contributor project as well as a personal install. Log the basics as w
 wrong), write docs a later person can follow, and keep the pieces general enough to become frameworks for other phones.
 The running record is `experiments/2026-12-15-device-b-first-install.md`; reusable lessons move into docs and the skill.
 
-## Progress (2026-12-15)
+## Progress (2026-12-16)
 
-| Goal | Where it stands |
-| --- | --- |
-| 1. Install on my phone | Done: boots, logs in, SSH over USB |
-| 2. Usable, Android apps | Bluetooth audio works. No GPU, built-in sound or Wi-Fi yet, so Android apps wait |
-| 3. Repo and skill | Repo holds the evidence; the skill's raw material is in [LESSONS.md](LESSONS.md) |
-| 4. Contribute | First kernel PR: USB on the 7a. See "Sent upstream" in [STATUS.md](STATUS.md) |
-| 5. Frameworks for more phones | Not started. The first candidates are marked in [LESSONS.md](LESSONS.md) |
-| 6. Research hub | Under way: goals, evidence, lessons and upstream index live here |
+| Goal | Where it stands | Next step that moves it |
+| --- | --- | --- |
+| 1. Install on my phone | **Done.** Starts by itself with screen, GPU, Wi-Fi, microphone, Bluetooth, vibration | Keep it through updates |
+| 2. Usable, Android apps | Online, dictation, sleep and wake (13 of 13 timed). No speakers, calls or camera | One night on battery, then one Android app in Waydroid |
+| 3. Repo and skill | `phone test`, `phone setup`, `phone build` and `phone upstream` make the work repeatable | Put those steps in the skill, then try it in a fresh session |
+| 4. Contribute | PR #429 approved, test reports on #255, #887, #1150, #36, #804 | Fastboot restart PR ([CONTRIBUTIONS.md](CONTRIBUTIONS.md)) |
+| 5. Frameworks for more phones | Device facts now sit in one file, `scripts/devices/lynx.sh` | Only when a second phone or another porter wants it |
+| 6. Research hub | [PICTURE](PICTURE.md), [TESTS](TESTS.md), [CONTRIBUTIONS](CONTRIBUTIONS.md), [UPSTREAM](UPSTREAM.md) | Keep them short and current |
 
 ## Proposed path
 
-| # | Milestone | Done when | Waiting on |
+| # | Milestone | Done when | State |
 | --- | --- | --- | --- |
-| M1 | Omamobile installed on the 7a | It boots from slot B, SSH over USB works, `tools/phone-smoke` passes its required checks, radio backup verified | Build tools, Logan's go to erase |
-| M2 | First contribution | Install report on upstream #36, notes PR opened | M1 |
-| M3 | Bluetooth | A headset pairs and plays, and the result is written up | M1. Headset calls also need RFCOMM in the shared kernel config (#1424, PR #1439 open) |
-| M4 | Skill v1 | A fresh session can build, install and smoke-test from the skill alone | M1, so it records steps that really ran |
-| M5 | Android apps | One app opens on the GPU in Waydroid | 7a GPU support, in review (kernel #202 after #181); about 4 GB free; internet |
-| M6 | More phones | One reusable piece another port uses | M2, and a second phone or a porter who wants it |
+| M1 | Installed on the 7a | Boots from slot B, smoke test passes | Done 2026-12-15 |
+| M2 | First contribution | A PR merged | Approved, waiting for the merge |
+| M3 | Bluetooth | A headset plays, written up | Done for music. Calls wait for omamobile#833 |
+| M4 | Skill v1 | A fresh session can build, install and test from the skill alone | Open |
+| M5 | Android apps | One app opens on the GPU in Waydroid | Nothing blocks it now |
+| M6 | More phones | Another port uses one piece of ours | Open |
+| M7 | A day in the pocket | A full day unplugged, no restart, no cable, no laptop | Open; the night test is its first half |
 
 ## What "usable" can mean on the 7a today
 
 - A pocket Linux computer, not a replacement phone: no calls, texts or mobile data, and emergency calls must not be relied on.
-- Wi-Fi works only on testers' own kernels. Upstream will not ship it until the chip's memory access is confined.
+- Wi-Fi works on our own kernel, with the chip's memory access confined to a pool. Upstream does not ship it for the 7a yet.
 - Android apps run in Waydroid, a container, not an emulator. It is untested on the 7a. Android apps in it do not get the
   phone's own hardware (no cameras, no direct sound device), so features such as Bluetooth have to work in Linux itself.
 

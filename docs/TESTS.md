@@ -1,0 +1,31 @@
+# Test plan for the Pixel 7a
+
+Status: 2026-12-16. Each test has its pass rule written before it runs. Results go here with a date, failures included.
+After every kernel flash or package update: `phone test` (about 10 seconds), then the two marked **again**.
+
+## Passed
+| Test | Pass rule | Result |
+|---|---|---|
+| Cold start, no commands **again** | All of `phone test` ok | PASS 2026-12-16, 2 of 2 (one through the bootloader with no buttons). First one: audio chip at 5.0 s, Wi-Fi interface at 6.8 s |
+| Timed sleep and wake **again** (`phone test sleep 10 30`) | Every cycle sleeps; Wi-Fi within 30 s, audio chip and Bluetooth up | PASS 2026-12-16: 13 of 13 (3 of 20 s, 10 of 30 s), Wi-Fi back in 5-7 s. On the cable, woken by the clock |
+| Microphone after sleep | Records sound | PASS 2026-12-16 (quiet room, level only) |
+| Keyboard size after a restart | 1.0 | PASS 2026-12-16. The 1.9 came from our own `keyboard-setup`; fixed |
+
+## Claude runs these alone
+| Test | Pass rule | Why |
+|---|---|---|
+| 5 restarts in a row | 5 of 5 pass `phone test` | One good start is not proof. Slot tries: reset in the bootloader first |
+| 100 sleeps of 60 s (about 2 h) | 100 of 100; Wi-Fi pool never full | Long-run leaks in Wi-Fi or the audio chip |
+| Wi-Fi load for 1 h | No errors in the kernel log, pool use flat | The pool has about 10 MiB spare |
+| Vibration across sleep, with and without linux-omamobile#427 | No stuck vibration, no driver error | Upstream's patch has never run on a phone |
+
+## Logan is needed
+| Test | Pass rule | Needs |
+|---|---|---|
+| Night, unplugged, auto-sleep on | Phone answers in the morning; drain recorded | One night. Another 7a lost about 500 mA asleep without the panel driver, so any number is useful |
+| Second night, auto-sleep off | Drain recorded | One night. The pair shows what sleep saves |
+| Power baseline, recipe from omamobile#867 | 12 samples, screen off, battery only | About 30 minutes unplugged, then Claude |
+| Power-button sleep, unplugged | Wakes on the first press, 10 of 10 | 5 minutes |
+| Earbuds: music, then dictation | Music stays on music quality | Earbuds |
+| File from the Pixel 9 | Arrives in Downloads | Pixel 9 |
+| Interface previews #582 #553 #1444 #1003 #1006 #1007 | Each does what its PR says | 5 minutes |

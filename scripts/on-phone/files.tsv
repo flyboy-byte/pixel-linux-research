@@ -1,0 +1,26 @@
+# What `phone setup` puts on the phone, as root. source (under scripts/on-phone)	destination	mode
+boot/omamobile-aoc-start	/usr/local/bin/omamobile-aoc-start	755
+boot/omamobile-wifi-start	/usr/local/bin/omamobile-wifi-start	755
+boot/omamobile-wlan-mac	/usr/local/bin/omamobile-wlan-mac	755
+boot/omamobile-aoc.service	/etc/systemd/system/omamobile-aoc.service	644
+boot/omamobile-wifi.service	/etc/systemd/system/omamobile-wifi.service	644
+boot/lynx-audio-bringup.conf	/etc/modprobe.d/lynx-audio-bringup.conf	644
+boot/omamobile-max77759.conf	/etc/modprobe.d/omamobile-max77759.conf	644
+boot/rfcomm.conf	/etc/modules-load.d/rfcomm.conf	644
+boot/80-omamobile-wlan-mac.rules	/etc/udev/rules.d/80-omamobile-wlan-mac.rules	644
+boot/80-omamobile-bt-addr.rules	/etc/udev/rules.d/80-omamobile-bt-addr.rules	644
+lynx-wifi-board.py	/usr/local/lib/lynx-wifi/board.py	644
+phone-mic	/usr/local/bin/phone-mic	755
+phone-wifi	/usr/local/bin/phone-wifi	755
+phone-buzz-builtin	/usr/local/bin/phone-buzz-builtin	755
+phone-stats	/usr/local/bin/phone-stats	755
+phone-stats.service	/etc/systemd/system/phone-stats.service	644
+phone-receive	/usr/local/bin/phone-receive	755
+phone-bringup@.service	/etc/systemd/system/phone-bringup@.service	644
+50-phone-bringup.rules	/etc/polkit-1/rules.d/50-phone-bringup.rules	644
+keyboard-setup	/usr/local/bin/keyboard-setup	755
+dashboard/phone-glance	/usr/local/bin/phone-glance	755
+dashboard/phone-dashboard	/usr/local/bin/phone-dashboard	755
+preview/phone-preview	/usr/local/bin/phone-preview	755
+preview/phone-preview@.service	/etc/systemd/system/phone-preview@.service	644
+phone-sleeptest	/usr/local/bin/phone-sleeptest	755
