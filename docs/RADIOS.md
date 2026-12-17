@@ -47,7 +47,7 @@ say which closed file it needs and fail clearly if it's missing; where a functio
 The aim per function is the smallest closed core with everything around it open and upstreamable.
 
 ## Order, and what each needs from Logan
-1. **Radio backup (any radio work).** Upstream's #1380 names the 7a's radio partitions. A read-only backup comes first; nothing here
+1. **Radio backup: DONE 2026-12-17** (read-only, six partitions, checksums matched twice, kept in `private/radio-backup-lynx/`). Upstream's #1380 names them. Nothing here
    writes them. Needs Logan's yes before the first read.
 2. **Sensors (screen rotation, light).** No SIM, no radio, lowest risk. Test his `sensors` part and upstream's `omamobile-sensors`.
 3. **GPS.** Needs the factory image for the chroot (we have the 7a's firmware extract under `private/`) and a sky view; no SIM.
