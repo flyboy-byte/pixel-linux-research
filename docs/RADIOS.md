@@ -39,8 +39,10 @@ Logan won't buy a SIM, so this stays SIM-less: the aim is a modem that boots and
 | M0.1 partitions unchanged | six radio partitions against the backup | **Pass** (all six identical to the 12-15 backup; none mounted) |
 | M0.2 memory map | reserved regions at e8000000, ea400000, f6200000 | **Pass** (same addresses) |
 | M0.3 modem pins | control lines idle as inputs | **Pass** (gpa0-2/3, gpa8-2/3/4 all inputs, data 0) |
-| M0.4 HSI1 pins | needs an overlay and a reboot | Not run |
-| M2 link only | brings up the PCIe link to the modem (overlay, driver from upstream's modem kernel branch) | Not run. Needs Logan at the phone: a bad link touch has hung the SoC on the 7 Pro (power key fixes it) |
+| M0.4 HSI1 pins | needs an overlay and a reboot | Overlay `modem-link-test` (upstream's, unchanged) flashed as set `10-modem-link`; pin controller status okay |
+| M2.0 bind, read-only | `pcie-gs201-cp` binds the modem's PCIe controller; nothing is driven | **Pass (2026-12-17, kernel `7.3.0-rc6-omamobile-push1-gf5f293f59a1e`, set `10-modem-link`):** "modem PCIe ch0 bring-up: 2 lanes, steps disabled (allow_hw=0)"; PMU 0x3ec0 bit 0 = 0 (PHY isolated); PERST# asserted; faults 0; no link state read |
+| M2.1 modem power only | drives the modem's power pins for about a second, no PCIe, no firmware (`allow_hw=1`) | Not run. Needs Logan at the phone: a stuck link has hung the SoC on the 7 Pro (watchdog, then the power key) |
+| M2.2 link at Gen1 | first controller reads after isolation is released | Not run |
 | M3 boot the modem | stock helpers in a chroot made from the 7a's own factory image | Not run |
 | M4.1 first probe | modem answers, no SIM | Not run |
 Upstream's view (derekross, issue #51, DOCUMENTED): do a physical SIM first, because eSIM adds a separate piece (a profile manager plus a path to the
