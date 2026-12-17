@@ -47,6 +47,23 @@ The running record is `experiments/2026-12-15-device-b-first-install.md`; reusab
 | M6 | More phones | Another port uses one piece of ours | Open |
 | M7 | A day in the pocket | A full day unplugged, no restart, no cable, no laptop | Open; the night test is its first half |
 
+## Usable-phone checkpoints (PROPOSED by Claude, 2026-12-17)
+
+"Usable as a phone" is six checks, each with a test we can run. Rank work by which check it unlocks. Upstream's Pixel 7 Pro (`cheetah`)
+already has the first three working on a Verizon SIM (DOCUMENTED, `device/cheetah/MODEM-PLAN.md`), so for the 7a they are ports, not research.
+| # | Check | The test | 7a state | What blocks it |
+| --- | --- | --- | --- | --- |
+| 1 | Calls | A voice call both ways, with sound | Not started | Modem port (needs [RADIOS.md](RADIOS.md) steps 4-5); a nano-SIM; speaker or earpiece (check 4) |
+| 2 | Texts | Send and receive an SMS | Not started | Same modem stack as 1 |
+| 3 | Mobile data | A web page loads with Wi-Fi off | Not started | Same modem stack as 1 |
+| 4 | Speaker and earpiece | A sound plays out loud, and a call can be heard | Speakers are muted; mic works | Amplifier bring-up; upstream's `omamobile-audio` is the base |
+| 5 | Camera | A photo is taken and saved | Not started | Camera pipeline; FlorencioJP's lab parts exist but are unproven |
+| 6 | A day in the pocket | M7 | Open | Sleep works (13 of 13); battery draw not yet measured |
+Foundations under all six: the display driver (#181, #202, omamobile#829, all waiting on review) and the Wi-Fi memory pool (#255).
+Sensors, GPS and Bluetooth calls are useful but not on this list.
+eSIM: both the 7 Pro and the 7a have a physical nano-SIM tray plus an eSIM. Upstream's modem client talks to the physical slot only;
+its eSIM work (`omamobile-esim` over `lpac`) is early (DOCUMENTED, `device/cheetah/NOTES.md`, 2026-12-07). Use a nano-SIM first.
+
 ## What "usable" can mean on the 7a today
 
 - A pocket Linux computer, not a replacement phone: no calls, texts or mobile data, and emergency calls must not be relied on.
