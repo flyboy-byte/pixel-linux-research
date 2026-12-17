@@ -43,6 +43,9 @@ Logan won't buy a SIM, so this stays SIM-less: the aim is a modem that boots and
 | M2 link only | brings up the PCIe link to the modem (overlay, driver from upstream's modem kernel branch) | Not run. Needs Logan at the phone: a bad link touch has hung the SoC on the 7 Pro (power key fixes it) |
 | M3 boot the modem | stock helpers in a chroot made from the 7a's own factory image | Not run |
 | M4.1 first probe | modem answers, no SIM | Not run |
+Upstream's view (derekross, issue #51, DOCUMENTED): do a physical SIM first, because eSIM adds a separate piece (a profile manager plus a path to the
+eSIM chip) on top of the modem bring-up. The 7 Pro had no SIM for weeks either; "boots and answers with no SIM" was its first milestone, and its
+first lines were cheap prepaid ones (a Tracfone SIM on Verizon). So no-SIM is a normal first stage, and a SIM stays optional for us.
 FlorencioJP's lab has a 7a modem overlay, checked offline only (never run on a phone), so we'd be first to run it.
 
 ## FOSS line: what is closed and what we make open (Logan's rule, 2026-12-17)
