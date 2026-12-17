@@ -7,6 +7,8 @@
 #   phone usage          what is using CPU, memory and disk right now
 #   phone logs           save journal, kernel log and battery history to private/logs/, show what failed
 #  Use
+#   phone pulse          who merged what upstream in the last 30 days (read-only)
+#   phone sensors        install the sensor package and the 7a's registry if missing, then show orientation, light, proximity
 #   phone try <name>     one step: build the kernel tree's current commit into a set, flash it, boot it, run phone test
 #   phone mod <file.c>   rebuild one driver against the running kernel and swap it in, no flash (module name = file name)
 #   phone wake | lock | unlock   unlock reads private/phone-unlock (one line, never committed), or asks for the password
@@ -231,6 +233,31 @@ PY
       r "mkdir -p '${dst%/*}' && cat > '$dst.new' && chmod $mode '$dst.new' && mv '$dst.new' '$dst'" < "$src/$f"; done
     r 'systemctl daemon-reload; udevadm control --reload' </dev/null
     echo "copied ${#diff_[@]} files" ;;
+  pulse)
+    # Who is building what upstream, over the last 30 days. Read-only, uses gh.
+    since=$(date -d '30 days ago' +%F)
+    for rp in omamobile linux-omamobile; do
+      gh pr list -R "derekross/$rp" --state merged --limit 500 --json author,mergedAt,title \
+        --jq --arg since "$since" '[.[]|select(.mergedAt>$since)] | "'"$rp"': \(length) merged in 30 days by \([.[].author.login]|unique|length) people; top: \([.[].author.login]|group_by(.)|map({n:length,a:.[0]})|sort_by(-.n)|.[0:5]|map("\(.a) \(.n)")|join(", "))"' 2>/dev/null \
+        || gh pr list -R "derekross/$rp" --state merged --limit 500 --json author,mergedAt --jq "[.[]|select(.mergedAt>\"$since\")] | \"$rp: \(length) merged in 30 days by \([.[].author.login]|unique|length) people\""
+      gh pr list -R "derekross/$rp" --state open --json number --jq "\"$rp: \(length) open\""
+    done
+    echo "phones with a folder upstream: $(ls "$repo/upstream/omamobile/device" 2>/dev/null | wc -l)  (git -C upstream/omamobile pull first for a fresh count)" ;;
+  sensors)
+    reg=$repo/private/firmware-lynx-cp4a-aoc/usr/share/omamobile/sensors
+    [[ -d $reg/registry ]] || { echo "no registry in private/: extract it from the 7a's own factory image first (docs/RADIOS.md)"; exit 1; }
+    r 'test -f /usr/share/omamobile/sensors/registry/lynx_pvt.reg' </dev/null || tar -C "$repo/private/firmware-lynx-cp4a-aoc" -cf - usr/share/omamobile/sensors | r 'tar -C / -xf -'
+    r 'pacman -Q omamobile-sensors >/dev/null 2>&1 || pacman -S --noconfirm --needed omamobile-sensors >/dev/null 2>&1; systemctl enable --now omamobile-sensor-proxy 2>&1 | tail -1; sleep 6; systemctl is-active omamobile-sensor-proxy' </dev/null
+    r 'python3 - <<E2
+import time
+from gi.repository import Gio,GLib
+b=Gio.bus_get_sync(Gio.BusType.SYSTEM)
+def call(m): return b.call_sync("net.hadess.SensorProxy","/net/hadess/SensorProxy","net.hadess.SensorProxy",m,None,None,0,-1)
+def prop(n): return b.call_sync("net.hadess.SensorProxy","/net/hadess/SensorProxy","org.freedesktop.DBus.Properties","Get",GLib.Variant("(ss)",("net.hadess.SensorProxy",n)),None,0,-1).unpack()[0]
+for c in ("ClaimAccelerometer","ClaimLight","ClaimProximity"): call(c)
+time.sleep(3)
+print("orientation:",prop("AccelerometerOrientation"),"| tilt:",prop("AccelerometerTilt"),"| light: %.0f lux"%prop("LightLevel"),"| something close:",prop("ProximityNear"))
+E2' </dev/null ;;
   boot)
     units=("${BOOT_UNITS[@]}")
     case "${2:-status}" in
