@@ -20,6 +20,9 @@ Rule: the owner of an area goes first; we send what only this phone can show. Ru
 | 4 | Power baseline row for the 7a | Table has no 7a row; the maintainer invites them | After the recipe run in [TESTS.md](TESTS.md) |
 | 5 | Test of #427 (vibration stopped before sleep) | Its author says no phone has booted it | **SENT 2026-12-16:** it fixes a real case. Without it, a vibration playing at sleep gets its stop 5 s after the wake |
 
+## Sent 2026-12-17
+- **linux-omamobile#202, DVFS clocks:** the maintainer asked cx3301J for one boot without the "skip DVFS clocks" commit and five reads. We did it on the 7a (set `7-dvfs-test`, `gf5f293f59a1e`): DECON binds, reads MIF 2028 MHz and DISP 400 MHz, nothing deferred, `clk_acpm` loaded. So the commit's stated reason ("the 7a has no DVFS clocks") looks wrong. Posted as a comment; they decide what to do with the commit.
+
 ## Wait, and why
 | What | Waiting for |
 |---|---|

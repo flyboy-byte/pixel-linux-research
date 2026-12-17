@@ -13,6 +13,8 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 | Microphone after sleep | Records sound | PASS 2026-12-16 (quiet room, level only) |
 | Keyboard size after a restart | 1.0 | PASS 2026-12-16. The 1.9 came from our own `keyboard-setup`; fixed |
 
+| Display without the skip-DVFS commit | `phone test` all ok, DECON binds, nothing deferred | PASS 2026-12-17 (`7-dvfs-test`), posted on #202 |
+
 ## Claude runs these alone
 | Test | Pass rule | Why |
 |---|---|---|
