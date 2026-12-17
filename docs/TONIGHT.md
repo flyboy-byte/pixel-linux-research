@@ -13,7 +13,7 @@ Stop after any line. Say what happened and Claude checks the rest. Details for e
 | 3b | Dashboard > Gestures: try each swipe. Then flip a few switches in Setup | Each does what it says. If one feels wrong, `phone preview off` and compare |
 | 4 | `phone flash 1-fastboot-fix` | Linux comes back, then it reaches the bootloader by itself | **PASSED 2026-12-16: Logan flashed 2-graphics next and it reached the bootloader with no buttons.** |
 | 5 | `phone flash 2-graphics` | Smooth scrolling | **BOOTED 2026-12-16 (`gb2c336a6cf5d`): panthor GPU bound, DSI panel taken over, 1080x2400 at 60 Hz, keyboard back to 1.0. Logan: "it feels awesome". Chromium loaded Google over the USB internet share.**
-| 6 | `phone flash 3-mic`, `phone mic on`, `phone mic test` | "sound came in", then try Tokalot | **PASSED 2026-12-16 (`gd7cca610a381`): audio chip started with `phone mic on`; Logan said "what up my dude" and Groq transcribed exactly that in 1.6 s. Offline (base model) heard "What up my dude?" four times, a repeat loop. The sound is muffled: only 4-7 % of its energy is above 500 Hz (speech: a third or more), so the first clip was unreadable and the second only just worked offline.**
+| 6 | `phone flash 3-mic`, `phone mic on`, `phone mic test` | "sound came in" | **PASSED 2026-12-16 (`gd7cca610a381`): audio chip started with `phone mic on`; Logan said "what up my dude" and Groq transcribed exactly that in 1.6 s. Offline (base model) heard "What up my dude?" four times, a repeat loop. The sound is muffled: only 4-7 % of its energy is above 500 Hz (speech: a third or more), so the first clip was unreadable and the second only just worked offline.**
 | 7 | `phone flash 4-wifi`, `phone mic on`, `phone wifi on` | Networks listed | **WI-FI WORKS 2026-12-16 (first time ever): flashed, `phone mic on`, `phone wifi on`. PCIe link up Gen2 x1, WCN6855 hw2.1 found, firmware loaded, interface `wlp1s0`, a scan lists networks on 2.4 and 5 GHz. Joined Logan's 5 GHz network from the phone: 0 % loss, 26 Mbit/s down and 6 Mbit/s up at -76 dBm, no kernel errors. Not yet: suspend and resume.**
 | 8 | `phone flash 5-wifi-pool`, then the same two commands | Same as 7 |
 
@@ -71,14 +71,13 @@ In order. Stop anywhere, every row stands on its own. Have Claude open on the la
 | 9 | `phone flash 2-graphics` | Desktop comes up, scrolling is smooth | `phone flash 0-undo` |
 | 10 | Play with it. Unplug 30 min again | "After GPU" battery number. Set the keyboard scale back to 1.0 first: this kernel reports the real screen size, so 1.9 will be far too big | |
 
-### Round 2b: the built-in mic, then Tokalot (added 2026-12-16)
+### Round 2b: the built-in mic (added 2026-12-16)
 | | You do | Pass looks like | If not |
 |---|---|---|---|
 | A | `phone internet on`, type the laptop password | "the phone is online" | Offline voice typing still works |
 | B | `phone flash 3-mic` | Desktop comes back, same as after flash 2 | `phone flash 2-graphics` |
 | C | `phone mic on` | A sound card is listed | Claude reads the log. A restart clears it: nothing starts by itself |
 | D | `phone mic test`, talk for 5 seconds | "sound came in" | "silence" means the mic power or the mic list is wrong |
-| E | Tap a text box, hold Mic, talk | Tokalot types it | |
 
 `3-mic` is the graphics kernel plus the 7a startup fixes, the audio chip, sound card and amplifiers in the device tree. Speakers stay muted on purpose.
 After every restart the mic needs `phone mic on` again, until it has proven itself.
@@ -183,14 +182,6 @@ Keyboard is squeekboard. Binder is already in our kernel and upstream ships `oma
 - [ ] KDE Connect or similar: laptop clipboard, notifications, files
 - Voice typing: **phone mic or nothing** (Logan, 2026-12-16). The Mic key no longer uses a headset. It waits for the built-in mic
 - [ ] An app of our own: a "phone status" panel
-- [ ] **Tokalot on the phone.** Tested 2026-12-16: the Linux app (0.24.0) cross-built for `linux-arm64` with no changes, runs from
-      `~/.local/opt/Tokalot` on the 7a, and transcribed a test clip offline, word perfect, in 3.9 s on the CPU (cleanup not tested).
-      Groq works too (2.2 s). Details: `docs/TOKALOT-ON-PHONE.md`. Left to do: the built-in mic, an on-screen talk button in place of Ctrl+Super, typing into apps, a phone-sized window.
-      It's Logan's cousin's project: nothing pushed or posted without Logan's OK.
-
-## Monitoring
-`phone battery`, `phone usage`, `phone logs`. The phone logs battery, heat, load and RAM once a minute to `/var/log/phone-stats.csv`
-(`systemctl disable --now phone-stats` to stop). No clean idle CPU number for before flash 2 yet (the 26% Hyprland reading was a lifetime average from `ps`, taken while screenshotting). UI is about 1.7 GB.
 - [ ] Unplugged for 30 min before and after flash 2, compare mA
 
 ## Other people's PRs we can test on the 7a (found 2026-12-16)

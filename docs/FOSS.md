@@ -11,7 +11,7 @@ Three stages for every feature: **1. works** on our phone by any safe means, **2
 | Fastboot reboot | 1 pending flash | Nothing non-free expected, device tree only | PR after the phone test | The phone test |
 | Display + GPU | 1 pending flash | Mali CSF firmware blob | Someone else's PR (#202); we contribute the test | That firmware's source and redistribution terms |
 | Bluetooth | 2 | Controller firmware from the device | Config change is free (RFCOMM, already proposed upstream in #833 / #1424) | Which firmware files it loads and their terms |
-| Mic key + Tokalot | 1 | Tokalot is MIT, offline model runs locally. **Groq is a paid-or-free-tier cloud service**, optional | Offline by default, Groq as opt-in | Model licence for packaging |
+| Mic key + Voxtype dictation | 1 | Voxtype and the voice bar are open source. **Groq is a paid-or-free-tier cloud service**; Logan chose cloud-only (local models removed 2026-12-16) | Groq, no local model | None for now |
 | Sound card, phone mic first | 0, asked FlorencioJP on omamobile#36 | AoC firmware blob. Speakers also need Cirrus protection firmware and this phone's own calibration; a mic-only version should not | Driver and DT work is free; firmware by extraction | All of it |
 
 Rules: no vendor files in any commit or PR. Say in each PR what non-free pieces it needs at runtime. Keep "it works for me" and "it can ship" as separate claims.

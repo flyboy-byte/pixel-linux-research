@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Touch dashboard for a Linux phone: what it is doing now, and switches for the setup that had only commands."""
+import csv, datetime, glob, os, subprocess, sys, threading
+import gi
+gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk
+
+def read(path, default=""):
+    try:
+        with open(path) as f: return f.read().strip()
+    except OSError: return default
+
+def num(path): 
+    try: return int(read(path))
+    except ValueError: return 0
+
+B = "/sys/class/power_supply/max170xx_battery"
+def zone(name):
+    for z in glob.glob("/sys/class/thermal/thermal_zone*"):
+        if read(z + "/type") == name: return num(z + "/temp") // 1000
+    return 0
+
+def spawn(argv):
+    try: subprocess.Popen(argv, start_new_session=True)
+    except OSError as e: print(e, file=sys.stderr)
+
+def torch(_):
+    on = num("/sys/class/leds/white:torch/brightness") > 0
+    spawn(["brightnessctl", "--device=white:torch", "--quiet", "set", "0" if on else "33%"])
+
+def buzz(_):
+    spawn([sys.executable, "-c", '''
+import fcntl, glob, os, struct, time
+dev = next("/dev/input/" + os.path.basename(e) for d in glob.glob("/sys/class/input/input*")
+           if open(d + "/name").read().strip() == "cs40l26_vibra" for e in glob.glob(d + "/event*"))
+fd = os.open(dev, os.O_RDWR)
+e = bytearray(48)
+struct.pack_into("=HhHHHHH", e, 0, 0x50, -1, 0, 0, 0, 300, 0)
+struct.pack_into("=HH", e, 16, 0xc000, 0xc000)
+fcntl.ioctl(fd, 0x40304580, e)
+i = struct.unpack_from("=h", e, 2)[0]
+os.write(fd, struct.pack("=qqHHi", 0, 0, 0x15, i, 1))
+time.sleep(0.5)
+'''])
+
+HOME = os.path.expanduser("~")
+ENV = dict(os.environ, OMARCHY_PATH=os.environ.get("OMARCHY_PATH", "/usr/share/omarchy"))
+ENV["PATH"] = "/usr/local/bin:/usr/share/omarchy/bin:" + HOME + "/.local/bin:" + ENV.get("PATH", "/usr/bin")
+STATS = "/var/log/phone-stats.csv"
+
+def out(*argv):
+    try: return subprocess.run(argv, capture_output=True, text=True, env=ENV, timeout=20, cwd=HOME).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired): return ""
+
+def unit_on(name): return out("systemctl", "--user", "is-enabled", name) == "enabled"
+def unit_set(name): return lambda on: ["systemctl", "--user", "enable" if on else "disable", "--now", name]
+def has(name): return any(os.access(os.path.join(d, name), os.X_OK) for d in ENV["PATH"].split(":"))
+
+GESTURES = [
+    ("Anywhere", [("Swipe in from the left or right edge", "Back"),
+                  ("Swipe up on the bar at the bottom", "Home"),
+                  ("Swipe up on the bar, then hold still", "Recent apps"),
+                  ("Double tap the bar", "Keyboard, show or hide"),
+                  ("Hold the bar", "Voice typing"),
+                  ("Pull down from the top", "Quick Settings and notifications")]),
+    ("Home screen", [("Swipe up", "All apps"), ("Swipe sideways", "Next page"), ("Hold the search bar", "Voice")]),
+    ("Recent apps", [("Hold a card", "Show two apps together"), ("Swipe sideways", "More apps")]),
+    ("Notifications and menus", [("Swipe a notification sideways", "Dismiss it"), ("Swipe right in a menu", "Back one step")]),
+]
+
+class Graph(Gtk.DrawingArea):
+    """Battery percent over the last day, from the log phone-stats writes."""
+    def __init__(self):
+        super().__init__(content_height=120, hexpand=True, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12)
+        self.points = []; self.set_draw_func(self.draw)
+    def load(self):
+        now = datetime.datetime.now(); pts = []
+        try:
+            with open(STATS) as f:
+                for row in csv.DictReader(f):
+                    try: age = (now - datetime.datetime.strptime(row["time"], "%Y-%m-%d %H:%M:%S")).total_seconds()
+                    except (ValueError, TypeError, KeyError): continue
+                    if 0 <= age <= 86400 and (row.get("percent") or "").isdigit(): pts.append((age, int(row["percent"])))
+        except OSError: pass
+        self.points = pts; self.queue_draw()
+    def draw(self, _area, c, w, h):
+        fg = self.get_color()
+        def ink(alpha): c.set_source_rgba(fg.red, fg.green, fg.blue, alpha)
+        c.set_font_size(11)
+        for pct in (0, 50, 100):
+            y = 8 + (h - 26) * (1 - pct / 100)
+            ink(.15); c.set_line_width(1); c.move_to(32, y); c.line_to(w, y); c.stroke()
+            ink(.6); c.move_to(0, y + 4); c.show_text(str(pct))
+        if not self.points: return
+        span = max(3600, max(a for a, _ in self.points)); last = None
+        ink(.95); c.set_line_width(2)
+        for age, pct in self.points:
+            x, y = 32 + (w - 34) * (1 - age / span), 8 + (h - 26) * (1 - pct / 100)
+            # a gap of more than 5 minutes means the phone was off or asleep
+            if last is None or last - age > 300: c.move_to(x, y)
+            else: c.line_to(x, y)
+            last = age
+        c.stroke(); ink(.6); c.move_to(32, h - 2); c.show_text(f"{span / 3600:.0f} h ago"); c.move_to(w - 24, h - 2); c.show_text("now")
+
+class Dash(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="dev.flyboybyte.PhoneDashboard", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.win = None; self.timers = {}
+    def do_command_line(self, cl):
+        self.activate()
+        for page in ("setup", "gestures"):
+            if "--" + page in cl.get_arguments(): self.stack.set_visible_child_name(page)
+        return 0
+    def do_activate(self):
+        if self.win: return self.win.present()
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        self.win = Adw.ApplicationWindow(application=self, title="Dashboard")
+        self.stack = Adw.ViewStack(vexpand=True)
+        self.stack.add_titled_with_icon(self.now_page(), "now", "Now", "utilities-system-monitor-symbolic")
+        self.stack.add_titled_with_icon(self.setup_page(), "setup", "Setup", "emblem-system-symbolic")
+        self.stack.add_titled_with_icon(self.gestures_page(), "gestures", "Gestures", "input-touchpad-symbolic")
+        bar = Adw.ViewSwitcherBar(stack=self.stack, reveal=True)
+        view = Adw.ToolbarView(content=self.stack); view.add_top_bar(Adw.HeaderBar()); view.add_bottom_bar(bar)
+        self.toasts = Adw.ToastOverlay(child=view); self.win.set_content(self.toasts)
+        self.refresh(); self.graph.load()
+        GLib.timeout_add_seconds(3, self.refresh); GLib.timeout_add_seconds(60, lambda: self.graph.load() or True)
+        self.win.present()
+
+    def scroll(self, box): return Gtk.ScrolledWindow(child=box, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+    def column(self): return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=16, margin_bottom=24, margin_start=14, margin_end=14)
+
+    def now_page(self):
+        box = self.column()
+        grid = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
+        for i, (label, fn) in enumerate([("Torch", torch), ("Buzz", buzz),
+                ("Stay awake", lambda _: spawn(["omarchy-toggle-idle"])),
+                ("Terminal", lambda _: spawn(["foot"]))]):
+            b = Gtk.Button(label=label, height_request=64); b.connect("clicked", fn)
+            grid.attach(b, i % 2, i // 2, 1, 1)
+        box.append(grid)
+        g = Adw.PreferencesGroup(title="Now"); box.append(g)
+        self.rows, self.bars = {}, {}
+        for key in ["Battery", "Heat", "Memory", "Storage", "Up for", "Kernel"]:
+            r = Adw.ActionRow(title=key); r.add_css_class("property")
+            if key in ("Battery", "Memory", "Storage"):
+                bar = Gtk.LevelBar(valign=Gtk.Align.CENTER, width_request=90)
+                for o in ("low", "high", "full"): bar.remove_offset_value(o)
+                r.add_suffix(bar); self.bars[key] = bar
+            g.add(r); self.rows[key] = r
+        self.graph = Graph(); card = Gtk.Box(); card.add_css_class("card"); card.append(self.graph)
+        h = Adw.PreferencesGroup(title="Battery, last day"); h.add(card); box.append(h)
+        p = Adw.PreferencesGroup(title="Busiest, by memory"); box.append(p)
+        self.procs = [Adw.ActionRow() for _ in range(5)]
+        for r in self.procs: p.add(r)
+        return self.scroll(box)
+
+    # --- Setup: each control shows the real state, runs one command, and goes back if that command fails
+    def command(self, argv, done=None):
+        def work():
+            try:
+                r = subprocess.run(argv, capture_output=True, text=True, env=ENV, timeout=90, cwd=HOME)
+                ok, msg = r.returncode == 0, (r.stderr or r.stdout).strip().splitlines()
+            except (OSError, subprocess.TimeoutExpired) as e: ok, msg = False, [str(e)]
+            GLib.idle_add(finish, ok, msg[-1] if msg else "")
+        def finish(ok, msg):
+            if not ok: self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(msg or "That didn't work")[:120], timeout=4))
+            if done: done(ok, msg)
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
+    def switch(self, group, title, subtitle, state, change):
+        row = Adw.SwitchRow(title=title, subtitle=subtitle, active=state()); quiet = [False]; group.add(row)
+        def put(v): quiet[0] = True; row.set_active(v); quiet[0] = False
+        def flipped(*_):
+            if quiet[0]: return
+            want = row.get_active(); cmd = change(want)
+            if cmd is None: return
+            row.set_sensitive(False)
+            self.command(cmd, lambda ok, _m: (row.set_sensitive(True), put(state())))
+        row.connect("notify::active", flipped)
+
+    def slider(self, group, title, lo, hi, step, value, change, fmt):
+        row = Adw.PreferencesRow(activatable=False)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=12, margin_bottom=8, margin_start=12, margin_end=12)
+        top = Gtk.Box(); top.append(Gtk.Label(label=title, xalign=0, hexpand=True)); now = Gtk.Label(label=fmt(value)); now.add_css_class("dim-label"); top.append(now)
+        s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step); s.set_value(value); s.set_draw_value(False); s.set_size_request(-1, 48)
+        def moved(_):
+            v = round(s.get_value() / step) * step; now.set_label(fmt(v))
+            if title in self.timers: GLib.source_remove(self.timers[title])
+            # wait until the finger rests, so a drag is one change and not fifty
+            def apply(): self.timers.pop(title, None); self.command(change(v)); return False
+            self.timers[title] = GLib.timeout_add(350, apply)
+        s.connect("value-changed", moved); box.append(top); box.append(s); row.set_child(box); group.add(row)
+
+    def bring_up(self, group, title, subtitle, what):
+        row = Adw.ActionRow(title=title, subtitle=subtitle); b = Gtk.Button(label="Start", valign=Gtk.Align.CENTER, height_request=44); row.add_suffix(b); group.add(row)
+        def go(_):
+            b.set_sensitive(False); row.set_subtitle("Starting...")
+            def done(ok, _msg):
+                b.set_sensitive(True); said = out(f"/usr/local/bin/phone-{what}", "status").splitlines()
+                row.set_subtitle(GLib.markup_escape_text(said[-1] if said else "") if ok else "Didn't start. This kernel may not have it")
+            self.command(["systemctl", "start", f"phone-bringup@{what}.service"], done)
+        b.connect("clicked", go)
+
+    def gestures_page(self):
+        box = self.column()
+        for title, rows in GESTURES:
+            g = Adw.PreferencesGroup(title=title); box.append(g)
+            for do, get in rows: g.add(Adw.ActionRow(title=get, subtitle=do))
+        return self.scroll(box)
+
+    def setup_page(self):
+        box = self.column()
+        def group(title, about=""): g = Adw.PreferencesGroup(title=title, description=about); box.append(g); return g
+        g = group("Keyboard")
+        key = ("sm.puri.Squeekboard", "scale-in-vertical-screen-orientation")
+        try: size = float(out("gsettings", "get", *key))
+        except ValueError: size = 1.0
+        self.slider(g, "Portrait keyboard size", 0.8, 2.0, 0.1, size, lambda v: ["gsettings", "set", *key, f"{v:.1f}"], lambda v: f"{v:.1f}x")
+        landscape = ("sm.puri.Squeekboard", "scale-in-horizontal-screen-orientation")
+        try: landscape_size = float(out("gsettings", "get", *landscape))
+        except ValueError: landscape_size = 1.0
+        self.slider(g, "Landscape keyboard size", 0.8, 2.0, 0.1, landscape_size, lambda v: ["gsettings", "set", *landscape, f"{v:.1f}"], lambda v: f"{v:.1f}x")
+        self.switch(g, "Big terminal keys", "Taller Esc, Tab, Ctrl, Alt and arrows", lambda: out("keyboard-setup", "keys") == "on",
+                    lambda on: ["keyboard-setup", "keys", "on" if on else "off"])
+        if has("omamobile-voice"):
+            g = group("Dictation", "Use the keyboard’s Mic key or the system Dictation tile. Groq handles speech and light cleanup; an internet connection is required.")
+            row = Adw.ActionRow(title="Voice settings", subtitle="Recording length and the phone’s voice controls")
+            button = Gtk.Button(label="Open", valign=Gtk.Align.CENTER, height_request=44)
+            button.connect("clicked", lambda _b: self.command(["omamobile-voice", "settings"]))
+            row.add_suffix(button); g.add(row)
+        g = group("Look")
+        try: px = int(out("bash", "-c", "omarchy-display-text-size | grep -oE '[0-9]+' | head -1"))
+        except ValueError: px = 12
+        self.slider(g, "Text size", 9, 20, 1, px, lambda v: ["omarchy-display-text-size", str(int(v))], lambda v: f"{int(v)}")
+        themes = out("omarchy-theme-list").splitlines(); cur = out("omarchy-theme-current")
+        if themes:
+            row = Adw.ComboRow(title="Theme", model=Gtk.StringList.new(themes), selected=themes.index(cur) if cur in themes else Gtk.INVALID_LIST_POSITION)
+            row.connect("notify::selected", lambda r, _p: self.command(["omarchy-theme-set", themes[r.get_selected()]]) if r.get_selected() < len(themes) else None); g.add(row)
+        self.switch(g, "Night light", "Warmer colours", lambda: '"enabled":true' in out("omarchy-toggle-nightlight", "--status"), lambda on: ["omarchy-toggle-nightlight"])
+        self.switch(g, "Animations and blur", "Off is faster until graphics support lands",
+                    lambda: subprocess.run(["omarchy-hyprland-toggle-enabled", "no-animations"], env=ENV).returncode != 0, lambda on: ["omarchy-toggle-animations", "on" if on else "off"])
+        g = group("Connections")
+        self.switch(g, "Receive Bluetooth files", "From paired devices only, saved in Downloads", lambda: unit_on("phone-receive.service"), unit_set("phone-receive.service"))
+        self.switch(g, "Stay awake on USB", "While plugged into a computer", lambda: unit_on("usb-stay-awake.service"), unit_set("usb-stay-awake.service"))
+        if has("phone-preview"):
+            g = group("Interface previews", "Changes waiting for review at Omamobile. A newer official release replaces them by itself.")
+            self.switch(g, "Use previews", "The screen blinks while it switches", lambda: out("phone-preview") in ("preview", "mixed"),
+                        lambda on: ["systemctl", "start", f"phone-preview@{'on' if on else 'off'}.service"])
+            more = Adw.ExpanderRow(title="What's in it"); g.add(more)
+            for line in out("phone-preview", "list").splitlines():
+                num, _pkg, what = line.split("\t"); more.add_row(Adw.ActionRow(title=GLib.markup_escape_text(what), subtitle=f"#{num}"))
+        g = group("Try new hardware", "Experimental. Start the microphone first. Each works only on a kernel that has it, and is off again after a restart.")
+        self.bring_up(g, "Microphone", "Not started", "mic"); self.bring_up(g, "Wi-Fi", "Not started", "wifi")
+        return self.scroll(box)
+
+    def refresh(self):
+        if not self.win.is_visible() and self.win.get_realized(): return True
+        pct = num(B + "/capacity"); ma = num(B + "/current_avg") // 1000
+        plug = read("/sys/class/power_supply/max77759-charger/online") == "1"
+        mem = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
+        used, total = (mem["MemTotal"] - mem["MemAvailable"]) / 1048576, mem["MemTotal"] / 1048576
+        st = os.statvfs("/"); size = st.f_blocks * st.f_frsize / 1e9; free = st.f_bavail * st.f_frsize / 1e9
+        up = int(float(read("/proc/uptime", "0").split()[0]))
+        vals = {"Battery": f"{pct}%  ·  {'plugged in' if plug else f'{abs(ma)} mA'}",
+                "Heat": f"battery {num(B + '/temp') // 10}°  ·  CPU {zone('big-thermal')}°  ·  GPU {zone('gpu-thermal')}°",
+                "Memory": f"{used:.1f} of {total:.1f} GB", "Storage": f"{free:.0f} GB free",
+                "Up for": f"{up // 3600} h {up % 3600 // 60} min", "Kernel": os.uname().release}
+        for k, v in vals.items(): self.rows[k].set_subtitle(v)
+        self.bars["Battery"].set_value(pct / 100)
+        self.bars["Memory"].set_value(used / total)
+        self.bars["Storage"].set_value(1 - free / size)
+        out = subprocess.run(["ps", "-eo", "rss=,comm=", "--sort=-rss"], capture_output=True, text=True).stdout
+        for r, line in zip(self.procs, out.splitlines()):
+            rss, name = line.split(None, 1)
+            r.set_title(GLib.markup_escape_text(name)); r.set_subtitle(f"{int(rss) // 1024} MB")
+        return True
+
+sys.exit(Dash().run(sys.argv))

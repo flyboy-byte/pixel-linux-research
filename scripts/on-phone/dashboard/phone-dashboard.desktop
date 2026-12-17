@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Dashboard
+Comment=Battery, heat, memory and quick buttons
+Exec=/usr/local/bin/phone-dashboard
+Icon=utilities-system-monitor
+Categories=System;Monitor;

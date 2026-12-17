@@ -11,3 +11,4 @@ baseline*.txt
 *.key
 *.pem
 upstream/
+__pycache__/

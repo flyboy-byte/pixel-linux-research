@@ -1,0 +1,9 @@
+#!/bin/sh
+# One line for the home screen widget: percent plugged mA battC cpuC ramUsedGB ramTotalGB
+b=/sys/class/power_supply/max170xx_battery
+cpu=0
+for z in /sys/class/thermal/thermal_zone*; do
+  [ "$(cat $z/type)" = big-thermal ] && { cpu=$(( $(cat $z/temp) / 1000 )); break; }
+done
+ram=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{printf "%.1f %.1f", (t-a)/1048576, t/1048576}' /proc/meminfo)
+echo "$(cat $b/capacity) $(cat /sys/class/power_supply/max77759-charger/online) $(( $(cat $b/current_avg) / 1000 )) $(( $(cat $b/temp) / 10 )) $cpu $ram"

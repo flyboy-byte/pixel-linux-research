@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Start native Voxtype with the existing Tokalot Groq key; no keys in argv/config.
+
+Credentials are fetched only when starting the approved service. The cleanup key
+file lives in its systemd RuntimeDirectory and is removed when the service stops.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+def groq_key(config):
+    # The key stays in the login keyring under Tokalot's attributes, so it outlives the Tokalot app.
+    try:
+        r = subprocess.run(["secret-tool", "lookup", "application", "tokalot", "service", "groq"],
+                           capture_output=True, text=True, timeout=8)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.rstrip("\r\n")
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        value = json.loads((config / "Tokalot" / "keys.json").read_text()).get("groq", "")
+        if value:
+            return value
+    except (OSError, ValueError):
+        pass
+    raise ValueError("Groq key unavailable. Unlock your login keyring.")
+
+
+def main():
+    os.umask(0o077)
+    config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    key = groq_key(config)
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "phone-native-dictation"
+    runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = runtime / "groq.key"
+    path.write_text(key)
+    path.chmod(0o600)
+    env = dict(os.environ, VOXTYPE_WHISPER_API_KEY=key, VOXTYPE_POST_PROCESS_API_KEY_FILE=str(path))
+    os.execvpe("voxtype", ["voxtype", "--no-hotkey", "--tray=false", "daemon"], env)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        # Don't include exceptions that might contain a credential or private path.
+        print("Native dictation couldn't start. Unlock the login keyring and check the Groq key is stored.", file=sys.stderr)
+        sys.exit(1)

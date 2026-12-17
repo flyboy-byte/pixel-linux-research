@@ -14,7 +14,7 @@ nothing posted or pushed until I say. Lead with anything that should stop tonigh
 2. `docs/TONIGHT.md`: what Logan will actually do tonight.
 3. `scripts/phone` (the `flash` case) and `upstream/work/tonight/`.
 4. `docs/STATUS.md`, `experiments/2026-12-15-device-b-first-install.md`: state and running log.
-5. `docs/FOSS.md`, `docs/TOKALOT-ON-PHONE.md`, `skills/mobile-linux/`.
+5. `docs/FOSS.md`, `skills/mobile-linux/`.
 
 ## Priority 1: before anything is flashed
 

@@ -188,7 +188,7 @@ m = x.mean(axis=1)[:: sr // 16000][: int(len(x) / sr * 16000)]   # plain decimat
 out = wave.open(sys.argv[2], "wb"); out.setnchannels(1); out.setsampwidth(2); out.setframerate(16000)
 out.writeframes((np.clip(m, -1, 1) * 32767).astype("<i2").tobytes()); out.close()
 p = np.abs(m).max()
-print(f"{len(m) / 16000:.1f} s saved for Tokalot:", "silence" if p < 0.001 else "sound came in")
+print(f"{len(m) / 16000:.1f} s saved:", "silence" if p < 0.001 else "sound came in")
 PY
         rm -f "$out.raw"
         echo "$out" ;;

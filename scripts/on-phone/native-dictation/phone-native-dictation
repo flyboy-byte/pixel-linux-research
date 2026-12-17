@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Configure native Voxtype/Groq after device installation is approved.
+
+preview: print planned settings, no device writes, credentials, or network calls.
+apply: stage config using Voxtype's setter, validate it, then install config and
+       a user service drop-in. Does NOT start services or reload the interface.
+undo: restore files from this tool's last apply. Does NOT start/stop services.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+
+HERE = Path(__file__).resolve().parent
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", str(HOME / ".config")))
+STATE = Path(os.environ.get("XDG_STATE_HOME", str(HOME / ".local/state"))) / "phone-native-dictation"
+
+
+def values(prompt, words=()):
+    if words:
+        prompt += "\nWhen a dictated name or term matches, use its supplied spelling: " + ", ".join(words) + "."
+    settings = {
+        "whisper.mode": "remote",
+        "whisper.remote_endpoint": "https://api.groq.com/openai/v1",
+        "whisper.remote_model": "whisper-large-v3-turbo",
+        "whisper.remote_timeout_secs": "30",
+        "whisper.streaming": "false",
+        "whisper.eager_processing": "false",
+        "hotkey.enabled": "false",
+        "audio.device": "default",
+        "audio.max_duration_secs": "300",
+        "audio.feedback.enabled": "false",
+        "state_file": "auto",
+        "output.auto_submit": "false",
+        "text.smart_auto_submit": "false",
+        "output.post_process.backend": "openai",
+        "output.post_process.url": "https://api.groq.com/openai/v1",
+        "output.post_process.model": "openai/gpt-oss-20b",
+        "output.post_process.prompt": prompt.strip(),
+        "output.post_process.timeout_ms": "10000",
+        "output.post_process.edit_list": "false",
+        "output.post_process.fallback_on_empty": "true",
+        "text.lard_disfluency": "false",
+    }
+    if words:
+        settings["whisper.initial_prompt"] = ("Names and terms: " + ", ".join(words))[:800]
+    return settings
+
+
+def checked(args):
+    r = subprocess.run(args, capture_output=True, text=True, timeout=15)
+    if r.returncode:
+        # Config parsers may echo values. Never relay their stderr or credentials.
+        raise ValueError("Voxtype rejected a setting or backend validation. Existing config was not replaced.")
+
+
+def staged_config(source, dest, settings):
+    shutil.copyfile(source, dest) if source.exists() else dest.write_text("")
+    # The key comes only from the launcher, never a stale inline secret.
+    checked(["voxtype", "-c", str(dest), "config", "unset", "whisper.remote_api_key"])
+    for key, value in settings.items():
+        checked(["voxtype", "-c", str(dest), "config", "set", key, value])
+    # Select Whisper last: its remote backend is configured before model validation.
+    checked(["voxtype", "-c", str(dest), "config", "set", "engine", "whisper"])
+    parsed = tomllib.loads(dest.read_text())
+    if parsed["whisper"].get("mode", parsed["whisper"].get("backend")) != "remote" or parsed["output"]["post_process"]["backend"] != "openai":
+        raise ValueError("Remote dictation configuration did not validate.")
+    checked(["voxtype", "-c", str(dest), "config", "validate-selection"])
+
+
+def snapshot(path):
+    if path.is_symlink():
+        return {"link": os.readlink(path)}
+    if path.exists():
+        return {"data": base64.b64encode(path.read_bytes()).decode(), "mode": path.stat().st_mode & 0o777}
+    return {}
+
+
+def replace(path, content, mode=0o600):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".native-groq-new")
+    tmp.write_bytes(content)
+    tmp.chmod(mode)
+    tmp.replace(path)
+
+
+def restore(manifest):
+    for name, before in manifest.items():
+        path = Path(name)
+        if "link" in before:
+            path.unlink(missing_ok=True)
+            path.symlink_to(before["link"])
+        elif "data" in before:
+            replace(path, base64.b64decode(before["data"]), before["mode"])
+        else:
+            path.unlink(missing_ok=True)
+
+
+def apply():
+    if Path("/sys/firmware/devicetree/base/model").read_text().strip("\0") != "Google Pixel 7a":
+        raise ValueError("Wrong device. This attended setup is for Device B, Pixel 7a only.")
+    for unit in ("phone-dictate-rec", "phone-dictate-transcribe"):
+        if subprocess.run(["systemctl", "--user", "-q", "is-active", unit], capture_output=True).returncode == 0:
+            raise ValueError("Dictation is active. Finish it before switching backends.")
+    prompt = (HERE / "cleanup-prompt.txt").read_text()
+    tokalot = CONFIG / "Tokalot/settings.json"
+    words = json.loads(tokalot.read_text()).get("words", []) if tokalot.exists() else []
+    settings = values(prompt, [str(w) for w in words if str(w).strip()])
+    config = CONFIG / "voxtype/config.toml"
+    dropin = CONFIG / "systemd/user/voxtype.service.d/native-groq.conf"
+    launcher = HOME / ".local/bin/phone-voxtype"
+    autostart = CONFIG / "hypr/autostart.lua"
+    voice = CONFIG / "omamobile/voice.json"
+    paths = [config, dropin, launcher, autostart, voice]
+    with tempfile.TemporaryDirectory(prefix="native-groq-") as tmp:
+        staged = Path(tmp) / "config.toml"
+        staged_config(config, staged, settings)
+        manifest = {str(path): snapshot(path) for path in paths}
+        STATE.mkdir(parents=True, exist_ok=True)
+        backup = STATE / ("backup-" + str(time.time_ns()) + ".json")
+        replace(backup, json.dumps(manifest).encode())
+        replace(STATE / "last-backup", str(backup).encode())
+        try:
+            replace(config, staged.read_bytes())
+            replace(launcher, (HERE / "phone-voxtype").read_bytes(), 0o700)
+            replace(dropin, b"[Service]\nExecStart=\nExecStart=%h/.local/bin/phone-voxtype\nRuntimeDirectory=phone-native-dictation\nRuntimeDirectoryMode=0700\nUMask=0077\n")
+            text = autostart.read_text()
+            # Remove only our keyboard override; native phone.lua supplies Mic bindings.
+            replace(autostart, ("\n".join(line for line in text.splitlines() if not line.endswith("-- phone-dictate")) + "\n").encode())
+            options = json.loads(voice.read_text()) if voice.exists() else {}
+            options["livePreview"] = False  # Native preview uses a local model, not Groq.
+            replace(voice, json.dumps(options, indent=2).encode())
+        except Exception:
+            restore(manifest)
+            raise
+    print("Native Groq configuration prepared. Services and interface were NOT restarted.")
+    print("Backup saved. Apply the reviewed remote-voice UI patch before enabling the service.")
+
+
+def main():
+    os.umask(0o077)
+    command = sys.argv[1] if len(sys.argv) == 2 else "preview"
+    if command == "preview":
+        print(json.dumps(values((HERE / "cleanup-prompt.txt").read_text()), indent=2))
+        print("Key: existing Tokalot Groq login-keyring entry; runtime-only file for cleanup.")
+    elif command == "apply":
+        apply()
+    elif command == "undo":
+        backup = Path((STATE / "last-backup").read_text())
+        restore(json.loads(backup.read_text()))
+        print("Previous files restored. Services/interface have NOT been restarted.")
+    else:
+        raise ValueError("Use preview, apply or undo.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print(str(error) if isinstance(error, ValueError) else "Native dictation setup failed; no service was started.", file=sys.stderr)
+        sys.exit(1)
