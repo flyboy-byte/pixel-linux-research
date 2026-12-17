@@ -7,7 +7,9 @@
 #   phone usage          what is using CPU, memory and disk right now
 #   phone logs           save journal, kernel log and battery history to private/logs/, show what failed
 #  Use
-#   phone wake | lock | unlock   unlock asks for the phone's password here and types it; nothing is stored
+#   phone try <name>     one step: build the kernel tree's current commit into a set, flash it, boot it, run phone test
+#   phone mod <file.c>   rebuild one driver against the running kernel and swap it in, no flash (module name = file name)
+#   phone wake | lock | unlock   unlock reads private/phone-unlock (one line, never committed), or asks for the password
 #   phone run <cmd...>   run a command as the phone user, inside its session
 #   phone ssh            root shell
 #   phone claude         Claude Code on the phone, in this terminal, using this laptop's internet (no sudo)
@@ -136,9 +138,10 @@ case "${1:-status}" in
   lock)   u omarchy-system-lock </dev/null ;;
   unlock)
     locked || { echo "already unlocked"; exit 0; }
-    read -rsp "Phone password: " pw; echo
-    u omarchy-system-wake </dev/null || true
-    printf '%s' "$pw" | u wtype -
+    if [[ -r $repo/private/phone-unlock ]]; then IFS= read -r pw < "$repo/private/phone-unlock"; else read -rsp "Phone password: " pw; echo; fi
+    u omarchy-system-wake </dev/null || true; sleep 1
+    # the lock screen drops keys typed fast: one dot for four digits. A pause between keys fixes it.
+    printf '%s' "$pw" | u wtype -d 300 -
     unset pw
     u wtype -k Return </dev/null
     sleep 2
@@ -205,7 +208,9 @@ PY
     for _ in $(seq 1 60); do
       if out=$(timeout 10 ssh "${O[@]}" -o BatchMode=yes -o ConnectTimeout=2 "$HOST" 'uname -r' 2>/dev/null </dev/null); then
         echo "Linux is up: $out"; printf '%s\t%s\t%s\n' "$(date -Is)" "$set_" "$out" >> "$repo/private/flash-history.tsv"
-        after_flash; echo "check it with: phone test"; exit 0
+        after_flash
+        [[ -n ${PHONE_NO_TEST:-} ]] || { echo "waiting for the boot to settle, then phone test"; sleep 25; "$0" test || true; }
+        exit 0
       fi
       sleep 2
     done
@@ -234,6 +239,23 @@ PY
       status) r "for u in ${units[*]}; do echo \"\$u: \$(systemctl is-enabled \$u 2>/dev/null), \$(systemctl is-active \$u)\"; done; ls /var/lib/omamobile/*-started 2>/dev/null | sed 's/^/unfinished start, skipped until --retry: /'" </dev/null || true ;;
       *) echo "usage: phone boot status|on|off"; exit 2 ;;
     esac ;;
+  try)
+    [[ -n ${2:-} ]] || { echo "usage: phone try <new-set-name> [overlays]   (commit the kernel change first)"; exit 2; }
+    "$repo/scripts/build-set" "${@:2}" && exec "$0" flash "$2" ;;
+  mod)
+    src=${2:-}; [[ -f $src && $src == *.c ]] || { echo "usage: phone mod <driver.c>   (the module is named after the file)"; exit 2; }
+    name=$(basename "$src" .c); mname=${name//-/_}; out=$BUILD_KERNEL_BASE/out
+    [[ $(< "$out/include/config/kernel.release") == "$(r uname -r </dev/null)" ]] || { echo "STOP: the build tree is a different kernel from the one running; flash the one you built, or rebuild"; exit 1; }
+    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT; cp "$src" "$d/$name.c"; echo "obj-m := $name.o" > "$d/Makefile"
+    make -C "$BUILD_KERNEL_BASE/linux" O="$out" ARCH=arm64 LLVM=1 M="$d" modules 2>&1 | grep -E "error|warning: (unused|incompatible|implicit)" || true
+    [[ -f $d/$name.ko ]] || { echo "the build failed"; exit 1; }
+    r "mkdir -p /root/mods && cat > /root/mods/$name.ko" < "$d/$name.ko"
+    want=$(sha256sum < "$d/$name.ko" | cut -d' ' -f1)
+    [[ $(r "sha256sum < /root/mods/$name.ko" </dev/null | cut -d' ' -f1) == "$want" ]] || { echo "STOP: the copy on the phone doesn't match; nothing was removed"; exit 1; }
+    # if the new one won't load, the packaged one is put back at once
+    r "rmmod $mname 2>&1 || { echo 'not loaded, or in use'; exit 1; }
+       if insmod /root/mods/$name.ko; then echo 'swapped in: $mname (a restart, or modprobe -r $mname; modprobe $mname, brings the packaged one back)'
+       else echo 'the new one would not load; putting the packaged one back'; modprobe $mname; exit 1; fi" </dev/null ;;
   battery)
     ssh "${O[@]}" "$HOST" 'b='"$BATTERY"'
       f=$(cat $b/charge_full); d=$(cat $b/charge_full_design)

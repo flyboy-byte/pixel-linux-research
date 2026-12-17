@@ -1,7 +1,7 @@
 # Hardware status and game plan
 
 Last updated 2026-12-16 (late night). **Whole picture on one page: [PICTURE.md](PICTURE.md).** **Next session: [TONIGHT.md](TONIGHT.md). Tests: [TESTS.md](TESTS.md). Upstream: [CONTRIBUTIONS.md](CONTRIBUTIONS.md). Next kernel list: [NEXT-BUILD.md](NEXT-BUILD.md).** Evidence: [experiment log](../experiments/2026-12-15-device-b-first-install.md).
-Why we are doing this: [GOALS.md](GOALS.md). Lessons to reuse: [LESSONS.md](LESSONS.md).
+Daily commands: [DEV-LOOP.md](DEV-LOOP.md). Why we are doing this: [GOALS.md](GOALS.md). Lessons to reuse: [LESSONS.md](LESSONS.md).
 
 - **Device A**, Pixel 7 (`panther`): OEM unlocking grayed out. Nothing done on it.
 - **Device B**, Pixel 7a (`lynx`): **daily kernel `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`), slot B.** Works:
