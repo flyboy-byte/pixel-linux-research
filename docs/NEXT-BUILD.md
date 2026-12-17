@@ -1,7 +1,7 @@
 # Next build: what goes into the next kernel and boot images
 
 Status 2026-12-16 (23:00): **no new build is needed now.** Item 1 runs as `6-pool4m`, and start-up, sleep, haptics and Bluetooth needed no
-kernel change. Build the next one when one of these happens: #255 gets an answer on the segment size, #181/#202 land, or the logo is
+kernel change. Build the next one when one of these happens: #255 gets an answer on the segment size, #181/#202 or #427 (vibration stopped before sleep) land, or the logo is
 wanted. Command: `phone build 7-<name>` (needs the kernel change committed first; trial run passed 2026-12-16), then `phone flash 7-<name>`.
 One build, flashed once, is the aim, so add items here instead of building one at a time. Each item says what proves it.
 

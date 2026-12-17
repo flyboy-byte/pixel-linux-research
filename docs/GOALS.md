@@ -31,7 +31,7 @@ The running record is `experiments/2026-12-15-device-b-first-install.md`; reusab
 | 1. Install on my phone | **Done.** Starts by itself with screen, GPU, Wi-Fi, microphone, Bluetooth, vibration | Keep it through updates |
 | 2. Usable, Android apps | Online, dictation, sleep and wake (13 of 13 timed). No speakers, calls or camera | One night on battery, then one Android app in Waydroid |
 | 3. Repo and skill | `phone test`, `phone setup`, `phone build` and `phone upstream` make the work repeatable | Put those steps in the skill, then try it in a fresh session |
-| 4. Contribute | PR #429 approved, test reports on #255, #887, #1150, #36, #804 | Fastboot restart PR ([CONTRIBUTIONS.md](CONTRIBUTIONS.md)) |
+| 4. Contribute | PR #429 approved, PR #434 open, test reports on #255, #427, #887, #1150, #36, #804 | Answer reviews; then the 7a power baseline ([CONTRIBUTIONS.md](CONTRIBUTIONS.md)) |
 | 5. Frameworks for more phones | Device facts now sit in one file, `scripts/devices/lynx.sh` | Only when a second phone or another porter wants it |
 | 6. Research hub | [PICTURE](PICTURE.md), [TESTS](TESTS.md), [CONTRIBUTIONS](CONTRIBUTIONS.md), [UPSTREAM](UPSTREAM.md) | Keep them short and current |
 

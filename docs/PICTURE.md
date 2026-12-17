@@ -40,7 +40,7 @@ Nothing has to be typed after a restart (checked 2026-12-16). `phone boot off` u
 | linux-omamobile #255 | latentoperator's lynx Wi-Fi node | Our pool test report posted 2026-12-16 |
 | omamobile #887, #1150 | Home swipe, recents | Short 7a reports posted 2026-12-16 |
 | omamobile #36, #804 | Lynx port thread, slot marking | Commented earlier; #804 blocks slot marking |
-| Kernel, local only | `omamobile-gs201-lynx-reboot-mode` (fastboot fix) | Proven on the phone. **PR candidate; Logan signs** |
+| Kernel, local only | `omamobile-gs201-lynx-reboot-mode` (fastboot fix) | **PR #434, open**; package half ready |
 | Kernel, local only | `test/lynx-haptics-rom` (ROM buzz fallback) | Proven on the phone. **PR candidate; Logan signs** |
 | Kernel, local only | `test/lynx-next` (`IO_TLB_SEGSIZE` 2048, 64 MiB pool) | Bench change. Upstream form = per-pool limit, not written |
 | Kernel, local only | `test/lynx-usbc` | Parked |
@@ -68,7 +68,7 @@ What to send and what waits: [CONTRIBUTIONS.md](CONTRIBUTIONS.md).
 14. Bluetooth phone pairing that stays connected.
 15. USB-C host (parked).
 16. Upstream: a per-pool swiotlb limit.
-17. Upstream: the fastboot-fix PR and the haptics PR.
+17. Upstream: the haptics fallback, after #427 and #384.
 
 ## 4. Tests
 [TESTS.md](TESTS.md): what passed, what Claude runs alone, what needs Logan.

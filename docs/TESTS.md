@@ -8,6 +8,8 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 |---|---|---|
 | Cold start, no commands **again** | All of `phone test` ok | PASS 2026-12-16, 2 of 2 (one through the bootloader with no buttons). First one: audio chip at 5.0 s, Wi-Fi interface at 6.8 s |
 | Timed sleep and wake **again** (`phone test sleep 10 30`) | Every cycle sleeps; Wi-Fi within 30 s, audio chip and Bluetooth up | PASS 2026-12-16: 13 of 13 (3 of 20 s, 10 of 30 s), Wi-Fi back in 5-7 s. On the cable, woken by the clock |
+| Restart to the bootloader, driver on and off | On reaches it, off does not | PASS 2026-12-16: on 2 of 2, off goes back to Linux, one kernel |
+| Vibration across sleep, with linux-omamobile#427 | Stop sent before sleep, nothing after the wake | PASS 2026-12-16. Our daily kernel lacks #427 and fails this; take it when it merges |
 | Microphone after sleep | Records sound | PASS 2026-12-16 (quiet room, level only) |
 | Keyboard size after a restart | 1.0 | PASS 2026-12-16. The 1.9 came from our own `keyboard-setup`; fixed |
 
@@ -17,7 +19,6 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 | 5 restarts in a row | 5 of 5 pass `phone test` | One good start is not proof. Slot tries: reset in the bootloader first |
 | 100 sleeps of 60 s (about 2 h) | 100 of 100; Wi-Fi pool never full | Long-run leaks in Wi-Fi or the audio chip |
 | Wi-Fi load for 1 h | No errors in the kernel log, pool use flat | The pool has about 10 MiB spare |
-| Vibration across sleep, with and without linux-omamobile#427 | No stuck vibration, no driver error | Upstream's patch has never run on a phone |
 
 ## Logan is needed
 | Test | Pass rule | Needs |

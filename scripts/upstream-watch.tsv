@@ -1,5 +1,6 @@
 # repo (os = omamobile, kernel = linux-omamobile)	number	why we watch it
 kernel	429	our PR: 7a USB tuning, approved, waits for CI and the merge
+kernel	434	our PR: fastboot restart on the 7a; when merged, open the package PR
 kernel	255	7a Wi-Fi: our pool report; the maintainer's answer decides the segment limit and who sends what
 kernel	251	7a Wi-Fi series
 kernel	252	7a Wi-Fi series
