@@ -62,7 +62,7 @@ already has the first three working on a Verizon SIM (DOCUMENTED, `device/cheeta
 Foundations under all six: the display driver (#181, #202, omamobile#829, all waiting on review) and the Wi-Fi memory pool (#255).
 Sensors, GPS and Bluetooth calls are useful but not on this list.
 eSIM: both the 7 Pro and the 7a have a physical nano-SIM tray plus an eSIM. Upstream's modem client talks to the physical slot only;
-its eSIM work (`omamobile-esim` over `lpac`) is early (DOCUMENTED, `device/cheetah/NOTES.md`, 2026-12-07). Use a nano-SIM first.
+its eSIM work (`omamobile-esim` over `lpac`) is early (DOCUMENTED, `device/cheetah/NOTES.md`, 2026-12-07). Logan won't buy a SIM (2026-12-17): go SIM-less first (modem boots and answers, no calls); eSIM only if that shows promise.
 
 ## What "usable" can mean on the 7a today
 

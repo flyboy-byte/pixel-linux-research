@@ -31,6 +31,20 @@ His branch has parts for modem, GPS, NFC, sensors and camera on a 7a, built as o
 shows GPU, buttons, torch, battery, USB, charging, vibration and 39 sensor entries checked on his phone; modem, GPS, NFC and camera
 are not in that table. So: the pieces are started, none is proven.
 
+## Modem on the 7a, no SIM: where we are (2026-12-17)
+Same modem chip (Samsung S5300) and same control pins as the 7 Pro (MEASURED: pins and reserved memory match upstream's M0 expectations).
+Logan won't buy a SIM, so this stays SIM-less: the aim is a modem that boots and answers, not calls.
+| Upstream stage | What it does | 7a result |
+|---|---|---|
+| M0.1 partitions unchanged | six radio partitions against the backup | **Pass** (all six identical to the 12-15 backup; none mounted) |
+| M0.2 memory map | reserved regions at e8000000, ea400000, f6200000 | **Pass** (same addresses) |
+| M0.3 modem pins | control lines idle as inputs | **Pass** (gpa0-2/3, gpa8-2/3/4 all inputs, data 0) |
+| M0.4 HSI1 pins | needs an overlay and a reboot | Not run |
+| M2 link only | brings up the PCIe link to the modem (overlay, driver from upstream's modem kernel branch) | Not run. Needs Logan at the phone: a bad link touch has hung the SoC on the 7 Pro (power key fixes it) |
+| M3 boot the modem | stock helpers in a chroot made from the 7a's own factory image | Not run |
+| M4.1 first probe | modem answers, no SIM | Not run |
+FlorencioJP's lab has a 7a modem overlay, checked offline only (never run on a phone), so we'd be first to run it.
+
 ## FOSS line: what is closed and what we make open (Logan's rule, 2026-12-17)
 We can't replace signed firmware, and nobody here is trying to. The work is the open layer around it: kernel drivers, wrappers, packages,
 and a clear map of what stays closed. Tags: DOCUMENTED = upstream's files say so; INFERRED = from how it's built, not checked on the 7a.
@@ -47,7 +61,7 @@ say which closed file it needs and fail clearly if it's missing; where a functio
 Everything we write is FOSS and goes upstream. The aim per function is the smallest closed core with everything around it open.
 
 ## Order, and what each needs from Logan
-1. **Radio backup: DONE 2026-12-17** (read-only, six partitions, checksums matched twice, kept in `private/radio-backup-lynx/`). Upstream's #1380 names them.
+1. **Radio backup: DONE 2026-12-17** (read-only, six partitions, checksums matched twice, kept in `private/nv-backup-lynx-2026-12-15-a/`). Upstream's #1380 names them.
    Nothing here writes them.
 2. **Sensors (screen rotation, light).** No SIM, no radio, lowest risk. Test his `sensors` part and upstream's `omamobile-sensors`.
 3. **GPS.** Needs the factory image for the chroot (we have the 7a's firmware extract under `private/`) and a sky view; no SIM.
