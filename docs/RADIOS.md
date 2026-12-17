@@ -48,7 +48,7 @@ The aim per function is the smallest closed core with everything around it open 
 
 ## Order, and what each needs from Logan
 1. **Radio backup: DONE 2026-12-17** (read-only, six partitions, checksums matched twice, kept in `private/radio-backup-lynx/`). Upstream's #1380 names them. Nothing here
-   writes them. Needs Logan's yes before the first read.
+   Nothing here writes them.
 2. **Sensors (screen rotation, light).** No SIM, no radio, lowest risk. Test his `sensors` part and upstream's `omamobile-sensors`.
 3. **GPS.** Needs the factory image for the chroot (we have the 7a's firmware extract under `private/`) and a sky view; no SIM.
 4. **Modem, no SIM (does it boot and answer).** Same code path as the 7 Pro's first steps; risk is the saved settings, hence step 1.
