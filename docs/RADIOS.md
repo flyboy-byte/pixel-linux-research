@@ -31,6 +31,21 @@ His branch has parts for modem, GPS, NFC, sensors and camera on a 7a, built as o
 shows GPU, buttons, torch, battery, USB, charging, vibration and 39 sensor entries checked on his phone; modem, GPS, NFC and camera
 are not in that table. So: the pieces are started, none is proven.
 
+## Closed and open: where the line is (Logan's focus, 2026-12-17)
+We can't replace signed firmware, and nobody here is trying to. The work is the open layer around it: kernel drivers, wrappers, packages,
+and a clear map of what stays closed. Tags: DOCUMENTED = upstream's files say so; INFERRED = from how it's built, not checked on the 7a.
+| Function | Closed, can't be replaced | Open, ours or upstream's to make |
+|---|---|---|
+| Modem (calls, texts, data) | Samsung modem firmware (signed, lives in `modem_a/b`), Google's `cbd`/`rfsd` helpers, the carrier settings the modem keeps (DOCUMENTED) | kernel link driver (`cpif` port), the Python RIL client (`omamobile-modem-sit`), the ModemManager bridge, boot units, packages (DOCUMENTED) |
+| GPS | Broadcom chip firmware, Google's `lhd`/`gpsd` programs run in a chroot (DOCUMENTED) | kernel driver, the GeoClue hookup, `omamobile-gnss` (DOCUMENTED) |
+| Wi-Fi, Bluetooth | Qualcomm WCN6855 firmware, taken from `linux-firmware` (free to ship, not open source) (DOCUMENTED) | `ath11k` driver, our boot scripts, the restricted-memory pool, board-file builder |
+| Sensors, audio DSP (AoC) | Google's AoC firmware (INFERRED from the extract tool: pulled from the owner's own image) | kernel `aoc` driver, the services that start it |
+| Haptics | Cirrus tuning files (INFERRED) | the driver, and our ROM fallback that works without the tuning |
+| Boot chain, secure world | bootloader, TrustZone, GSA (signed; the unlock question in `DEVICES-AND-UNLOCK.md`) | nothing; we only choose the kernel in slot B |
+Rules that follow: closed files are extracted from the owner's own factory image, never committed or redistributed; each wrapper should
+say which closed file it needs and fail clearly if it's missing; where a function works with no closed piece (haptics ROM mode), prefer that.
+The aim per function is the smallest closed core with everything around it open and upstreamable.
+
 ## Order, and what each needs from Logan
 1. **Radio backup (any radio work).** Upstream's #1380 names the 7a's radio partitions. A read-only backup comes first; nothing here
    writes them. Needs Logan's yes before the first read.
