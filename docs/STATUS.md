@@ -1,6 +1,6 @@
 # Hardware status and game plan
 
-Last updated 2026-12-16 (late night). **Tonight's steps: [TONIGHT.md](TONIGHT.md). Next kernel list: [NEXT-BUILD.md](NEXT-BUILD.md).** Evidence: [experiment log](../experiments/2026-12-15-device-b-first-install.md).
+Last updated 2026-12-16 (late night). **Whole picture on one page: [PICTURE.md](PICTURE.md).** **Tonight's steps: [TONIGHT.md](TONIGHT.md). Next kernel list: [NEXT-BUILD.md](NEXT-BUILD.md).** Evidence: [experiment log](../experiments/2026-12-15-device-b-first-install.md).
 Why we are doing this: [GOALS.md](GOALS.md). Lessons to reuse: [LESSONS.md](LESSONS.md).
 
 - **Device A**, Pixel 7 (`panther`): OEM unlocking grayed out. Nothing done on it.
