@@ -1,15 +1,31 @@
 #!/bin/bash
-# Make one Android app (Waydroid) fill the display. Android opens apps as small freeform windows; this resizes the task.
+# Make one Android app (Waydroid) fill the screen. Android opens apps as small freeform windows; this resizes the task to the size
+# of the maximized window the desktop gave it. (Android's own display size follows its windows, so it can't be the source.)
 # Usage: phone-android-fit <package>   (run as root). Upstream's WAYDROID-PLAN calls this gap W8.
 set -u
 pkg=${1:?usage: phone-android-fit <package>}
-size=$(waydroid shell -- wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
-[[ -n $size ]] || { echo "Android isn't running"; exit 1; }
+u=$(id -nu 1000)
+hc() { systemd-run -q --pipe -M "$u@" --user hyprctl -j "$@"; }
 id=
 for _ in $(seq 25); do
   id=$(waydroid shell -- dumpsys activity activities | grep -oE "Task\{[0-9a-f]+ #[0-9]+ type=standard A=[0-9]+:$pkg" | head -1 | grep -oE '#[0-9]+' | tr -d '#')
   [[ -n $id ]] && break; sleep 1
 done
 [[ -n $id ]] || { echo "$pkg has no window yet"; exit 1; }
-sleep 1
-waydroid shell -- am task resize "$id" 0 0 "${size%x*}" "${size#*x}" >/dev/null && echo "opened full size (task $id, $size)"
+sleep 2
+size=$(python3 - "$pkg" "$(hc clients)" "$(hc monitors)" <<'P'
+import json, sys
+pkg, clients, mons = sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3])
+scale = (mons[0].get("scale") or 1) if mons else 1
+best = None
+for c in clients:
+    if str(c.get("class", "")).startswith("waydroid."):
+        w, h = c["size"]
+        if best is None or h > best[1]:
+            best = (w, h)   # a dialog window can be maximized while the app is tiled: the largest is the full size
+if best:
+    print(f"{round(best[0]*scale)} {round(best[1]*scale)}")
+P
+)
+[[ -n $size ]] || { echo "no window for $pkg on the desktop"; exit 1; }
+waydroid shell -- am task resize "$id" 0 0 ${size% *} ${size#* } >/dev/null && echo "opened full size (task $id, ${size% *}x${size#* })"
