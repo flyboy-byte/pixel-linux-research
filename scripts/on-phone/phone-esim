@@ -1,0 +1,62 @@
+#!/bin/bash
+# eSIM helper for the 7a: wraps omamobile-esim so identifiers never print and the modem is handled for you.
+#   phone-esim status             modem up if needed, then the chip (SGP.22 version, free memory) and the stored profiles
+#   phone-esim add 'LPA:1$...'    download a profile from a carrier's activation string; shows it first and asks (does NOT enable it)
+#   phone-esim enable LAST4       enable the profile whose ICCID ends in LAST4 (refresh on, so the modem sees it at once)
+#   phone-esim disable LAST4      disable it
+#   phone-esim delete LAST4       delete it; asks first. A deleted profile can't be downloaded again with the same code.
+#   phone-esim off                reboot the phone to power the modem down (a second sitd start on one modem boot isn't supported)
+# Masked everywhere: the EID, the full ICCID (only its last four digits show), the activation string (never echoed or logged).
+# The modem is started with omamobile-modem; sitd must NOT be running (omamobile-esim holds the modem's channel).
+set -u
+mask='import sys,json
+for l in sys.stdin:
+    l=l.strip()
+    try: j=json.loads(l)
+    except Exception: print(l[:200]); continue
+    p=j.get("payload",{}); d=p.get("data")
+    if j.get("type")=="lpa" and isinstance(d,list):
+        print("profiles stored:", len(d))
+        for x in d:
+            ic=str(x.get("iccid",""))
+            print("  ...%s  %-9s %s %s" % (ic[-4:], x.get("profileState",""), x.get("serviceProviderName",""), x.get("profileNickname") or x.get("profileName","")))
+    elif isinstance(d,dict) and "eidValue" in d:
+        print("eUICC: profile version", d.get("EUICCInfo2",{}).get("profileVersion"), "| svn", d.get("EUICCInfo2",{}).get("svn"), "| firmware", d.get("EUICCInfo2",{}).get("euiccFirmwareVer"))
+        ext=d.get("EUICCInfo2",{}).get("extCardResource",{})
+        print("free non-volatile memory:", ext.get("freeNonVolatileMemory"), "bytes")
+    else:
+        print("result code", p.get("code"), p.get("message"), "" if d is None else "(data not shown)")'
+modem_up() {
+  [ -e /var/lib/omamobile/modem-up ] && return 0
+  systemctl is-active omamobile-sitd >/dev/null 2>&1 && { echo "sitd is running: stop it and reboot first (phone-esim off)"; return 1; }
+  echo "starting the modem (takes about 15 s) ..."
+  systemctl start --no-block omamobile-modem
+  for _ in $(seq 40); do [ -e /var/lib/omamobile/modem-up ] && break; sleep 3; done
+  [ -e /var/lib/omamobile/modem-up ] || { echo "the modem did not come up: journalctl -b -u omamobile-modem"; return 1; }
+  sleep 8
+}
+run() { timeout 120 omamobile-esim "$@" 2>&1 | python3 -c "$mask"; }
+last4() { # find the full ICCID that ends in $1 (exactly one), without printing it
+  omamobile-esim profile list 2>/dev/null | python3 -c "
+import sys,json
+want=sys.argv[1]; hit=[]
+for l in sys.stdin:
+    try: j=json.loads(l)
+    except Exception: continue
+    d=j.get('payload',{}).get('data')
+    if isinstance(d,list): hit=[str(x['iccid']) for x in d if str(x.get('iccid','')).endswith(want)]
+print(hit[0] if len(hit)==1 else '')" "$1"; }
+case "${1:-help}" in
+  status) modem_up || exit 1; run chip info; run profile list ;;
+  add)    [ -n "${2:-}" ] || { echo "usage: phone-esim add 'LPA:1\$...'"; exit 2; }; modem_up || exit 1
+          echo "downloading: lpac shows the profile and asks before loading (type yes at the prompt)"
+          omamobile-esim profile download -p -a "$2" 2>&1 | python3 -c "$mask" ;;
+  enable|disable) [ "${2:-}" ] || { echo "usage: phone-esim $1 LAST4"; exit 2; }; modem_up || exit 1
+          i=$(last4 "$2"); [ -n "$i" ] || { echo "no single profile ends in $2 (phone-esim status)"; exit 1; }
+          run profile "$1" "$i" 1 ;;
+  delete) [ "${2:-}" ] || { echo "usage: phone-esim delete LAST4"; exit 2; }; modem_up || exit 1
+          i=$(last4 "$2"); [ -n "$i" ] || { echo "no single profile ends in $2 (phone-esim status)"; exit 1; }
+          omamobile-esim profile delete "$i" 2>&1 | python3 -c "$mask" ;;
+  off)    echo "rebooting to power the modem down"; systemctl reboot ;;
+  *)      sed -n '2,9p' "$0" ;;
+esac
