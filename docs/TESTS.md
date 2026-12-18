@@ -51,3 +51,13 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
   No tombstone, no SIGSEGV line found, Android recovered and the next launch worked. Upstream #767 reports SurfaceFlinger crashes about 6 an hour on the 7 Pro; this may or may not be the same. Needs a longer, plain-use soak before any claim.
 - **Resize lessons (same kernel and versions):** (1) Android's display height follows its smallest open window (1068, 1134, 2136, 2268 seen), so reading `wm size` for the target size feeds the shrinkage back in. `phone-android-fit` takes the size from the maximized Android window on the desktop instead. (2) Permission dialogs (`waydroid.com.android.permissioncontroller`) are separate windows that take the one maximize slot on the workspace and tile the app: pre-grant `POST_NOTIFICATIONS` (`pm grant`) and dialogs stop stealing it. This is the "two Android windows shrink the display" problem from upstream #767, seen on the 7a too.
 - **Soak started 2026-12-17 22:31 UTC** (F-Droid open, plain use, no force-stops): result to be recorded below, with `coredumpctl list` count of `surfaceflinger` (1 before the soak).
+
+## Upstream items tested on the 7a, 2026-12-18 (kernel `7.3.0-rc6-omamobile-push1-g307c6e892976`, set `18-mif-412-cfg`)
+
+| Item | Result |
+| --- | --- |
+| linux-omamobile#427, haptics STOP before suspend, head `95ac702` | 8 s effect, suspend 1.6 s in: STOP 0.07 s after suspend entry, none after wake, 5 suspends ok 0 failed; playback after resume works. The new reset fallback did not run (no STOP failure). Posted on the PR |
+| linux-omamobile#412, EINT19 / PMU bank bases | merged into the test tree: s2idle with RTC wake 3 of 3, Wi-Fi back in 5 to 6 s, audio and Bluetooth present. The fixed pin (gpa10-0) was not itself used to wake. Posted on the PR |
+| omamobile#1210, gs201 MIF devfreq | binds with `&mif` enabled by an overlay; 1352 idle, up to 2028; 38 transitions; no errors. Power ABAB still to do. Posted on the issue |
+| omamobile#1457 (sleepd refuses sleep while the UDC is `configured`) | not tested; our unplug finding suggests the UDC state stays `configured` after unplugging on the 7a. To measure directly, then comment |
+| omamobile#1437 (fingerprint profile for the 7a) | owner said yes to fingerprints on 2026-12-18; not started |
