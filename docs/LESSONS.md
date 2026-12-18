@@ -57,3 +57,9 @@ something that happened on Device B; the [experiment log](../experiments/2026-12
 - A maintainer may push a small fix onto our PR branch; don't push over it, fetch first.
 - Evidence for a modprobe or boot change that the maintainer called "exactly what I'd want": a three-way test (on, off, by hand) with the same
   kernel in each row.
+
+## 2026-12-18: the first unplugged run (MEASURED)
+
+- A service that watches "is a computer connected" must not trust the USB gadget state alone: `/sys/class/udc/*/state` stayed `configured` after the cable was pulled, so `usb-stay-awake` kept Stay awake on for 7 hours and the phone never suspended. Check a charger supply's `online` too.
+- Without suspend (screen off, Wi-Fi up, Stay awake on) the 7a drew 490 to 550 mA and went from 100% to 16% in 6 hours, flat at about 14% an hour, and died after about 7 hours. The #867 floor run (screen off, awake) gave a median 462 mA over 12 samples, 621 interrupts/s.
+- To see why sleep is refused, read `journalctl -u omamobile-sleepd` (or grep `omamobile-sleepd`): it prints the first reason ("Stay awake is on", "an SSH session is open", "a sleep inhibitor is held", ...). The 10-minute indoor GPS run overlapped the first 10 minutes of the baseline settle wait; the floor samples came after it ended.

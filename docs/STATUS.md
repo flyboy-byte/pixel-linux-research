@@ -59,7 +59,7 @@ While Logan is at work, in order:
 4. ~~Turn off voice typing~~ DONE. Back on with: `systemctl --user enable --now voxtype` on the phone.
 5. UI shell's 1.7 GB of RAM: measured, not an idle leak. Cause open; recheck with a GPU kernel.
 6. ~~`phone` command v1~~ DONE (`scripts/phone`). status, screen and wake tested; unlock needs Logan's password, test tonight.
-7. ~~Stay awake only while plugged in~~ DONE (`scripts/on-phone/`, user service `usb-stay-awake`). Unplug not tested yet.
+7. ~~Stay awake only while plugged in~~ DONE (`scripts/on-phone/`, user service `usb-stay-awake`). **Unplug test 2026-12-17/18 failed**: the USB gadget state stays `configured` after the cable is pulled, so the service held Stay awake all night and `omamobile-sleepd` refused to sleep (journal: "not sleeping: Stay awake is on"). Fixed 2026-12-18: it also requires a charger supply with `online` 1. Not yet re-tested unplugged.
 8. Headphone buttons: already wired (bindings, mpv-mpris; the UI's play/pause pauses mpv). A real press on the JLabs is the only test left.
 9. Internet over Bluetooth from the Pixel 9: tonight, it needs Bluetooth tethering switched on on the Pixel.
 10. If there is time, read-only groundwork: memory speed scaling (#344) and the failing 384 MB reservation.

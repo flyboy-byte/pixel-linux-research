@@ -3,7 +3,10 @@
 # Runs on the phone as a user service. Acts only when the state changes, so a manual toggle holds until the next plug or unplug.
 last=
 while sleep 5; do
-  if grep -qx configured /sys/class/udc/*/state 2>/dev/null; then now=stay-awake; else now=allow-idle; fi
+  # The gadget state stays "configured" after the cable is pulled (measured 2026-12-18: it held Stay awake all night
+  # and the phone never slept), so also require a charger supply that reports online.
+  powered=; for f in /sys/class/power_supply/*/online; do [[ $(cat "$f" 2>/dev/null) == 1 ]] && powered=1; done
+  if [[ -n $powered ]] && grep -qx configured /sys/class/udc/*/state 2>/dev/null; then now=stay-awake; else now=allow-idle; fi
   [[ $now == "$last" ]] && { pending=; continue; }
   # two readings in a row, so a brief USB reset doesn't flip it
   [[ ${pending:-} == "$now" ]] || { pending=$now; continue; }
