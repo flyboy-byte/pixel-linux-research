@@ -85,3 +85,28 @@ Camera and NFC wait: both depend on pieces that aren't upstream yet.
 ## Do not redo
 - Don't write our own modem or GPS stack: upstream's is working on the 7 Pro, and the job is to port it to `lynx`.
 - Don't start anything that writes `efs`, `persist` or `modem_*`.
+
+## eSIM route: scope (2026-12-17, nothing bought or changed)
+
+Goal: calls, texts and data on the 7a from an eSIM profile, because a physical SIM means waiting for the post. Evidence tags as above.
+
+**What is already proven on the 7a (MEASURED):** modem boots, SIT answers, radio switches on, a network answers (see M3.4 to M4.2 above). With a deactivated SIM the network refuses, so everything up to "service" works.
+
+**What upstream has (DOCUMENTED, derekross/omamobile):**
+- The eUICC half: `packages/lpac` plus `omamobile-esim` (in `omamobile-modem-sit` 0.3.56, installed on the phone). On a Pixel 7 Pro with an empty tray a full profile lifecycle ran (download from a free test profile, enable with the refresh flag, disable, delete, notices), `device/cheetah/NOTES.md` 2026-12-07 and 12-11. Mutual authentication passed with the chip's production certificates.
+- The modem half: #1207, "use the eSIM when the tray is empty (`sim_slot`)": the S5300 has two SIM stacks; the eSIM sits on `umts_ipc1`, sitd speaks only to `umts_ipc0`. The maintainer decided on 2026-12-05 to map the eSIM onto sitd's own stack (`SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING`, 0x0250), on the 7 Pro and the 10a; the PR is **still open, waiting on the author's push**. A 10a run showed the mapping answering in under a second with data flowing on an eSIM (REPORTED, on #1207).
+- **Not done upstream (UNKNOWN):** sitd on an enabled eSIM profile on the 7 Pro, so no one has yet made a call or text on one.
+
+**What the 7a still needs:**
+1. `lpac` on the phone. Not in the phone's repo. The phone has `gcc`, `make`, `makepkg`; it lacks `cmake` (pacman). Build `packages/lpac` there, as a normal user, or in the laptop's ARM container (`tools/build-packages`). Small.
+2. Prove the eUICC on the 7a **with a free test profile first**, as upstream did (a free speed-test profile from a production SM-DP+, no service on it): chip info, download, enable with refresh, check the USIM ready on `umts_ipc1`, disable, delete, process notices. Zero cost, and it keeps a real carrier code from being burned on a first try (carrier codes are normally single use; a failed download can need a resend). Records the 7a's chip, SGP.22 version and free memory.
+3. The slot mapping: test #1207's branch on the 7a (or carry its change) so sitd can use the eSIM. This is the one real engineering step. Offline `tools/sit-sim` tests exist upstream. The 7a's two physical slots may differ from the 7 Pro's (read `GET_SLOT_STATUS` first: read-only).
+4. Then a real profile, once: download with `omamobile-esim profile download -p` from the carrier's manual activation string (`LPA:1$<SM-DP+ address>$<code>`), enable with refresh, start sitd, check registration, then data, then SMS, then a call. Data first.
+
+**Carrier side (REPORTED by the carrier's own pages, not verified here):**
+- Prepaid carriers on the big three's networks give the eSIM as a QR code or a manual `LPA:` string in their app, with no email wait. The QR carries the same string, so a manual install works without a camera.
+- The carrier may ask for the phone's IMEI and the eSIM's EID when ordering. The EID comes from `omamobile-esim chip info` (read-only, private, never committed).
+- Which network is on the SIM matters: upstream proved calls, texts and data on the 7 Pro with a Verizon-network SIM, and the older working stack registered on a T-Mobile-network MVNO; the project's carrier overrides cover the T-Mobile network. IMS (voice over LTE) is the likeliest step to fail on a network nobody has proven; data stays up if it does (`ims_required = no`).
+- Emergency calls are refused by the RIL on purpose. Keep another phone for them.
+
+**Order of work, none of it needs money:** (1) build `lpac` on the phone, (2) test-profile lifecycle, (3) slot mapping, in that order. The paid eSIM is step 4 and is Logan's call.
