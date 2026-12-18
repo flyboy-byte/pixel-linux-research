@@ -125,3 +125,7 @@ Kernel `7.3.0-rc6-omamobile-push1-gf5f293f59a1e`, set `14-gnss` (`gnss-pmic` our
 | G4 a fix outdoors | **Not run.** Needs open sky. `phone-gps start 8` runs it detached (take the phone outside unplugged), `phone-gps result` prints fix or not, time to first fix, satellites used and best HDOP, never a position. A 1-minute indoor run showed the runner works: 0 valid fixes, raw file mode 600, rails off. |
 
 Not tried: assistance data (LTO, SUPL: needs internet and, for SUPL, the carrier), `omamobile-gnss-nmea.socket` and GeoClue (Location for apps), power behaviour, time to first fix from cold and warm.
+
+### The modem node in the base device tree (2026-12-18, MEASURED)
+
+Kernel `7.3.0-rc6-omamobile-push1-ge8e9d5a850e4`, set `16-modem-node`: upstream `omamobile` at `8f80aa0fb` merged into our test branch, plus one commit adding the 7 Pro's `modem` node (eleven lines, three memory regions) disabled under `&pcie_0` in `gs201-lynx.dts`. Overlays: `modem-link-test`, `modem-cpif-test`, `modem-cpif-pktproc` and the GPS/display/Wi-Fi ones; **no `modem-lines` and no `modem-memory`**. Result: `omamobile-modem` reaches CP ONLINE (rfsd "Modem is ONLINE", twelve `/dev/umts_*`), `omamobile-sitd` answers (GET_SIM_STATUS error 0, SIM card state read, data profiles accepted), no oops, rebooted clean with the modem off. This is the kernel change the maintainer asked for on #1493 (the node belongs in the kernel; overlays only enable it). Branch `lynx-modem-node` on the fork; not yet a pull request: the commit needs the owner's `Signed-off-by`.
