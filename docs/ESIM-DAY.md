@@ -24,3 +24,6 @@ Last updated 2026-12-18. Nothing here has been run with a real profile. What is 
 
 ## What to record afterwards (public: no identifiers)
 Kernel `uname -r`, package versions, whether the profile downloaded, enabled and registered, whether data flowed, and what sitd logged on failure. Not recorded: carrier name, APN, phone number, ICCID, EID, activation string, IP addresses.
+
+
+**Checked again 2026-12-18 on set 19:** `phone esim status` starts the modem, reaches the eUICC (profile version 2.3.1, 870 KB free) and reports 0 profiles. Everything up to `phone esim add` is ready; it needs only an activation string from the owner.

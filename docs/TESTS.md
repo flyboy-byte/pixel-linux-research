@@ -61,3 +61,16 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 | omamobile#1210, gs201 MIF devfreq | binds with `&mif` enabled by an overlay; 1352 idle, up to 2028; 38 transitions; no errors. Power ABAB still to do. Posted on the issue |
 | omamobile#1457 (sleepd refuses sleep while the UDC is `configured`) | not tested; our unplug finding suggests the UDC state stays `configured` after unplugging on the 7a. To measure directly, then comment |
 | omamobile#1437 (fingerprint profile for the 7a) | owner said yes to fingerprints on 2026-12-18; not started |
+
+## Fingerprint on the 7a, 2026-12-18 (set `19-fingerprint`, same kernel; owner's yes given the same day)
+
+| Step | Result |
+| --- | --- |
+| Vendor files from the 7a's own factory image (`extract-fingerprint-vendor -d lynx`, 145 files, 30 MB, kept in gitignored `private/`) | works; the image holds the same files under the same names as the 7 Pro's, with `g7.app` |
+| Overlay `fingerprint` (Trusty, sub-PMIC `pmic-2`, Goodix node) | Trusty version string read, `goodix-fp` probes, supply switched, input device appears, no oops |
+| Package 0.1.23 plus #1437's `omamobile-fp-chroot` and `props-lynx.conf` | the unit is shipped enabled (a symlink under `/usr/lib`; `systemctl disable` cannot remove it), so it started at boot |
+| Start sequence | read-only copies of this phone's own `persist` secure storage and `mfg_data` made with debugfs, `storageproxyd` up on the RPMB device, `g7.app` loaded, KeyMint and Gatekeeper up, Goodix HAL up |
+| HAL and bridge | sensor reported at (540, 1717) radius 102, session open, touchscreen range matches the 1080 x 2400 panel, bridge socket ready |
+| fprintd | sees the "Under-display fingerprint sensor"; `fprintd-list` says no fingers enrolled |
+
+Seen and not yet understood: the HAL's calibration injection (`injectMtCali`) returned `GF_ERROR_INVALID_DATA` on this first start, and the power HAL is absent inside the chroot (boosts fail, harmless so far). **Not done:** enrolling a finger and matching one (needs the owner's finger on the screen).
