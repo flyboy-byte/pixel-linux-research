@@ -110,3 +110,18 @@ Goal: calls, texts and data on the 7a from an eSIM profile, because a physical S
 - Emergency calls are refused by the RIL on purpose. Keep another phone for them.
 
 **Order of work, none of it needs money:** (1) build `lpac` on the phone, (2) test-profile lifecycle, (3) slot mapping, in that order. The paid eSIM is step 4 and is Logan's call.
+
+## GPS (BCM4776 on SPI), stages from `device/cheetah/GNSS-PLAN.md` (2026-12-17)
+
+Kernel `7.3.0-rc6-omamobile-push1-gf5f293f59a1e`, set `14-gnss` (`gnss-pmic` ours, `gnss-test` upstream's, unchanged), `omamobile-gnss` 0.2.12 from the phone's repo. The 7a's GNSS node (`gnss@0` under `spi@10940000`, kernel #414) is the same address as the 7 Pro's.
+
+| Stage | Result |
+| --- | --- |
+| G1 rails | **Pass:** `vdd_gnss_core` 1.2 V, `vdd_gnss_rf` and `vdd_gnss_aux` 1.8 V registered, off at boot (set `9-gnss-pmic`) |
+| G2 driver and chip handshake | **Pass:** `bcm4775x-gnss` binds ("BCM4775x GNSS on SPI, irq 182; supplies off until /dev/ttyBCM opens"), five nodes (`ttyBCM`, `bbd_control/patch/pwrstat/sensor`); `probe`: `mcu_resp: answered`, HSI_STATUS 0x00, HSI_ERROR_STATUS 0x00; powered 0 and all rails disabled afterwards. The debugfs directory is `spi0.0` here, not `spi5.0` as on the 7 Pro. MEASURED |
+| (extract) | `tools/extract-vendor-chroot -p gnss -d lynx` (needs the profile allowed for lynx; local change so far): 239 files, 28 MB: `lhd`, `gpsd`, `servicemanager`, `SensorHub.patch`; kept in gitignored `private/`. MEASURED |
+| G3 `lhd` alone, 60 s | **Pass:** chip powered while `/dev/ttyBCM` is open, firmware patch downloaded (944-byte frame), "ESW:READY", 2146 bytes in, 0 tx failures; powered 0, nstandby 0, three rails disabled after the stop. MEASURED |
+| G3b `lhd` + `gpsd`, 90 s, indoors | **Pass:** chip identified as Broadcom BCM4776 (`chip.info`), control pipe `req_pos`, about 2900 sentences from GPS, Galileo, BeiDou and QZSS (GSA, RMC; plus Broadcom's own `PSSGR`/`PGLOR`), RMC status V (no fix) every time as expected indoors, 166k packets, 0 tx failures, clean stop, no processes left, rails off. **No GSV sentences were seen** (upstream expected them): satellites in view are not counted yet. MEASURED |
+| G4 a fix outdoors | **Not run.** Needs open sky. `phone-gps start 8` runs it detached (take the phone outside unplugged), `phone-gps result` prints fix or not, time to first fix, satellites used and best HDOP, never a position. A 1-minute indoor run showed the runner works: 0 valid fixes, raw file mode 600, rails off. |
+
+Not tried: assistance data (LTO, SUPL: needs internet and, for SUPL, the carrier), `omamobile-gnss-nmea.socket` and GeoClue (Location for apps), power behaviour, time to first fix from cold and warm.
