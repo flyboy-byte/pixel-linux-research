@@ -74,3 +74,14 @@ After every kernel flash or package update: `phone test` (about 10 seconds), the
 | fprintd | sees the "Under-display fingerprint sensor"; `fprintd-list` says no fingers enrolled |
 
 Seen and not yet understood: the HAL's calibration injection (`injectMtCali`) returned `GF_ERROR_INVALID_DATA` on this first start, and the power HAL is absent inside the chroot (boosts fail, harmless so far). **Not done:** enrolling a finger and matching one (needs the owner's finger on the screen).
+
+## Microsoft Authenticator in Waydroid on the 7a, 2026-12-18 (MEASURED to the account screen; set 19, Waydroid 1.6.3, LineageOS 20 image, no Google services)
+
+| Step | Result |
+| --- | --- |
+| Get the app | not on F-Droid. Aurora Store 4.8.5 (APK taken from F-Droid's repo, sha256 checked against F-Droid's index) installed with `waydroid app install`; anonymous login worked (no Google account used); Microsoft's listing, v6.2611.7583, 64 MB, downloaded |
+| Install | the package installer's confirmation screen hung, so the downloaded APK was installed with `pm install` inside Android. Its signature is under Microsoft Corporation's own chain (`META-INF/MSFTSIG.RSA`) |
+| Run | the app starts and shows its privacy screen, then a required "turn off battery optimization" step (allowed inside Android only), then the add-account screen: Sign in with Microsoft, work or school account, scan a QR code, recover from backup |
+| Missing | the log says the app "requires the Google Play Store, but it is missing", so push approvals through Google's push service are unlikely to arrive; one-time codes and QR set-up do not need it. **Not tested:** signing in, a code, a push approval, Play Integrity |
+
+Problems seen: (1) Android's window manager hung after I force-stopped apps in quick succession, its watchdog killed the system process ("The system died") and every app showed "not responding" until the Android session was restarted (`phone android off`, `on`); launch an app once and avoid `am force-stop` while a window is mid-transition. (2) Hyprland itself restarted in safe mode at 14:37:16 on the phone's clock, a few minutes after Android's full-screen UI started and as the lock screen was being unlocked; no crash report was saved, so the cause is unknown (a reboot restored the normal session; one occurrence). (3) taps into Android need its own coordinates: the screenshot shows Android starting 132 px below the top.
