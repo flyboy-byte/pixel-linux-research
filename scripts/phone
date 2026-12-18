@@ -9,6 +9,7 @@
 #  Use
 #   phone pulse          who merged what upstream in the last 30 days (read-only)
 #   phone power a|start|result|save   the #867 power-baseline recipe: start it, unplug, leave it ~15 min, plug back in, result
+#   phone sim status|watch [N]|off   modem and SIM state (read-only; retries the lost first request)
 #   phone esim status|add 'LPA:1$...'|enable|disable|delete LAST4|off   the eSIM chip: masked output, modem handled for you (nothing is bought or downloaded unless you run add)
 #   phone android on|off|status|app <pkg>   Android (Waydroid): start it full-screen, stop it, or open one app
 #   phone sensors        install the sensor package and the 7a's registry if missing, then show orientation, light, proximity
@@ -253,6 +254,12 @@ PY
       result) r 'phone-power result' </dev/null ;;
       save) d=$repo/private/logs/power-$(date +%F_%H%M); mkdir -p "$d"; r 'cd "$(cat /var/log/phone-power/latest)" && tar -cf - .' </dev/null | tar -C "$d" -xf - && echo "saved to $d" ;;
       *) echo "usage: phone power a|start|result|save   (start, then unplug the cable and leave the phone; result and save after plugging back in)"; exit 2 ;;
+    esac ;;
+  sim)
+    case "${2:-status}" in
+      status|off) r "phone-sim ${2:-status}" </dev/null ;;
+      watch) r "phone-sim watch ${3:-10}" </dev/null ;;
+      *) echo "usage: phone sim status | watch [N] | off"; exit 2 ;;
     esac ;;
   esim)
     case "${2:-help}" in

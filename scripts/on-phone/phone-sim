@@ -1,0 +1,43 @@
+#!/bin/bash
+# SIM and modem status for the 7a, with the quirks handled. Read-only: it only asks the modem questions.
+#   phone-sim status        start the modem if needed, wait for CP ONLINE, then ask for SIM, radio and registration state.
+#                           The first request after ONLINE is lost on both 7a phones tested (it times out after 20 s), so a
+#                           first try that times out is retried, and the output says which try answered.
+#   phone-sim watch [N]     ask N times (default 10), 6 s apart, one line each: the numbers only, to see registration change
+#   phone-sim off           reboot to power the modem down (a second sitd start on one modem boot isn't supported)
+# Prints state numbers only; no identifiers are read. sitd (calls, SMS, data) and phone-esim can't run at the same time as a probe.
+set -u
+[[ $EUID == 0 ]] || { echo "run as root"; exit 1; }
+modem_up() {
+  if [ ! -e /var/lib/omamobile/modem-up ]; then
+    systemctl is-active omamobile-sitd >/dev/null 2>&1 && { echo "sitd is running: phone-sim off (reboots), then try again"; return 1; }
+    echo "starting the modem (about 15 s) ..."
+    systemctl start --no-block omamobile-modem
+    for _ in $(seq 40); do [ -e /var/lib/omamobile/modem-up ] && break; sleep 3; done
+    [ -e /var/lib/omamobile/modem-up ] || { echo "the modem did not come up: journalctl -b -u omamobile-modem"; return 1; }
+  fi
+  # the unit reports active before the CP is ONLINE: wait for the CP's own message
+  for _ in $(seq 20); do journalctl -b -u omamobile-modem --no-pager 2>/dev/null | grep -q "CP ONLINE" && return 0; sleep 2; done
+  echo "no 'CP ONLINE' in the journal after 40 s: journalctl -b -u omamobile-modem"; return 1
+}
+probe() { timeout 90 omamobile-sitd --probe 2>&1; }
+case "${1:-status}" in
+  status) modem_up || exit 1
+          for try in 1 2 3; do
+            out=$(probe)
+            if grep -q "GET_SIM_STATUS: error=0" <<<"$out"; then
+              echo "answered on try $try"; grep -v '^SIT ' <<<"$out"; grep -c '^SIT .*: error=0' <<<"$out" | sed 's/^/requests answered with error 0: /'; exit 0
+            fi
+            echo "try $try: $(grep -m1 -E 'Timeout|CP is not' <<<"$out" | cut -c1-100)"; sleep 5
+          done
+          echo "no answer after 3 tries; last output:"; tail -3 <<<"$out" | cut -c1-140; exit 1 ;;
+  watch)  modem_up || exit 1
+          n=${2:-10}
+          for i in $(seq "$n"); do
+            out=$(probe)
+            printf '%s  %s\n' "$(date +%H:%M:%S)" "$(grep -E '^(SIM card state|radio state|packet registration state|NR mode|PS service)' <<<"$out" | tr '\n' ';' | cut -c1-170)"
+            sleep 6
+          done ;;
+  off)    echo "rebooting to power the modem down"; systemctl reboot ;;
+  *) echo "usage: phone-sim status | watch [N] | off"; exit 2 ;;
+esac

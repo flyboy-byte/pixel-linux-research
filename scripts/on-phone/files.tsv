@@ -28,3 +28,4 @@ phone-android-fit	/usr/local/bin/phone-android-fit	755
 phone-power	/usr/local/bin/phone-power	755
 phone-gps	/usr/local/bin/phone-gps	755
 phone-esim	/usr/local/bin/phone-esim	755
+phone-sim	/usr/local/bin/phone-sim	755

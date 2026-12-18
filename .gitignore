@@ -12,3 +12,6 @@ baseline*.txt
 *.pem
 upstream/
 __pycache__/
+
+# weekend run sheet (built by hand, kept local)
+/WEEKEND-RUNSHEET.pdf

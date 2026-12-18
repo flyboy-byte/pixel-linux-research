@@ -27,3 +27,5 @@ Kernel `uname -r`, package versions, whether the profile downloaded, enabled and
 
 
 **Checked again 2026-12-18 on set 19:** `phone esim status` starts the modem, reaches the eUICC (profile version 2.3.1, 870 KB free) and reports 0 profiles. Everything up to `phone esim add` is ready; it needs only an activation string from the owner.
+
+For the modem and SIM state before and after enabling a profile: `phone sim status` (read-only; retries the lost first request) and `phone sim watch 10`. Both print state numbers only.
