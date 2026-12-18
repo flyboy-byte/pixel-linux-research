@@ -28,7 +28,20 @@ Slot A is marked unbootable, so what is on it is unknown. Do not `--set-active=a
 - The OEM unlocking toggle can be switched on (maintainer report, 2026-12-14). `fastboot flashing get_unlock_ability` has not been run. Do not equate carrier unlock with bootloader unlock.
 - Use this device for Linux bring-up and upstream contributions once ownership, exact variant and eligibility are verified.
 
-## Device A investigation
+## Device A investigation: CLOSED 2026-12-17 (owner's decision)
+
+**Status: closed, not pursued.** The owner decided on 2026-12-17 that this is not worth more time for now. Device A stays a stock Android reference. Nothing is waiting on it: the Linux work runs on Device B and never depended on this.
+
+**What was learned (all of it reasoning from public documentation, nothing measured on the phone):**
+- The OEM unlocking switch is grayed out. That is a symptom. The ordinary causes, in the order worth checking, are unverified for this phone: setup not finished, no internet, or no signed-in account, and some phones hold the switch off for a number of days after first connecting; a carrier-sold restriction (a SIM-unlocked phone is not the same as a bootloader-unlockable one); or a management or lost-phone lock.
+- The read-only check that would turn the symptom into a fact was never run on Device A: `fastboot getvar unlocked` and `fastboot flashing get_unlock_ability` (0 means standard unlocking is disallowed right now, not why or whether it is permanent). Device B answered 1 on 2026-12-15, which is the same question answered for the Linux bench.
+- **No bypass was or will be tried.** AGENTS.md: use only the supported unlock route and respect the carrier and Google controls. If the carrier's own unlock route exists, that is the only way forward.
+
+**If it is ever reopened:** the three steps are the setup-state and account check on the phone itself (Settings, About: model line, Android build, patch level; whether a SIM is in it), the read-only fastboot query above (needs the owner at the phone, it reboots it), then the carrier's own unlock process if the model is carrier-sold. Record only what the docs ask for: no serial, IMEI or account details.
+
+**Why it was not worth more:** a second Tensor G2 phone would not add Linux findings the 7a does not already give, and the Pixel 7 (`panther`) has different panel, touch and radio parts, so its results would not carry to the 7a anyway.
+
+### The original plan (kept for history)
 
 A grayed-out toggle is a symptom, not a diagnosis. Candidate explanations: pending online provisioning, original carrier restriction (notably Verizon), device administration policy, or another setup/state issue. Distinguish carrier/SIM unlock, OEM unlock eligibility, and actual bootloader lock state.
 
