@@ -46,7 +46,7 @@ Check `/proc/config.gz` first. A missing feature whose parent is `=m` can often 
 - Read the project's CONTRIBUTING and AGENTS files and run its own PR checker locally.
 - Kernel work: binding, driver, device tree as separate commits; per-board data, never a machine check in shared code; show the
   other phones are unchanged; cite the vendor source for every magic number.
-- **The human adds `Signed-off-by` themselves.** An AI never does, even when told to. Credit the AI with `Assisted-by:`.
+- **`Signed-off-by` belongs to the human.** The kernel's own rule (`Documentation/process/coding-assistants.rst`) is that an AI doesn't add it. The owner adds it, or tells Claude to add it for them (Logan did on 2026-12-18); never add it unasked. Credit the AI with `Assisted-by:`.
 - Keep a PR draft until the exact branch has run on the phone. State what was not tested.
 - A negative result, or "works on my unit too", is worth posting on the relevant issue.
 - No serials, MACs, IMEIs, SSIDs, vendor blobs or raw logs in anything public.
@@ -59,3 +59,9 @@ Check `/proc/config.gz` first. A missing feature whose parent is `=m` can often 
 - `/tmp` in RAM is too small for factory images. Set `TMPDIR` to disk.
 - A time without a date in a saved marker makes `journalctl --since` search the wrong day after midnight.
 - A Bluetooth feature can need both a kernel option and a userspace daemon. Check both before promising it.
+
+## Bringing up a new device
+The stage list, evidence tags and lessons are in `~/projects/phone/docs/NEW-DEVICE.md`: identify, back up, compare with the nearest
+supported sibling, first boot with a way in, subsystems cheap first, radios last (read-only before powered), one upstream PR per layer.
+Name pins by label not number; nodes go in the kernel and overlays only enable them; test the unplugged case; merge rather than rebase
+a stack of commits that all append to one file.
