@@ -29,3 +29,15 @@ Kernel `uname -r`, package versions, whether the profile downloaded, enabled and
 **Checked again 2026-12-18 on set 19:** `phone esim status` starts the modem, reaches the eUICC (profile version 2.3.1, 870 KB free) and reports 0 profiles. Everything up to `phone esim add` is ready; it needs only an activation string from the owner.
 
 For the modem and SIM state before and after enabling a profile: `phone sim status` (read-only; retries the lost first request) and `phone sim watch 10`. Both print state numbers only.
+
+
+## The tray SIM stays in; how the eSIM gets used (2026-12-18)
+Leaving the deactivated tray SIM in is fine for adding a profile: the eUICC is separate and `phone esim add` works with the tray occupied. Using the eSIM is the open part. The modem has two SIM stacks; sitd talks only to stack 0, which is the tray. Upstream's #1207 adds `sim_slot` (tray, esim or auto) and maps the chosen one onto stack 0 before the SIM wait. Read in the PR's code (`bringup.slot_target`): **`auto` takes the tray whenever it reports a card present, and a deactivated SIM still reports present**, so with the tray SIM in, `auto` keeps the dead SIM. Use `esim`, or take the tray SIM out. The PR is still open; its diff, adapted to our installed 0.3.56, is in `private/patches/1207-for-0.3.56.diff` (the one hunk that failed to apply was redone by hand: the 10 s re-check inside the SIM wait).
+
+Order, with the commands (all read-only until `add`):
+1. `phone esim add 'LPA:1$...'`, then `phone esim status` (note the last four digits), then `phone esim enable LAST4`.
+2. `phone sim slot on` (backs up the originals to `/root/orig-0.3.56`, applies #1207), `phone sim slot esim`, `phone esim off` (reboots).
+3. After the reboot: `phone sim status` (starts the modem, read-only check). The slot choice happens when sitd starts, not in a probe: `phone ssh`, then `systemctl start omamobile-sitd` and `journalctl -fu omamobile-sitd`. Look for "SIM slots: this stack now uses the eUICC" and then the registration lines. This is the real network attach with the profile. Stop reading with Ctrl-C; do not use `phone esim` or `phone sim` while sitd runs, and a second sitd start on one modem boot is not supported (reboot first).
+4. Data: `systemctl start omamobile-sit-data` (it needs sitd), then `ip -br addr show rmnet0` and `ip route`. Untested on the 7a.
+5. Undo: `phone sim slot off` (stock files back), `phone esim disable LAST4`, reboot.
+Tested so far: the patch applies, the slot logic picks the tray for `auto` and the eUICC for `esim` on a fake two-slot input, and `slot off` restores the stock files (pacman reports 0 altered). Not tested: any real profile.

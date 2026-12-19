@@ -9,7 +9,7 @@
 #  Use
 #   phone pulse          who merged what upstream in the last 30 days (read-only)
 #   phone power a|start|result|save   the #867 power-baseline recipe: start it, unplug, leave it ~15 min, plug back in, result
-#   phone sim status|watch [N]|off   modem and SIM state (read-only; retries the lost first request)
+#   phone sim status|watch [N]|slot ...|off   modem and SIM state (read-only; retries the lost first request)
 #   phone esim status|add 'LPA:1$...'|enable|disable|delete LAST4|off   the eSIM chip: masked output, modem handled for you (nothing is bought or downloaded unless you run add)
 #   phone android on|off|status|app <pkg>   Android (Waydroid): start it full-screen, stop it, or open one app
 #   phone sensors        install the sensor package and the 7a's registry if missing, then show orientation, light, proximity
@@ -259,6 +259,13 @@ PY
     case "${2:-status}" in
       status|off) r "phone-sim ${2:-status}" </dev/null ;;
       watch) r "phone-sim watch ${3:-10}" </dev/null ;;
+      slot) # the eSIM test: upstream #1207 patched onto the installed omamobile-modem-sit (see phone-sim slot); the patch stays in private/patches
+            case "${3:-status}" in
+              on) [[ -f $repo/private/patches/1207-for-0.3.56.diff ]] || { echo "missing private/patches/1207-for-0.3.56.diff"; exit 1; }
+                  r 'cat > /root/1207-for-0.3.56.diff' < "$repo/private/patches/1207-for-0.3.56.diff" ;;&
+              status|on|off|tray|esim|auto) r "phone-sim slot ${3:-status}" </dev/null ;;
+              *) echo "usage: phone sim slot status|on|off|tray|esim|auto"; exit 2 ;;
+            esac ;;
       *) echo "usage: phone sim status | watch [N] | off"; exit 2 ;;
     esac ;;
   esim)

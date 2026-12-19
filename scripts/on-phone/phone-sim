@@ -4,6 +4,11 @@
 #                           The first request after ONLINE is lost on both 7a phones tested (it times out after 20 s), so a
 #                           first try that times out is retried, and the output says which try answered.
 #   phone-sim watch [N]     ask N times (default 10), 6 s apart, one line each: the numbers only, to see registration change
+#   phone-sim slot status|on|off|tray|esim|auto
+#                           the eSIM test: `on` applies upstream's #1207 (sim_slot) on top of the installed omamobile-modem-sit 0.3.56,
+#                           keeping the originals in /root/orig-0.3.56; `off` puts them back. With it on, `esim` makes sitd use the
+#                           eSIM even with a (deactivated) tray SIM in; `tray` the tray; `auto` (the patch's default) takes the tray
+#                           whenever it holds a card. Set it, reboot, then `phone-sim status`. The patch file is /root/1207-for-0.3.56.diff.
 #   phone-sim off           reboot to power the modem down (a second sitd start on one modem boot isn't supported)
 # Prints state numbers only; no identifiers are read. sitd (calls, SMS, data) and phone-esim can't run at the same time as a probe.
 set -u
@@ -38,6 +43,23 @@ case "${1:-status}" in
             printf '%s  %s\n' "$(date +%H:%M:%S)" "$(grep -E '^(SIM card state|radio state|packet registration state|NR mode|PS service)' <<<"$out" | tr '\n' ';' | cut -c1-170)"
             sleep 6
           done ;;
+  slot)   d=/root/1207-for-0.3.56.diff; b=/root/orig-0.3.56; conf=/etc/omamobile/modem-sit.conf
+          files="etc/omamobile/modem-sit.conf usr/lib/omamobile-sit/bringup.py usr/lib/omamobile-sit/paths.py usr/lib/omamobile-sit/sit.py"
+          case "${2:-status}" in
+            status) if [ -e $b/.applied ]; then echo "#1207 is applied; sim_slot = $(sed -n 's/^sim_slot *= *//p' $conf)"; else echo "#1207 is not applied (stock 0.3.56)"; fi ;;
+            on)     [ -e $b/.applied ] && { echo "already applied"; exit 0; }
+                    [ -f $d ] || { echo "missing $d (run: phone sim slot on, from the laptop)"; exit 1; }
+                    systemctl is-active omamobile-sitd >/dev/null 2>&1 && { echo "sitd is running: phone-sim off, then again"; exit 1; }
+                    (cd / && patch -p0 --dry-run -s < $d) || { echo "patch does not apply cleanly: nothing changed"; exit 1; }
+                    mkdir -p $b; for f in $files; do mkdir -p "$b/$(dirname $f)"; cp -a "/$f" "$b/$f"; done
+                    (cd / && patch -p0 -s < $d) && touch $b/.applied && echo "applied. originals in $b. next: phone-sim slot esim (or tray/auto), reboot, phone-sim status" ;;
+            off)    [ -e $b/.applied ] || { echo "not applied"; exit 0; }
+                    systemctl is-active omamobile-sitd >/dev/null 2>&1 && { echo "sitd is running: phone-sim off, then again"; exit 1; }
+                    for f in $files; do cp -a "$b/$f" "/$f"; done; rm -f $b/.applied; echo "stock 0.3.56 files restored" ;;
+            tray|esim|auto) [ -e $b/.applied ] || { echo "apply it first: phone-sim slot on"; exit 1; }
+                    sed -i "s/^sim_slot *=.*/sim_slot = $2/" $conf && echo "sim_slot = $2 (takes effect at the next sitd start: reboot, then phone-sim status)" ;;
+            *) echo "usage: phone-sim slot status|on|off|tray|esim|auto"; exit 2 ;;
+          esac ;;
   off)    echo "rebooting to power the modem down"; systemctl reboot ;;
-  *) echo "usage: phone-sim status | watch [N] | off"; exit 2 ;;
+  *) echo "usage: phone-sim status | watch [N] | slot ... | off"; exit 2 ;;
 esac
