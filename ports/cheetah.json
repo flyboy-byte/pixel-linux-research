@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "name": "cheetah",
+  "variant": "Pixel 7 Pro",
+  "soc": "gs201",
+  "reference": "https://github.com/flyboy-byte/linux-omamobile",
+  "revision": "ec98bdbef9ba39686b8fdf6748914d31b2089178",
+  "root": [
+    "google,gs201-cheetah",
+    "google,gs201"
+  ],
+  "checks": [
+    {
+      "id": "usb",
+      "compatible": "snps,dwc3",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_USB_DWC3": "y",
+        "CONFIG_USB_GADGET": "y",
+        "CONFIG_USB_CONFIGFS_NCM": "y"
+      }
+    },
+    {
+      "id": "usb-phy",
+      "compatible": "google,gs201-usb31drd-phy",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_PHY_EXYNOS5_USBDRD": "y"
+      }
+    },
+    {
+      "id": "storage",
+      "compatible": "google,gs201-ufs",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_SCSI_UFS_EXYNOS": "y"
+      }
+    },
+    {
+      "id": "panel",
+      "compatible": "samsung,s6e3hc4",
+      "expect": "inspect"
+    }
+  ],
+  "next": "Compare the unmodified board to the exact running build and overlays. Check USB tuning separately.",
+  "dts": "exynos/google/gs201-cheetah.dts"
+}

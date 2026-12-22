@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "name": "infiniti",
+  "variant": "OnePlus 15 CPH2749 M1 probe",
+  "soc": "sm8850",
+  "reference": "https://github.com/Xlie-Electronic-Customs/linux",
+  "revision": "3502af364a419e9a529d1828f4fce54741fe805a",
+  "root": [
+    "oneplus,infiniti",
+    "qcom,kaanapali"
+  ],
+  "checks": [
+    {
+      "id": "usb",
+      "compatible": "qcom,kaanapali-dwc3",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_USB_DWC3": "y",
+        "CONFIG_USB_DWC3_QCOM": "y",
+        "CONFIG_USB_CONFIGFS_ACM": "y"
+      }
+    },
+    {
+      "id": "usb-phy",
+      "compatible": "qcom,kaanapali-m31-eusb2-phy",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_PHY_QCOM_M31_EUSB": "y"
+      }
+    },
+    {
+      "id": "combo-phy",
+      "compatible": "qcom,kaanapali-qmp-usb3-dp-phy",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_PHY_QCOM_QMP": "y",
+        "CONFIG_PHY_QCOM_QMP_COMBO": "y"
+      }
+    },
+    {
+      "id": "repeater",
+      "compatible": "qcom,pm8550b-eusb2-repeater",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_PHY_QCOM_EUSB2_REPEATER": "y"
+      }
+    },
+    {
+      "id": "storage",
+      "compatible": "qcom,kaanapali-ufshc",
+      "expect": "disabled",
+      "config": {
+        "CONFIG_SCSI_UFSHCD": "n"
+      }
+    },
+    {
+      "id": "modem",
+      "compatible": "oplus,kaanapali-mpss-pas",
+      "expect": "disabled",
+      "config": {
+        "CONFIG_REMOTEPROC": "n"
+      }
+    },
+    {
+      "id": "panel",
+      "compatible": "oneplus,aa601-p-7-a0020",
+      "expect": "disabled"
+    },
+    {
+      "id": "touch",
+      "compatible": "synaptics-s3910",
+      "expect": "disabled"
+    }
+  ],
+  "next": "Verify the regional overlay in the pinned probe builder, then review ABL handoff. No device test approved."
+}

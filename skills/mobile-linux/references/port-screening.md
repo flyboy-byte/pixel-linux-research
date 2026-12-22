@@ -30,6 +30,17 @@ can still qualify for a proven nonpersistent route.
 
 ## Repeatable host comparison
 
+Use [the executable workflow](../../../ports/README.md) first. Run
+`scripts/phone port list`, then catalog descriptors for the SoC. Reuse a
+pinned profile or create one with `port new`. Review every generated check.
+Compare the same profile before and after changing a single config fragment.
+Keep firmware names and DTB hashes in private reports. Record the expected
+change and whether other checks regressed. A profile flagging a requirement
+does not prove the production kernel fails. Check its actual initramfs and
+resolved config first.
+
+The lower-level command below is useful for exploratory inventory.
+
 Build the target and closest sibling from pinned public sources, one regional
 overlay at a time. Never feed a private live tree to a public report. From
 the research checkout with Python 3, dtc and fdtget installed:
