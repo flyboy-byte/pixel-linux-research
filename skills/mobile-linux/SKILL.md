@@ -1,6 +1,6 @@
 ---
 name: mobile-linux
-description: Develop, debug and contribute mobile Linux on a real Android phone (Omamobile on Pixel phones so far) - connect to the phone, change things without flashing, build and test a kernel, flash slot B safely, chase a hardware bug against the stock device tree, and send the result upstream. Use when working with a phone running or about to run mainline Linux, fastboot, boot slots, a device port, or a driver that works on one phone and not another.
+description: Screen new models offline, develop, debug and contribute mobile Linux on an Android phone (Omamobile on Pixel phones so far) - connect to the phone, change things without flashing, build and test a kernel, flash slot B safely, chase a hardware bug against the stock device tree, and send the result upstream. Use when working with a phone running or about to run mainline Linux, fastboot, boot slots, a device port, or a driver that works on one phone and not another.
 ---
 
 # Mobile Linux development
@@ -9,13 +9,22 @@ Written from real runs on a Pixel 7a (`lynx`) with Omamobile, December 2026. Whe
 so; check the project's own docs before applying it to another phone. The home repo is `~/projects/phone`: read its
 `docs/STATUS.md` first, and `references/pixel-omamobile.md` here for commands.
 
-## Rules that come before any task
-1. **Know which phone.** Read `fastboot getvar product` before every write. Results and images don't carry between models.
+## Route a new phone before using Pixel commands
+
+For a candidate, shopping question or untested variant, start with
+[the offline port workflow](references/port-screening.md). Use it even when no
+phone is available. Keep access, OEM unlock, erase, reboot and install as
+separate decisions. Without explicit owner authorization, use public sources
+and host tests only. Never apply the Pixel slot procedure to a new board.
+The worked example is [CPH2749](../../docs/ports/infiniti.md).
+
+## Existing A/B bench rules after its recovery path has been verified
+1. **Know which phone.** After access approval, check product, SKU, board ID and target together. A shared SoC product string is insufficient. Results and images don't carry between models.
 2. **Know the way back before changing anything.** A known-good image on disk, and stock on the other slot. Never relock the
    bootloader, never flash an older factory image than the phone has run, never write bootloader, radio or calibration partitions.
 3. **Back up radio and calibration data early** (`tools/nv-backup`). It is unique to the unit and private.
 4. **Count boot tries.** An unmarked slot loses a try per boot and falls back to the other slot at zero; stock's first boot can
-   wipe the Linux userdata. Reset the tries in fastboot when they run low; no "crash it to get to fastboot" tricks until the slot can be marked successful.
+   wipe the Linux userdata. Stop when retries are low and review the board-specific recovery procedure before any slot change; no "crash it to get to fastboot" tricks until the slot can be marked successful.
 5. **Get the owner's permission for device writes, and follow what they already granted.** Permission for one phone is not
    permission for another.
 

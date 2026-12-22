@@ -8,6 +8,13 @@ Use AI-assisted, evidence-driven interoperability research to close hardware sup
 
 Start with [the upstream agent instructions](https://github.com/derekross/omamobile/blob/main/AGENTS.md), then read AGENTS.md, docs/UPSTREAM.md, docs/STATUS.md and docs/WORKFLOW.md in this repository. One phone has been tested: a Pixel 7a runs Omamobile, with the results in docs/STATUS.md. Code changes go upstream, not here.
 
+## Research beyond the Pixel bench
+
+[Offline screening](skills/mobile-linux/references/port-screening.md) starts
+without a handset. [OnePlus 15 CPH2749](docs/ports/infiniti.md) is a source
+study and host build, separate from both Pixel devices. The board audit
+compares public device trees against a specified kernel.
+
 ## Repository contents
 
 - AGENTS.md: operating contract for coding agents.

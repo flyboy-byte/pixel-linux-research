@@ -1,8 +1,16 @@
 # Bringing up a new device
 
-Last updated 2026-12-18. Written from the Pixel 7a (`lynx`) run, 2026-12-06 to 12-18; the Pixel-specific commands are in the
+Last updated 2026-12-21. Written from the Pixel 7a (`lynx`) run, 2026-12-06 to 12-18; the Pixel-specific commands are in the
 `mobile-linux` skill's `references/pixel-omamobile.md`. Another phone follows the same stages with its own upstream folder
 (`device/<codename>/` in derekross/omamobile) and its own factory image. Nothing here is verified on a phone other than the 7a.
+
+## Start offline
+
+Use [port screening](../skills/mobile-linux/references/port-screening.md) and
+the [OnePlus 15 worked example](ports/infiniti.md). Owner access and recovery
+are independent of technical feasibility. Stages 0–3 below record the Pixel
+bench path only. Replace them with board-specific gates for each new target.
+A/B does not guarantee a spare OS, two copies of user data or a valid fallback.
 
 ## Before buying or touching anything
 1. **The daily phone stays as it is.** New work goes on a second device only.
@@ -16,7 +24,7 @@ Last updated 2026-12-18. Written from the Pixel 7a (`lynx`) run, 2026-12-06 to 1
 | 0 Identify | read-only fastboot and adb queries, build number, slots | the query table (no serials) |
 | 1 Back up | radio and calibration partitions, hashed (`tools/nv-backup`); stock stays on slot A | hash list, not the files |
 | 2 Compare | the nearest supported sibling's device tree against this phone's stock `dtbo`: panel, touch, Wi-Fi chip, haptics, GNSS | a diff list |
-| 3 First boot | upstream's kernel on slot B; USB networking first, so there is always a way in | `uname -r`, boot count |
+| 3 First boot | the verified Pixel kernel on slot B; USB networking first, so there is always a way in | `uname -r`, boot count |
 | 4 Subsystems, cheap first | USB, display, touch, Wi-Fi, Bluetooth, audio, sensors, power, then radios | a stage table per subsystem |
 | 5 Radios | modem (M-stages) and GPS (G-stages) as in `device/cheetah/MODEM-PLAN.md` and `GNSS-PLAN.md`: read-only first, then powered, then link, then firmware | RADIOS.md stage table |
 | 6 Upstream | one PR per layer: kernel node, overlay, package, extractor, tests | PR links |
