@@ -1,0 +1,42 @@
+#!/bin/bash
+# Reproduce the five offline studies in fresh host output directories.
+# Usage: scripts/port-replay OMAMOBILE PIXEL_KERNEL QUALCOMM_KERNEL NEW_OUTPUT
+set -euo pipefail
+(( $# == 4 )) || { echo 'expected OMAMOBILE PIXEL_KERNEL QUALCOMM_KERNEL NEW_OUTPUT' >&2; exit 2; }
+oma=$(realpath -e -- "$1")
+pixel=$(realpath -e -- "$2")
+qcom=$(realpath -e -- "$3")
+out=$(realpath -m -- "$4")
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+[[ $(git -C "$oma" rev-parse HEAD) == d635d8223d54fc0858274b2fc4bb7f81c0d02b73 &&
+   -z $(git -C "$oma" status --porcelain) ]] || { echo 'need clean pinned Omamobile probe checkout' >&2; exit 2; }
+python3 - "$pixel" "$qcom" <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, 'scripts')
+from port_workflow import revision, load_profile
+for tree, boards in zip(sys.argv[1:], [('lynx', 'cheetah'), ('enchilada', 'fajita', 'infiniti')]):
+    head = revision(Path(tree))
+    for board in boards:
+        if head != load_profile(Path('ports', board + '.json'))['revision']:
+            sys.exit('unexpected kernel for ' + board)
+PY
+umask 077
+mkdir -- "$out"
+base=$oma/kernel/configs/omamobile.config
+scripts/port-config "$pixel" "$out/pixel" "$base"
+scripts/port-config "$qcom" "$out/shared" "$base"
+scripts/port-config "$qcom" "$out/sdm845" "$base" ports/fragments/sdm845-usb.config
+"$oma/tools/build-infiniti-probe" "$qcom" "$out/infiniti" --config-only
+for n in lynx cheetah; do
+    scripts/port study "ports/$n.json" "$pixel" --config "$out/pixel/.config" --strict --save "$out/$n.json"
+done
+for n in enchilada fajita; do
+    scripts/port study "ports/$n.json" "$qcom" --config "$out/shared/.config" --save "$out/$n-base.json"
+    scripts/port study "ports/$n.json" "$qcom" --config "$out/sdm845/.config" --strict --save "$out/$n.json"
+    scripts/port compare "$out/$n-base.json" "$out/$n.json"
+done
+scripts/port study ports/infiniti.json "$qcom" --dtb "$out/infiniti/infiniti-m1.dtb" \
+    --config "$out/infiniti/.config" --strict --save "$out/infiniti.json"
+scripts/port compare "$out/enchilada.json" "$out/fajita.json"
+scripts/port compare "$out/lynx.json" "$out/cheetah.json"

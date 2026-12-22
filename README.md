@@ -1,12 +1,36 @@
 # Pixel Linux Research
 
-Independent research supporting [Omamobile](https://github.com/derekross/omamobile), not a new distribution. Two phones, both Tensor G2/gs201: Device A is the maintainer's old Pixel 7 (`panther`) with OEM unlocking grayed out; Device B is a Pixel 7a (`lynx`), received 2026-12-14, intended as the Omamobile bench. Its OEM unlocking toggle is available; the bootloader has not been unlocked or queried. Pixel 7 Pro (`cheetah`) is upstream's reference platform, not a drop-in equivalent for either.
+This repository pairs an existing Pixel 7a bench with a repeatable way to
+assess new phones for [Omamobile](https://github.com/omamobile/omamobile).
+The offline workflow reads public device trees, finds candidate drivers,
+checks the resolved kernel configuration and compares results across boards
+or revisions. The bench scripts stay separate.
 
-## Objective
+## Start without a phone
 
-Use AI-assisted, evidence-driven interoperability research to close hardware support gaps and contribute narrowly scoped, reproducible changes upstream. Reuse Omamobile's build, packaging, remote testing and contribution infrastructure before adding anything here.
+```sh
+scripts/phone port list
+scripts/phone port catalog /path/to/omamobile --soc sdm845
+```
 
-Start with [the upstream agent instructions](https://github.com/derekross/omamobile/blob/main/AGENTS.md), then read AGENTS.md, docs/UPSTREAM.md, docs/STATUS.md and docs/WORKFLOW.md in this repository. One phone has been tested: a Pixel 7a runs Omamobile, with the results in docs/STATUS.md. Code changes go upstream, not here.
+[Run the studies or add a phone](ports/README.md) ·
+[Screen a candidate before buying](skills/mobile-linux/references/port-screening.md) ·
+[OnePlus 15 regional and firmware research](docs/ports/infiniti.md)
+
+The OnePlus 6 and 6T provide a worked example. Both need the same USB PHY
+option built in for our proposed early USB test. The panel drivers differ.
+The workflow reproduces that distinction before either phone is connected.
+
+## Physical bench
+
+The Pixel 7a (`lynx`) runs Omamobile. See [bench status](docs/STATUS.md)
+for dated results. The Pixel 7 (`panther`) remains the stock reference.
+The other profiles are host studies only. None of the port commands grants
+permission to access a device or proves a phone is ready for installation.
+
+Review [AGENTS.md](AGENTS.md) and [the workflow](docs/WORKFLOW.md) before
+changing the bench. Reusable research tools live here. Send tested device
+and driver changes to the relevant upstream repositories.
 
 ## Repository contents
 

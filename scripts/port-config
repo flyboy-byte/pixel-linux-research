@@ -1,0 +1,22 @@
+#!/bin/bash
+# Resolve dependencies only, using a trusted kernel checkout and its dummy tools.
+# Usage: scripts/port-config KERNEL NEW_OUT OMAMOBILE_CONFIG [DEVICE_FRAGMENT ...]
+set -euo pipefail
+(( $# >= 3 )) || { echo 'expected KERNEL NEW_OUT OMAMOBILE_CONFIG [DEVICE_FRAGMENT ...]' >&2; exit 2; }
+kernel=$(realpath -e -- "$1")
+out=$(realpath -m -- "$2")
+shift 2
+[[ $out != "$kernel"/* && -x $kernel/scripts/dummy-tools/gcc ]] ||
+    { echo 'need kernel dummy tools and a separate build directory' >&2; exit 2; }
+fragments=()
+for file in "$@"; do
+    [[ -f $file ]] || { echo 'missing fragment' >&2; exit 2; }
+    fragments+=("$(realpath -e -- "$file")")
+done
+mkdir -- "$out"
+cd "$kernel"
+kmake() { make ARCH=arm64 CROSS_COMPILE="$kernel/scripts/dummy-tools/" O="$out" "$@"; }
+kmake defconfig
+scripts/kconfig/merge_config.sh -m -O "$out" "$out/.config" "${fragments[@]}"
+kmake olddefconfig
+echo "Resolved dependencies only, no compiled kernel: $out/.config"

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": "fajita",
+  "variant": "OnePlus 6T",
+  "soc": "sdm845",
+  "reference": "https://github.com/Xlie-Electronic-Customs/linux",
+  "revision": "3502af364a419e9a529d1828f4fce54741fe805a",
+  "root": [
+    "oneplus,fajita",
+    "qcom,sdm845"
+  ],
+  "checks": [
+    {
+      "id": "usb",
+      "compatible": "qcom,sdm845-dwc3",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_USB_DWC3_QCOM": "y"
+      },
+      "label": "usb_1"
+    },
+    {
+      "id": "usb-core",
+      "compatible": "snps,dwc3",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_USB_DWC3": "y"
+      },
+      "label": "usb_1_dwc3"
+    },
+    {
+      "id": "usb-phy",
+      "compatible": "qcom,sdm845-qusb2-phy",
+      "expect": "enabled",
+      "config": {
+        "CONFIG_PHY_QCOM_QUSB2": "y"
+      },
+      "label": "usb_1_hsphy"
+    },
+    {
+      "id": "panel",
+      "compatible": "samsung,s6e3fc2x01-ams641rw",
+      "expect": "inspect"
+    },
+    {
+      "id": "storage",
+      "compatible": "qcom,sdm845-ufshc",
+      "expect": "inspect"
+    }
+  ],
+  "next": "Confirm the panel, GPIOs and power supplies against stock. Do not inherit a sibling boot method.",
+  "dts": "qcom/sdm845-oneplus-fajita.dts"
+}

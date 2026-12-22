@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Remote control for a Linux phone on USB or the local network (Omamobile). Run on the laptop.
 #  See
+#   phone port --help     offline device screening, no phone connection
 #   phone status         is everything up: kernel, battery, Wi-Fi, microphone, Bluetooth, vibration, failed services
 #   phone screen [file]  screenshot to the laptop (default: private/screens/<time>.png)
 #   phone battery        battery now, plus the last 15 minutes from the on-phone logger
@@ -41,6 +42,8 @@
 set -euo pipefail
 USER_ON_PHONE=${PHONE_USER:-$(id -un)}
 repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+# Offline research must run before loading a device profile or probing the network.
+if [[ ${1:-} == port ]]; then exec "$repo/scripts/port" "${@:2}"; fi
 # shellcheck source=devices/lynx.sh
 source "$repo/scripts/devices/${PHONE_DEVICE:-lynx}.sh"
 LAN=${PHONE_LAN:-$LAN_NAME}
