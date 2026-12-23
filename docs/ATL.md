@@ -12,7 +12,8 @@ Open one APK beside Linux apps on the laptop (x86_64) and on the 7a (arm64), wit
 | ATL has AUR packages listing x86_64 and aarch64 (`android_translation_layer-git`, `art_standalone-git`, `bionic_translation-git`) | PKGBUILDs read 2026-12-23; not built here |
 | **The probe saves and recovers its state on the laptop** (x86_64): "lynx 42" and count 2 came back in a new process | PASSED 2026-12-23, driven by the probe's self-test (`-e auto=`), in the container. APK `a990577b`, ATL r1396.2db81583, ART r233.381138f5, bionic r131.764bd6c |
 | Real keyboard and mouse input on the laptop; background and resume; anything on the 7a | UNTESTED |
-| An APK without an icon aborts at start: GDK can't make a shared memory pool from an empty texture | observed 2026-12-23 with ATL r1396.2db81583; not reported upstream, not searched for duplicates |
+| An APK without an icon aborts at start: GDK "Unable to create shared memory pool". 4 of 4 runs; never with an icon | observed 2026-12-23, ATL r1396.2db81583; not reported, not searched for duplicates |
+| An APK whose full path is under 17 characters aborts: `std::out_of_range`, `basic_string::compare` position -3 for a 14-character path. The same file works from a longer path | observed 2026-12-23, same versions; the code line not located; not reported |
 
 ATL reimplements Android APIs, so it runs fewer apps than Waydroid. Waydroid stays the fallback and doesn't count as an ATL pass.
 
