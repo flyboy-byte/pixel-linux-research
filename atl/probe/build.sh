@@ -9,7 +9,8 @@ javac=${JAVAC:-/usr/lib/jvm/java-21-openjdk/bin/javac}
 rm -rf out && mkdir -p out/classes out/dex
 "$javac" --release 8 -nowarn -cp "$jar" -d out/classes src/probe/atl/*.java
 "$bt/d8" --min-api 24 --lib "$jar" --output out/dex $(find out/classes -name '*.class')
-"$bt/aapt2" link --manifest AndroidManifest.xml -I "$jar" -o out/unaligned.apk
+"$bt/aapt2" compile --dir res -o out/res.zip
+"$bt/aapt2" link --manifest AndroidManifest.xml -I "$jar" -o out/unaligned.apk out/res.zip
 (cd out/dex && zip -q ../unaligned.apk classes.dex)
 "$bt/zipalign" -f 4 out/unaligned.apk out/probe.apk
 # A throwaway key: this APK is only a test fixture

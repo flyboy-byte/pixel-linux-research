@@ -10,13 +10,15 @@ Open one APK beside Linux apps on the laptop (x86_64) and on the 7a (arm64), wit
 |---|---|
 | Omamobile's Android app support is Waydroid; nothing in its tree mentions ATL | upstream `docs/ANDROID_APPS.md`, searched 2026-12-23 |
 | ATL has AUR packages listing x86_64 and aarch64 (`android_translation_layer-git`, `art_standalone-git`, `bionic_translation-git`) | PKGBUILDs read 2026-12-23; not built here |
-| The probe APK builds and is signed (`atl/probe/build.sh`) | built 2026-12-23; not run anywhere |
+| **The probe saves and recovers its state on the laptop** (x86_64): "lynx 42" and count 2 came back in a new process | PASSED 2026-12-23, driven by the probe's self-test (`-e auto=`), in the container. APK `a990577b`, ATL r1396.2db81583, ART r233.381138f5, bionic r131.764bd6c |
+| Real keyboard and mouse input on the laptop; background and resume; anything on the 7a | UNTESTED |
+| An APK without an icon aborts at start: GDK can't make a shared memory pool from an empty texture | observed 2026-12-23 with ATL r1396.2db81583; not reported upstream, not searched for duplicates |
 
 ATL reimplements Android APIs, so it runs fewer apps than Waydroid. Waydroid stays the fallback and doesn't count as an ATL pass.
 
 ## Steps
-1. Install ATL on the laptop (needs Logan's password): `yay -S --needed art_standalone-git bionic_translation-git android_translation_layer-git`
-2. `atl/probe/build.sh && atl/probe/run.sh`: type text, add twice, Save, close; the second run must show the same text and count.
+1. ~~ATL on the laptop~~ DONE 2026-12-23, in a container (`atl/Dockerfile`, image `atl-dev`). Not on the host: ATL needs `wolfssl-jni` (libwolfssl.so.47), and KiCad (through nng) and QEMU (through vde2) need the host's libwolfssl.so.46.
+2. ~~Save and reopen, self-test~~ PASSED. Still to do by hand: `atl/run-container.sh`, type, add twice, Save, close, open again.
 3. JNI fixture: one APK with x86_64 and arm64-v8a libraries returning a fixed value.
 4. Upstream GLES sample: first frame, resize, repeated redraw, renderer name.
 5. Same APK hashes on the 7a, with ATL built for arm64. Then a minimal React Native release app, then Disc Tracker with test data.

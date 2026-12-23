@@ -47,6 +47,15 @@ public class MainActivity extends Activity {
         show();
         setContentView(box);
         log("create loaded text=" + saved + " count=" + count);
+        // Self-test: "-e auto=TEXT" fills the box and presses the real buttons. It skips keyboard and touch input
+        String auto = getIntent().getStringExtra("auto");
+        if (auto != null) text.postDelayed(() -> {
+            text.setText(auto);
+            add.performClick();
+            add.performClick();
+            save.performClick();
+            finish();
+        }, 2000);
     }
 
     private void show() { countView.setText("Count: " + count); }
