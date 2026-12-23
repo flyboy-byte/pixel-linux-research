@@ -14,6 +14,7 @@
 #   phone esim status|add 'LPA:1$...'|enable|disable|delete LAST4|off   the eSIM chip: masked output, modem handled for you (nothing is bought or downloaded unless you run add)
 #   phone android on|off|status|app <pkg>   Android (Waydroid): start it full-screen, stop it, or open one app
 #   phone sensors        install the sensor package and the 7a's registry if missing, then show orientation, light, proximity
+#   phone tries [reset]  boot tries left on slot B (0 = next boot lands in stock); reset refills them
 #   phone try <name>     one step: build the kernel tree's current commit into a set, flash it, boot it, run phone test
 #   phone mod <file.c>   rebuild one driver against the running kernel and swap it in, no flash (module name = file name)
 #   phone wake | lock | unlock   unlock reads private/phone-unlock (one line, never committed), or asks for the password
@@ -361,6 +362,21 @@ E2' </dev/null ;;
     ssh "${t[@]}" "${O[@]}" -o ExitOnForwardFailure=yes -R 127.0.0.1:$port:127.0.0.1:$port "$HOST" \
       "exec runuser -l $USER_ON_PHONE -c $(printf %q "$cmd")" ;;
   reboot) r 'nohup sh -c "sleep 1; systemctl reboot" >/dev/null 2>&1 &' </dev/null; echo "restarting" ;;
+  tries)
+    # Slot B is never marked successful (omamobile-boot-success refuses devinfo 3.19, upstream #804), so every boot spends one
+    # of its 3 tries and at zero the bootloader falls back to stock on slot A. Reading is safe; reset refills them via fastboot.
+    case "${2:-status}" in
+      status) r 'd=$(for s in /sys/block/sd*/sd*; do grep -qx PARTNAME=devinfo $s/uevent && echo /dev/${s##*/}; done); omamobile-bootctl dump $d 2>&1 | sed -n "/^slot b/,/retry-count/p" | grep -E "active|successful|retry" | sed "s/^ */  /"' </dev/null
+        echo "(0 tries left = the next boot lands in stock on slot A; refill with: phone tries reset)" ;;
+      reset)
+        if ! to_bootloader; then echo "this kernel can't restart into the bootloader: hold Power + Volume Down, then run: fastboot --set-active=b && fastboot reboot"; exit 1; fi
+        for _ in $(seq 1 40); do timeout 6 fastboot devices 2>/dev/null | grep -q fastboot && break; sleep 2; done
+        [[ $(timeout 8 fastboot getvar product 2>&1 | sed -n 's/^product: //p' | head -1) == "$PRODUCT" ]] || { echo "STOP: that is not the $LABEL; nothing written"; exit 1; }
+        timeout 20 fastboot --set-active=b || { echo "STOP: could not select slot b"; exit 1; }
+        echo "tries on b: $(timeout 8 fastboot getvar slot-retry-count:b 2>&1 | sed -n 's/^slot-retry-count:b: //p' | head -1). booting..."
+        timeout 20 fastboot reboot >/dev/null 2>&1; echo "restarted; give it a minute" ;;
+      *) echo "usage: phone tries [status|reset]"; exit 2 ;;
+    esac ;;
   bootloader)
     if to_bootloader; then echo "restarting into the bootloader"; else echo "this kernel can't do it: hold Power + Volume Down"; exit 1; fi ;;
   usbc)
