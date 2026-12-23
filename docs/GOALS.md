@@ -1,6 +1,6 @@
 # Goals
 
-Last updated 2026-12-16. The goals are Logan's. Everything under "Proposed path" is **PROPOSED (Claude)**, not decided.
+Last updated 2026-12-22 (state: STATUS.md, Orientation 2026-12-22). The goals are Logan's. Everything under "Proposed path" is **PROPOSED (Claude)**, not decided.
 Upstream facts were read at omamobile `b101b53` (2026-12-14) and move daily.
 
 ## Goals (Logan, 2026-12-15)
