@@ -25,6 +25,20 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 | Blank | endless_tunnel (native activity; linker error), flower_finder (known upstream, ATL #131) |
 | Quits or crashes | gl2hittestOXR and gl2tri3dOXR (VR, no headset runtime; ATL #129), sample_sdl2_app, sample_unity_app (causes not looked into) |
 
+### Real apps, 2026-12-23 (x86_64, laptop, off-screen)
+| App | Plain ATL r1396 | With `atl/patches/react-native-text.patch` |
+|---|---|---|
+| **DragTree 1.8.0** (ours; Expo 54, React Native 0.81, Hermes, new architecture) | quits: `SensorEventListener2` missing | **draws its whole main screen**. Not tried: pressing STAGE, sensor, sound, saved runs. Emoji icons show as boxes |
+| **NewPipe 0.29.3** (YouTube, FOSS) | **loads the live list from YouTube** (network on) | same. Not tried: playing a video. Thumbnails were placeholders at the screenshot |
+| microG GmsCore 0.3.19 | starts, blank | not run |
+
+The patch (253 lines, on ATL 2db8158) adds the missing sensor interface and gives styled text its size, weight and colour in `Layout` and `TextView`; before, both dropped all styling. The 9 sample and probe apps that drew before still draw, with matching colour counts. It is a work in progress for our build: not tidied, not sent to ATL.
+
+### Play Services and install source: what ATL has
+- microG as Play Services: ATL loads other installed APKs and already reports Google's signature for the Play Services package (`ATLSigHelper.java`). Sign-in stubs are an open merge request (!335).
+- Install source: `PackageManager.getInstallerPackageName()` returns the fixed text `com.example.installer`. Making it a per-app setting is a small change; `getInstallSourceInfo()` does not exist yet.
+- Neither satisfies Play Integrity: that verdict is signed by Google's servers for a certified device.
+
 ## Why, next to Waydroid on these phones
 From Omamobile's `docs/ANDROID_APPS.md` section 6 and issue #767 (read 2026-12-23). The ATL column is what to prove; only "today" is known.
 | Waydroid on Omamobile today | With ATL | Tested? |
@@ -43,9 +57,10 @@ Both stay useful: ATL for the apps that work in it, Waydroid for the rest. Neith
 |---|---|---|
 | 1 | ~~ATL on the laptop; probe saves and reopens~~ | DONE 2026-12-23, in a container (`atl/Dockerfile`). Not on the host: ATL needs `wolfssl-jni` (libwolfssl.so.47); KiCad (nng) and QEMU (vde2) need the host's .so.46 |
 | 2 | ~~Repeatable off-screen app test~~ | DONE 2026-12-23: `atl/test-apks.sh OUTDIR app.apk...` |
-| 3 | ARM build: the same packages for Arch Linux ARM | the probe APK `a990577b` passes on the 7a |
+| 3 | ARM build: the same packages for Arch Linux ARM, **built on the 7a itself**. Under qemu on the laptop the first of six packages was unfinished after 78 minutes (stopped 2026-12-23) | the probe APK `a990577b` passes on the 7a |
 | 4 | The table above, row by row on the 7a: window size, on-screen keyboard, touch, back, sleep and wake, memory and battery next to Waydroid | every "no" has a result |
-| 5 | Real apps, FOSS first (F-Droid), then Disc Tracker with test data | a list of what works, with versions |
+| 5 | Three apps working fairly well: DragTree (a full run with sound and a saved result), NewPipe (plays a video), then YouTube itself with microG | each used by hand, on the laptop and then the 7a |
+| 5b | App pipeline: per-app settings (microG on or off, install source, fullscreen, network), then more apps through `atl/test-apks.sh` | a list of what works, with versions |
 | 6 | `omamobile-atl` package: install an APK, launcher entry, sandbox (own files only, network by choice), keep Waydroid's as is | installs and removes cleanly on the 7a |
 | 7 | Propose it on Omamobile with steps 3 to 6 as evidence (Logan's word first; nobody has raised ATL there, searched 2026-12-23) | maintainer's answer |
 | 8 | System services, one experiment each: notifications, audio, share/open links, location, Bluetooth | |

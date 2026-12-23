@@ -1,0 +1,526 @@
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+index 5c4623b..d5c5bfc 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+@@ -161,6 +161,14 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1stroke_1join
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size
+   (JNIEnv *, jclass, jlong, jfloat);
+ 
++/*
++ * Class:     android_graphics_Paint
++ * Method:    native_set_font_style
++ * Signature: (JIZ)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1font_1style
++  (JNIEnv *, jclass, jlong, jint, jboolean);
++
+ /*
+  * Class:     android_graphics_Paint
+  * Method:    native_get_text_size
+diff --git a/src/api-impl-jni/generated_headers/android_text_Layout.h b/src/api-impl-jni/generated_headers/android_text_Layout.h
+index a7c69bc..5e04c51 100644
+--- a/src/api-impl-jni/generated_headers/android_text_Layout.h
++++ b/src/api-impl-jni/generated_headers/android_text_Layout.h
+@@ -23,6 +23,22 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1width
+   (JNIEnv *, jobject, jlong, jint);
+ 
++/*
++ * Class:     android_text_Layout
++ * Method:    native_set_alignment
++ * Signature: (JI)V
++ */
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1alignment
++  (JNIEnv *, jobject, jlong, jint);
++
++/*
++ * Class:     android_text_Layout
++ * Method:    native_set_run_style
++ * Signature: (JIIJZ)V
++ */
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style
++  (JNIEnv *, jclass, jlong, jint, jint, jlong, jboolean);
++
+ /*
+  * Class:     android_text_Layout
+  * Method:    native_get_width
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index c73343b..8538b97 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -237,6 +237,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup
+   (JNIEnv *, jobject, jint);
+ 
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_styles
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles
++  (JNIEnv *, jobject, jlong);
++
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_setText
+diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
+index b7a12a3..a79e36d 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Paint.c
++++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
+@@ -132,6 +132,13 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size(JNIEn
+ 	pango_font_description_set_absolute_size(paint->font, roundf(size * PANGO_SCALE));
+ }
+ 
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1font_1style(JNIEnv *env, jclass clazz, jlong paint_ptr, jint weight, jboolean italic)
++{
++	struct AndroidPaint *paint = _PTR(paint_ptr);
++	pango_font_description_set_weight(paint->font, weight);
++	pango_font_description_set_style(paint->font, italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
++}
++
+ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNIEnv *env, jclass clazz, jlong paint_ptr)
+ {
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 98e33a9..601cfb7 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -20,6 +20,49 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+ 	return _INTPTR(layout);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1alignment(JNIEnv *env, jobject object, jlong layout, jint alignment)
++{
++	pango_layout_set_alignment(_PTR(layout), alignment == 1 ? PANGO_ALIGN_CENTER : alignment == 2 ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT);
++}
++
++/* offsets are in UTF-16 code units on the Java side, but Pango wants bytes */
++static guint utf16_offset_to_byte_index(const char *text, int offset)
++{
++	const char *p = text;
++	while (*p && offset > 0) {
++		offset -= g_utf8_get_char(p) > 0xFFFF ? 2 : 1;
++		p = g_utf8_next_char(p);
++	}
++	return p - text;
++}
++
++static void insert_run_attr(PangoAttrList *attrs, PangoAttribute *attr, guint start, guint end)
++{
++	attr->start_index = start;
++	attr->end_index = end;
++	pango_attr_list_insert(attrs, attr);
++}
++
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style(JNIEnv *env, jclass class, jlong layout, jint start, jint end, jlong paint, jboolean set_color)
++{
++	PangoLayout *pango_layout = _PTR(layout);
++	struct AndroidPaint *android_paint = _PTR(paint);
++	const char *text = pango_layout_get_text(pango_layout);
++	guint start_index = utf16_offset_to_byte_index(text, start);
++	guint end_index = utf16_offset_to_byte_index(text, end);
++	PangoAttrList *old_attrs = pango_layout_get_attributes(pango_layout);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++
++	insert_run_attr(attrs, pango_attr_font_desc_new(android_paint->font), start_index, end_index);
++	if (set_color) {
++		GdkRGBA *color = &android_paint->color;
++		insert_run_attr(attrs, pango_attr_foreground_new(color->red * 65535, color->green * 65535, color->blue * 65535), start_index, end_index);
++		insert_run_attr(attrs, pango_attr_foreground_alpha_new(MAX(color->alpha * 65535, 1)), start_index, end_index);
++	}
++	pango_layout_set_attributes(pango_layout, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1width(JNIEnv *env, jobject object, jlong layout, jint width)
+ {
+ 	PangoLayout *pango_layout = _PTR(layout);
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index e59b652..c83ee51 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -97,6 +97,32 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *
+ 	gtk_label_set_use_markup(label, value);
+ }
+ 
++static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
++{
++	return attr->start_index != PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING || attr->end_index != PANGO_ATTR_INDEX_TO_TEXT_END;
++}
++
++/* replace the styles of single runs of text, but keep the ones for the whole label */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *env, jobject this, jlong layout)
++{
++	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++	PangoAttrList *run_attrs = pango_attr_list_filter(attrs, attr_is_for_run, NULL);
++	if (run_attrs)
++		pango_attr_list_unref(run_attrs);
++
++	PangoAttrList *styles = layout ? pango_layout_get_attributes(_PTR(layout)) : NULL;
++	if (styles) {
++		GSList *list = pango_attr_list_get_attributes(styles);
++		for (GSList *l = list; l; l = l->next)
++			pango_attr_list_insert(attrs, l->data);
++		g_slist_free(list);
++	}
++	gtk_label_set_attributes(label, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong left, jlong top, jlong right, jlong bottom)
+ {
+ 	GtkWidget *box = GTK_WIDGET(_PTR(widget_ptr));
+diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
+index 61f5e8a..214e6b0 100644
+--- a/src/api-impl/android/graphics/Paint.java
++++ b/src/api-impl/android/graphics/Paint.java
+@@ -19,6 +19,7 @@ public class Paint {
+ 	public static final int VERTICAL_TEXT_FLAG = (1 << 12);
+ 
+ 	public long paint; // native paint
++	private Typeface typeface;
+ 	private Xfermode xfermode;
+ 	private Shader shader;
+ 	private Align align = Align.CENTER;
+@@ -35,6 +36,7 @@ public class Paint {
+ 
+ 	public Paint(Paint paint) {
+ 		this.paint = native_clone(paint.paint);
++		this.typeface = paint.typeface;
+ 	}
+ 
+ 	public void setColor(int color) {
+@@ -77,6 +79,8 @@ public class Paint {
+ 	}
+ 
+ 	public Typeface setTypeface(Typeface typeface) {
++		this.typeface = typeface;
++		native_set_font_style(paint, typeface != null ? typeface.getWeight() : 400, typeface != null && typeface.isItalic());
+ 		return typeface;
+ 	}
+ 	public void getTextBounds(String text, int start, int end, Rect bounds) {
+@@ -313,7 +317,7 @@ public class Paint {
+ 	}
+ 
+ 	public Typeface getTypeface() {
+-		return new Typeface();
++		return typeface != null ? typeface : Typeface.DEFAULT;
+ 	}
+ 
+ 	public void setTextAlign(Align align) {
+@@ -423,6 +427,7 @@ public class Paint {
+ 	private static native void native_set_stroke_join(long paint, int join);
+ 	private static native int native_get_stroke_join(long paint);
+ 	private static native void native_set_text_size(long paint, float size);
++	private static native void native_set_font_style(long paint, int weight, boolean italic);
+ 	private static native float native_get_text_size(long paint);
+ 	private static native void native_set_color_filter(long paint, int mode, int color);
+ 	private static native void native_get_text_bounds(long paint, String text, Rect bounds);
+diff --git a/src/api-impl/android/graphics/Typeface.java b/src/api-impl/android/graphics/Typeface.java
+index 462f767..13afe1f 100644
+--- a/src/api-impl/android/graphics/Typeface.java
++++ b/src/api-impl/android/graphics/Typeface.java
+@@ -36,21 +36,42 @@ public class Typeface {
+ 
+ 	public long native_instance = 0; // directly accessed by androidx
+ 
++	private int weight = 400;
++	private boolean italic;
++
++	private static Typeface styled(int weight, boolean italic) {
++		Typeface typeface = new Typeface();
++		typeface.weight = weight;
++		typeface.italic = italic;
++		return typeface;
++	}
++
++	public int getWeight() {
++		return weight;
++	}
++
++	public boolean isItalic() {
++		return italic;
++	}
++
++	public boolean isBold() {
++		return weight >= 600;
++	}
++
+ 	public static Typeface createFromAsset(AssetManager mgr, String path) {
+ 		return DEFAULT;
+ 	}
+ 
+ 	public static Typeface create(String family_name, int style) {
+-		Typeface ret = new Typeface();
+-		return ret;
++		return styled((style & BOLD) != 0 ? 700 : 400, (style & ITALIC) != 0);
+ 	}
+ 
+ 	public static Typeface create(Typeface typeface, int style) {
+-		return typeface != null ? typeface : DEFAULT;
++		return create((String)null, style);
+ 	}
+ 
+-	public static Typeface create(Typeface typeface, int style, boolean italic) {
+-		return typeface != null ? typeface : DEFAULT;
++	public static Typeface create(Typeface typeface, int weight, boolean italic) {
++		return styled(weight, italic);
+ 	}
+ 
+ 	public static Typeface createFromFile(String path) {
+@@ -62,7 +83,7 @@ public class Typeface {
+ 	}
+ 
+ 	public int getStyle() {
+-		return 0;
++		return (isBold() ? BOLD : 0) | (italic ? ITALIC : 0);
+ 	}
+ 
+ 	public static Typeface defaultFromStyle(int style) {
+diff --git a/src/api-impl/android/hardware/SensorEventListener2.java b/src/api-impl/android/hardware/SensorEventListener2.java
+new file mode 100644
+index 0000000..bd7ba24
+--- /dev/null
++++ b/src/api-impl/android/hardware/SensorEventListener2.java
+@@ -0,0 +1,5 @@
++package android.hardware;
++
++public interface SensorEventListener2 extends SensorEventListener {
++	public void onFlushCompleted(Sensor sensor);
++}
+diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
+index ccc543a..ba284b2 100644
+--- a/src/api-impl/android/text/Layout.java
++++ b/src/api-impl/android/text/Layout.java
+@@ -4,6 +4,7 @@ import android.atl.GskCanvas;
+ import android.graphics.Canvas;
+ import android.graphics.Paint;
+ import android.graphics.Path;
++import android.text.style.CharacterStyle;
+ import android.text.style.ReplacementSpan;
+ 
+ public class Layout {
+@@ -33,12 +34,50 @@ public class Layout {
+ 				span.getSize(paint, text, spanned.getSpanStart(span), spanned.getSpanEnd(span), paint.getFontMetricsInt());
+ 		}
+ 		String str = text != null ? text.toString() : "";
+-		this.text = str;
++		this.text = text;
+ 		this.paint = paint;
+ 		this.spacing_mult = spacingMult;
+ 		this.spacing_add = spacingAdd;
+ 		this.align = align;
+ 		layout = native_constructor(str, paint.paint, width);
++		apply_spans(layout, text, paint);
++		if (align == Alignment.ALIGN_CENTER)
++			native_set_alignment(layout, 1);
++		else if (align == Alignment.ALIGN_OPPOSITE || align == Alignment.ALIGN_RIGHT)
++			native_set_alignment(layout, 2);
++	}
++
++	/* let the spans modify a copy of the paint for each run of text, and use the result for that run */
++	private static void apply_spans(long layout, CharSequence text, TextPaint paint) {
++		if (!(text instanceof Spanned))
++			return;
++		Spanned spanned = (Spanned)text;
++		int next;
++		for (int start = 0; start < spanned.length(); start = next) {
++			next = spanned.nextSpanTransition(start, spanned.length(), CharacterStyle.class);
++			CharacterStyle[] spans = spanned.getSpans(start, next, CharacterStyle.class);
++			if (spans.length == 0)
++				continue;
++			TextPaint run_paint = new TextPaint(paint);
++			run_paint.set(paint);
++			int color = paint.getColor();
++			for (CharacterStyle span : spans) {
++				if (!(span instanceof ReplacementSpan))
++					span.updateDrawState(run_paint);
++			}
++			native_set_run_style(layout, start, next, run_paint.paint, run_paint.getColor() != color);
++		}
++	}
++
++	/* for TextView: a native layout carrying only the styles of the text; the caller frees it with free_styles */
++	public static long create_styles(CharSequence text, TextPaint paint) {
++		long layout = native_constructor(text.toString(), paint.paint, -1);
++		apply_spans(layout, text, paint);
++		return layout;
++	}
++
++	public static void free_styles(long layout) {
++		native_free(layout);
+ 	}
+ 
+ 	public int getLineCount() {
+@@ -94,6 +133,7 @@ public class Layout {
+ 
+ 	public static float getDesiredWidth(CharSequence source, TextPaint paint) {
+ 		long layout = native_constructor(source != null ? source.toString() : "", paint.paint, -1);
++		apply_spans(layout, source, paint);
+ 		float width = native_get_desired_width(layout);
+ 		native_free(layout);
+ 		return width;
+@@ -264,6 +304,8 @@ public class Layout {
+ 
+ 	protected static native long native_constructor(String text, long paint, int width);
+ 	protected native void native_set_width(long layout, int width);
++	protected native void native_set_alignment(long layout, int alignment);
++	protected static native void native_set_run_style(long layout, int start, int end, long paint, boolean set_color);
+ 	protected native int native_get_width(long layout);
+ 	protected native int native_get_height(long layout);
+ 	protected native int native_get_line_count(long layout);
+diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/text/TextPaint.java
+index c8e094f..1a2f682 100644
+--- a/src/api-impl/android/text/TextPaint.java
++++ b/src/api-impl/android/text/TextPaint.java
+@@ -46,11 +46,11 @@ public class TextPaint extends Paint {
+ 	}
+ 
+ 	public TextPaint(int flags) {
+-		super(/*flags*/);
++		super(flags);
+ 	}
+ 
+ 	public TextPaint(Paint p) {
+-		super(/*p*/);
++		super(p);
+ 	}
+ 
+ 	/**
+diff --git a/src/api-impl/android/text/style/AbsoluteSizeSpan.java b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
+index d3f3b28..a1adb99 100644
+--- a/src/api-impl/android/text/style/AbsoluteSizeSpan.java
++++ b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
+@@ -1,7 +1,35 @@
+ package android.text.style;
+ 
++import android.text.TextPaint;
++
+ public class AbsoluteSizeSpan extends MetricAffectingSpan {
+-	public AbsoluteSizeSpan() {}
+-	public AbsoluteSizeSpan(int dummy) {}
+-	public AbsoluteSizeSpan(int size, boolean dip) {}
++	private final int size;
++	private final boolean dip;
++
++	public AbsoluteSizeSpan(int size) {
++		this(size, false);
++	}
++
++	public AbsoluteSizeSpan(int size, boolean dip) {
++		this.size = size;
++		this.dip = dip;
++	}
++
++	public int getSize() {
++		return size;
++	}
++
++	public boolean getDip() {
++		return dip;
++	}
++
++	@Override
++	public void updateDrawState(TextPaint paint) {
++		paint.setTextSize(dip ? size * paint.density : size);
++	}
++
++	@Override
++	public void updateMeasureState(TextPaint paint) {
++		updateDrawState(paint);
++	}
+ }
+diff --git a/src/api-impl/android/text/style/CharacterStyle.java b/src/api-impl/android/text/style/CharacterStyle.java
+index fadd1d4..ba8eca4 100644
+--- a/src/api-impl/android/text/style/CharacterStyle.java
++++ b/src/api-impl/android/text/style/CharacterStyle.java
+@@ -1,4 +1,7 @@
+ package android.text.style;
+ 
++import android.text.TextPaint;
++
+ public class CharacterStyle {
++	public void updateDrawState(TextPaint paint) {}
+ }
+diff --git a/src/api-impl/android/text/style/ForegroundColorSpan.java b/src/api-impl/android/text/style/ForegroundColorSpan.java
+index 9f76d2a..d255ec9 100644
+--- a/src/api-impl/android/text/style/ForegroundColorSpan.java
++++ b/src/api-impl/android/text/style/ForegroundColorSpan.java
+@@ -1,5 +1,20 @@
+ package android.text.style;
+ 
++import android.text.TextPaint;
++
+ public class ForegroundColorSpan extends CharacterStyle {
+-	public ForegroundColorSpan(int dummy) {}
++	private final int color;
++
++	public ForegroundColorSpan(int color) {
++		this.color = color;
++	}
++
++	public int getForegroundColor() {
++		return color;
++	}
++
++	@Override
++	public void updateDrawState(TextPaint paint) {
++		paint.setColor(color);
++	}
+ }
+diff --git a/src/api-impl/android/text/style/MetricAffectingSpan.java b/src/api-impl/android/text/style/MetricAffectingSpan.java
+index 62130c1..bfa8167 100644
+--- a/src/api-impl/android/text/style/MetricAffectingSpan.java
++++ b/src/api-impl/android/text/style/MetricAffectingSpan.java
+@@ -3,6 +3,5 @@ package android.text.style;
+ import android.text.TextPaint;
+ 
+ public class MetricAffectingSpan extends CharacterStyle {
+-
+ 	public void updateMeasureState(TextPaint paint) {}
+ }
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 37d6d95..02524bd 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -118,8 +118,16 @@ public class TextView extends View {
+ 		this.text = text == null ? "" : text;
+ 		native_setText(text != null ? text.toString() : null);
+ 
+-		if (text instanceof android.text.Spanned)
+-			native_set_markup(1);
++		long styles = 0;
++		if (text instanceof android.text.Spanned) {
++			android.text.Spanned spanned = (android.text.Spanned)text;
++			if (spanned.getSpans(0, spanned.length(), android.text.style.CharacterStyle.class).length > 0)
++				styles = Layout.create_styles(text, paint);
++			native_set_markup(styles == 0 ? 1 : 0);
++		}
++		native_set_styles(styles);
++		if (styles != 0)
++			Layout.free_styles(styles);
+ 		if (!isLayoutRequested())
+ 			requestLayout();
+ 	}
+@@ -137,6 +145,7 @@ public class TextView extends View {
+ 	}
+ 
+ 	private native final void native_set_markup(int bool);
++	private native final void native_set_styles(long layout);
+ 
+ 	public native final void native_setText(String text);
+ 
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index a281dca..bcae3d2 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -326,6 +326,7 @@ srcs = [
+ 	'android/hardware/Sensor.java',
+ 	'android/hardware/SensorEvent.java',
+ 	'android/hardware/SensorEventListener.java',
++	'android/hardware/SensorEventListener2.java',
+ 	'android/hardware/SensorManager.java',
+ 	'android/hardware/camera2/CameraAccessException.java',
+ 	'android/hardware/camera2/CameraManager.java',

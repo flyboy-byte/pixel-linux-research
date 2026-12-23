@@ -2,5 +2,5 @@
 FROM atl-dev
 USER root
 # sway ships with a file capability that the container refuses, so it is dropped
-RUN pacman -S --noconfirm --needed sway grim && setcap -r /usr/bin/sway
+RUN pacman -S --noconfirm --needed sway grim noto-fonts-emoji && setcap -r /usr/bin/sway
 USER b
