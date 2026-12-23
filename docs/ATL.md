@@ -5,6 +5,18 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 ## Goal (Logan, 2026-12-23)
 **Android apps on Omamobile through ATL**: each app a native window started from the launcher, with no Android system underneath, then mapped to the phone's own services (notifications, audio, Bluetooth, location). The work goes to Omamobile. ATL is used as released, plus a small patch only where the phone needs one; there is no fork of our own. Sending patches to ATL is optional and needs Logan's word.
 
+## The baseline: one command
+`atl/baseline.sh OUTDIR` runs 11 checks on the laptop, off-screen, in about two minutes, and says PASS or FAIL for each. It fails a blank picture, a crash that hangs, a missing text, a video that doesn't move and a video without sound. It clicks by the text on the screen, not by position.
+
+| Check | 2026-12-23, ATL 2db8158 with our patch |
+|---|---|
+| 6 sample apps: probe, accelerometer, multitouch, compose, demo, gles3 | PASS |
+| DragTree: a full run up to the result | PASS |
+| NewPipe: live list loads | PASS |
+| YouTube: home / search with results / **a video plays with moving picture and sound** | PASS / PASS / PASS |
+
+Two full runs in a row, 11 of 11 each. Everything here is the x86_64 laptop. Nothing has run on the 7a yet. YouTube still needs its two test switches (below).
+
 ## Where it stands
 | Claim | Evidence |
 |---|---|
@@ -30,7 +42,7 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 |---|---|---|
 | **DragTree 1.8.0** (ours; Expo 54, React Native 0.81, Hermes, new architecture) | quits: `SensorEventListener2` missing | **a full run works**: STAGE, green light, "FLOOR IT", then "LATE" and an entry in the history (a laptop has no launch sensor). Not checked: sound, a real launch, whether history survives a restart. Emoji icons show as boxes |
 | **NewPipe 0.29.3** (YouTube, FOSS) | **loads the live list from YouTube** (network on) | same. Not tried: playing a video |
-| **YouTube 21.50.524** (official app, Google's signature checked) | quits at a missing function | with microG and two test switches, below: **home, search with live results and thumbnails, and the "You" page all draw**. A video's page opens with its title, but the **player stays black** (`PLAYBACK_PENDING`). Explore answers "problem with the server [400]". Not tried: signing in |
+| **YouTube 21.50.524** (official app, Google's signature checked) | quits at a missing function | with microG and two test switches, below: **home, search with live results and thumbnails, and the "You" page all draw**. **Videos play** (VP9 480p and 720p through VAAPI, AAC and Opus sound recorded from a virtual sound card), ads and Skip work, and comments and recommendations load. Explore answers "problem with the server [400]". Opening a YouTube link lands on the home page. Cosmetic: some icons and button labels missing, serif text in places. Not tried: signing in, full screen, Shorts |
 | microG GmsCore 0.3.19 | starts, blank window | runs inside YouTube as Play Services; YouTube connects to its services and its security check passes. Cast and push messages are missing |
 
 `omamobile-atl.patch` is our work in progress on ATL 2db8158: styled text, the missing sensor interface, Android 10 pieces that YouTube uses at startup (NDK constants, frame timer, media router, network requests, captions, light/dark default). Several classes in it are copied from AOSP android10-release with their licence headers. Not tidied, not sent to ATL.
@@ -47,12 +59,21 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - `Parcel` packed flags as one byte where Android uses four, so lists from Play Services arrived scrambled.
 - Services found by action were reported to the app without a name, and an app could not look up its own process.
 - Enter in a text field now sends the action the app asked for.
+- `android:alpha` in layouts was never read, so anything designed to start invisible showed up solid. In YouTube that was a black sheet over every video.
+- Plain-colour backgrounds ignored later changes to colour and opacity.
+- View animations (`AlphaAnimation` and friends) skipped to the end and forgot the result. They now take their time, repeat, and can keep the end state. Only opacity is drawn; moving and scaling are not.
+- A video decoder could not change its output surface, and its frames could outlive their view (crash).
+- `Parcel` wrote "no error" as a Java object where Android writes a number, and `writeStrongInterface` dropped the object it was given.
+- Starting an activity through its alias failed. Links and share targets often use one.
+- Without a sound card, an app's audio clock stood still and players hung or crashed.
+- Not fixed: ATL reports screen positions 20 px off, because it counts the window's invisible shadow (the test corrects for it).
 
 ### Filling gaps by tool
 ATL tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
 - `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).
 - `atl/fill/Fill.java`, run by `rebuild-patched.sh`, adds a placeholder for each of them. A placeholder does nothing, returns null or 0, and logs `ATL-FILL name` once, so `atl/why.sh` shows which gaps an app really reached. Those get a real implementation. A placeholder can hide a fault, so the log is part of any result.
 - The filled jar contains parts of Google's SDK: it stays local. Releases would need another source for them.
+- `ATL_DEBUG_LABELS=file` writes the visible texts and where they are, once a second; the test's click-by-text uses it.
 - `ATL_DEBUG_VIEWS=seconds` prints the app's view tree, which shows whether a blank area is missing content or missing paint.
 - `atl/debug-exceptions.sh` lists exceptions an app hides, through ATL's Java debugger.
 
@@ -74,6 +95,17 @@ From Omamobile's `docs/ANDROID_APPS.md` section 6 and issue #767 (read 2026-12-2
 
 Both stay useful: ATL for the apps that work in it, Waydroid for the rest. Neither passes Play Integrity checks.
 
+## How this fits: what goes where
+| Place | What belongs there | State |
+|---|---|---|
+| **This repo** | The evidence and the tools: baseline, app tester, gap lister, this page. Our ATL patch while it is a work in progress. No Google files, ever | here, on `atl/probe` |
+| **Omamobile** | What a phone user gets: an `omamobile-atl` package (install an APK, launcher entry, own files only) next to Waydroid, and a list of apps that work. It answers complaints in #767: one crash closes one app, apps are ordinary windows | nothing sent. Needs the 7a results first (steps 3 and 4) |
+| **ATL** | Faults that are ATL's own and hit many apps. Best first ones, each a few lines: `android:alpha` in layouts, activity aliases, `writeStrongInterface`, colour backgrounds. Bigger later: animations, decoder surface | nothing sent. Needs Logan's word, and Logan writes the messages |
+
+What stays ours and never goes upstream: the placeholder filler's output (contains Google's SDK), `ATL_DEBUG_*` switches, checker-off runs.
+
+The order that follows: (1) build ATL on the 7a and run the same baseline there; (2) three apps used by hand on the phone; (3) then the Omamobile proposal, with those results. Sending the small fixes to ATL can happen any time and makes our patch smaller.
+
 ## Plan
 | # | Step | Done when |
 |---|---|---|
@@ -81,7 +113,8 @@ Both stay useful: ATL for the apps that work in it, Waydroid for the rest. Neith
 | 2 | ~~Repeatable off-screen app test~~ | DONE 2026-12-23: `atl/test-apks.sh OUTDIR app.apk...` |
 | 3 | ARM build: the same packages for Arch Linux ARM, **built on the 7a itself**. Under qemu on the laptop the first of six packages was unfinished after 78 minutes (stopped 2026-12-23) | the probe APK `a990577b` passes on the 7a |
 | 4 | The table above, row by row on the 7a: window size, on-screen keyboard, touch, back, sleep and wake, memory and battery next to Waydroid | every "no" has a result |
-| 5 | Three apps working fairly well: DragTree (a full run with sound and a saved result), NewPipe (plays a video), then YouTube itself with microG | each used by hand, on the laptop and then the 7a |
+| 2b | ~~One-command baseline~~ | DONE 2026-12-23: `atl/baseline.sh` |
+| 5 | Three apps working fairly well (on the laptop: YouTube plays, DragTree does a run; NewPipe's player not tried): DragTree (a full run with sound and a saved result), NewPipe (plays a video), then YouTube itself with microG | each used by hand, on the laptop and then the 7a |
 | 5b | App pipeline: per-app settings (microG on or off, install source, fullscreen, network), then more apps through `atl/test-apks.sh` | a list of what works, with versions |
 | 6 | `omamobile-atl` package: install an APK, launcher entry, sandbox (own files only, network by choice), keep Waydroid's as is | installs and removes cleanly on the 7a |
 | 7 | Propose it on Omamobile with steps 3 to 6 as evidence (Logan's word first; nobody has raised ATL there, searched 2026-12-23) | maintainer's answer |

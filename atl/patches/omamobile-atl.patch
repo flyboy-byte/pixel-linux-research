@@ -14,6 +14,85 @@ index c68eead..f02110f 100644
                                            	'src/libandroid/configuration.c',
                                            	'src/libandroid/egl.c',
                                            	'src/libandroid/input.c',
+diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
+index 78d094f..d8946d6 100644
+--- a/src/api-impl-jni/audio/android_media_AudioTrack.c
++++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
+@@ -27,6 +27,11 @@ JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1constructor(JNIEnv
+ 	ret = snd_pcm_open(&pcm_handle, PCM_DEVICE, SND_PCM_STREAM_PLAYBACK, 0);
+ 	if (ret < 0)
+ 		printf("ERROR: Can't open \"%s\" PCM device. %s\n", PCM_DEVICE, snd_strerror(ret));
++	if (ret < 0) {
++		// no sound card: pcm_handle stays 0 and AudioTrack.java keeps time without playing
++		_SET_INT_FIELD(this, "channels", MAX(__builtin_popcount(channel_config & ~1), 1));
++		return;
++	}
+ 
+ 	snd_pcm_hw_params_alloca(&params);
+ 	helper_hw_params_init(pcm_handle, params, rate, channel_config, SND_PCM_FORMAT_S16_LE, &channels);
+@@ -104,6 +109,12 @@ JNIEXPORT jint JNICALL Java_android_media_AudioTrack_getMinBufferSize(JNIEnv *en
+ 	ret = snd_pcm_open(&pcm_handle, PCM_DEVICE, SND_PCM_STREAM_PLAYBACK, 0);
+ 	if (ret < 0)
+ 		printf("Error calling snd_pcm_open: %s\n", snd_strerror(ret));
++	if (ret < 0) {
++		num_channels = MAX(__builtin_popcount(channelConfig & ~1), 1);
++		frames = sampleRateInHz / 20;
++		_SET_STATIC_INT_FIELD(this_class, "frames", frames);
++		return frames * num_channels * 2;
++	}
+ 
+ 	snd_pcm_hw_params_alloca(&params);
+ 	helper_hw_params_init(pcm_handle, params, sampleRateInHz, channelConfig, SND_PCM_FORMAT_S16_LE, &num_channels); // FIXME: a switch?
+diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
+index 68f2d0e..0c182e6 100644
+--- a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
++++ b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
+@@ -7,6 +7,20 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_atl_GVariantBuilderParcel_EX_NONE
++#define android_atl_GVariantBuilderParcel_EX_NONE 0L
++#undef android_atl_GVariantBuilderParcel_EX_SECURITY
++#define android_atl_GVariantBuilderParcel_EX_SECURITY -1L
++#undef android_atl_GVariantBuilderParcel_EX_BAD_PARCELABLE
++#define android_atl_GVariantBuilderParcel_EX_BAD_PARCELABLE -2L
++#undef android_atl_GVariantBuilderParcel_EX_ILLEGAL_ARGUMENT
++#define android_atl_GVariantBuilderParcel_EX_ILLEGAL_ARGUMENT -3L
++#undef android_atl_GVariantBuilderParcel_EX_NULL_POINTER
++#define android_atl_GVariantBuilderParcel_EX_NULL_POINTER -4L
++#undef android_atl_GVariantBuilderParcel_EX_ILLEGAL_STATE
++#define android_atl_GVariantBuilderParcel_EX_ILLEGAL_STATE -5L
++#undef android_atl_GVariantBuilderParcel_EX_UNSUPPORTED_OPERATION
++#define android_atl_GVariantBuilderParcel_EX_UNSUPPORTED_OPERATION -7L
+ /*
+  * Class:     android_atl_GVariantBuilderParcel
+  * Method:    native_writeByte
+diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
+index fc7962c..93a82b2 100644
+--- a/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
++++ b/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
+@@ -7,6 +7,20 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_atl_GVariantIterParcel_EX_NONE
++#define android_atl_GVariantIterParcel_EX_NONE 0L
++#undef android_atl_GVariantIterParcel_EX_SECURITY
++#define android_atl_GVariantIterParcel_EX_SECURITY -1L
++#undef android_atl_GVariantIterParcel_EX_BAD_PARCELABLE
++#define android_atl_GVariantIterParcel_EX_BAD_PARCELABLE -2L
++#undef android_atl_GVariantIterParcel_EX_ILLEGAL_ARGUMENT
++#define android_atl_GVariantIterParcel_EX_ILLEGAL_ARGUMENT -3L
++#undef android_atl_GVariantIterParcel_EX_NULL_POINTER
++#define android_atl_GVariantIterParcel_EX_NULL_POINTER -4L
++#undef android_atl_GVariantIterParcel_EX_ILLEGAL_STATE
++#define android_atl_GVariantIterParcel_EX_ILLEGAL_STATE -5L
++#undef android_atl_GVariantIterParcel_EX_UNSUPPORTED_OPERATION
++#define android_atl_GVariantIterParcel_EX_UNSUPPORTED_OPERATION -7L
+ /*
+  * Class:     android_atl_GVariantIterParcel
+  * Method:    native_readByte
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 index 5c4623b..d5c5bfc 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
@@ -33,6 +112,25 @@ index 5c4623b..d5c5bfc 100644
  /*
   * Class:     android_graphics_Paint
   * Method:    native_get_text_size
+diff --git a/src/api-impl-jni/generated_headers/android_media_MediaCodec.h b/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
+index 8e855fe..f67b936 100644
+--- a/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
++++ b/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
+@@ -33,6 +33,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1audio
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video
+   (JNIEnv *, jobject, jlong, jobject, jobject, jobject);
+ 
++/*
++ * Class:     android_media_MediaCodec
++ * Method:    native_setOutputSurface
++ * Signature: (JLandroid/view/Surface;)V
++ */
++JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1setOutputSurface
++  (JNIEnv *, jobject, jlong, jobject);
++
+ /*
+  * Class:     android_media_MediaCodec
+  * Method:    native_start
 diff --git a/src/api-impl-jni/generated_headers/android_text_Layout.h b/src/api-impl-jni/generated_headers/android_text_Layout.h
 index a7c69bc..5e04c51 100644
 --- a/src/api-impl-jni/generated_headers/android_text_Layout.h
@@ -165,6 +263,137 @@ index b7a12a3..912c12e 100644
  	PangoFontMetrics *font_metrics = pango_context_get_metrics(context, paint->font, NULL);
  	int height = ceil((float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE);
  	if (metrics) {
+diff --git a/src/api-impl-jni/media/android_media_MediaCodec.c b/src/api-impl-jni/media/android_media_MediaCodec.c
+index 5cca29d..09516a2 100644
+--- a/src/api-impl-jni/media/android_media_MediaCodec.c
++++ b/src/api-impl-jni/media/android_media_MediaCodec.c
+@@ -37,7 +37,7 @@ struct ATL_codec_context {
+ 		} audio;
+ 		struct {
+ 			struct SwsContext *sws; // for software decoding
+-			SurfaceViewWidget *surface_view_widget;
++			GWeakRef surface_view_widget; // empty while the app uses a placeholder surface
+ 			size_t extradata_size;
+ 			uint8_t *extradata;
+ 		} video;
+@@ -149,7 +149,7 @@ static enum AVPixelFormat get_hw_format(AVCodecContext *ctx,
+ struct render_frame_data {
+ 	AVFrame *frame;
+ 	GdkTexture *texture; // for software decoding
+-	SurfaceViewWidget *surface_view_widget;
++	SurfaceViewWidget *surface_view_widget; // owned reference, or NULL to drop the frame
+ 	long release_time_ns; // wall-clock (monotonic, ns) at which the frame should be shown; 0 = now
+ };
+ 
+@@ -214,6 +214,20 @@ static GdkTexture *import_drm_frame_desc_as_texture(const AVDRMFrameDescriptor *
+ 	return texture;
+ }
+ 
++static void set_output_surface(JNIEnv *env, struct ATL_codec_context *ctx, jobject surface_obj)
++{
++	GtkWidget *view = surface_obj ? GTK_WIDGET(_PTR(_GET_LONG_FIELD(surface_obj, "widget"))) : NULL;
++	GtkWidget *child = view ? gtk_widget_get_first_child(view) : NULL;
++	g_weak_ref_set(&ctx->video.surface_view_widget, child ? SURFACE_VIEW_WIDGET(child) : NULL);
++}
++
++JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1setOutputSurface(JNIEnv *env, jobject this, jlong codec, jobject surface_obj)
++{
++	struct ATL_codec_context *ctx = _PTR(codec);
++	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO)
++		set_output_surface(env, ctx, surface_obj);
++}
++
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JNIEnv *env, jobject this, jlong codec, jobject csd0, jobject csd1, jobject surface_obj)
+ {
+ 	struct ATL_codec_context *ctx = _PTR(codec);
+@@ -233,11 +247,11 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
+ 	size_t extradata_size = sps_size + pps_size;
+ 	uint8_t *extradata = av_mallocz(extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+ 	if (csd0) {
+-		memcpy(extradata, get_nio_buffer(env, csd0, &array_ref, &array), extradata_size);
++		memcpy(extradata, get_nio_buffer(env, csd0, &array_ref, &array), sps_size);
+ 		release_nio_buffer(env, array_ref, array);
+ 	}
+ 	if (csd1) {
+-		memcpy(extradata + sps_size, get_nio_buffer(env, csd1, &array_ref, &array), extradata_size);
++		memcpy(extradata + sps_size, get_nio_buffer(env, csd1, &array_ref, &array), pps_size);
+ 		release_nio_buffer(env, array_ref, array);
+ 	}
+ 
+@@ -274,8 +288,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
+ 		i++;
+ 	}
+ 
+-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(_GET_LONG_FIELD(surface_obj, "widget"))));
+-	ctx->video.surface_view_widget = surface_view_widget;
++	set_output_surface(env, ctx, surface_obj);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start(JNIEnv *env, jobject this, jlong codec)
+@@ -401,6 +414,12 @@ static gboolean render_frame(void *data)
+ 	AVFrame *frame = d->frame;
+ 	int ret;
+ 
++	if (!d->surface_view_widget) {
++		av_frame_free(&frame);
++		free(d);
++		return G_SOURCE_REMOVE;
++	}
++
+ 	AVFrame *drm_frame;
+ 	if (frame->format != AV_PIX_FMT_DRM_PRIME) {
+ 		drm_frame = av_frame_alloc();
+@@ -422,6 +441,7 @@ static gboolean render_frame(void *data)
+ 
+ 	GdkTexture *texture = import_drm_frame_desc_as_texture(drm_frame_desc, drm_frame->width, drm_frame->height, drm_frame);
+ 	surface_view_widget_set_texture(d->surface_view_widget, texture, FALSE);
++	g_object_unref(d->surface_view_widget);
+ 	free(d);
+ 
+ 	return G_SOURCE_REMOVE;
+@@ -431,7 +451,12 @@ static gboolean render_texture(void *data)
+ {
+ 	struct render_frame_data *d = (struct render_frame_data *)data;
+ 
+-	surface_view_widget_set_texture(d->surface_view_widget, d->texture, FALSE);
++	if (d->surface_view_widget) {
++		surface_view_widget_set_texture(d->surface_view_widget, d->texture, FALSE);
++		g_object_unref(d->surface_view_widget);
++	} else {
++		g_object_unref(d->texture);
++	}
+ 
+ 	free(d);
+ 	return G_SOURCE_REMOVE;
+@@ -485,7 +510,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer
+ 			GdkTexture *texture = gdk_memory_texture_new(frame->width, frame->height, gdk_mem_fmt, bytes, stride);
+ 			struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
+ 			data->texture = texture;
+-			data->surface_view_widget = ctx->video.surface_view_widget;
++			data->surface_view_widget = g_weak_ref_get(&ctx->video.surface_view_widget);
+ 			data->release_time_ns = presentationTimeNs;
+ 			schedule_render(render_texture, data, texture);
+ 			g_bytes_unref(bytes);
+@@ -496,7 +521,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer
+ 		struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
+ 		data->frame = frame;
+ 		data->release_time_ns = presentationTimeNs;
+-		data->surface_view_widget = ctx->video.surface_view_widget;
++		data->surface_view_widget = g_weak_ref_get(&ctx->video.surface_view_widget);
+ 		schedule_render(render_frame, data, NULL);
+ 	}
+ }
+@@ -510,8 +535,9 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush(JNIEnv *env,
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release(JNIEnv *env, jobject this, jlong codec)
+ {
+ 	struct ATL_codec_context *ctx = _PTR(codec);
+-	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO && ctx->video.sws) {
++	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO) {
+ 		sws_freeContext(ctx->video.sws);
++		g_weak_ref_clear(&ctx->video.surface_view_widget);
+ 	}
+ 
+ 	avcodec_free_context(&ctx->codec);
 diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
 index 98e33a9..1643c51 100644
 --- a/src/api-impl-jni/text/android_text_Layout.c
@@ -462,6 +691,26 @@ index 0000000..0d64923
 +PangoContext *atl_text_get_context(void);
 +
 +#define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
+diff --git a/src/api-impl-jni/widgets/android_view_SurfaceView.c b/src/api-impl-jni/widgets/android_view_SurfaceView.c
+index 11b6564..184a60d 100644
+--- a/src/api-impl-jni/widgets/android_view_SurfaceView.c
++++ b/src/api-impl-jni/widgets/android_view_SurfaceView.c
+@@ -47,6 +47,7 @@ static void surface_view_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapsho
+ 		return;
+ 	}
+ #endif
++
+ 	if (surface_view_widget->texture) {
+ 		graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, gtk_widget_get_width(widget), gtk_widget_get_height(widget));
+ 		if (surface_view_widget->needs_flip) {
+@@ -103,6 +104,7 @@ GtkWidget *surface_view_widget_new(void)
+ 
+ void surface_view_widget_set_texture(SurfaceViewWidget *surface_view_widget, GdkTexture *texture, gboolean needs_flip)
+ {
++
+ 	if (surface_view_widget->texture)
+ 		g_object_unref(surface_view_widget->texture);
+ 	surface_view_widget->texture = texture;
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
 index e59b652..c83ee51 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
@@ -830,10 +1079,31 @@ index 0000000..74959c8
 +	}
 +}
 diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
-index 6ca40db..684b640 100644
+index 6ca40db..fe16dd4 100644
 --- a/src/api-impl/android/atl/ATLLoadedApp.java
 +++ b/src/api-impl/android/atl/ATLLoadedApp.java
-@@ -252,6 +252,7 @@ public final class ATLLoadedApp {
+@@ -206,8 +206,11 @@ public final class ATLLoadedApp {
+ 	    throws ReflectiveOperationException {
+ 		int theme_res = 0;
+ 		int label_res = 0;
++		String targetClassName = className;
+ 		for (PackageParser.Activity activity : pkg.activities) {
+ 			if (className.equals(activity.className)) {
++				if (activity.info.targetActivity != null) // <activity-alias>
++					targetClassName = activity.info.targetActivity;
+ 				label_res = activity.info.labelRes;
+ 				theme_res = activity.info.getThemeResource();
+ 				break;
+@@ -216,7 +219,7 @@ public final class ATLLoadedApp {
+ 
+ 		theme_res = Resources.selectDefaultTheme(theme_res, this.effective_sdk_compat);
+ 
+-		Class<? extends Activity> cls = this.loadClass(className).asSubclass(Activity.class);
++		Class<? extends Activity> cls = this.loadClass(targetClassName).asSubclass(Activity.class);
+ 		Constructor<? extends Activity> constructor = cls.getConstructor();
+ 		Activity activity = constructor.newInstance();
+ 		intent.setComponent(new ComponentName(pkg.packageName, className));
+@@ -252,6 +255,7 @@ public final class ATLLoadedApp {
  			return null;
  		}
  		final String className = component.getClassName();
@@ -841,7 +1111,7 @@ index 6ca40db..684b640 100644
  
  		new Handler(Looper.getMainLooper()).post(new Runnable() {
  			@Override
-@@ -269,7 +270,7 @@ public final class ATLLoadedApp {
+@@ -269,7 +273,7 @@ public final class ATLLoadedApp {
  					}
  
  					if (serviceConnection != null) {
@@ -852,10 +1122,10 @@ index 6ca40db..684b640 100644
  					}
 diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
 new file mode 100644
-index 0000000..ccb390d
+index 0000000..db4cae4
 --- /dev/null
 +++ b/src/api-impl/android/atl/ATLViewDump.java
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,132 @@
 +package android.atl;
 +
 +import android.app.Activity;
@@ -867,7 +1137,56 @@ index 0000000..ccb390d
 +/** Prints the view tree some seconds after an activity resumes. For testing: ATL_DEBUG_VIEWS=seconds */
 +public class ATLViewDump {
 +
++	private static Activity current;
++
++	/**
++	 * ATL_DEBUG_LABELS=file: once a second, writes the visible texts and descriptions with the centre of each in window
++	 * pixels ("x y text"), so a test can click by text.
++	 */
++	private static void watchLabels(Activity activity) {
++		final String path = System.getenv("ATL_DEBUG_LABELS");
++		boolean started = current != null;
++		current = activity;
++		if (path == null || path.isEmpty() || started)
++			return;
++		final Handler handler = new Handler();
++		handler.postDelayed(new Runnable() {
++			@Override
++			public void run() {
++				StringBuilder out = new StringBuilder();
++				if (current.getWindow() != null)
++					labels(current.getWindow().getDecorView(), out);
++				try (java.io.FileWriter writer = new java.io.FileWriter(path + ".new")) {
++					writer.write(out.toString());
++				} catch (java.io.IOException e) {
++					e.printStackTrace();
++				}
++				new java.io.File(path + ".new").renameTo(new java.io.File(path));
++				if (new java.io.File(path + ".dump").delete()) // the test asks for the whole tree now
++					dump(current.getWindow().getDecorView(), 0);
++				handler.postDelayed(this, 1000);
++			}
++		}, 1000);
++	}
++
++	private static void labels(View view, StringBuilder out) {
++		if (view == null || view.getVisibility() != View.VISIBLE)
++			return;
++		CharSequence text = view instanceof TextView ? ((TextView)view).getText() : null;
++		if (text == null || text.length() == 0)
++			text = view.getContentDescription();
++		android.graphics.Rect rect = new android.graphics.Rect();
++		if (text != null && text.length() > 0 && view.getGlobalVisibleRect(rect) && !rect.isEmpty())
++			out.append(rect.centerX()).append(' ').append(rect.centerY()).append(' ').append(text.toString().replace('\n', ' ')).append('\n');
++		if (view instanceof ViewGroup) {
++			ViewGroup group = (ViewGroup)view;
++			for (int i = 0; i < group.getChildCount(); i++)
++				labels(group.getChildAt(i), out);
++		}
++	}
++
 +	public static void schedule(final Activity activity) {
++		watchLabels(activity);
 +		String seconds = System.getenv("ATL_DEBUG_VIEWS");
 +		if (seconds == null || seconds.isEmpty())
 +			return;
@@ -890,6 +1209,15 @@ index 0000000..ccb390d
 +		String visibility = view.getVisibility() == View.VISIBLE ? "" : view.getVisibility() == View.GONE ? " GONE" : " INVISIBLE";
 +		line.append(view.getClass().getName()).append(' ').append(view.getLeft()).append(',').append(view.getTop()).append(' ')
 +		    .append(view.getWidth()).append('x').append(view.getHeight()).append(visibility);
++		if (view.getId() > 0) {
++			try {
++				line.append(" id=").append(view.getResources().getResourceEntryName(view.getId()));
++			} catch (RuntimeException e) {
++				line.append(" id=0x").append(Integer.toHexString(view.getId()));
++			}
++		}
++		if (view.getAnimation() != null)
++			line.append(" animation=").append(view.getAnimation().getClass().getName()).append(view.getAnimation().hasEnded() ? "(ended)" : "");
 +		if (view.getAlpha() != 1f)
 +			line.append(" alpha=").append(view.getAlpha());
 +		if (view instanceof TextView)
@@ -912,6 +1240,8 @@ index 0000000..ccb390d
 +		if (drawable == null)
 +			return "null";
 +		String result = drawable.getClass().getName() + drawable.getBounds().toShortString();
++		if (drawable instanceof android.graphics.drawable.ColorDrawable)
++			result += "#" + Integer.toHexString(((android.graphics.drawable.ColorDrawable)drawable).getColor());
 +		for (Class<?> c = drawable.getClass(); c != null && c.getName().indexOf("android.graphics.drawable") != 0; c = c.getSuperclass()) {
 +			for (java.lang.reflect.Field field : c.getDeclaredFields()) {
 +				if (!android.graphics.drawable.Drawable.class.isAssignableFrom(field.getType()) && field.getType() != android.graphics.Bitmap.class)
@@ -1295,6 +1625,153 @@ index 462f767..13afe1f 100644
  	}
  
  	public static Typeface defaultFromStyle(int style) {
+diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+index d539015..694db22 100644
+--- a/src/api-impl/android/graphics/drawable/ColorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+@@ -1,20 +1,23 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.Resources;
+ import android.graphics.Canvas;
+ import android.graphics.Paint;
++import android.graphics.PixelFormat;
+ 
+ public class ColorDrawable extends Drawable {
+ 
+-	private int color;
+-	private Paint paint;
++	private int baseColor;
++	private int color; // baseColor with alpha applied
++	private int alpha = 255;
++	private final Paint paint = new Paint();
+ 
+ 	public ColorDrawable() {
+-		this.paint = new Paint();
+ 	}
+ 
+ 	public ColorDrawable(int color) {
++		this.baseColor = color;
+ 		this.color = color;
+-		this.paint = new Paint();
+ 		this.paint.setColor(color);
+ 	}
+ 
+@@ -28,7 +31,62 @@ public class ColorDrawable extends Drawable {
+ 	}
+ 
+ 	public void setColor(int color) {
+-		this.color = color;
++		baseColor = color;
++		update();
++	}
++
++	@Override
++	public void setAlpha(int alpha) {
++		this.alpha = alpha;
++		update();
++	}
++
++	@Override
++	public int getAlpha() {
++		return color >>> 24;
++	}
++
++	public int getOpacity() {
++		switch (color >>> 24) {
++			case 255:
++				return PixelFormat.OPAQUE;
++			case 0:
++				return PixelFormat.TRANSPARENT;
++			default:
++				return PixelFormat.TRANSLUCENT;
++		}
++	}
++
++	private void update() {
++		int newColor = (baseColor & 0xffffff) | (((baseColor >>> 24) * (alpha + (alpha >> 7)) >> 8) << 24);
++		if (newColor == color)
++			return;
++		color = newColor;
+ 		paint.setColor(color);
++		invalidateSelf();
++	}
++
++	@Override
++	public ConstantState getConstantState() {
++		final int stateColor = baseColor;
++		final int stateAlpha = alpha;
++		return new ConstantState() {
++			@Override
++			public Drawable newDrawable() {
++				ColorDrawable drawable = new ColorDrawable(stateColor);
++				drawable.setAlpha(stateAlpha);
++				return drawable;
++			}
++
++			@Override
++			public Drawable newDrawable(Resources res) {
++				return newDrawable();
++			}
++
++			@Override
++			public int getChangingConfigurations() {
++				return 0;
++			}
++		};
+ 	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index dd55692..3611150 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -14,6 +14,7 @@ import android.graphics.BlendModeColorFilter;
+ import android.graphics.Canvas;
+ import android.graphics.Color;
+ import android.graphics.ColorFilter;
++import android.graphics.Insets;
+ import android.graphics.PorterDuff;
+ import android.graphics.PorterDuffColorFilter;
+ import android.graphics.Rect;
+@@ -377,6 +378,12 @@ public class Drawable {
+ 
+ 	public void setAlpha(int alpha) {}
+ 
++	public int getAlpha() { return 0xFF; }
++
++	public Insets getOpticalInsets() {
++		return Insets.NONE;
++	}
++
+ 	public boolean getPadding(Rect padding) {
+ 		return false;
+ 	}
+diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+index d98a2e2..4bffe1a 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
++++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+@@ -27,7 +27,7 @@ import android.content.res.TypedArray;
+ //import android.graphics.BlendMode;
+ import android.graphics.Canvas;
+ import android.graphics.ColorFilter;
+-//import android.graphics.Insets;
++import android.graphics.Insets;
+ import android.graphics.Outline;
+ import android.graphics.PixelFormat;
+ import android.graphics.Rect;
+@@ -247,10 +247,10 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 		return mDrawable != null && mDrawable.getPadding(padding);
+ 	}
+ 
+-	/*@Override
++	@Override
+ 	public Insets getOpticalInsets() {
+ 		return mDrawable != null ? mDrawable.getOpticalInsets() : Insets.NONE;
+-	}*/
++	}
+ 
+ 	@Override
+ 	public void setHotspot(float x, float y) {
 diff --git a/src/api-impl/android/graphics/drawable/PaintDrawable.java b/src/api-impl/android/graphics/drawable/PaintDrawable.java
 new file mode 100644
 index 0000000..415a4bd
@@ -1344,6 +1821,376 @@ index 0000000..bd7ba24
 +public interface SensorEventListener2 extends SensorEventListener {
 +	public void onFlushCompleted(Sensor sensor);
 +}
+diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
+index c0faa79..b0059a5 100644
+--- a/src/api-impl/android/media/AudioTrack.java
++++ b/src/api-impl/android/media/AudioTrack.java
+@@ -37,6 +37,29 @@ public class AudioTrack {
+ 	static int frames;
+ 	OnPlaybackPositionUpdateListener periodic_update_listener;
+ 
++	// Without a sound card the track keeps time as if it played, because players take their clock from it
++	private long silentStart;
++	private int silentPlayed;
++
++	private int getSilentPosition() {
++		long played = silentPlayed;
++		if (silentStart != 0)
++			played += (System.nanoTime() - silentStart) * sampleRateInHz / 1000000000L;
++		return (int)Math.min(played, playbackHeadPosition);
++	}
++
++	private int writeSilent(int frames) {
++		int space = bufferSizeInBytes / channels / 2 - (playbackHeadPosition - getSilentPosition());
++		if (space <= 0 && silentStart != 0) {
++			try {
++				Thread.sleep(5);
++			} catch (InterruptedException e) {
++				Thread.currentThread().interrupt();
++			}
++		}
++		return Math.max(Math.min(frames, space), 0);
++	}
++
+ 	native void native_constructor(int streamType, int sampleRateInHz, int num_channels, int audioFormat, int bufferSizeInBytes, int mode);
+ 	public AudioTrack(int streamType, int sampleRateInHz, int channelConfig, int audioFormat, int bufferSizeInBytes, int mode) {
+ 		this.streamType = streamType;
+@@ -77,7 +100,10 @@ public class AudioTrack {
+ 	public void play() {
+ 		System.out.println("calling AudioTrack.play()\n");
+ 		playbackState = PLAYSTATE_PLAYING;
+-		native_play();
++		if (pcm_handle != 0)
++			native_play();
++		else
++			silentStart = System.nanoTime();
+ 	}
+ 
+ 	public void stop() {
+@@ -91,7 +117,9 @@ public class AudioTrack {
+ 
+ 	public void release() {
+ 		System.out.println("calling AudioTrack.release()\n");
+-		native_release();
++		if (pcm_handle != 0)
++			native_release();
++		pcm_handle = 0;
+ 	}
+ 
+ 	public int getState() {
+@@ -108,7 +136,7 @@ public class AudioTrack {
+ 		}
+ 
+ 		int framesToWrite = sizeInBytes / channels / 2; // 2 means PCM16
+-		int ret = native_write(audioData, offsetInBytes, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInBytes, framesToWrite, volume);
+ 		if (ret > 0) {
+ 			playbackHeadPosition += ret;
+ 		}
+@@ -131,7 +159,7 @@ public class AudioTrack {
+ 		}
+ 
+ 		int framesToWrite = sizeInShorts / channels;
+-		int ret = native_write(audioData, offsetInShorts, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInShorts, framesToWrite, volume);
+ 		if (ret > 0) {
+ 			playbackHeadPosition += ret;
+ 		}
+@@ -142,6 +170,34 @@ public class AudioTrack {
+ 		return sessionId;
+ 	}
+ 
++	public int getBufferSizeInFrames() {
++		return bufferSizeInBytes / channels / 2; // 2 means PCM16
++	}
++
++	public int getChannelCount() {
++		return channels;
++	}
++
++	public int getAudioFormat() {
++		return audioFormat;
++	}
++
++	public int getChannelConfiguration() {
++		return channelConfig;
++	}
++
++	public int getStreamType() {
++		return streamType;
++	}
++
++	public int getUnderrunCount() {
++		return 0;
++	}
++
++	public boolean isOffloadedPlayback() {
++		return false;
++	}
++
+ 	public int getSampleRate() {
+ 		return sampleRateInHz;
+ 	}
+@@ -158,10 +214,17 @@ public class AudioTrack {
+ 	public void pause() {
+ 		System.out.println("calling AudioTrack.pause()\n");
+ 		playbackState = PLAYSTATE_PAUSED;
+-		native_pause();
++		if (pcm_handle != 0) {
++			native_pause();
++		} else {
++			silentPlayed = getSilentPosition();
++			silentStart = 0;
++		}
+ 	}
+ 
+ 	public int getPlaybackHeadPosition() {
++		if (pcm_handle == 0)
++			return getSilentPosition();
+ 		return playbackHeadPosition - native_getPlaybackHeadPosition();
+ 	}
+ 
+@@ -190,12 +253,13 @@ public class AudioTrack {
+ 		private AudioAttributes mAttributes;
+ 		private AudioFormat mFormat;
+ 		private int mBufferSizeInBytes;
+-		private int mTransferMode;
++		private int mTransferMode = 1; // MODE_STREAM
++		private int mSessionId;
+ 
+ 		public Builder() {}
+ 
+ 		public AudioTrack build() {
+-			return new AudioTrack(mAttributes, mFormat, mBufferSizeInBytes, mTransferMode, 0);
++			return new AudioTrack(mAttributes, mFormat, mBufferSizeInBytes, mTransferMode, mSessionId);
+ 		}
+ 
+ 		public Builder setAudioAttributes(AudioAttributes attributes) {
+@@ -218,6 +282,15 @@ public class AudioTrack {
+ 			return this;
+ 		}
+ 
++		public Builder setSessionId(int sessionId) {
++			mSessionId = sessionId;
++			return this;
++		}
++
++		public Builder setOffloadedPlayback(boolean offload) {
++			return this;
++		}
++
+ 		public Builder setPerformanceMode(int performanceMode) {
+ 			return this;
+ 		}
+diff --git a/src/api-impl/android/media/MediaCodec.java b/src/api-impl/android/media/MediaCodec.java
+index 6aaa9c4..91dff7f 100644
+--- a/src/api-impl/android/media/MediaCodec.java
++++ b/src/api-impl/android/media/MediaCodec.java
+@@ -37,6 +37,34 @@ public class MediaCodec {
+ 		return new MediaCodec(codecName);
+ 	}
+ 
++	public static MediaCodec createDecoderByType(String type) throws IOException {
++		for (MediaCodecInfo info : new MediaCodecList(0).getCodecInfos()) {
++			if (info.getSupportedTypes()[0].equals(type))
++				return new MediaCodec(info.getName());
++		}
++		throw new IOException("no decoder for " + type);
++	}
++
++	public String getName() {
++		return codecName;
++	}
++
++	public MediaCodecInfo getCodecInfo() {
++		for (MediaCodecInfo info : new MediaCodecList(0).getCodecInfos()) {
++			if (info.getName().equals(codecName))
++				return info;
++		}
++		return null;
++	}
++
++	public MediaFormat getInputFormat() {
++		return mediaFormat;
++	}
++
++	public MediaFormat getOutputFormat(int index) {
++		return mediaFormat;
++	}
++
+ 	public void configure(MediaFormat format, Surface surface, MediaCrypto crypto, int flags) {
+ 		System.out.println("MediaCodec.configure(" + format + ", " + surface + ", " + crypto + ", " + flags + "): codecName=" + codecName);
+ 		this.mediaFormat = format;
+@@ -56,7 +84,7 @@ public class MediaCodec {
+ 		outputBuffers = new ByteBuffer[4];
+ 		freeOutputBuffers = new ArrayDeque<>(outputBuffers.length);
+ 		for (int i = 0; i < outputBuffers.length; i++) {
+-			outputBuffers[i] = ByteBuffer.allocate(16384).order(ByteOrder.LITTLE_ENDIAN);
++			outputBuffers[i] = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN);
+ 			freeOutputBuffers.add(i);
+ 		}
+ 
+@@ -198,6 +226,8 @@ public class MediaCodec {
+ 	}
+ 
+ 	public void setOutputSurface(Surface surface) {
++		if (native_codec != 0)
++			native_setOutputSurface(native_codec, surface);
+ 	}
+ 
+ 	public void setParameters(Bundle parameters) {}
+@@ -220,6 +250,7 @@ public class MediaCodec {
+ 	private native long native_constructor(String codecName);
+ 	private native void native_configure_audio(long codec, ByteBuffer extradata, int sampleRate, int channelCount);
+ 	private native void native_configure_video(long codec, ByteBuffer csd0, ByteBuffer csd1, Surface surface);
++	private native void native_setOutputSurface(long codec, Surface surface);
+ 	private native void native_start(long codec);
+ 	private native int native_queueInputBuffer(long codec, ByteBuffer buffer, long presentationTimeUs);
+ 	private native int native_dequeueOutputBuffer(long codec, ByteBuffer buffer, BufferInfo info);
+diff --git a/src/api-impl/android/media/MediaCodecInfo.java b/src/api-impl/android/media/MediaCodecInfo.java
+index ecc4b09..42f4611 100644
+--- a/src/api-impl/android/media/MediaCodecInfo.java
++++ b/src/api-impl/android/media/MediaCodecInfo.java
+@@ -1,5 +1,7 @@
+ package android.media;
+ 
++import android.util.Range;
++
+ public class MediaCodecInfo {
+ 
+ 	private String name;
+@@ -14,6 +16,27 @@ public class MediaCodecInfo {
+ 		return name;
+ 	}
+ 
++	public String getCanonicalName() {
++		return name;
++	}
++
++	public boolean isAlias() {
++		return false;
++	}
++
++	public boolean isVendor() {
++		return false;
++	}
++
++	// FFmpeg uses the hardware decoder for video when there is one
++	public boolean isHardwareAccelerated() {
++		return mime.startsWith("video/");
++	}
++
++	public boolean isSoftwareOnly() {
++		return !isHardwareAccelerated();
++	}
++
+ 	public boolean isEncoder() {
+ 		return false;
+ 	}
+@@ -28,6 +51,21 @@ public class MediaCodecInfo {
+ 			caps.profileLevels = new CodecProfileLevel[] {
+ 				new CodecProfileLevel(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCLevel61),
+ 				new CodecProfileLevel(CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCLevel61),
++				new CodecProfileLevel(CodecProfileLevel.AVCProfileHigh, CodecProfileLevel.AVCLevel61),
++			};
++		} else if ("video/x-vnd.on2.vp9".equals(type)) {
++			caps.profileLevels = new CodecProfileLevel[] {
++				new CodecProfileLevel(CodecProfileLevel.VP9Profile0, CodecProfileLevel.VP9Level51),
++			};
++		} else if ("video/x-vnd.on2.vp8".equals(type)) {
++			caps.profileLevels = new CodecProfileLevel[] {
++				new CodecProfileLevel(CodecProfileLevel.VP8ProfileMain, CodecProfileLevel.VP8LevelMain),
++			};
++		} else if ("audio/mp4a-latm".equals(type)) {
++			caps.profileLevels = new CodecProfileLevel[] {
++				new CodecProfileLevel(CodecProfileLevel.AACObjectLC, 0),
++				new CodecProfileLevel(CodecProfileLevel.AACObjectHE, 0),
++				new CodecProfileLevel(CodecProfileLevel.AACObjectHE_PS, 0),
+ 			};
+ 		}
+ 		return caps;
+@@ -35,7 +73,8 @@ public class MediaCodecInfo {
+ 
+ 	public static class CodecCapabilities {
+ 
+-		public CodecProfileLevel[] profileLevels;
++		public CodecProfileLevel[] profileLevels = new CodecProfileLevel[0];
++		public int[] colorFormats = {0x7F420888 /* COLOR_FormatYUV420Flexible */};
+ 
+ 		public boolean isFeatureSupported(String feature) {
+ 			System.out.println("CodecCapabilities.isFeatureSupported(" + feature + ")");
+@@ -182,6 +221,45 @@ public class MediaCodecInfo {
+ 
+ 	public static class VideoCapabilities {
+ 
++		private static final int MAX_WIDTH = 4096;
++		private static final int MAX_HEIGHT = 4096;
++
++		public Range<Integer> getSupportedWidths() {
++			return new Range<Integer>(1, MAX_WIDTH);
++		}
++
++		public Range<Integer> getSupportedHeights() {
++			return new Range<Integer>(1, MAX_HEIGHT);
++		}
++
++		public Range<Integer> getSupportedWidthsFor(int height) {
++			return getSupportedWidths();
++		}
++
++		public Range<Integer> getSupportedHeightsFor(int width) {
++			return getSupportedHeights();
++		}
++
++		public Range<Integer> getSupportedFrameRates() {
++			return new Range<Integer>(0, 60);
++		}
++
++		public Range<Double> getSupportedFrameRatesFor(int width, int height) {
++			return new Range<Double>(0.0, 60.0);
++		}
++
++		public Range<Double> getAchievableFrameRatesFor(int width, int height) {
++			return null; // not measured
++		}
++
++		public Range<Integer> getBitrateRange() {
++			return new Range<Integer>(1, 120000000);
++		}
++
++		public boolean isSizeSupported(int width, int height) {
++			return width > 0 && height > 0 && width <= MAX_WIDTH && height <= MAX_HEIGHT;
++		}
++
+ 		public int getWidthAlignment() {
+ 			return 1;
+ 		}
+@@ -191,12 +269,24 @@ public class MediaCodecInfo {
+ 		}
+ 
+ 		public boolean areSizeAndRateSupported(int width, int height, double frameRate) {
+-			return width > 0 && height > 0 && frameRate > 0;
++			return isSizeSupported(width, height) && frameRate > 0 && frameRate <= 60;
+ 		}
+ 	}
+ 
+ 	public static class AudioCapabilities {
+ 
++		public Range<Integer> getBitrateRange() {
++			return new Range<Integer>(1, 1536000);
++		}
++
++		public int[] getSupportedSampleRates() {
++			return null; // any
++		}
++
++		public Range<Integer>[] getSupportedSampleRateRanges() {
++			return new Range[] {new Range<Integer>(8000, 96000)};
++		}
++
+ 		public boolean isSampleRateSupported(int sampleRate) {
+ 			return true;
+ 		}
 diff --git a/src/api-impl/android/media/MediaRouter.java b/src/api-impl/android/media/MediaRouter.java
 index 2a7fb4f..59baf72 100644
 --- a/src/api-impl/android/media/MediaRouter.java
@@ -2220,6 +3067,28 @@ index 85a6c14..2c7fe8f 100644
 +		return "<unknown ssid>";
 +	}
  }
+diff --git a/src/api-impl/android/os/Binder.java b/src/api-impl/android/os/Binder.java
+index 5235956..678de79 100644
+--- a/src/api-impl/android/os/Binder.java
++++ b/src/api-impl/android/os/Binder.java
+@@ -5,6 +5,8 @@ import android.content.Context;
+ 
+ public class Binder implements IBinder {
+ 
++	private static final boolean TRACE = System.getenv("ATL_DEBUG_BINDER") != null;
++
+ 	private String mDescriptor;
+ 	private IInterface mOwner;
+ 
+@@ -37,6 +39,8 @@ public class Binder implements IBinder {
+ 		if (data != null)
+ 			data.setDataPosition(0);
+ 		boolean r = onTransact(code, data, reply, flags);
++		if (TRACE)
++			System.err.println("ATL-BINDER " + getClass().getName() + " code " + code + " handled " + r + " reply " + (reply == null ? "none" : reply.dataSize() + " bytes"));
+ 		if (reply != null)
+ 			reply.setDataPosition(0);
+ 		return r;
 diff --git a/src/api-impl/android/os/Handler.java b/src/api-impl/android/os/Handler.java
 index 0036335..26f9f04 100644
 --- a/src/api-impl/android/os/Handler.java
@@ -2236,7 +3105,7 @@ index 0036335..26f9f04 100644
  		Message m = Message.obtain();
  		m.callback = r;
 diff --git a/src/api-impl/android/os/Parcel.java b/src/api-impl/android/os/Parcel.java
-index 7dbc5c6..87ebd65 100644
+index 7dbc5c6..bfcd09e 100644
 --- a/src/api-impl/android/os/Parcel.java
 +++ b/src/api-impl/android/os/Parcel.java
 @@ -37,13 +37,13 @@ public class Parcel {
@@ -2347,6 +3216,103 @@ index 7dbc5c6..87ebd65 100644
  		return value;
  	}
  
+@@ -703,27 +704,60 @@ public class Parcel {
+ 		}
+ 	}
+ 
++	// same codes and layout as AOSP: a code, then the message
++	private static final int EX_NONE = 0;
++	private static final int EX_SECURITY = -1;
++	private static final int EX_BAD_PARCELABLE = -2;
++	private static final int EX_ILLEGAL_ARGUMENT = -3;
++	private static final int EX_NULL_POINTER = -4;
++	private static final int EX_ILLEGAL_STATE = -5;
++	private static final int EX_UNSUPPORTED_OPERATION = -7;
++
+ 	public void writeException(Exception e) throws Exception {
+-		if (!(e instanceof BadParcelableException || e instanceof IllegalArgumentException || e instanceof IllegalStateException || e instanceof NullPointerException || e instanceof SecurityException || e instanceof UnsupportedOperationException))
++		int code;
++		if (e instanceof SecurityException)
++			code = EX_SECURITY;
++		else if (e instanceof BadParcelableException)
++			code = EX_BAD_PARCELABLE;
++		else if (e instanceof IllegalArgumentException)
++			code = EX_ILLEGAL_ARGUMENT;
++		else if (e instanceof NullPointerException)
++			code = EX_NULL_POINTER;
++		else if (e instanceof IllegalStateException)
++			code = EX_ILLEGAL_STATE;
++		else if (e instanceof UnsupportedOperationException)
++			code = EX_UNSUPPORTED_OPERATION;
++		else
+ 			throw e;
+-		writeSerializable(e);
++		writeInt(code);
++		writeString(e.getMessage());
+ 	}
+ 
+ 	public void writeNoException() {
+-		writeSerializable(null);
++		writeInt(EX_NONE);
+ 	}
+ 
+ 	public void readException() {
+-		if (pos >= size)
++		int code = readInt(); // 0 past the end
++		if (code == EX_NONE)
+ 			return;
+-		RuntimeException e;
+-		try {
+-			e = (RuntimeException)readSerializable();
+-		} catch (ReflectiveOperationException exception) {
+-			throw new RuntimeException(exception);
++		String message = readString();
++		switch (code) {
++			case EX_SECURITY:
++				throw new SecurityException(message);
++			case EX_BAD_PARCELABLE:
++				throw new BadParcelableException(message);
++			case EX_ILLEGAL_ARGUMENT:
++				throw new IllegalArgumentException(message);
++			case EX_NULL_POINTER:
++				throw new NullPointerException(message);
++			case EX_ILLEGAL_STATE:
++				throw new IllegalStateException(message);
++			case EX_UNSUPPORTED_OPERATION:
++				throw new UnsupportedOperationException(message);
++			default:
++				throw new RuntimeException("Unknown exception code " + code + ": " + message);
+ 		}
+-		if (e != null)
+-			throw e;
+ 	}
+ 
+ 	public void writeFileDescriptor(FileDescriptor fd) {
+@@ -762,15 +796,22 @@ public class Parcel {
+ 	}
+ 
+ 	public IBinder readStrongBinder() {
++		if (pos >= size)
++			return null; // like AOSP, reading past the end yields null
+ 		int index = readInt();
+ 		if (index != -1)
+-			return binders.get(index);
++			return getBinder(index);
+ 		else
+ 			return null;
+ 	}
+ 
++	private IBinder getBinder(int index) {
++		return binders != null && index >= 0 && index < binders.size() ? binders.get(index) : null;
++	}
++
++
+ 	public void writeStrongInterface(IInterface binder) {
+-		writeInt(binder == null ? -1 : 0);
++		writeStrongBinder(binder == null ? null : binder.asBinder());
+ 	}
+ 
+ 	public void writeBinderArray(IBinder[] array) {
 diff --git a/src/api-impl/android/os/Process.java b/src/api-impl/android/os/Process.java
 index 24b9ace..e34c116 100644
 --- a/src/api-impl/android/os/Process.java
@@ -3041,10 +4007,76 @@ index 0000000..c4c177a
 +    private final T mUpper;
 +};
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..d173d00 100644
+index 1c32191..11d6713 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
-@@ -1624,7 +1624,28 @@ public class View implements Drawable.Callback {
+@@ -961,6 +961,8 @@ public class View implements Drawable.Callback {
+ 
+ 	private int visibility = View.VISIBLE;
+ 	private float alpha = 1.0f;
++	private float animationAlpha = 1.0f; // from the running or finished Animation
++	private Animation currentAnimation;
+ 	private static final int PFLAG_SELECTED = 0x00000004;
+ 	private static final int PFLAG_DRAWABLE_STATE_DIRTY = 0x00000400;
+ 	private static final int PFLAG_PRESSED = 0x00004000;
+@@ -1080,7 +1082,7 @@ public class View implements Drawable.Callback {
+ 		}
+ 		if (a.hasValue(com.android.internal.R.styleable.View_visibility)) {
+ 			visibility = VISIBILITY_FLAGS[a.getInt(com.android.internal.R.styleable.View_visibility, 0)];
+-			native_setVisibility(widget, visibility, alpha, atl_enabled);
++			native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 		}
+ 		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
+ 			clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, true);
+@@ -1148,6 +1150,21 @@ public class View implements Drawable.Callback {
+ 			setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, resId));
+ 		}
+ 		duplicateParentState = a.getBoolean(com.android.internal.R.styleable.View_duplicateParentState, false);
++
++		if (a.hasValue(com.android.internal.R.styleable.View_alpha))
++			setAlpha(a.getFloat(com.android.internal.R.styleable.View_alpha, 1.f));
++		if (a.hasValue(com.android.internal.R.styleable.View_translationX))
++			setTranslationX(a.getDimensionPixelOffset(com.android.internal.R.styleable.View_translationX, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_translationY))
++			setTranslationY(a.getDimensionPixelOffset(com.android.internal.R.styleable.View_translationY, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_scaleX))
++			setScaleX(a.getFloat(com.android.internal.R.styleable.View_scaleX, 1.f));
++		if (a.hasValue(com.android.internal.R.styleable.View_scaleY))
++			setScaleY(a.getFloat(com.android.internal.R.styleable.View_scaleY, 1.f));
++		if (a.hasValue(com.android.internal.R.styleable.View_rotation))
++			setRotation(a.getFloat(com.android.internal.R.styleable.View_rotation, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_contentDescription))
++			setContentDescription(a.getText(com.android.internal.R.styleable.View_contentDescription));
+ 		a.recycle();
+ 	}
+ 
+@@ -1550,6 +1567,8 @@ public class View implements Drawable.Callback {
+ 	protected void onFinishInflate() {}
+ 
+ 	public void invalidateDrawable(Drawable drawable) {
++		if (drawable == background && drawable instanceof ColorDrawable) // drawn by GTK, which has its own copy of the color
++			native_setBackgroundColor(widget, ((ColorDrawable)drawable).getColor());
+ 		invalidate();
+ 	}
+ 
+@@ -1585,6 +1604,7 @@ public class View implements Drawable.Callback {
+ 	protected native void native_setBackgroundColor(long widget, int color);
+ 	public void setBackgroundColor(int color) {
+ 		background = new ColorDrawable(color);
++		background.setCallback(this);
+ 		native_setBackgroundColor(widget, color);
+ 	}
+ 
+@@ -1604,7 +1624,7 @@ public class View implements Drawable.Callback {
+ 			((ViewGroup)parent).requestLayout();
+ 		}
+ 		this.visibility = visibility;
+-		native_setVisibility(widget, visibility, alpha, atl_enabled);
++		native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 		dispatchVisibilityChanged(this, visibility);
+ 	}
+ 
+@@ -1624,7 +1644,28 @@ public class View implements Drawable.Callback {
  	public void getHitRect(Rect outRect) {
  		outRect.set(left, top, right, bottom);
  	}
@@ -3074,6 +4106,112 @@ index 1c32191..d173d00 100644
  
  	@Export
  	public final int getScrollX() {
+@@ -1752,7 +1793,7 @@ public class View implements Drawable.Callback {
+ 		if (atl_enabled == enabled)
+ 			return;
+ 		atl_enabled = enabled;
+-		native_setVisibility(widget, visibility, alpha, atl_enabled);
++		native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 		refreshDrawableState();
+ 	}
+ 
+@@ -1947,6 +1988,7 @@ public class View implements Drawable.Callback {
+ 	public void setBackgroundDrawable(Drawable backgroundDrawable) {
+ 		this.background = backgroundDrawable;
+ 		if (backgroundDrawable instanceof ColorDrawable) {
++			backgroundDrawable.setCallback(this);
+ 			native_setBackgroundColor(widget, ((ColorDrawable)backgroundDrawable).getColor());
+ 			return;
+ 		}
+@@ -2102,7 +2144,35 @@ public class View implements Drawable.Callback {
+ 		return nativeIsFocused(widget);
+ 	}
+ 
+-	public void clearAnimation() {}
++	public void clearAnimation() {
++		if (currentAnimation == null)
++			return;
++		Animation animation = currentAnimation;
++		currentAnimation = null;
++		animation.cancel();
++		animation.atl_detach();
++		atl_setAnimationAlpha(1.f);
++	}
++
++	/* called by Animation */
++	public void atl_setAnimationAlpha(float alpha) {
++		if (alpha == animationAlpha)
++			return;
++		animationAlpha = alpha;
++		native_setVisibility(widget, visibility, this.alpha * animationAlpha, atl_enabled);
++	}
++
++	/* called by Animation */
++	public void atl_animationFinished(Animation animation, float alpha) {
++		if (animation != currentAnimation)
++			return;
++		atl_setAnimationAlpha(alpha);
++		if (!animation.getFillAfter()) {
++			currentAnimation = null;
++			animation.atl_detach();
++		}
++		onAnimationEnd();
++	}
+ 
+ 	private ViewPropertyAnimator viewPropertyAnimator;
+ 	public ViewPropertyAnimator animate() {
+@@ -2140,8 +2210,8 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void setAlpha(float alpha) {
+-		native_setVisibility(widget, visibility, alpha, atl_enabled);
+ 		this.alpha = alpha;
++		native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 	}
+ 
+ 	@Export
+@@ -2237,9 +2307,8 @@ public class View implements Drawable.Callback {
+ 	public void startAnimation(Animation animation) {
+ 		if (animation == null)
+ 			return;
+-		onAnimationStart();
+-		animation.start();
+-		onAnimationEnd();
++		animation.setStartTime(Animation.START_ON_FIRST_FRAME);
++		setAnimation(animation);
+ 	}
+ 
+ 	public void getDrawingRect(Rect rect) {
+@@ -2591,7 +2660,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setTransitionName(String transitionName) {}
+ 
+-	public Animation getAnimation() { return null; }
++	public Animation getAnimation() { return currentAnimation; }
+ 
+ 	public ViewOverlay getOverlay() {
+ 		return new ViewOverlay();
+@@ -2695,7 +2764,19 @@ public class View implements Drawable.Callback {
+ 
+ 	public void onWindowFocusChanged(boolean hasFocus) {}
+ 
+-	public void setAnimation(Animation animation) {}
++	public void setAnimation(Animation animation) {
++		if (currentAnimation != null && currentAnimation != animation) {
++			currentAnimation.atl_detach();
++			if (animation == null)
++				atl_setAnimationAlpha(1.f);
++		}
++		currentAnimation = animation;
++		if (animation != null) {
++			animation.reset();
++			onAnimationStart();
++			animation.atl_attach(this);
++		}
++	}
+ 
+ 	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
+ 
 diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
 index db88ba3..c1641ef 100644
 --- a/src/api-impl/android/view/ViewConfiguration.java
@@ -3166,6 +4304,463 @@ index e37719f..6c0d35d 100644
  
  	public static abstract class CaptioningChangeListener {
  		public void onEnabledChanged(boolean enabled) {}
+diff --git a/src/api-impl/android/view/animation/AlphaAnimation.java b/src/api-impl/android/view/animation/AlphaAnimation.java
+index 6391a6a..2f3dee7 100644
+--- a/src/api-impl/android/view/animation/AlphaAnimation.java
++++ b/src/api-impl/android/view/animation/AlphaAnimation.java
+@@ -1,7 +1,19 @@
+ package android.view.animation;
+ 
+ public class AlphaAnimation extends Animation {
++	private final float fromAlpha;
++	private final float toAlpha;
+ 
+ 	public AlphaAnimation(float fromAlpha, float toAlpha) {
++		this.fromAlpha = fromAlpha;
++		this.toAlpha = toAlpha;
+ 	}
++
++	@Override
++	protected void applyTransformation(float interpolatedTime, Transformation t) {
++		t.setAlpha(fromAlpha + (toAlpha - fromAlpha) * interpolatedTime);
++	}
++
++	@Override
++	boolean needsFrames() { return true; }
+ }
+diff --git a/src/api-impl/android/view/animation/Animation.java b/src/api-impl/android/view/animation/Animation.java
+index 45e2bd2..b5bbfab 100644
+--- a/src/api-impl/android/view/animation/Animation.java
++++ b/src/api-impl/android/view/animation/Animation.java
+@@ -1,8 +1,20 @@
+ package android.view.animation;
+ 
+ import android.os.Handler;
++import android.os.Looper;
++import android.view.View;
+ 
+-public class Animation {
++/**
++ * Timing, listeners and fill behaviour of view animations. Of the resulting Transformation only the alpha reaches the
++ * view: moving, scaling and rotating animations take their time and call their listeners, but draw nothing special.
++ */
++public class Animation implements Cloneable {
++	public static final int INFINITE = -1;
++	public static final int RESTART = 1;
++	public static final int REVERSE = 2;
++	public static final int START_ON_FIRST_FRAME = -1;
++
++	private static final long FRAME_MS = 1000 / 60;
+ 
+ 	public interface AnimationListener {
+ 		public void onAnimationEnd(Animation animation);
+@@ -10,50 +22,223 @@ public class Animation {
+ 		public void onAnimationStart(Animation animation);
+ 	}
+ 
+-	private AnimationListener listener;
++	AnimationListener listener;
++	long startTime = START_ON_FIRST_FRAME;
++	long startOffset;
++	long duration;
++	int repeatCount;
++	int repeatMode = RESTART;
++	boolean fillBefore = true;
++	boolean fillAfter;
++	boolean fillEnabled;
++	Interpolator interpolator;
++
++	boolean started;
++	boolean ended;
++	private int repeated;
++	private boolean backwards;
++	private boolean initialized;
++
++	private View view;
++	private Runnable ticker;
++
++	public void setDuration(long durationMillis) {
++		if (durationMillis < 0)
++			throw new IllegalArgumentException("Animation duration cannot be negative");
++		duration = durationMillis;
++	}
++	public long getDuration() { return duration; }
+ 
+-	public void setDuration(long durationMillis) {}
++	public void setInterpolator(Interpolator i) { interpolator = i; }
++	public Interpolator getInterpolator() { return interpolator; }
+ 
+-	public void setInterpolator(Interpolator i) {}
++	public void setFillBefore(boolean fill) { fillBefore = fill; }
++	public boolean getFillBefore() { return fillBefore; }
++	public void setFillAfter(boolean fill) { fillAfter = fill; }
++	public boolean getFillAfter() { return fillAfter; }
++	public void setFillEnabled(boolean enabled) { fillEnabled = enabled; }
++	public boolean isFillEnabled() { return fillEnabled; }
+ 
+-	public void cancel() {}
++	public void setStartOffset(long offset) { startOffset = offset; }
++	public long getStartOffset() { return startOffset; }
+ 
+-	public void setFillBefore(boolean dummy) {}
+-	public void setFillAfter(boolean dummy) {}
++	public void setAnimationListener(AnimationListener l) { listener = l; }
+ 
+-	public void setStartOffset(long offset) {}
++	public void setRepeatCount(int count) { repeatCount = count < 0 ? INFINITE : count; }
++	public int getRepeatCount() { return repeatCount; }
++	public void setRepeatMode(int mode) { repeatMode = mode; }
++	public int getRepeatMode() { return repeatMode; }
+ 
+-	public void setAnimationListener(AnimationListener l) {
+-		this.listener = l;
++	public long computeDurationHint() {
++		return (startOffset + duration) * (repeatCount == INFINITE ? 1 : repeatCount + 1);
+ 	}
+ 
+-	public void setRepeatCount(int count) {}
++	public void initialize(int width, int height, int parentWidth, int parentHeight) {
++		reset();
++		initialized = true;
++	}
++	public boolean isInitialized() { return initialized; }
++
++	public void reset() {
++		initialized = false;
++		backwards = false;
++		repeated = 0;
++		started = false;
++		ended = false;
++	}
+ 
+-	public void setRepeatMode(int mode) {}
++	public void cancel() {
++		if (started && !ended) {
++			ended = true;
++			fireEnd();
++		}
++		startTime = Long.MIN_VALUE;
++	}
+ 
+-	public void initialize(int width, int height, int parentWidth, int parentHeight) {}
++	public void setStartTime(long time) {
++		startTime = time;
++		started = false;
++		ended = false;
++		backwards = false;
++		repeated = 0;
++	}
++	public long getStartTime() { return startTime; }
+ 
+-	public void applyTransformation(float interpolatedTime, Transformation t) {}
++	public void start() {
++		setStartTime(START_ON_FIRST_FRAME);
++		run();
++	}
++	public void startNow() {
++		setStartTime(AnimationUtils.currentAnimationTimeMillis());
++		run();
++	}
+ 
+-	public void reset() {}
++	public boolean hasStarted() { return started; }
++	public boolean hasEnded() { return ended; }
++
++	protected void applyTransformation(float interpolatedTime, Transformation t) {}
++
++	/** Computes the state at currentTime; returns whether the animation is still running. */
++	public boolean getTransformation(long currentTime, Transformation out) {
++		if (startTime == START_ON_FIRST_FRAME)
++			startTime = currentTime;
++		boolean canceled = startTime == Long.MIN_VALUE;
++		long elapsed = canceled ? 0 : currentTime - (startTime + startOffset);
++		float time = canceled ? 1 : duration != 0 ? elapsed / (float)duration : elapsed < 0 ? 0 : 1;
++		boolean expired = time >= 1;
++
++		if (!fillEnabled)
++			time = Math.max(Math.min(time, 1), 0);
++		if ((time >= 0 || fillBefore) && (time <= 1 || fillAfter)) {
++			if (!started) {
++				started = true;
++				fireStart();
++			}
++			time = Math.max(Math.min(time, 1), 0);
++			if (backwards)
++				time = 1 - time;
++			if (interpolator == null)
++				interpolator = new AccelerateDecelerateInterpolator();
++			applyTransformation(interpolator.getInterpolation(time), out);
++		}
++		if (!expired)
++			return true;
++		if (canceled || repeated == repeatCount) {
++			if (!ended) {
++				ended = true;
++				fireEnd();
++			}
++			return false;
++		}
++		if (repeatCount > 0)
++			repeated++;
++		if (repeatMode == REVERSE)
++			backwards = !backwards;
++		startTime = START_ON_FIRST_FRAME;
++		fireRepeat();
++		return true;
++	}
+ 
+-	public void start() {
+-		new Handler().post(new Runnable() {
++	/** Whether the view has to change on every frame. If not, one wakeup at the end of each round is enough. */
++	boolean needsFrames() {
++		return !getClass().getName().startsWith("android.view.animation.");
++	}
++
++	private long nextWakeup(long now) {
++		if (needsFrames() || startTime < 0)
++			return FRAME_MS;
++		return Math.max(FRAME_MS, startTime + startOffset + computeRoundDuration() - now);
++	}
++
++	long computeRoundDuration() { return duration; }
++
++	// called by View
++
++	public void atl_attach(View view) {
++		this.view = view;
++		run();
++	}
++
++	public void atl_detach() {
++		view = null;
++		ticker = null;
++	}
++
++	private void run() {
++		if (view == null || ticker != null)
++			return;
++		final Handler handler = new Handler(Looper.getMainLooper());
++		ticker = new Runnable() {
+ 			@Override
+ 			public void run() {
+-				initialize(0, 0, 0, 0);
+-				if (listener != null)
+-					listener.onAnimationStart(Animation.this);
+-				applyTransformation(1, new Transformation());
+-				if (listener != null)
+-					listener.onAnimationEnd(Animation.this);
++				if (ticker != this || view == null)
++					return; // cleared or replaced
++				View target = view;
++				if (!initialized)
++					initialize(target.getWidth(), target.getHeight(), target.getWidth(), target.getHeight());
++				Transformation t = new Transformation();
++				long now = AnimationUtils.currentAnimationTimeMillis();
++				boolean more = getTransformation(now, t);
++				if (ticker != this)
++					return;
++				if (more) {
++					target.atl_setAnimationAlpha(t.getAlpha());
++					handler.postDelayed(this, nextWakeup(now));
++				} else {
++					ticker = null;
++					target.atl_animationFinished(Animation.this, fillAfter ? t.getAlpha() : 1.f);
++				}
+ 			}
+-		});
++		};
++		handler.post(ticker);
++	}
++
++	// as in AOSP, listeners run after the frame, not in the middle of it
++
++	private void fireStart() {
++		final AnimationListener l = listener;
++		if (l != null)
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() { l.onAnimationStart(Animation.this); }
++			});
+ 	}
+ 
+-	public boolean hasStarted() {
+-		return false;
++	private void fireRepeat() {
++		final AnimationListener l = listener;
++		if (l != null)
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() { l.onAnimationRepeat(Animation.this); }
++			});
+ 	}
+ 
+-	public void setStartTime(long startTime) {}
++	private void fireEnd() {
++		final AnimationListener l = listener;
++		if (l != null)
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() { l.onAnimationEnd(Animation.this); }
++			});
++	}
+ }
+diff --git a/src/api-impl/android/view/animation/AnimationSet.java b/src/api-impl/android/view/animation/AnimationSet.java
+index c4ab250..3fee38c 100644
+--- a/src/api-impl/android/view/animation/AnimationSet.java
++++ b/src/api-impl/android/view/animation/AnimationSet.java
+@@ -1,8 +1,102 @@
+ package android.view.animation;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
+ public class AnimationSet extends Animation {
++	private final List<Animation> animations = new ArrayList<>();
++	private final boolean shareInterpolator;
++	private boolean durationSet;
++
++	public AnimationSet(boolean shareInterpolator) {
++		this.shareInterpolator = shareInterpolator;
++	}
++
++	public void addAnimation(Animation animation) { animations.add(animation); }
++
++	public List<Animation> getAnimations() { return animations; }
++
++	@Override
++	public void setDuration(long durationMillis) {
++		super.setDuration(durationMillis);
++		durationSet = true;
++	}
++
++	@Override
++	public long getDuration() { return computeRoundDuration(); }
++
++	@Override
++	long computeRoundDuration() {
++		if (durationSet)
++			return duration;
++		long longest = 0;
++		for (Animation animation : animations)
++			longest = Math.max(longest, animation.computeDurationHint());
++		return longest;
++	}
++
++	@Override
++	public long computeDurationHint() { return computeRoundDuration(); }
++
++	@Override
++	public void initialize(int width, int height, int parentWidth, int parentHeight) {
++		super.initialize(width, height, parentWidth, parentHeight);
++		for (Animation animation : animations) {
++			if (durationSet)
++				animation.setDuration(duration);
++			if (shareInterpolator && interpolator != null)
++				animation.setInterpolator(interpolator);
++			if (fillAfter)
++				animation.setFillAfter(true);
++			animation.initialize(width, height, parentWidth, parentHeight);
++		}
++	}
++
++	@Override
++	public void setStartTime(long time) {
++		super.setStartTime(time);
++		for (Animation animation : animations)
++			animation.setStartTime(time < 0 ? time : time + startOffset);
++	}
++
++	@Override
++	public void cancel() {
++		super.cancel();
++		for (Animation animation : animations)
++			animation.cancel();
++	}
+ 
+-	public AnimationSet(boolean shareInterpolator) {}
++	@Override
++	public boolean getTransformation(long currentTime, Transformation out) {
++		if (startTime == START_ON_FIRST_FRAME) {
++			boolean wasStarted = started;
++			setStartTime(currentTime);
++			started = wasStarted;
++		}
++		if (!started) {
++			started = true;
++			if (listener != null)
++				listener.onAnimationStart(this);
++		}
++		boolean more = false;
++		for (Animation animation : animations) {
++			Transformation t = new Transformation();
++			more |= animation.getTransformation(currentTime, t);
++			out.compose(t);
++		}
++		if (!more && !ended) {
++			ended = true;
++			if (listener != null)
++				listener.onAnimationEnd(this);
++		}
++		return more;
++	}
+ 
+-	public void addAnimation(Animation animation) {}
++	@Override
++	boolean needsFrames() {
++		for (Animation animation : animations)
++			if (animation.needsFrames())
++				return true;
++		return false;
++	}
+ }
+diff --git a/src/api-impl/android/view/animation/Transformation.java b/src/api-impl/android/view/animation/Transformation.java
+index faf8d01..0564dd4 100644
+--- a/src/api-impl/android/view/animation/Transformation.java
++++ b/src/api-impl/android/view/animation/Transformation.java
+@@ -2,9 +2,41 @@ package android.view.animation;
+ 
+ import android.graphics.Matrix;
+ 
++/** The state an animation gives a view at one point in time. ATL only applies the alpha. */
+ public class Transformation {
++	public static final int TYPE_IDENTITY = 0x0;
++	public static final int TYPE_ALPHA = 0x1;
++	public static final int TYPE_MATRIX = 0x2;
++	public static final int TYPE_BOTH = TYPE_ALPHA | TYPE_MATRIX;
+ 
+-	public Matrix getMatrix() {
+-		return new Matrix();
++	protected Matrix mMatrix = new Matrix();
++	protected float mAlpha = 1.0f;
++	protected int mTransformationType = TYPE_BOTH;
++
++	public void clear() {
++		mMatrix.reset();
++		mAlpha = 1.0f;
++		mTransformationType = TYPE_BOTH;
++	}
++
++	public void set(Transformation t) {
++		mAlpha = t.mAlpha;
++		mMatrix.set(t.mMatrix);
++		mTransformationType = t.mTransformationType;
++	}
++
++	public void compose(Transformation t) {
++		mAlpha *= t.mAlpha;
++		mMatrix.preConcat(t.mMatrix);
+ 	}
++
++	public int getTransformationType() { return mTransformationType; }
++
++	public void setTransformationType(int type) { mTransformationType = type; }
++
++	public Matrix getMatrix() { return mMatrix; }
++
++	public void setAlpha(float alpha) { mAlpha = alpha; }
++
++	public float getAlpha() { return mAlpha; }
+ }
 diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
 index 37d6d95..dca9181 100644
 --- a/src/api-impl/android/widget/TextView.java
