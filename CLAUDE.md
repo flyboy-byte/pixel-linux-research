@@ -20,7 +20,8 @@ The GitHub repo (`flyboy-byte/pixel-linux-research`) is **public**, so every pus
 
 ## Where things live
 
-- `docs/STATUS.md`: current hardware state and candidate work. Read first.
+- `docs/TRACKS.md`: the workstreams in flight, what they share and how to start another. Read first.
+- `docs/STATUS.md`: current hardware state and candidate work.
 - `docs/GOALS.md`: Logan's goals, progress and standing permissions. `docs/LESSONS.md`: reusable lessons, the skill's raw material.
 - `docs/DEVICES-AND-UNLOCK.md`: roles of Device A and Device B, and the OEM unlock investigation. Read before any
   device work.
