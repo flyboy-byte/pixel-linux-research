@@ -41,3 +41,14 @@ Order, with the commands (all read-only until `add`):
 4. Data: `systemctl start omamobile-sit-data` (it needs sitd), then `ip -br addr show rmnet0` and `ip route`. Untested on the 7a.
 5. Undo: `phone sim slot off` (stock files back), `phone esim disable LAST4`, reboot.
 Tested so far: the patch applies, the slot logic picks the tray for `auto` and the eUICC for `esim` on a fake two-slot input, and `slot off` restores the stock files (pacman reports 0 altered). Not tested: any real profile.
+
+## Choosing a plan, and the Pixel 9 idea (2026-12-22)
+**Why a Pixel 9 helps, and what it can't do.** An eSIM profile is bound to the eSIM chip (EID) it was installed on. It cannot be copied from the Pixel 9 to the 7a, and an activation code works once, so scanning it on the Pixel 9 uses it up. The 7a needs its **own** activation, issued for its own chip. The Pixel 9 is useful for the other half: activate a line there, then read the settings the carrier uses (data and calling settings, IMS) and note them in the private notes (`private/`, never the repo or a post), because Linux will need the same ones.
+**What to ask a carrier before paying** (a plan only works here if it answers yes to the first two):
+1. Can I get the eSIM as a raw activation code (`LPA:1$...`, or the SM-DP+ address plus code), not only a QR code scanned inside your app? A QR code is the same text; ask whether it can be shown or emailed as text.
+2. Can you reissue or swap the eSIM on the same line for a different device's chip? Is there a fee, and does the old one stop working?
+3. Does a profile need the carrier's app to activate, or only to manage?
+4. Is data-only allowed, is the phone unlocked-device friendly, and is the SIM tied to an IMEI at activation? (The 7a reports its own.)
+5. Does the plan include VoLTE/IMS on a device you don't list? Calls and SMS need it; data does not.
+**Order, cheap to expensive:** (a) a data-only prepaid eSIM from a seller that publishes the manual code, (b) a line activated on the Pixel 9 and swapped to the 7a, (c) a long-term plan once (a) or (b) shows registration and data on Linux.
+**Not decided:** the carrier. Nothing is bought by Claude; Logan decides and pays. Public guides name US Mobile, Tello and travel eSIM sellers; none was confirmed to hand out the raw code (2026-12-22 search), so the questions above are the test.

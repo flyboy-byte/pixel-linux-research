@@ -27,6 +27,7 @@ Every commit we carry, on top of today's upstream `omamobile` (65a31966a): the W
 | 4 | #254's three PCIe commits alone, on today's `omamobile` | nothing | boots; needed before #254 can land |
 | 5 | Fingerprint: `fprintd-enroll logan`, `fprintd-verify logan` | your finger, 3 minutes | enroll completes, verify matches |
 | 6 | eSIM: `phone esim add` with an activation string, then `phone sim slot on` / `esim`, see `docs/ESIM-DAY.md` | the string | registration state, not only SIM state |
+| 6b | Plan choice: ask carriers the five questions in `ESIM-DAY.md`; optionally activate a line on the Pixel 9 first and note its settings in `private/` | you | a carrier that gives a raw activation code for the 7a's own chip |
 | 7 | GPS outdoors: `phone-gps start 8` then `result` | you outside | fix with satellites in view |
 | 8 | Microsoft Authenticator: sign in, code, push | your account | code shows; push is expected to need Play services |
 | 9 | Sleep soak with Wi-Fi up: 50+ `rtcwake -m freeze` cycles of 60 s, plugged in, then some unplugged. Another 7a owner (js-surya, #36) saw 3 resets in a few dozen sleeps, from ath11k failing to power up in resume; our 13 of 13 is a smaller sample | nothing | 0 resets; any reset: `Reboot reason` in the bootloader and ramoops |
