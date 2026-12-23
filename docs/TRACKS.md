@@ -8,7 +8,7 @@ Status: 2026-12-23. Read this to find the right track, then open only that track
 | **2. Cellular, modem, eSIM** | Parked until Logan is at the phone | [ESIM-DAY.md](ESIM-DAY.md), [RADIOS.md](RADIOS.md); carrier and line details only in `private/notes/` | `phone sim`, `phone esim` |
 | **3. Upkeep** | Weekly | [PLAN.md](PLAN.md) track C, [LESSONS.md](LESSONS.md) | kernel `test/lynx-2026-12-22` (set 20, known good), `scripts/phone`, `scripts/build-set` |
 | **4. New devices, offline screening** | Merged, idle | [ports/infiniti.md](ports/infiniti.md), [NEW-DEVICE.md](NEW-DEVICE.md) | `scripts/port-*`; from the ChatGPT branches |
-| **5. Next project** | Not started | its own page, `docs/<name>.md` | its own branch and worktree |
+| **5. Android apps without Android (ATL)** | Started; laptop half first | [ATL.md](ATL.md) | branch `atl/probe` (worktree `upstream/wt-atl`), `atl/probe/` |
 
 Fencecraft's cellular questions belong to the Fencecraft repository, not here.
 
