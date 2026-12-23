@@ -30,8 +30,8 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 |---|---|---|
 | **DragTree 1.8.0** (ours; Expo 54, React Native 0.81, Hermes, new architecture) | quits: `SensorEventListener2` missing | **a full run works**: STAGE, green light, "FLOOR IT", then "LATE" and an entry in the history (a laptop has no launch sensor). Not checked: sound, a real launch, whether history survives a restart. Emoji icons show as boxes |
 | **NewPipe 0.29.3** (YouTube, FOSS) | **loads the live list from YouTube** (network on) | same. Not tried: playing a video |
-| **YouTube 21.50.524** (official app, Google's signature checked) | quits at a missing function | **draws its main screen** (logo, search, tabs, "Back online"), but only with two test switches, below; the home feed stays empty and it then stops at a null pointer in its own code |
-| microG GmsCore 0.3.19 | starts, blank window | loads into the YouTube process as Play Services; nothing in it exercised yet |
+| **YouTube 21.50.524** (official app, Google's signature checked) | quits at a missing function | with microG and two test switches, below: **home, search with live results and thumbnails, and the "You" page all draw**. A video's page opens with its title, but the **player stays black** (`PLAYBACK_PENDING`). Explore answers "problem with the server [400]". Not tried: signing in |
+| microG GmsCore 0.3.19 | starts, blank window | runs inside YouTube as Play Services; YouTube connects to its services and its security check passes. Cast and push messages are missing |
 
 `omamobile-atl.patch` is our work in progress on ATL 2db8158: styled text, the missing sensor interface, Android 10 pieces that YouTube uses at startup (NDK constants, frame timer, media router, network requests, captions, light/dark default). Several classes in it are copied from AOSP android10-release with their licence headers. Not tidied, not sent to ATL.
 
@@ -39,11 +39,21 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 1. `ATL_ARGS="-X -Xverify:none"` turns ART's bytecode checker off. With it on, ART rejects the player class `dol` ("Invalid reg type for array index"). Cause unknown; by reading, the register looks valid.
 2. `ATL_DEBUG_KEEP_OPEN=1` ignores the app's request to close. Signed out, YouTube asks its server for the account list, finds nothing usable and quits ("Failed to fetch kids onboarding status"). Whether signing in through microG gets past this is untested.
 
+### What was wrong for YouTube, and helps other apps too
+Each was found and fixed on 2026-12-23, x86_64 laptop:
+- `getLocalVisibleRect` always said "nothing visible". Litho, the toolkit behind YouTube's lists, then paints nothing.
+- Shapes filled with a picture (`BitmapShader`) came out black. Rounded thumbnails and avatars use this. Tile modes are still missing.
+- Text laid out on a background thread used GTK's own text engine and crashed. Background threads now have their own, under one lock.
+- `Parcel` packed flags as one byte where Android uses four, so lists from Play Services arrived scrambled.
+- Services found by action were reported to the app without a name, and an app could not look up its own process.
+- Enter in a text field now sends the action the app asked for.
+
 ### Filling gaps by tool
 ATL tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
 - `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).
 - `atl/fill/Fill.java`, run by `rebuild-patched.sh`, adds a placeholder for each of them. A placeholder does nothing, returns null or 0, and logs `ATL-FILL name` once, so `atl/why.sh` shows which gaps an app really reached. Those get a real implementation. A placeholder can hide a fault, so the log is part of any result.
 - The filled jar contains parts of Google's SDK: it stays local. Releases would need another source for them.
+- `ATL_DEBUG_VIEWS=seconds` prints the app's view tree, which shows whether a blank area is missing content or missing paint.
 - `atl/debug-exceptions.sh` lists exceptions an app hides, through ATL's Java debugger.
 
 ### Play Services and install source: what ATL has

@@ -2,7 +2,7 @@
 FROM atl-dev
 USER root
 # sway ships with a file capability that the container refuses, so it is dropped
-RUN pacman -S --noconfirm --needed sway grim noto-fonts-emoji wlr-protocols && setcap -r /usr/bin/sway
+RUN pacman -S --noconfirm --needed sway grim wtype noto-fonts-emoji wlr-protocols && setcap -r /usr/bin/sway
 COPY vmouse.c /tmp/
 RUN cd /tmp && X=/usr/share/wlr-protocols/unstable/wlr-virtual-pointer-unstable-v1.xml \
  && wayland-scanner client-header $X vp.h && wayland-scanner private-code $X vp.c && cc -o /usr/bin/vmouse vmouse.c vp.c -lwayland-client
