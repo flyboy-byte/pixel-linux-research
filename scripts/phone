@@ -25,6 +25,7 @@
 #   phone internet on|off  share the laptop's internet over the cable (asks for the laptop's sudo password)
 #  Test
 #   phone test           quick check of everything that should work; says PASS or FAIL per item
+#   phone test wifi reconnect|traffic|boots [n] | result   Wi-Fi qualification runs
 #   phone test sleep [cycles] [seconds]   timed sleep and wake; phone test sleep result
 #   phone test night start|result         battery drain of one night, unplugged, with auto-sleep on
 #   phone test mic       record 5 s and measure it
@@ -121,6 +122,26 @@ case "${1:-status}" in
         "$0" setup check >/dev/null && out+=$'\n''ok    our files on the phone' || out+=$'\n''FAIL  our files on the phone differ: phone setup check'
         echo "$out"; if grep -q '^FAIL' <<< "$out"; then echo "=> $(grep -c '^FAIL' <<< "$out") failed"; exit 1; else echo "=> all good"; fi ;;
       mic) exec "$0" mic test ;;
+      wifi)
+        case ${3:-} in
+          reconnect|traffic) r "systemd-run -q --collect --unit=phone-wifiqual /usr/local/bin/phone-wifiqual $3 ${4:-10}" </dev/null && echo "started. Then: phone test wifi result" ;;
+          result) r 'tail -20 /var/log/phone-wifiqual.log' </dev/null ;;
+          boots)
+            # Cold starts in a row. Each goes through the bootloader and reselects slot B, so tries never run out
+            n=${4:-5}; pass=0; log=$repo/private/logs/wifi-boots-$(date +%F-%H%M).txt; mkdir -p "$repo/private/logs"
+            for ((i=1;i<=n;i++)); do
+              to_bootloader || { echo "this kernel can't restart into the bootloader"; exit 1; }
+              for _ in $(seq 1 40); do timeout 6 fastboot devices 2>/dev/null | grep -q fastboot && break; sleep 2; done
+              [[ $(timeout 8 fastboot getvar product 2>&1 | sed -n 's/^product: //p' | head -1) == "$PRODUCT" ]] || { echo "STOP: not the $LABEL"; exit 1; }
+              timeout 20 fastboot --set-active=b >/dev/null 2>&1; timeout 20 fastboot reboot >/dev/null 2>&1
+              up=no; for _ in $(seq 1 60); do r true </dev/null 2>/dev/null && { up=yes; break; }; sleep 3; done
+              [[ $up == yes ]] || { echo "boot $i: the phone did not answer" | tee -a "$log"; exit 1; }
+              w=no; for _ in $(seq 1 30); do r 'ping -I wlp1s0 -c1 -W1 1.1.1.1 >/dev/null 2>&1' </dev/null && { w=yes; pass=$((pass+1)); break; }; sleep 2; done
+              echo "boot $i: Wi-Fi $w, kernel $(r 'uname -r' </dev/null)" | tee -a "$log"
+            done
+            echo "finished: $pass of $n passed" | tee -a "$log" ;;
+          *) echo "usage: phone test wifi reconnect [times] | traffic [minutes] | boots [times] | result"; exit 2 ;;
+        esac ;;
       sleep)
         if [[ ${3:-} == result ]]; then r 'cat /var/log/phone-sleeptest.log' </dev/null; exit; fi
         n=${3:-5}; t=${4:-30}; [[ $n$t =~ ^[0-9]+$ ]] || { echo "usage: phone test sleep [cycles] [seconds] | result"; exit 2; }
@@ -203,7 +224,7 @@ PY
     # Hands-off when this kernel can do it; otherwise the buttons
     if [[ -z ${PHONE_NO_AUTO:-} ]] && to_bootloader 2>/dev/null; then echo "asked the phone to restart into the bootloader"; echo "if it comes back to Linux instead, hold Power + Volume Down"
     else echo "hold Power + Volume Down to reach the bootloader (waiting up to 30 min)..."; fi
-    end=$((SECONDS + 1800))
+    end=$((SECONDS + ${PHONE_FLASH_WAIT:-1800}))  # PHONE_FLASH_WAIT=43200 to wait for someone else to press the buttons
     until [[ $(gv product) == "$PRODUCT" ]]; do ((SECONDS < end)) || { echo "STOP: no $LABEL in the bootloader; nothing written"; exit 1; }; sleep 3; done
     [[ $(gv unlocked) == yes ]] || { echo "STOP: bootloader is not unlocked; nothing written"; exit 1; }
     echo "found the $LABEL. slot $(gv current-slot), tries left on b: $(gv slot-retry-count:b)"
