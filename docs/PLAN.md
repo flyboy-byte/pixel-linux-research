@@ -25,9 +25,9 @@ Upstream moved to `github.com/omamobile/` (was `derekross/`).
 ## Track B: the other gates upstream lists as unproven (`device/lynx/AOC-WIFI-PLAN.md`)
 | # | Test | Command | Pass | State |
 |---|---|---|---|---|
-| B1 | Reconnect | `phone test wifi reconnect 20` | 20 of 20, no new driver errors | not run |
-| B2 | Repeated cold starts | `phone test wifi boots 10` | 10 of 10 | not run |
-| B3 | Sustained traffic with Bluetooth on | `phone test wifi traffic 30` | every download complete, no errors | not run |
+| B1 | Reconnect | `phone test wifi reconnect 20` | 20 of 20, no new driver errors | **PASS on set 20, 2026-12-23**: 20 of 20, back online in 0 to 5 s, 0 new driver errors |
+| B2 | Repeated cold starts | `phone test wifi boots 10` | 10 of 10 | **PASS on set 20, 2026-12-23**: 10 of 10, kernel `7.3.0-rc6-omamobile-push1-g2b4ead647c76` |
+| B3 | Sustained traffic with Bluetooth on | `phone test wifi traffic 30` | every download complete, no errors | running on set 20, 2026-12-23 15:27. The first try stopped counting at 182 of 182: the public server refused more (429), so the laptop now serves the data |
 | B4 | Suspend and resume | `phone test sleep 50 60`, then `phone test sleep result` | 50 of 50. Another 7a saw 3 resets in a few dozen sleeps (js-surya, #36) | 13 of 13 on 2026-12-17 |
 | B5 | Sleep on battery, cable out | needs a person | no reset | not run |
 | B6 | Bluetooth audio while Wi-Fi transfers | needs earbuds | no dropouts | not run |
