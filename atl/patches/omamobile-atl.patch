@@ -1,0 +1,2530 @@
+diff --git a/meson.build b/meson.build
+index c68eead..f02110f 100644
+--- a/meson.build
++++ b/meson.build
+@@ -109,8 +109,11 @@ shared_includes_dir = include_directories('src/api-impl-jni/')
+ 
+ # libandroid
+ libandroid_so = shared_library('android', [
++                                          	'src/libandroid/api_level.c',
+                                           	'src/libandroid/asset_manager.c',
++
+                                           	'src/libandroid/bitmap.c',
++                                          	'src/libandroid/choreographer.c',
+                                           	'src/libandroid/configuration.c',
+                                           	'src/libandroid/egl.c',
+                                           	'src/libandroid/input.c',
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+index 5c4623b..d5c5bfc 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+@@ -161,6 +161,14 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1stroke_1join
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size
+   (JNIEnv *, jclass, jlong, jfloat);
+ 
++/*
++ * Class:     android_graphics_Paint
++ * Method:    native_set_font_style
++ * Signature: (JIZ)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1font_1style
++  (JNIEnv *, jclass, jlong, jint, jboolean);
++
+ /*
+  * Class:     android_graphics_Paint
+  * Method:    native_get_text_size
+diff --git a/src/api-impl-jni/generated_headers/android_text_Layout.h b/src/api-impl-jni/generated_headers/android_text_Layout.h
+index a7c69bc..5e04c51 100644
+--- a/src/api-impl-jni/generated_headers/android_text_Layout.h
++++ b/src/api-impl-jni/generated_headers/android_text_Layout.h
+@@ -23,6 +23,22 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1width
+   (JNIEnv *, jobject, jlong, jint);
+ 
++/*
++ * Class:     android_text_Layout
++ * Method:    native_set_alignment
++ * Signature: (JI)V
++ */
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1alignment
++  (JNIEnv *, jobject, jlong, jint);
++
++/*
++ * Class:     android_text_Layout
++ * Method:    native_set_run_style
++ * Signature: (JIIJZ)V
++ */
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style
++  (JNIEnv *, jclass, jlong, jint, jint, jlong, jboolean);
++
+ /*
+  * Class:     android_text_Layout
+  * Method:    native_get_width
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index c73343b..8538b97 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -237,6 +237,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup
+   (JNIEnv *, jobject, jint);
+ 
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_styles
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles
++  (JNIEnv *, jobject, jlong);
++
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_setText
+diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
+index b7a12a3..a79e36d 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Paint.c
++++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
+@@ -132,6 +132,13 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size(JNIEn
+ 	pango_font_description_set_absolute_size(paint->font, roundf(size * PANGO_SCALE));
+ }
+ 
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1font_1style(JNIEnv *env, jclass clazz, jlong paint_ptr, jint weight, jboolean italic)
++{
++	struct AndroidPaint *paint = _PTR(paint_ptr);
++	pango_font_description_set_weight(paint->font, weight);
++	pango_font_description_set_style(paint->font, italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
++}
++
+ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNIEnv *env, jclass clazz, jlong paint_ptr)
+ {
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 98e33a9..601cfb7 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -20,6 +20,49 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+ 	return _INTPTR(layout);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1alignment(JNIEnv *env, jobject object, jlong layout, jint alignment)
++{
++	pango_layout_set_alignment(_PTR(layout), alignment == 1 ? PANGO_ALIGN_CENTER : alignment == 2 ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT);
++}
++
++/* offsets are in UTF-16 code units on the Java side, but Pango wants bytes */
++static guint utf16_offset_to_byte_index(const char *text, int offset)
++{
++	const char *p = text;
++	while (*p && offset > 0) {
++		offset -= g_utf8_get_char(p) > 0xFFFF ? 2 : 1;
++		p = g_utf8_next_char(p);
++	}
++	return p - text;
++}
++
++static void insert_run_attr(PangoAttrList *attrs, PangoAttribute *attr, guint start, guint end)
++{
++	attr->start_index = start;
++	attr->end_index = end;
++	pango_attr_list_insert(attrs, attr);
++}
++
++JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style(JNIEnv *env, jclass class, jlong layout, jint start, jint end, jlong paint, jboolean set_color)
++{
++	PangoLayout *pango_layout = _PTR(layout);
++	struct AndroidPaint *android_paint = _PTR(paint);
++	const char *text = pango_layout_get_text(pango_layout);
++	guint start_index = utf16_offset_to_byte_index(text, start);
++	guint end_index = utf16_offset_to_byte_index(text, end);
++	PangoAttrList *old_attrs = pango_layout_get_attributes(pango_layout);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++
++	insert_run_attr(attrs, pango_attr_font_desc_new(android_paint->font), start_index, end_index);
++	if (set_color) {
++		GdkRGBA *color = &android_paint->color;
++		insert_run_attr(attrs, pango_attr_foreground_new(color->red * 65535, color->green * 65535, color->blue * 65535), start_index, end_index);
++		insert_run_attr(attrs, pango_attr_foreground_alpha_new(MAX(color->alpha * 65535, 1)), start_index, end_index);
++	}
++	pango_layout_set_attributes(pango_layout, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1width(JNIEnv *env, jobject object, jlong layout, jint width)
+ {
+ 	PangoLayout *pango_layout = _PTR(layout);
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index e59b652..c83ee51 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -97,6 +97,32 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *
+ 	gtk_label_set_use_markup(label, value);
+ }
+ 
++static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
++{
++	return attr->start_index != PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING || attr->end_index != PANGO_ATTR_INDEX_TO_TEXT_END;
++}
++
++/* replace the styles of single runs of text, but keep the ones for the whole label */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *env, jobject this, jlong layout)
++{
++	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++	PangoAttrList *run_attrs = pango_attr_list_filter(attrs, attr_is_for_run, NULL);
++	if (run_attrs)
++		pango_attr_list_unref(run_attrs);
++
++	PangoAttrList *styles = layout ? pango_layout_get_attributes(_PTR(layout)) : NULL;
++	if (styles) {
++		GSList *list = pango_attr_list_get_attributes(styles);
++		for (GSList *l = list; l; l = l->next)
++			pango_attr_list_insert(attrs, l->data);
++		g_slist_free(list);
++	}
++	gtk_label_set_attributes(label, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong left, jlong top, jlong right, jlong bottom)
+ {
+ 	GtkWidget *box = GTK_WIDGET(_PTR(widget_ptr));
+diff --git a/src/api-impl/android/animation/BidirectionalTypeConverter.java b/src/api-impl/android/animation/BidirectionalTypeConverter.java
+new file mode 100644
+index 0000000..960650e
+--- /dev/null
++++ b/src/api-impl/android/animation/BidirectionalTypeConverter.java
+@@ -0,0 +1,73 @@
++/*
++ * Copyright (C) 2014 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package android.animation;
++
++/**
++ * Abstract base class used convert type T to another type V and back again. This
++ * is necessary when the value types of in animation are different from the property
++ * type. BidirectionalTypeConverter is needed when only the final value for the
++ * animation is supplied to animators.
++ * @see PropertyValuesHolder#setConverter(TypeConverter)
++ */
++public abstract class BidirectionalTypeConverter<T, V> extends TypeConverter<T, V> {
++    private BidirectionalTypeConverter mInvertedConverter;
++
++    public BidirectionalTypeConverter(Class<T> fromClass, Class<V> toClass) {
++        super(fromClass, toClass);
++    }
++
++    /**
++     * Does a conversion from the target type back to the source type. The subclass
++     * must implement this when a TypeConverter is used in animations and current
++     * values will need to be read for an animation.
++     * @param value The Object to convert.
++     * @return A value of type T, converted from <code>value</code>.
++     */
++    public abstract T convertBack(V value);
++
++    /**
++     * Returns the inverse of this converter, where the from and to classes are reversed.
++     * The inverted converter uses this convert to call {@link #convertBack(Object)} for
++     * {@link #convert(Object)} calls and {@link #convert(Object)} for
++     * {@link #convertBack(Object)} calls.
++     * @return The inverse of this converter, where the from and to classes are reversed.
++     */
++    public BidirectionalTypeConverter<V, T> invert() {
++        if (mInvertedConverter == null) {
++            mInvertedConverter = new InvertedConverter(this);
++        }
++        return mInvertedConverter;
++    }
++
++    private static class InvertedConverter<From, To> extends BidirectionalTypeConverter<From, To> {
++        private BidirectionalTypeConverter<To, From> mConverter;
++
++        public InvertedConverter(BidirectionalTypeConverter<To, From> converter) {
++            super(converter.getTargetType(), converter.getSourceType());
++            mConverter = converter;
++        }
++
++        @Override
++        public From convertBack(To value) {
++            return mConverter.convert(value);
++        }
++
++        @Override
++        public To convert(From value) {
++            return mConverter.convertBack(value);
++        }
++    }
++}
+diff --git a/src/api-impl/android/animation/IntEvaluator.java b/src/api-impl/android/animation/IntEvaluator.java
+new file mode 100644
+index 0000000..1de2ae7
+--- /dev/null
++++ b/src/api-impl/android/animation/IntEvaluator.java
+@@ -0,0 +1,42 @@
++/*
++ * Copyright (C) 2010 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.animation;
++
++/**
++ * This evaluator can be used to perform type interpolation between <code>int</code> values.
++ */
++public class IntEvaluator implements TypeEvaluator<Integer> {
++
++    /**
++     * This function returns the result of linearly interpolating the start and end values, with
++     * <code>fraction</code> representing the proportion between the start and end values. The
++     * calculation is a simple parametric calculation: <code>result = x0 + t * (x1 - x0)</code>,
++     * where <code>x0</code> is <code>startValue</code>, <code>x1</code> is <code>endValue</code>,
++     * and <code>t</code> is <code>fraction</code>.
++     *
++     * @param fraction   The fraction from the starting to the ending values
++     * @param startValue The start value; should be of type <code>int</code> or
++     *                   <code>Integer</code>
++     * @param endValue   The end value; should be of type <code>int</code> or <code>Integer</code>
++     * @return A linear interpolation between the start and end values, given the
++     *         <code>fraction</code> parameter.
++     */
++    public Integer evaluate(float fraction, Integer startValue, Integer endValue) {
++        int startInt = startValue;
++        return (int)(startInt + fraction * (endValue - startInt));
++    }
++}
+diff --git a/src/api-impl/android/animation/TypeConverter.java b/src/api-impl/android/animation/TypeConverter.java
+new file mode 100644
+index 0000000..9ead2ad
+--- /dev/null
++++ b/src/api-impl/android/animation/TypeConverter.java
+@@ -0,0 +1,56 @@
++/*
++ * Copyright (C) 2013 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.animation;
++
++/**
++ * Abstract base class used convert type T to another type V. This
++ * is necessary when the value types of in animation are different
++ * from the property type.
++ * @see PropertyValuesHolder#setConverter(TypeConverter)
++ */
++public abstract class TypeConverter<T, V> {
++    private Class<T> mFromClass;
++    private Class<V> mToClass;
++
++    public TypeConverter(Class<T> fromClass, Class<V> toClass) {
++        mFromClass = fromClass;
++        mToClass = toClass;
++    }
++
++    /**
++     * Returns the target converted type. Used by the animation system to determine
++     * the proper setter function to call.
++     * @return The Class to convert the input to.
++     */
++    Class<V> getTargetType() {
++        return mToClass;
++    }
++
++    /**
++     * Returns the source conversion type.
++     */
++    Class<T> getSourceType() {
++        return mFromClass;
++    }
++
++    /**
++     * Converts a value from one type to another.
++     * @param value The Object to convert.
++     * @return A value of type V, converted from <code>value</code>.
++     */
++    public abstract V convert(T value);
++}
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 9c7d4b8..8aaab58 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -569,6 +569,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	}
+ 
+ 	public void finishAffinity() {
++		if ("1".equals(System.getenv("ATL_DEBUG_KEEP_OPEN"))) { // for testing: see what is behind an app that quits
++			new Throwable("finishAffinity ignored").printStackTrace();
++			return;
++		}
+ 		finish();
+ 	}
+ 
+diff --git a/src/api-impl/android/app/ActivityManager.java b/src/api-impl/android/app/ActivityManager.java
+index 4fe0d85..d743cb5 100644
+--- a/src/api-impl/android/app/ActivityManager.java
++++ b/src/api-impl/android/app/ActivityManager.java
+@@ -22,6 +22,7 @@ public class ActivityManager {
+ 		public int pid;
+ 		public int uid;
+ 		public String processName;
++		public android.content.ComponentName importanceReasonComponent;
+ 
+ 		public RunningAppProcessInfo(String processName, int pid, String[] pkgList) {
+ 			this.processName = processName;
+@@ -284,4 +285,10 @@ public class ActivityManager {
+ 
+ 	public void moveTaskToFront(int taskId, int flags, Bundle options) {
+ 	}
++
++	public void moveTaskToFront(int taskId, int flags) {}
++
++	public boolean isBackgroundRestricted() { return false; }
++	public static boolean isRunningInTestHarness() { return false; }
++	public static boolean isRunningInUserTestHarness() { return false; }
+ }
+diff --git a/src/api-impl/android/app/backup/BackupManager.java b/src/api-impl/android/app/backup/BackupManager.java
+index b09d0d3..85c9ae3 100644
+--- a/src/api-impl/android/app/backup/BackupManager.java
++++ b/src/api-impl/android/app/backup/BackupManager.java
+@@ -7,4 +7,6 @@ public class BackupManager {
+ 	}
+ 
+ 	public void dataChanged() {}
++
++	public static void dataChanged(String packageName) {}
+ }
+diff --git a/src/api-impl/android/atl/ATLFill.java b/src/api-impl/android/atl/ATLFill.java
+new file mode 100644
+index 0000000..74959c8
+--- /dev/null
++++ b/src/api-impl/android/atl/ATLFill.java
+@@ -0,0 +1,15 @@
++package android.atl;
++
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.Set;
++
++/** Called by the placeholder methods that wt-atl/atl/fill adds at build time: says once which gap an app reached. */
++public class ATLFill {
++	private static final Set<String> seen = Collections.synchronizedSet(new HashSet<String>());
++
++	public static void hit(String method) {
++		if (seen.add(method))
++			System.err.println("ATL-FILL " + method);
++	}
++}
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 88fed48..2bf3687 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -115,6 +115,11 @@ public abstract class Context {
+ 	static {
+ 		sys_config = new Configuration();
+ 		native_updateConfig(sys_config);
++		// Android always reports one or the other; AppCompat recurses forever if it can't make the two agree
++		if ((sys_config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_UNDEFINED)
++			sys_config.uiMode |= Configuration.UI_MODE_NIGHT_NO;
++		if ((sys_config.uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_UNDEFINED)
++			sys_config.uiMode |= Configuration.UI_MODE_TYPE_NORMAL;
+ 		ATLLoadedApp primary_application = ATLLoadedApp.getPrimaryApplication();
+ 
+ 		ApplicationInfo application_info = primary_application.pkg.applicationInfo;
+@@ -616,4 +621,45 @@ public abstract class Context {
+ 	public abstract int getThemeResId();
+ 
+ 	public abstract ATLLoadedApp get_atl_loaded_app();
++
++	public java.util.concurrent.Executor getMainExecutor() {
++		final Handler handler = new Handler(getMainLooper());
++		return new java.util.concurrent.Executor() {
++			@Override
++			public void execute(Runnable command) {
++				if (!handler.post(command))
++					throw new java.util.concurrent.RejectedExecutionException(handler + " is shutting down");
++			}
++		};
++	}
++
++	public String getOpPackageName() {
++		return getPackageName();
++	}
++
++	public File getCodeCacheDir() {
++		File dir = new File(getCacheDir(), "code_cache");
++		dir.mkdirs();
++		return dir;
++	}
++
++	public boolean deleteFile(String name) {
++		return new File(getFilesDir(), name).delete();
++	}
++
++	public ComponentName startForegroundService(Intent intent) {
++		return startService(intent);
++	}
++
++	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter, int flags) {
++		return registerReceiver(receiver, filter);
++	}
++
++	public int checkUriPermission(Uri uri, int pid, int uid, int modeFlags) {
++		return PackageManager.PERMISSION_GRANTED;
++	}
++
++	public boolean bindService(Intent intent, int flags, java.util.concurrent.Executor executor, ServiceConnection conn) {
++		return bindService(intent, conn, flags);
++	}
+ }
+diff --git a/src/api-impl/android/content/IntentFilter.java b/src/api-impl/android/content/IntentFilter.java
+index ebe639d..3e684dd 100644
+--- a/src/api-impl/android/content/IntentFilter.java
++++ b/src/api-impl/android/content/IntentFilter.java
+@@ -100,4 +100,8 @@ public class IntentFilter {
+ 	public final Iterator authoritiesIterator() {
+ 		return null;
+ 	}
++
++	public final java.util.Iterator<String> categoriesIterator() {
++		return categories.isEmpty() ? null : categories.iterator();
++	}
+ }
+diff --git a/src/api-impl/android/database/CursorIndexOutOfBoundsException.java b/src/api-impl/android/database/CursorIndexOutOfBoundsException.java
+new file mode 100644
+index 0000000..1f77d00
+--- /dev/null
++++ b/src/api-impl/android/database/CursorIndexOutOfBoundsException.java
+@@ -0,0 +1,31 @@
++/*
++ * Copyright (C) 2006 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.database;
++
++/**
++ * An exception indicating that a cursor is out of bounds.
++ */
++public class CursorIndexOutOfBoundsException extends IndexOutOfBoundsException {
++
++    public CursorIndexOutOfBoundsException(int index, int size) {
++        super("Index " + index + " requested, with a size of " + size);
++    }
++
++    public CursorIndexOutOfBoundsException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
+index 61f5e8a..214e6b0 100644
+--- a/src/api-impl/android/graphics/Paint.java
++++ b/src/api-impl/android/graphics/Paint.java
+@@ -19,6 +19,7 @@ public class Paint {
+ 	public static final int VERTICAL_TEXT_FLAG = (1 << 12);
+ 
+ 	public long paint; // native paint
++	private Typeface typeface;
+ 	private Xfermode xfermode;
+ 	private Shader shader;
+ 	private Align align = Align.CENTER;
+@@ -35,6 +36,7 @@ public class Paint {
+ 
+ 	public Paint(Paint paint) {
+ 		this.paint = native_clone(paint.paint);
++		this.typeface = paint.typeface;
+ 	}
+ 
+ 	public void setColor(int color) {
+@@ -77,6 +79,8 @@ public class Paint {
+ 	}
+ 
+ 	public Typeface setTypeface(Typeface typeface) {
++		this.typeface = typeface;
++		native_set_font_style(paint, typeface != null ? typeface.getWeight() : 400, typeface != null && typeface.isItalic());
+ 		return typeface;
+ 	}
+ 	public void getTextBounds(String text, int start, int end, Rect bounds) {
+@@ -313,7 +317,7 @@ public class Paint {
+ 	}
+ 
+ 	public Typeface getTypeface() {
+-		return new Typeface();
++		return typeface != null ? typeface : Typeface.DEFAULT;
+ 	}
+ 
+ 	public void setTextAlign(Align align) {
+@@ -423,6 +427,7 @@ public class Paint {
+ 	private static native void native_set_stroke_join(long paint, int join);
+ 	private static native int native_get_stroke_join(long paint);
+ 	private static native void native_set_text_size(long paint, float size);
++	private static native void native_set_font_style(long paint, int weight, boolean italic);
+ 	private static native float native_get_text_size(long paint);
+ 	private static native void native_set_color_filter(long paint, int mode, int color);
+ 	private static native void native_get_text_bounds(long paint, String text, Rect bounds);
+diff --git a/src/api-impl/android/graphics/Typeface.java b/src/api-impl/android/graphics/Typeface.java
+index 462f767..13afe1f 100644
+--- a/src/api-impl/android/graphics/Typeface.java
++++ b/src/api-impl/android/graphics/Typeface.java
+@@ -36,21 +36,42 @@ public class Typeface {
+ 
+ 	public long native_instance = 0; // directly accessed by androidx
+ 
++	private int weight = 400;
++	private boolean italic;
++
++	private static Typeface styled(int weight, boolean italic) {
++		Typeface typeface = new Typeface();
++		typeface.weight = weight;
++		typeface.italic = italic;
++		return typeface;
++	}
++
++	public int getWeight() {
++		return weight;
++	}
++
++	public boolean isItalic() {
++		return italic;
++	}
++
++	public boolean isBold() {
++		return weight >= 600;
++	}
++
+ 	public static Typeface createFromAsset(AssetManager mgr, String path) {
+ 		return DEFAULT;
+ 	}
+ 
+ 	public static Typeface create(String family_name, int style) {
+-		Typeface ret = new Typeface();
+-		return ret;
++		return styled((style & BOLD) != 0 ? 700 : 400, (style & ITALIC) != 0);
+ 	}
+ 
+ 	public static Typeface create(Typeface typeface, int style) {
+-		return typeface != null ? typeface : DEFAULT;
++		return create((String)null, style);
+ 	}
+ 
+-	public static Typeface create(Typeface typeface, int style, boolean italic) {
+-		return typeface != null ? typeface : DEFAULT;
++	public static Typeface create(Typeface typeface, int weight, boolean italic) {
++		return styled(weight, italic);
+ 	}
+ 
+ 	public static Typeface createFromFile(String path) {
+@@ -62,7 +83,7 @@ public class Typeface {
+ 	}
+ 
+ 	public int getStyle() {
+-		return 0;
++		return (isBold() ? BOLD : 0) | (italic ? ITALIC : 0);
+ 	}
+ 
+ 	public static Typeface defaultFromStyle(int style) {
+diff --git a/src/api-impl/android/hardware/SensorEventListener2.java b/src/api-impl/android/hardware/SensorEventListener2.java
+new file mode 100644
+index 0000000..bd7ba24
+--- /dev/null
++++ b/src/api-impl/android/hardware/SensorEventListener2.java
+@@ -0,0 +1,5 @@
++package android.hardware;
++
++public interface SensorEventListener2 extends SensorEventListener {
++	public void onFlushCompleted(Sensor sensor);
++}
+diff --git a/src/api-impl/android/media/MediaRouter.java b/src/api-impl/android/media/MediaRouter.java
+index 2a7fb4f..59baf72 100644
+--- a/src/api-impl/android/media/MediaRouter.java
++++ b/src/api-impl/android/media/MediaRouter.java
+@@ -1,17 +1,217 @@
+ package android.media;
+ 
++import android.content.Context;
+ import android.view.Display;
++import java.util.ArrayList;
++import java.util.List;
+ 
++/** One system route, this device's own speaker and screen, plus whatever routes the app adds itself. */
+ public class MediaRouter {
++	public static final int ROUTE_TYPE_LIVE_AUDIO = 0x1;
+ 	public static final int ROUTE_TYPE_LIVE_VIDEO = 0x2;
++	public static final int ROUTE_TYPE_USER = 0x800000;
++	public static final int CALLBACK_FLAG_PERFORM_ACTIVE_SCAN = 0x1;
++	public static final int CALLBACK_FLAG_UNFILTERED_EVENTS = 0x2;
++
++	/* the routes belong to the device, and an app may create several MediaRouters */
++	private static final RouteCategory systemCategory = new RouteCategory("System", ROUTE_TYPE_LIVE_AUDIO | ROUTE_TYPE_LIVE_VIDEO, false);
++	private static final RouteInfo defaultRoute = new RouteInfo(systemCategory);
++	private static final List<RouteInfo> routes = new ArrayList<>();
++	private static RouteInfo selectedRoute = defaultRoute;
++
++	static {
++		defaultRoute.name = "Phone";
++		defaultRoute.supportedTypes = ROUTE_TYPE_LIVE_AUDIO | ROUTE_TYPE_LIVE_VIDEO;
++		routes.add(defaultRoute);
++	}
+ 
+ 	public static class RouteInfo {
+-		public Display getPresentationDisplay() {
+-			return new Display();
++		public static final int PLAYBACK_TYPE_LOCAL = 0;
++		public static final int PLAYBACK_TYPE_REMOTE = 1;
++		public static final int PLAYBACK_VOLUME_FIXED = 0;
++		public static final int PLAYBACK_VOLUME_VARIABLE = 1;
++		public static final int DEVICE_TYPE_UNKNOWN = 0;
++
++		CharSequence name;
++		CharSequence description;
++		CharSequence status;
++		int supportedTypes;
++		int playbackType = PLAYBACK_TYPE_LOCAL;
++		int volumeHandling = PLAYBACK_VOLUME_FIXED;
++		int volume = 15;
++		int volumeMax = 15;
++		int playbackStream = AudioManager.STREAM_MUSIC;
++		private final RouteCategory category;
++		private Object tag;
++
++		RouteInfo(RouteCategory category) {
++			this.category = category;
++		}
++
++		public Display getPresentationDisplay() { return null; } // only for a second screen
++		public CharSequence getName() { return name; }
++		public CharSequence getName(Context context) { return name; }
++		public CharSequence getDescription() { return description; }
++		public CharSequence getStatus() { return status; }
++		public int getSupportedTypes() { return supportedTypes; }
++		public RouteCategory getCategory() { return category; }
++		public RouteGroup getGroup() { return null; }
++		public Object getTag() { return tag; }
++		public void setTag(Object tag) { this.tag = tag; }
++		public int getPlaybackType() { return playbackType; }
++		public int getPlaybackStream() { return playbackStream; }
++		public int getVolume() { return volume; }
++		public int getVolumeMax() { return volumeMax; }
++		public int getVolumeHandling() { return volumeHandling; }
++		public int getDeviceType() { return DEVICE_TYPE_UNKNOWN; }
++		public boolean isEnabled() { return true; }
++		public boolean isConnecting() { return false; }
++		public void requestSetVolume(int volume) {}
++		public void requestUpdateVolume(int direction) {}
++
++		@Override
++		public String toString() { return "RouteInfo{ name=" + name + " }"; }
++	}
++
++	public static class UserRouteInfo extends RouteInfo {
++		UserRouteInfo(RouteCategory category) {
++			super(category);
++			supportedTypes = ROUTE_TYPE_USER;
++			playbackType = PLAYBACK_TYPE_REMOTE;
++		}
++
++		public void setName(CharSequence name) { this.name = name; }
++		public void setDescription(CharSequence description) { this.description = description; }
++		public void setStatus(CharSequence status) { this.status = status; }
++		public void setPlaybackType(int type) { playbackType = type; }
++		public void setPlaybackStream(int stream) { playbackStream = stream; }
++		public void setVolume(int volume) { this.volume = volume; }
++		public void setVolumeMax(int volumeMax) { this.volumeMax = volumeMax; }
++		public void setVolumeHandling(int volumeHandling) { this.volumeHandling = volumeHandling; }
++		public void setVolumeCallback(VolumeCallback callback) {}
++	}
++
++	public static class RouteGroup extends RouteInfo {
++		RouteGroup(RouteCategory category) { super(category); }
++	}
++
++	public static class RouteCategory {
++		private final CharSequence name;
++		private final int types;
++		private final boolean groupable;
++
++		RouteCategory(CharSequence name, int types, boolean groupable) {
++			this.name = name;
++			this.types = types;
++			this.groupable = groupable;
+ 		}
++
++		public CharSequence getName() { return name; }
++		public CharSequence getName(Context context) { return name; }
++		public int getSupportedTypes() { return types; }
++		public boolean isGroupable() { return groupable; }
++	}
++
++	public static abstract class Callback {
++		public abstract void onRouteSelected(MediaRouter router, int type, RouteInfo info);
++		public abstract void onRouteUnselected(MediaRouter router, int type, RouteInfo info);
++		public abstract void onRouteAdded(MediaRouter router, RouteInfo info);
++		public abstract void onRouteRemoved(MediaRouter router, RouteInfo info);
++		public abstract void onRouteChanged(MediaRouter router, RouteInfo info);
++		public abstract void onRouteGrouped(MediaRouter router, RouteInfo info, RouteGroup group, int index);
++		public abstract void onRouteUngrouped(MediaRouter router, RouteInfo info, RouteGroup group);
++		public abstract void onRouteVolumeChanged(MediaRouter router, RouteInfo info);
++		public void onRoutePresentationDisplayChanged(MediaRouter router, RouteInfo info) {}
++	}
++
++	public static class SimpleCallback extends Callback {
++		@Override
++		public void onRouteSelected(MediaRouter router, int type, RouteInfo info) {}
++		@Override
++		public void onRouteUnselected(MediaRouter router, int type, RouteInfo info) {}
++		@Override
++		public void onRouteAdded(MediaRouter router, RouteInfo info) {}
++		@Override
++		public void onRouteRemoved(MediaRouter router, RouteInfo info) {}
++		@Override
++		public void onRouteChanged(MediaRouter router, RouteInfo info) {}
++		@Override
++		public void onRouteGrouped(MediaRouter router, RouteInfo info, RouteGroup group, int index) {}
++		@Override
++		public void onRouteUngrouped(MediaRouter router, RouteInfo info, RouteGroup group) {}
++		@Override
++		public void onRouteVolumeChanged(MediaRouter router, RouteInfo info) {}
++	}
++
++	public static abstract class VolumeCallback {
++		public abstract void onVolumeUpdateRequest(RouteInfo info, int direction);
++		public abstract void onVolumeSetRequest(RouteInfo info, int volume);
+ 	}
+ 
++	private final List<Callback> callbacks = new ArrayList<>();
++
++	public RouteInfo getDefaultRoute() { return defaultRoute; }
++
+ 	public RouteInfo getSelectedRoute(int type) {
+-		return new RouteInfo();
++		return (selectedRoute.supportedTypes & type) != 0 ? selectedRoute : null;
++	}
++
++	public void addCallback(int types, Callback callback) {
++		addCallback(types, callback, 0);
++	}
++
++	public void addCallback(int types, Callback callback, int flags) {
++		if (!callbacks.contains(callback))
++			callbacks.add(callback);
++	}
++
++	public void removeCallback(Callback callback) {
++		callbacks.remove(callback);
++	}
++
++	public void selectRoute(int types, RouteInfo route) {
++		if (route == selectedRoute)
++			return;
++		RouteInfo old = selectedRoute;
++		selectedRoute = route;
++		for (Callback callback : new ArrayList<>(callbacks)) {
++			callback.onRouteUnselected(this, types & old.supportedTypes, old);
++			callback.onRouteSelected(this, types & route.supportedTypes, route);
++		}
++	}
++
++	public int getRouteCount() { return routes.size(); }
++	public RouteInfo getRouteAt(int index) { return routes.get(index); }
++
++	public int getCategoryCount() { return 1; }
++	public RouteCategory getCategoryAt(int index) { return systemCategory; }
++
++	public RouteCategory createRouteCategory(CharSequence name, boolean isGroupable) {
++		return new RouteCategory(name, ROUTE_TYPE_USER, isGroupable);
++	}
++
++	public UserRouteInfo createUserRoute(RouteCategory category) {
++		return new UserRouteInfo(category);
++	}
++
++	public void addUserRoute(UserRouteInfo info) {
++		routes.add(info);
++		for (Callback callback : new ArrayList<>(callbacks))
++			callback.onRouteAdded(this, info);
++	}
++
++	public void removeUserRoute(UserRouteInfo info) {
++		if (!routes.remove(info))
++			return;
++		if (selectedRoute == info)
++			selectRoute(ROUTE_TYPE_USER | ROUTE_TYPE_LIVE_AUDIO, defaultRoute);
++		for (Callback callback : new ArrayList<>(callbacks))
++			callback.onRouteRemoved(this, info);
++	}
++
++	public void clearUserRoutes() {
++		for (RouteInfo route : new ArrayList<>(routes))
++			if (route instanceof UserRouteInfo)
++				removeUserRoute((UserRouteInfo)route);
+ 	}
+ }
+diff --git a/src/api-impl/android/media/PlaybackParams.java b/src/api-impl/android/media/PlaybackParams.java
+new file mode 100644
+index 0000000..ecad2a6
+--- /dev/null
++++ b/src/api-impl/android/media/PlaybackParams.java
+@@ -0,0 +1,237 @@
++/*
++ * Copyright 2015 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.media;
++
++import android.os.Build;
++import android.os.Parcel;
++import android.os.Parcelable;
++
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++
++/**
++ * Structure for common playback params.
++ *
++ * Used by {@link AudioTrack} {@link AudioTrack#getPlaybackParams()} and
++ * {@link AudioTrack#setPlaybackParams(PlaybackParams)}
++ * to control playback behavior.
++ * <p> <strong>audio fallback mode:</strong>
++ * select out-of-range parameter handling.
++ * <ul>
++ * <li> {@link PlaybackParams#AUDIO_FALLBACK_MODE_DEFAULT}:
++ *   System will determine best handling. </li>
++ * <li> {@link PlaybackParams#AUDIO_FALLBACK_MODE_MUTE}:
++ *   Play silence for params normally out of range.</li>
++ * <li> {@link PlaybackParams#AUDIO_FALLBACK_MODE_FAIL}:
++ *   Return {@link java.lang.IllegalArgumentException} from
++ *   <code>AudioTrack.setPlaybackParams(PlaybackParams)</code>.</li>
++ * </ul>
++ * <p> <strong>pitch:</strong> increases or decreases the tonal frequency of the audio content.
++ * It is expressed as a multiplicative factor, where normal pitch is 1.0f.
++ * <p> <strong>speed:</strong> increases or decreases the time to
++ * play back a set of audio or video frames.
++ * It is expressed as a multiplicative factor, where normal speed is 1.0f.
++ * <p> Different combinations of speed and pitch may be used for audio playback;
++ * some common ones:
++ * <ul>
++ * <li> <em>Pitch equals 1.0f.</em> Speed change will be done with pitch preserved,
++ * often called <em>timestretching</em>.</li>
++ * <li> <em>Pitch equals speed.</em> Speed change will be done by <em>resampling</em>,
++ * similar to {@link AudioTrack#setPlaybackRate(int)}.</li>
++ * </ul>
++ */
++public final class PlaybackParams implements Parcelable {
++    /** @hide */
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface AudioFallbackMode {}
++    public static final int AUDIO_FALLBACK_MODE_DEFAULT = 0;
++    public static final int AUDIO_FALLBACK_MODE_MUTE = 1;
++    public static final int AUDIO_FALLBACK_MODE_FAIL = 2;
++
++    /** @hide */
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface AudioStretchMode {}
++    /** @hide */
++    public static final int AUDIO_STRETCH_MODE_DEFAULT = 0;
++    /** @hide */
++    public static final int AUDIO_STRETCH_MODE_VOICE = 1;
++
++    // flags to indicate which params are actually set
++    private static final int SET_SPEED               = 1 << 0;
++    private static final int SET_PITCH               = 1 << 1;
++    private static final int SET_AUDIO_FALLBACK_MODE = 1 << 2;
++    private static final int SET_AUDIO_STRETCH_MODE  = 1 << 3;
++    private int mSet = 0;
++
++    // params
++    private int mAudioFallbackMode = AUDIO_FALLBACK_MODE_DEFAULT;
++    private int mAudioStretchMode = AUDIO_STRETCH_MODE_DEFAULT;
++    private float mPitch = 1.0f;
++    private float mSpeed = 1.0f;
++
++    public PlaybackParams() {
++    }
++
++    private PlaybackParams(Parcel in) {
++        mSet = in.readInt();
++        mAudioFallbackMode = in.readInt();
++        mAudioStretchMode = in.readInt();
++        mPitch = in.readFloat();
++        if (mPitch < 0.f) {
++            mPitch = 0.f;
++        }
++        mSpeed = in.readFloat();
++    }
++
++    /**
++     * Allows defaults to be returned for properties not set.
++     * Otherwise a {@link java.lang.IllegalArgumentException} exception
++     * is raised when getting those properties
++     * which have defaults but have never been set.
++     * @return this <code>PlaybackParams</code> instance.
++     */
++    public PlaybackParams allowDefaults() {
++        mSet |= SET_AUDIO_FALLBACK_MODE | SET_AUDIO_STRETCH_MODE | SET_PITCH | SET_SPEED;
++        return this;
++    }
++
++    /**
++     * Sets the audio fallback mode.
++     * @param audioFallbackMode
++     * @return this <code>PlaybackParams</code> instance.
++     */
++    public PlaybackParams setAudioFallbackMode(@AudioFallbackMode int audioFallbackMode) {
++        mAudioFallbackMode = audioFallbackMode;
++        mSet |= SET_AUDIO_FALLBACK_MODE;
++        return this;
++    }
++
++    /**
++     * Retrieves the audio fallback mode.
++     * @return audio fallback mode
++     * @throws IllegalStateException if the audio fallback mode is not set.
++     */
++    public @AudioFallbackMode int getAudioFallbackMode() {
++        if ((mSet & SET_AUDIO_FALLBACK_MODE) == 0) {
++            throw new IllegalStateException("audio fallback mode not set");
++        }
++        return mAudioFallbackMode;
++    }
++
++    /**
++     * @hide
++     * Sets the audio stretch mode.
++     * @param audioStretchMode
++     * @return this <code>PlaybackParams</code> instance.
++     */
++    public PlaybackParams setAudioStretchMode(@AudioStretchMode int audioStretchMode) {
++        mAudioStretchMode = audioStretchMode;
++        mSet |= SET_AUDIO_STRETCH_MODE;
++        return this;
++    }
++
++    /**
++     * @hide
++     * Retrieves the audio stretch mode.
++     * @return audio stretch mode
++     * @throws IllegalStateException if the audio stretch mode is not set.
++     */
++    public @AudioStretchMode int getAudioStretchMode() {
++        if ((mSet & SET_AUDIO_STRETCH_MODE) == 0) {
++            throw new IllegalStateException("audio stretch mode not set");
++        }
++        return mAudioStretchMode;
++    }
++
++    /**
++     * Sets the pitch factor.
++     * @param pitch
++     * @return this <code>PlaybackParams</code> instance.
++     * @throws IllegalArgumentException if the pitch is negative.
++     */
++    public PlaybackParams setPitch(float pitch) {
++        if (pitch < 0.f) {
++            throw new IllegalArgumentException("pitch must not be negative");
++        }
++        mPitch = pitch;
++        mSet |= SET_PITCH;
++        return this;
++    }
++
++    /**
++     * Retrieves the pitch factor.
++     * @return pitch
++     * @throws IllegalStateException if pitch is not set.
++     */
++    public float getPitch() {
++        if ((mSet & SET_PITCH) == 0) {
++            throw new IllegalStateException("pitch not set");
++        }
++        return mPitch;
++    }
++
++    /**
++     * Sets the speed factor.
++     * @param speed
++     * @return this <code>PlaybackParams</code> instance.
++     */
++    public PlaybackParams setSpeed(float speed) {
++        mSpeed = speed;
++        mSet |= SET_SPEED;
++        return this;
++    }
++
++    /**
++     * Retrieves the speed factor.
++     * @return speed
++     * @throws IllegalStateException if speed is not set.
++     */
++    public float getSpeed() {
++        if ((mSet & SET_SPEED) == 0) {
++            throw new IllegalStateException("speed not set");
++        }
++        return mSpeed;
++    }
++
++    public static final @android.annotation.NonNull Parcelable.Creator<PlaybackParams> CREATOR =
++            new Parcelable.Creator<PlaybackParams>() {
++                @Override
++                public PlaybackParams createFromParcel(Parcel in) {
++                    return new PlaybackParams(in);
++                }
++
++                @Override
++                public PlaybackParams[] newArray(int size) {
++                    return new PlaybackParams[size];
++                }
++            };
++
++
++    @Override
++    public int describeContents() {
++        return 0;
++    }
++
++    @Override
++    public void writeToParcel(Parcel dest, int flags) {
++        dest.writeInt(mSet);
++        dest.writeInt(mAudioFallbackMode);
++        dest.writeInt(mAudioStretchMode);
++        dest.writeFloat(mPitch);
++        dest.writeFloat(mSpeed);
++    }
++}
+diff --git a/src/api-impl/android/media/Rating.java b/src/api-impl/android/media/Rating.java
+new file mode 100644
+index 0000000..1f75f26
+--- /dev/null
++++ b/src/api-impl/android/media/Rating.java
+@@ -0,0 +1,303 @@
++/*
++ * Copyright (C) 2013 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.media;
++
++import android.os.Parcel;
++import android.os.Parcelable;
++import android.util.Log;
++
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++
++/**
++ * A class to encapsulate rating information used as content metadata.
++ * A rating is defined by its rating style (see {@link #RATING_HEART},
++ * {@link #RATING_THUMB_UP_DOWN}, {@link #RATING_3_STARS}, {@link #RATING_4_STARS},
++ * {@link #RATING_5_STARS} or {@link #RATING_PERCENTAGE}) and the actual rating value (which may
++ * be defined as "unrated"), both of which are defined when the rating instance is constructed
++ * through one of the factory methods.
++ */
++public final class Rating implements Parcelable {
++    private static final String TAG = "Rating";
++
++    /**
++     * @hide
++     */
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface Style {}
++
++    /**
++     * @hide
++     */
++    @Retention(RetentionPolicy.SOURCE)
++    public @interface StarStyle {}
++
++    /**
++     * Indicates a rating style is not supported. A Rating will never have this
++     * type, but can be used by other classes to indicate they do not support
++     * Rating.
++     */
++    public static final int RATING_NONE = 0;
++
++    /**
++     * A rating style with a single degree of rating, "heart" vs "no heart". Can be used to
++     * indicate the content referred to is a favorite (or not).
++     */
++    public static final int RATING_HEART = 1;
++
++    /**
++     * A rating style for "thumb up" vs "thumb down".
++     */
++    public static final int RATING_THUMB_UP_DOWN = 2;
++
++    /**
++     * A rating style with 0 to 3 stars.
++     */
++    public static final int RATING_3_STARS = 3;
++
++    /**
++     * A rating style with 0 to 4 stars.
++     */
++    public static final int RATING_4_STARS = 4;
++
++    /**
++     * A rating style with 0 to 5 stars.
++     */
++    public static final int RATING_5_STARS = 5;
++
++    /**
++     * A rating style expressed as a percentage.
++     */
++    public static final int RATING_PERCENTAGE = 6;
++
++    private static final float RATING_NOT_RATED = -1.0f;
++
++    private final int mRatingStyle;
++
++    private final float mRatingValue;
++
++    private Rating(@Style int ratingStyle, float rating) {
++        mRatingStyle = ratingStyle;
++        mRatingValue = rating;
++    }
++
++    @Override
++    public String toString() {
++        return "Rating:style=" + mRatingStyle + " rating="
++                + (mRatingValue < 0.0f ? "unrated" : String.valueOf(mRatingValue));
++    }
++
++    @Override
++    public int describeContents() {
++        return mRatingStyle;
++    }
++
++    @Override
++    public void writeToParcel(Parcel dest, int flags) {
++        dest.writeInt(mRatingStyle);
++        dest.writeFloat(mRatingValue);
++    }
++
++    public static final @android.annotation.NonNull Parcelable.Creator<Rating> CREATOR = new Parcelable.Creator<Rating>() {
++        /**
++         * Rebuilds a Rating previously stored with writeToParcel().
++         * @param p    Parcel object to read the Rating from
++         * @return a new Rating created from the data in the parcel
++         */
++        @Override
++        public Rating createFromParcel(Parcel p) {
++            return new Rating(p.readInt(), p.readFloat());
++        }
++
++        @Override
++        public Rating[] newArray(int size) {
++            return new Rating[size];
++        }
++    };
++
++    /**
++     * Return a Rating instance with no rating.
++     * Create and return a new Rating instance with no rating known for the given
++     * rating style.
++     * @param ratingStyle one of {@link #RATING_HEART}, {@link #RATING_THUMB_UP_DOWN},
++     *    {@link #RATING_3_STARS}, {@link #RATING_4_STARS}, {@link #RATING_5_STARS},
++     *    or {@link #RATING_PERCENTAGE}.
++     * @return null if an invalid rating style is passed, a new Rating instance otherwise.
++     */
++    public static Rating newUnratedRating(@Style int ratingStyle) {
++        switch(ratingStyle) {
++            case RATING_HEART:
++            case RATING_THUMB_UP_DOWN:
++            case RATING_3_STARS:
++            case RATING_4_STARS:
++            case RATING_5_STARS:
++            case RATING_PERCENTAGE:
++                return new Rating(ratingStyle, RATING_NOT_RATED);
++            default:
++                return null;
++        }
++    }
++
++    /**
++     * Return a Rating instance with a heart-based rating.
++     * Create and return a new Rating instance with a rating style of {@link #RATING_HEART},
++     * and a heart-based rating.
++     * @param hasHeart true for a "heart selected" rating, false for "heart unselected".
++     * @return a new Rating instance.
++     */
++    public static Rating newHeartRating(boolean hasHeart) {
++        return new Rating(RATING_HEART, hasHeart ? 1.0f : 0.0f);
++    }
++
++    /**
++     * Return a Rating instance with a thumb-based rating.
++     * Create and return a new Rating instance with a {@link #RATING_THUMB_UP_DOWN}
++     * rating style, and a "thumb up" or "thumb down" rating.
++     * @param thumbIsUp true for a "thumb up" rating, false for "thumb down".
++     * @return a new Rating instance.
++     */
++    public static Rating newThumbRating(boolean thumbIsUp) {
++        return new Rating(RATING_THUMB_UP_DOWN, thumbIsUp ? 1.0f : 0.0f);
++    }
++
++    /**
++     * Return a Rating instance with a star-based rating.
++     * Create and return a new Rating instance with one of the star-base rating styles
++     * and the given integer or fractional number of stars. Non integer values can for instance
++     * be used to represent an average rating value, which might not be an integer number of stars.
++     * @param starRatingStyle one of {@link #RATING_3_STARS}, {@link #RATING_4_STARS},
++     *     {@link #RATING_5_STARS}.
++     * @param starRating a number ranging from 0.0f to 3.0f, 4.0f or 5.0f according to
++     *     the rating style.
++     * @return null if the rating style is invalid, or the rating is out of range,
++     *     a new Rating instance otherwise.
++     */
++    public static Rating newStarRating(@StarStyle int starRatingStyle, float starRating) {
++        float maxRating = -1.0f;
++        switch(starRatingStyle) {
++            case RATING_3_STARS:
++                maxRating = 3.0f;
++                break;
++            case RATING_4_STARS:
++                maxRating = 4.0f;
++                break;
++            case RATING_5_STARS:
++                maxRating = 5.0f;
++                break;
++            default:
++                Log.e(TAG, "Invalid rating style (" + starRatingStyle + ") for a star rating");
++                return null;
++        }
++        if ((starRating < 0.0f) || (starRating > maxRating)) {
++            Log.e(TAG, "Trying to set out of range star-based rating");
++            return null;
++        }
++        return new Rating(starRatingStyle, starRating);
++    }
++
++    /**
++     * Return a Rating instance with a percentage-based rating.
++     * Create and return a new Rating instance with a {@link #RATING_PERCENTAGE}
++     * rating style, and a rating of the given percentage.
++     * @param percent the value of the rating
++     * @return null if the rating is out of range, a new Rating instance otherwise.
++     */
++    public static Rating newPercentageRating(float percent) {
++        if ((percent < 0.0f) || (percent > 100.0f)) {
++            Log.e(TAG, "Invalid percentage-based rating value");
++            return null;
++        } else {
++            return new Rating(RATING_PERCENTAGE, percent);
++        }
++    }
++
++    /**
++     * Return whether there is a rating value available.
++     * @return true if the instance was not created with {@link #newUnratedRating(int)}.
++     */
++    public boolean isRated() {
++        return mRatingValue >= 0.0f;
++    }
++
++    /**
++     * Return the rating style.
++     * @return one of {@link #RATING_HEART}, {@link #RATING_THUMB_UP_DOWN},
++     *    {@link #RATING_3_STARS}, {@link #RATING_4_STARS}, {@link #RATING_5_STARS},
++     *    or {@link #RATING_PERCENTAGE}.
++     */
++    @Style
++    public int getRatingStyle() {
++        return mRatingStyle;
++    }
++
++    /**
++     * Return whether the rating is "heart selected".
++     * @return true if the rating is "heart selected", false if the rating is "heart unselected",
++     *    if the rating style is not {@link #RATING_HEART} or if it is unrated.
++     */
++    public boolean hasHeart() {
++        if (mRatingStyle != RATING_HEART) {
++            return false;
++        } else {
++            return (mRatingValue == 1.0f);
++        }
++    }
++
++    /**
++     * Return whether the rating is "thumb up".
++     * @return true if the rating is "thumb up", false if the rating is "thumb down",
++     *    if the rating style is not {@link #RATING_THUMB_UP_DOWN} or if it is unrated.
++     */
++    public boolean isThumbUp() {
++        if (mRatingStyle != RATING_THUMB_UP_DOWN) {
++            return false;
++        } else {
++            return (mRatingValue == 1.0f);
++        }
++    }
++
++    /**
++     * Return the star-based rating value.
++     * @return a rating value greater or equal to 0.0f, or a negative value if the rating style is
++     *    not star-based, or if it is unrated.
++     */
++    public float getStarRating() {
++        float ratingValue = -1.0f;
++        switch (mRatingStyle) {
++            case RATING_3_STARS:
++            case RATING_4_STARS:
++            case RATING_5_STARS:
++                if (isRated()) {
++                    ratingValue = mRatingValue;
++                }
++        }
++        return ratingValue;
++    }
++
++    /**
++     * Return the percentage-based rating value.
++     * @return a rating value greater or equal to 0.0f, or a negative value if the rating style is
++     *    not percentage-based, or if it is unrated.
++     */
++    public float getPercentRating() {
++        if ((mRatingStyle != RATING_PERCENTAGE) || !isRated()) {
++            return -1.0f;
++        } else {
++            return mRatingValue;
++        }
++    }
++}
+diff --git a/src/api-impl/android/net/ConnectivityManager.java b/src/api-impl/android/net/ConnectivityManager.java
+index dd9dd7e..fcd1c59 100644
+--- a/src/api-impl/android/net/ConnectivityManager.java
++++ b/src/api-impl/android/net/ConnectivityManager.java
+@@ -7,7 +7,7 @@ class ProxyInfo {}
+ 
+ public class ConnectivityManager {
+ 
+-	public class NetworkCallback {
++	public static class NetworkCallback {
+ 		@Export
+ 		public void onAvailable(Network network) {}
+ 
+@@ -25,6 +25,14 @@ public class ConnectivityManager {
+ 
+ 	public native void registerNetworkCallback(NetworkRequest request, NetworkCallback callback);
+ 
++	public void registerNetworkCallback(NetworkRequest request, NetworkCallback callback, Handler handler) {
++		registerNetworkCallback(request, callback);
++	}
++
++	public NetworkInfo getNetworkInfo(Network network) {
++		return network == null ? null : getActiveNetworkInfo();
++	}
++
+ 	public void unregisterNetworkCallback(NetworkCallback callback) {}
+ 
+ 	public native boolean isActiveNetworkMetered();
+diff --git a/src/api-impl/android/net/NetworkRequest.java b/src/api-impl/android/net/NetworkRequest.java
+index 1aa9af2..730b052 100644
+--- a/src/api-impl/android/net/NetworkRequest.java
++++ b/src/api-impl/android/net/NetworkRequest.java
+@@ -1,14 +1,50 @@
+ package android.net;
+ 
++import java.util.HashSet;
++import java.util.Set;
++
+ public class NetworkRequest {
++	private final Set<Integer> capabilities;
++	private final Set<Integer> transports;
++
++	private NetworkRequest(Builder builder) {
++		capabilities = new HashSet<>(builder.capabilities);
++		transports = new HashSet<>(builder.transports);
++	}
++
++	public boolean hasCapability(int capability) {
++		return capabilities.contains(capability);
++	}
++
++	public boolean hasTransport(int transportType) {
++		return transports.contains(transportType);
++	}
+ 
+-	public class Builder {
++	public static class Builder {
++		private final Set<Integer> capabilities = new HashSet<>();
++		private final Set<Integer> transports = new HashSet<>();
+ 
+ 		public NetworkRequest build() {
+-			return new NetworkRequest();
++			return new NetworkRequest(this);
+ 		}
+ 
+ 		public Builder addCapability(int capability) {
++			capabilities.add(capability);
++			return this;
++		}
++
++		public Builder removeCapability(int capability) {
++			capabilities.remove(capability);
++			return this;
++		}
++
++		public Builder addTransportType(int transportType) {
++			transports.add(transportType);
++			return this;
++		}
++
++		public Builder removeTransportType(int transportType) {
++			transports.remove(transportType);
+ 			return this;
+ 		}
+ 	}
+diff --git a/src/api-impl/android/os/Handler.java b/src/api-impl/android/os/Handler.java
+index 0036335..26f9f04 100644
+--- a/src/api-impl/android/os/Handler.java
++++ b/src/api-impl/android/os/Handler.java
+@@ -701,6 +701,10 @@ public class Handler {
+ 		}
+ 	}
+ 
++	public final boolean postDelayed(Runnable r, Object token, long delayMillis) {
++		return sendMessageDelayed(getPostMessage(r, token), delayMillis);
++	}
++
+ 	private static Message getPostMessage(Runnable r) {
+ 		Message m = Message.obtain();
+ 		m.callback = r;
+diff --git a/src/api-impl/android/os/Process.java b/src/api-impl/android/os/Process.java
+index 24b9ace..e34c116 100644
+--- a/src/api-impl/android/os/Process.java
++++ b/src/api-impl/android/os/Process.java
+@@ -840,4 +840,9 @@ public class Process {
+ 	public static long getStartElapsedRealtime() {
+ 		return 1000;
+ 	};
++
++	public static boolean isApplicationUid(int uid) {
++		int appId = uid % 100000;
++		return appId >= FIRST_APPLICATION_UID && appId <= LAST_APPLICATION_UID;
++	}
+ }
+diff --git a/src/api-impl/android/os/StrictMode.java b/src/api-impl/android/os/StrictMode.java
+index fd605a6..65536d0 100644
+--- a/src/api-impl/android/os/StrictMode.java
++++ b/src/api-impl/android/os/StrictMode.java
+@@ -19,6 +19,11 @@ public final class StrictMode {
+ 	public static void noteSlowCall(String tag) {}
+ 
+ 	public interface OnThreadViolationListener {
++		default void onThreadViolation(android.os.strictmode.Violation v) {}
++	}
++
++	public interface OnVmViolationListener {
++		void onVmViolation(android.os.strictmode.Violation v);
+ 	}
+ 
+ 	public static final class ThreadPolicy {
+@@ -83,6 +88,17 @@ public final class StrictMode {
+ 			public Builder penaltyDeath() {
+ 				return this;
+ 			}
++			public Builder detectCustomSlowCalls() {
++				return this;
++			}
++			public Builder permitCustomSlowCalls() {
++				return this;
++			}
++			public Builder penaltyListener(Executor executor, OnThreadViolationListener listener) {
++				this.listener = listener;
++				this.executor = executor;
++				return this;
++			}
+ 			public ThreadPolicy build() {
+ 				return new ThreadPolicy(mask, listener, executor);
+ 			}
+@@ -100,6 +116,11 @@ public final class StrictMode {
+ 	public static final class VmPolicy {
+ 		public static final VmPolicy LAX;
+ 		public static final class Builder {
++			public Builder() {}
++			public Builder(VmPolicy policy) {}
++			public Builder penaltyListener(Executor executor, OnVmViolationListener listener) {
++				return this;
++			}
+ 			public Builder detectActivityLeaks() {
+ 				return this;
+ 			}
+diff --git a/src/api-impl/android/os/Trace.java b/src/api-impl/android/os/Trace.java
+index 5db8890..c7c1c44 100644
+--- a/src/api-impl/android/os/Trace.java
++++ b/src/api-impl/android/os/Trace.java
+@@ -330,4 +330,16 @@ public final class Trace {
+ 	public static boolean isEnabled() {
+ 		return isTagEnabled(TRACE_TAG_APP);
+ 	}
++
++	public static void beginAsyncSection(String methodName, int cookie) {
++		asyncTraceBegin(TRACE_TAG_APP, methodName, cookie);
++	}
++
++	public static void endAsyncSection(String methodName, int cookie) {
++		asyncTraceEnd(TRACE_TAG_APP, methodName, cookie);
++	}
++
++	public static void setCounter(String counterName, long counterValue) {
++		traceCounter(TRACE_TAG_APP, counterName, (int)counterValue);
++	}
+ }
+diff --git a/src/api-impl/android/os/UserManager.java b/src/api-impl/android/os/UserManager.java
+index f45ca94..6a8f484 100644
+--- a/src/api-impl/android/os/UserManager.java
++++ b/src/api-impl/android/os/UserManager.java
+@@ -11,4 +11,20 @@ public class UserManager {
+ 	public long getSerialNumberForUser(UserHandle user) {
+ 		return user.getIdentifier();
+ 	}
++
++	public boolean isUserUnlocked(UserHandle user) {
++		return true;
++	}
++
++	public boolean isUserRunning(UserHandle user) {
++		return true;
++	}
++
++	public boolean isSystemUser() {
++		return true;
++	}
++
++	public boolean hasUserRestriction(String restriction) {
++		return false;
++	}
+ }
+diff --git a/src/api-impl/android/os/strictmode/Violation.java b/src/api-impl/android/os/strictmode/Violation.java
+new file mode 100644
+index 0000000..8fadf37
+--- /dev/null
++++ b/src/api-impl/android/os/strictmode/Violation.java
+@@ -0,0 +1,7 @@
++package android.os.strictmode;
++
++public abstract class Violation extends Throwable {
++	Violation(String message) {
++		super(message);
++	}
++}
+diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
+index ccc543a..ba284b2 100644
+--- a/src/api-impl/android/text/Layout.java
++++ b/src/api-impl/android/text/Layout.java
+@@ -4,6 +4,7 @@ import android.atl.GskCanvas;
+ import android.graphics.Canvas;
+ import android.graphics.Paint;
+ import android.graphics.Path;
++import android.text.style.CharacterStyle;
+ import android.text.style.ReplacementSpan;
+ 
+ public class Layout {
+@@ -33,12 +34,50 @@ public class Layout {
+ 				span.getSize(paint, text, spanned.getSpanStart(span), spanned.getSpanEnd(span), paint.getFontMetricsInt());
+ 		}
+ 		String str = text != null ? text.toString() : "";
+-		this.text = str;
++		this.text = text;
+ 		this.paint = paint;
+ 		this.spacing_mult = spacingMult;
+ 		this.spacing_add = spacingAdd;
+ 		this.align = align;
+ 		layout = native_constructor(str, paint.paint, width);
++		apply_spans(layout, text, paint);
++		if (align == Alignment.ALIGN_CENTER)
++			native_set_alignment(layout, 1);
++		else if (align == Alignment.ALIGN_OPPOSITE || align == Alignment.ALIGN_RIGHT)
++			native_set_alignment(layout, 2);
++	}
++
++	/* let the spans modify a copy of the paint for each run of text, and use the result for that run */
++	private static void apply_spans(long layout, CharSequence text, TextPaint paint) {
++		if (!(text instanceof Spanned))
++			return;
++		Spanned spanned = (Spanned)text;
++		int next;
++		for (int start = 0; start < spanned.length(); start = next) {
++			next = spanned.nextSpanTransition(start, spanned.length(), CharacterStyle.class);
++			CharacterStyle[] spans = spanned.getSpans(start, next, CharacterStyle.class);
++			if (spans.length == 0)
++				continue;
++			TextPaint run_paint = new TextPaint(paint);
++			run_paint.set(paint);
++			int color = paint.getColor();
++			for (CharacterStyle span : spans) {
++				if (!(span instanceof ReplacementSpan))
++					span.updateDrawState(run_paint);
++			}
++			native_set_run_style(layout, start, next, run_paint.paint, run_paint.getColor() != color);
++		}
++	}
++
++	/* for TextView: a native layout carrying only the styles of the text; the caller frees it with free_styles */
++	public static long create_styles(CharSequence text, TextPaint paint) {
++		long layout = native_constructor(text.toString(), paint.paint, -1);
++		apply_spans(layout, text, paint);
++		return layout;
++	}
++
++	public static void free_styles(long layout) {
++		native_free(layout);
+ 	}
+ 
+ 	public int getLineCount() {
+@@ -94,6 +133,7 @@ public class Layout {
+ 
+ 	public static float getDesiredWidth(CharSequence source, TextPaint paint) {
+ 		long layout = native_constructor(source != null ? source.toString() : "", paint.paint, -1);
++		apply_spans(layout, source, paint);
+ 		float width = native_get_desired_width(layout);
+ 		native_free(layout);
+ 		return width;
+@@ -264,6 +304,8 @@ public class Layout {
+ 
+ 	protected static native long native_constructor(String text, long paint, int width);
+ 	protected native void native_set_width(long layout, int width);
++	protected native void native_set_alignment(long layout, int alignment);
++	protected static native void native_set_run_style(long layout, int start, int end, long paint, boolean set_color);
+ 	protected native int native_get_width(long layout);
+ 	protected native int native_get_height(long layout);
+ 	protected native int native_get_line_count(long layout);
+diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/text/TextPaint.java
+index c8e094f..1a2f682 100644
+--- a/src/api-impl/android/text/TextPaint.java
++++ b/src/api-impl/android/text/TextPaint.java
+@@ -46,11 +46,11 @@ public class TextPaint extends Paint {
+ 	}
+ 
+ 	public TextPaint(int flags) {
+-		super(/*flags*/);
++		super(flags);
+ 	}
+ 
+ 	public TextPaint(Paint p) {
+-		super(/*p*/);
++		super(p);
+ 	}
+ 
+ 	/**
+diff --git a/src/api-impl/android/text/style/AbsoluteSizeSpan.java b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
+index d3f3b28..a1adb99 100644
+--- a/src/api-impl/android/text/style/AbsoluteSizeSpan.java
++++ b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
+@@ -1,7 +1,35 @@
+ package android.text.style;
+ 
++import android.text.TextPaint;
++
+ public class AbsoluteSizeSpan extends MetricAffectingSpan {
+-	public AbsoluteSizeSpan() {}
+-	public AbsoluteSizeSpan(int dummy) {}
+-	public AbsoluteSizeSpan(int size, boolean dip) {}
++	private final int size;
++	private final boolean dip;
++
++	public AbsoluteSizeSpan(int size) {
++		this(size, false);
++	}
++
++	public AbsoluteSizeSpan(int size, boolean dip) {
++		this.size = size;
++		this.dip = dip;
++	}
++
++	public int getSize() {
++		return size;
++	}
++
++	public boolean getDip() {
++		return dip;
++	}
++
++	@Override
++	public void updateDrawState(TextPaint paint) {
++		paint.setTextSize(dip ? size * paint.density : size);
++	}
++
++	@Override
++	public void updateMeasureState(TextPaint paint) {
++		updateDrawState(paint);
++	}
+ }
+diff --git a/src/api-impl/android/text/style/CharacterStyle.java b/src/api-impl/android/text/style/CharacterStyle.java
+index fadd1d4..ba8eca4 100644
+--- a/src/api-impl/android/text/style/CharacterStyle.java
++++ b/src/api-impl/android/text/style/CharacterStyle.java
+@@ -1,4 +1,7 @@
+ package android.text.style;
+ 
++import android.text.TextPaint;
++
+ public class CharacterStyle {
++	public void updateDrawState(TextPaint paint) {}
+ }
+diff --git a/src/api-impl/android/text/style/ForegroundColorSpan.java b/src/api-impl/android/text/style/ForegroundColorSpan.java
+index 9f76d2a..d255ec9 100644
+--- a/src/api-impl/android/text/style/ForegroundColorSpan.java
++++ b/src/api-impl/android/text/style/ForegroundColorSpan.java
+@@ -1,5 +1,20 @@
+ package android.text.style;
+ 
++import android.text.TextPaint;
++
+ public class ForegroundColorSpan extends CharacterStyle {
+-	public ForegroundColorSpan(int dummy) {}
++	private final int color;
++
++	public ForegroundColorSpan(int color) {
++		this.color = color;
++	}
++
++	public int getForegroundColor() {
++		return color;
++	}
++
++	@Override
++	public void updateDrawState(TextPaint paint) {
++		paint.setColor(color);
++	}
+ }
+diff --git a/src/api-impl/android/text/style/MetricAffectingSpan.java b/src/api-impl/android/text/style/MetricAffectingSpan.java
+index 62130c1..bfa8167 100644
+--- a/src/api-impl/android/text/style/MetricAffectingSpan.java
++++ b/src/api-impl/android/text/style/MetricAffectingSpan.java
+@@ -3,6 +3,5 @@ package android.text.style;
+ import android.text.TextPaint;
+ 
+ public class MetricAffectingSpan extends CharacterStyle {
+-
+ 	public void updateMeasureState(TextPaint paint) {}
+ }
+diff --git a/src/api-impl/android/util/Range.java b/src/api-impl/android/util/Range.java
+new file mode 100644
+index 0000000..c4c177a
+--- /dev/null
++++ b/src/api-impl/android/util/Range.java
+@@ -0,0 +1,357 @@
++/*
++ * Copyright (C) 2014 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.util;
++
++import static java.util.Objects.requireNonNull;
++
++
++/**
++ * Immutable class for describing the range of two numeric values.
++ * <p>
++ * A range (or "interval") defines the inclusive boundaries around a contiguous span of
++ * values of some {@link Comparable} type; for example,
++ * "integers from 1 to 100 inclusive."
++ * </p>
++ * <p>
++ * All ranges are bounded, and the left side of the range is always {@code <=}
++ * the right side of the range.
++ * </p>
++ *
++ * <p>Although the implementation itself is immutable, there is no restriction that objects
++ * stored must also be immutable. If mutable objects are stored here, then the range
++ * effectively becomes mutable. </p>
++ */
++public final class Range<T extends Comparable<? super T>> {
++    /**
++     * Create a new immutable range.
++     *
++     * <p>
++     * The endpoints are {@code [lower, upper]}; that
++     * is the range is bounded. {@code lower} must be {@link Comparable#compareTo lesser or equal}
++     * to {@code upper}.
++     * </p>
++     *
++     * @param lower The lower endpoint (inclusive)
++     * @param upper The upper endpoint (inclusive)
++     *
++     * @throws NullPointerException if {@code lower} or {@code upper} is {@code null}
++     */
++    public Range(final T lower, final T upper) {
++        mLower = requireNonNull(lower, "lower must not be null");
++        mUpper = requireNonNull(upper, "upper must not be null");
++
++        if (lower.compareTo(upper) > 0) {
++            throw new IllegalArgumentException("lower must be less than or equal to upper");
++        }
++    }
++
++    /**
++     * Create a new immutable range, with the argument types inferred.
++     *
++     * <p>
++     * The endpoints are {@code [lower, upper]}; that
++     * is the range is bounded. {@code lower} must be {@link Comparable#compareTo lesser or equal}
++     * to {@code upper}.
++     * </p>
++     *
++     * @param lower The lower endpoint (inclusive)
++     * @param upper The upper endpoint (inclusive)
++     *
++     * @throws NullPointerException if {@code lower} or {@code upper} is {@code null}
++     */
++    public static <T extends Comparable<? super T>> Range<T> create(final T lower, final T upper) {
++        return new Range<T>(lower, upper);
++    }
++
++    /**
++     * Get the lower endpoint.
++     *
++     * @return a non-{@code null} {@code T} reference
++     */
++    public T getLower() {
++        return mLower;
++    }
++
++    /**
++     * Get the upper endpoint.
++     *
++     * @return a non-{@code null} {@code T} reference
++     */
++    public T getUpper() {
++        return mUpper;
++    }
++
++    /**
++     * Checks if the {@code value} is within the bounds of this range.
++     *
++     * <p>A value is considered to be within this range if it's {@code >=}
++     * the lower endpoint <i>and</i> {@code <=} the upper endpoint (using the {@link Comparable}
++     * interface.)</p>
++     *
++     * @param value a non-{@code null} {@code T} reference
++     * @return {@code true} if the value is within this inclusive range, {@code false} otherwise
++     *
++     * @throws NullPointerException if {@code value} was {@code null}
++     */
++    public boolean contains(T value) {
++        requireNonNull(value, "value must not be null");
++
++        boolean gteLower = value.compareTo(mLower) >= 0;
++        boolean lteUpper  = value.compareTo(mUpper) <= 0;
++
++        return gteLower && lteUpper;
++    }
++
++    /**
++     * Checks if another {@code range} is within the bounds of this range.
++     *
++     * <p>A range is considered to be within this range if both of its endpoints
++     * are within this range.</p>
++     *
++     * @param range a non-{@code null} {@code T} reference
++     * @return {@code true} if the range is within this inclusive range, {@code false} otherwise
++     *
++     * @throws NullPointerException if {@code range} was {@code null}
++     */
++    public boolean contains(Range<T> range) {
++        requireNonNull(range, "value must not be null");
++
++        boolean gteLower = range.mLower.compareTo(mLower) >= 0;
++        boolean lteUpper = range.mUpper.compareTo(mUpper) <= 0;
++
++        return gteLower && lteUpper;
++    }
++
++    /**
++     * Compare two ranges for equality.
++     *
++     * <p>A range is considered equal if and only if both the lower and upper endpoints
++     * are also equal.</p>
++     *
++     * @return {@code true} if the ranges are equal, {@code false} otherwise
++     */
++    @Override
++    public boolean equals(Object obj) {
++        if (obj == null) {
++            return false;
++        } else if (this == obj) {
++            return true;
++        } else if (obj instanceof Range) {
++            @SuppressWarnings("rawtypes")
++            Range other = (Range) obj;
++            return mLower.equals(other.mLower) && mUpper.equals(other.mUpper);
++        }
++        return false;
++    }
++
++    /**
++     * Clamps {@code value} to this range.
++     *
++     * <p>If the value is within this range, it is returned.  Otherwise, if it
++     * is {@code <} than the lower endpoint, the lower endpoint is returned,
++     * else the upper endpoint is returned. Comparisons are performed using the
++     * {@link Comparable} interface.</p>
++     *
++     * @param value a non-{@code null} {@code T} reference
++     * @return {@code value} clamped to this range.
++     */
++    public T clamp(T value) {
++        requireNonNull(value, "value must not be null");
++
++        if (value.compareTo(mLower) < 0) {
++            return mLower;
++        } else if (value.compareTo(mUpper) > 0) {
++            return mUpper;
++        } else {
++            return value;
++        }
++    }
++
++    /**
++     * Returns the intersection of this range and another {@code range}.
++     * <p>
++     * E.g. if a {@code <} b {@code <} c {@code <} d, the
++     * intersection of [a, c] and [b, d] ranges is [b, c].
++     * As the endpoints are object references, there is no guarantee
++     * which specific endpoint reference is used from the input ranges:</p>
++     * <p>
++     * E.g. if a {@code ==} a' {@code <} b {@code <} c, the
++     * intersection of [a, b] and [a', c] ranges could be either
++     * [a, b] or ['a, b], where [a, b] could be either the exact
++     * input range, or a newly created range with the same endpoints.</p>
++     *
++     * @param range a non-{@code null} {@code Range<T>} reference
++     * @return the intersection of this range and the other range.
++     *
++     * @throws NullPointerException if {@code range} was {@code null}
++     * @throws IllegalArgumentException if the ranges are disjoint.
++     */
++    public Range<T> intersect(Range<T> range) {
++        requireNonNull(range, "range must not be null");
++
++        int cmpLower = range.mLower.compareTo(mLower);
++        int cmpUpper = range.mUpper.compareTo(mUpper);
++
++        if (cmpLower <= 0 && cmpUpper >= 0) {
++            // range includes this
++            return this;
++        } else if (cmpLower >= 0 && cmpUpper <= 0) {
++            // this inludes range
++            return range;
++        } else {
++            return Range.create(
++                    cmpLower <= 0 ? mLower : range.mLower,
++                    cmpUpper >= 0 ? mUpper : range.mUpper);
++        }
++    }
++
++    /**
++     * Returns the intersection of this range and the inclusive range
++     * specified by {@code [lower, upper]}.
++     * <p>
++     * See {@link #intersect(Range)} for more details.</p>
++     *
++     * @param lower a non-{@code null} {@code T} reference
++     * @param upper a non-{@code null} {@code T} reference
++     * @return the intersection of this range and the other range
++     *
++     * @throws NullPointerException if {@code lower} or {@code upper} was {@code null}
++     * @throws IllegalArgumentException if the ranges are disjoint.
++     */
++    public Range<T> intersect(T lower, T upper) {
++        requireNonNull(lower, "lower must not be null");
++        requireNonNull(upper, "upper must not be null");
++
++        int cmpLower = lower.compareTo(mLower);
++        int cmpUpper = upper.compareTo(mUpper);
++
++        if (cmpLower <= 0 && cmpUpper >= 0) {
++            // [lower, upper] includes this
++            return this;
++        } else {
++            return Range.create(
++                    cmpLower <= 0 ? mLower : lower,
++                    cmpUpper >= 0 ? mUpper : upper);
++        }
++    }
++
++    /**
++     * Returns the smallest range that includes this range and
++     * another {@code range}.
++     * <p>
++     * E.g. if a {@code <} b {@code <} c {@code <} d, the
++     * extension of [a, c] and [b, d] ranges is [a, d].
++     * As the endpoints are object references, there is no guarantee
++     * which specific endpoint reference is used from the input ranges:</p>
++     * <p>
++     * E.g. if a {@code ==} a' {@code <} b {@code <} c, the
++     * extension of [a, b] and [a', c] ranges could be either
++     * [a, c] or ['a, c], where ['a, c] could be either the exact
++     * input range, or a newly created range with the same endpoints.</p>
++     *
++     * @param range a non-{@code null} {@code Range<T>} reference
++     * @return the extension of this range and the other range.
++     *
++     * @throws NullPointerException if {@code range} was {@code null}
++     */
++    public Range<T> extend(Range<T> range) {
++        requireNonNull(range, "range must not be null");
++
++        int cmpLower = range.mLower.compareTo(mLower);
++        int cmpUpper = range.mUpper.compareTo(mUpper);
++
++        if (cmpLower <= 0 && cmpUpper >= 0) {
++            // other includes this
++            return range;
++        } else if (cmpLower >= 0 && cmpUpper <= 0) {
++            // this inludes other
++            return this;
++        } else {
++            return Range.create(
++                    cmpLower >= 0 ? mLower : range.mLower,
++                    cmpUpper <= 0 ? mUpper : range.mUpper);
++        }
++    }
++
++    /**
++     * Returns the smallest range that includes this range and
++     * the inclusive range specified by {@code [lower, upper]}.
++     * <p>
++     * See {@link #extend(Range)} for more details.</p>
++     *
++     * @param lower a non-{@code null} {@code T} reference
++     * @param upper a non-{@code null} {@code T} reference
++     * @return the extension of this range and the other range.
++     *
++     * @throws NullPointerException if {@code lower} or {@code
++     *                              upper} was {@code null}
++     */
++    public Range<T> extend(T lower, T upper) {
++        requireNonNull(lower, "lower must not be null");
++        requireNonNull(upper, "upper must not be null");
++
++        int cmpLower = lower.compareTo(mLower);
++        int cmpUpper = upper.compareTo(mUpper);
++
++        if (cmpLower >= 0 && cmpUpper <= 0) {
++            // this inludes other
++            return this;
++        } else {
++            return Range.create(
++                    cmpLower >= 0 ? mLower : lower,
++                    cmpUpper <= 0 ? mUpper : upper);
++        }
++    }
++
++    /**
++     * Returns the smallest range that includes this range and
++     * the {@code value}.
++     * <p>
++     * See {@link #extend(Range)} for more details, as this method is
++     * equivalent to {@code extend(Range.create(value, value))}.</p>
++     *
++     * @param value a non-{@code null} {@code T} reference
++     * @return the extension of this range and the value.
++     *
++     * @throws NullPointerException if {@code value} was {@code null}
++     */
++    public Range<T> extend(T value) {
++        requireNonNull(value, "value must not be null");
++        return extend(value, value);
++    }
++
++    /**
++     * Return the range as a string representation {@code "[lower, upper]"}.
++     *
++     * @return string representation of the range
++     */
++    @Override
++    public String toString() {
++        return String.format("[%s, %s]", mLower, mUpper);
++    }
++
++    /**
++     * {@inheritDoc}
++     */
++    @Override
++    public int hashCode() {
++        return java.util.Objects.hash(mLower, mUpper);
++    }
++
++    private final T mLower;
++    private final T mUpper;
++};
+diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
+index db88ba3..c1641ef 100644
+--- a/src/api-impl/android/view/ViewConfiguration.java
++++ b/src/api-impl/android/view/ViewConfiguration.java
+@@ -86,4 +86,8 @@ public class ViewConfiguration {
+ 	public int getScaledEdgeSlop() {
+ 		return 8;
+ 	}
++
++	public int getScaledMinimumScalingSpan() {
++		return 27 * getScaledTouchSlop() / 8; // 27 mm-based dp in Android, against a touch slop of 8 dp
++	}
+ }
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index d1aa152..726fab9 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -644,6 +644,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 			// FIXME
+ 		}
+ 
++		public LayoutParams(LayoutParams source) {
++			this.width = source.width;
++			this.height = source.height;
++		}
++
+ 		public LayoutParams(int width, int height) {
+ 			this.width = width;
+ 			this.height = height;
+diff --git a/src/api-impl/android/view/WindowInsets.java b/src/api-impl/android/view/WindowInsets.java
+index 15b38c4..d37b69e 100644
+--- a/src/api-impl/android/view/WindowInsets.java
++++ b/src/api-impl/android/view/WindowInsets.java
+@@ -405,4 +405,12 @@ public class WindowInsets {
+ 			return (types & (STATUS_BARS | NAVIGATION_BARS)) != 0;
+ 		}
+ 	}
++
++	public Insets getSystemWindowInsets() {
++		return Insets.NONE;
++	}
++
++	public Insets getStableInsets() {
++		return Insets.NONE;
++	}
+ }
+diff --git a/src/api-impl/android/view/accessibility/CaptioningManager.java b/src/api-impl/android/view/accessibility/CaptioningManager.java
+index e37719f..6c0d35d 100644
+--- a/src/api-impl/android/view/accessibility/CaptioningManager.java
++++ b/src/api-impl/android/view/accessibility/CaptioningManager.java
+@@ -12,7 +12,40 @@ public class CaptioningManager {
+ 		return 1.0f;
+ 	}
+ 
+-	public static final class CaptionStyle {}
++	public CaptionStyle getUserStyle() {
++		return CaptionStyle.DEFAULT;
++	}
++
++	public Locale getLocale() {
++		return null;
++	}
++
++	public void removeCaptioningChangeListener(CaptioningChangeListener listener) {}
++
++	public static final class CaptionStyle {
++		public static final int EDGE_TYPE_UNSPECIFIED = -1;
++		public static final int EDGE_TYPE_NONE = 0;
++		public static final int EDGE_TYPE_OUTLINE = 1;
++		public static final int EDGE_TYPE_DROP_SHADOW = 2;
++		public static final int EDGE_TYPE_RAISED = 3;
++		public static final int EDGE_TYPE_DEPRESSED = 4;
++
++		static final CaptionStyle DEFAULT = new CaptionStyle();
++
++		/* white on black, Android's default */
++		public final int foregroundColor = 0xffffffff;
++		public final int backgroundColor = 0xff000000;
++		public final int edgeType = EDGE_TYPE_NONE;
++		public final int edgeColor = 0xff000000;
++		public final int windowColor = 0x00ffffff;
++
++		public boolean hasBackgroundColor() { return true; }
++		public boolean hasForegroundColor() { return true; }
++		public boolean hasEdgeType() { return true; }
++		public boolean hasEdgeColor() { return true; }
++		public boolean hasWindowColor() { return true; }
++		public android.graphics.Typeface getTypeface() { return null; }
++	}
+ 
+ 	public static abstract class CaptioningChangeListener {
+ 		public void onEnabledChanged(boolean enabled) {}
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 37d6d95..02524bd 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -118,8 +118,16 @@ public class TextView extends View {
+ 		this.text = text == null ? "" : text;
+ 		native_setText(text != null ? text.toString() : null);
+ 
+-		if (text instanceof android.text.Spanned)
+-			native_set_markup(1);
++		long styles = 0;
++		if (text instanceof android.text.Spanned) {
++			android.text.Spanned spanned = (android.text.Spanned)text;
++			if (spanned.getSpans(0, spanned.length(), android.text.style.CharacterStyle.class).length > 0)
++				styles = Layout.create_styles(text, paint);
++			native_set_markup(styles == 0 ? 1 : 0);
++		}
++		native_set_styles(styles);
++		if (styles != 0)
++			Layout.free_styles(styles);
+ 		if (!isLayoutRequested())
+ 			requestLayout();
+ 	}
+@@ -137,6 +145,7 @@ public class TextView extends View {
+ 	}
+ 
+ 	private native final void native_set_markup(int bool);
++	private native final void native_set_styles(long layout);
+ 
+ 	public native final void native_setText(String text);
+ 
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index a281dca..6575794 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -12,7 +12,9 @@ srcs = [
+ 	'android/animation/AnimatorListenerAdapter.java',
+ 	'android/animation/AnimatorSet.java',
+ 	'android/animation/ArgbEvaluator.java',
++	'android/animation/BidirectionalTypeConverter.java',
+ 	'android/animation/FloatEvaluator.java',
++	'android/animation/IntEvaluator.java',
+ 	'android/animation/Keyframe.java',
+ 	'android/animation/LayoutTransition.java',
+ 	'android/animation/ObjectAnimator.java',
+@@ -20,6 +22,7 @@ srcs = [
+ 	'android/animation/StateListAnimator.java',
+ 	'android/animation/TimeAnimator.java',
+ 	'android/animation/TimeInterpolator.java',
++	'android/animation/TypeConverter.java',
+ 	'android/animation/TypeEvaluator.java',
+ 	'android/animation/ValueAnimator.java',
+ 	'android/annotation/FloatRange.java',
+@@ -89,6 +92,7 @@ srcs = [
+ 	'android/app/usage/UsageStatsManager.java',
+ 	'android/appwidget/AppWidgetManager.java',
+ 	'android/appwidget/AppWidgetProvider.java',
++	'android/atl/ATLFill.java',
+ 	'android/atl/ATLGStub.java',
+ 	'android/atl/ATLKeyboardDialog.java',
+ 	'android/atl/ATLKeyboardViewer.java',
+@@ -191,6 +195,7 @@ srcs = [
+ 	'android/database/ContentObserver.java',
+ 	'android/database/CrossProcessCursor.java',
+ 	'android/database/Cursor.java',
++	'android/database/CursorIndexOutOfBoundsException.java',
+ 	'android/database/CursorWindow.java',
+ 	'android/database/CursorWrapper.java',
+ 	'android/database/DatabaseErrorHandler.java',
+@@ -326,6 +331,7 @@ srcs = [
+ 	'android/hardware/Sensor.java',
+ 	'android/hardware/SensorEvent.java',
+ 	'android/hardware/SensorEventListener.java',
++	'android/hardware/SensorEventListener2.java',
+ 	'android/hardware/SensorManager.java',
+ 	'android/hardware/camera2/CameraAccessException.java',
+ 	'android/hardware/camera2/CameraManager.java',
+@@ -367,6 +373,8 @@ srcs = [
+ 	'android/media/MediaRecorder.java',
+ 	'android/media/MediaRouter.java',
+ 	'android/media/MediaScannerConnection.java',
++	'android/media/PlaybackParams.java',
++	'android/media/Rating.java',
+ 	'android/media/Ringtone.java',
+ 	'android/media/RingtoneManager.java',
+ 	'android/media/SoundPool.java',
+@@ -456,6 +464,7 @@ srcs = [
+ 	'android/os/ServiceManager.java',
+ 	'android/os/StatFs.java',
+ 	'android/os/StrictMode.java',
++	'android/os/strictmode/Violation.java',
+ 	'android/os/SystemClock.java',
+ 	'android/os/SystemProperties.java',
+ 	'android/os/Trace.java',
+@@ -613,6 +622,7 @@ srcs = [
+ 	'android/util/PrefixPrinter.java',
+ 	'android/util/Printer.java',
+ 	'android/util/Property.java',
++	'android/util/Range.java',
+ 	'android/util/Rational.java',
+ 	'android/util/Size.java',
+ 	'android/util/SizeF.java',
+diff --git a/src/libandroid/api_level.c b/src/libandroid/api_level.c
+new file mode 100644
+index 0000000..2fc3200
+--- /dev/null
++++ b/src/libandroid/api_level.c
+@@ -0,0 +1,22 @@
++#define _GNU_SOURCE
++#include <dlfcn.h>
++#include <jni.h>
++
++/* the same value that Java code sees in Build.VERSION.SDK_INT (-1 on failure, like bionic) */
++int android_get_device_api_level(void)
++{
++	static int api_level = -1;
++	jint (*get_vms)(JavaVM **, jsize, jsize *) = dlsym(RTLD_DEFAULT, "JNI_GetCreatedJavaVMs");
++	JavaVM *vm;
++	JNIEnv *env;
++	jsize count = 0;
++
++	if (api_level != -1 || !get_vms || get_vms(&vm, 1, &count) != JNI_OK || count < 1)
++		return api_level;
++	if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK)
++		return api_level;
++	jclass version = (*env)->FindClass(env, "android/os/Build$VERSION");
++	api_level = (*env)->GetStaticIntField(env, version, (*env)->GetStaticFieldID(env, version, "SDK_INT", "I"));
++	(*env)->DeleteLocalRef(env, version);
++	return api_level;
++}
+diff --git a/src/libandroid/choreographer.c b/src/libandroid/choreographer.c
+new file mode 100644
+index 0000000..d992da2
+--- /dev/null
++++ b/src/libandroid/choreographer.c
+@@ -0,0 +1,39 @@
++#include <stdint.h>
++#include <stdlib.h>
++
++#include <glib.h>
++
++/* Frame callbacks for the main thread, on a fixed ~60 Hz timer (as android.view.Choreographer does here). */
++typedef struct { int unused; } AChoreographer;
++typedef void (*AChoreographer_frameCallback64)(int64_t frame_time_nanos, void *data);
++
++struct frame_request {
++	AChoreographer_frameCallback64 callback;
++	void *data;
++};
++
++AChoreographer *AChoreographer_getInstance(void)
++{
++	static AChoreographer instance;
++	return &instance;
++}
++
++static gboolean on_frame(gpointer user_data)
++{
++	struct frame_request *request = user_data;
++	request->callback(g_get_monotonic_time() * 1000, request->data);
++	return G_SOURCE_REMOVE;
++}
++
++void AChoreographer_postFrameCallbackDelayed64(AChoreographer *choreographer, AChoreographer_frameCallback64 callback, void *data, uint32_t delay_millis)
++{
++	struct frame_request *request = g_new(struct frame_request, 1);
++	request->callback = callback;
++	request->data = data;
++	g_timeout_add_full(G_PRIORITY_DEFAULT, 16 + delay_millis, on_frame, request, g_free);
++}
++
++void AChoreographer_postFrameCallback64(AChoreographer *choreographer, AChoreographer_frameCallback64 callback, void *data)
++{
++	AChoreographer_postFrameCallbackDelayed64(choreographer, callback, data, 0);
++}
+diff --git a/src/libandroid/media.c b/src/libandroid/media.c
+index 477ddc3..733946d 100644
+--- a/src/libandroid/media.c
++++ b/src/libandroid/media.c
+@@ -154,6 +154,13 @@ const char *AMEDIAFORMAT_KEY_SAMPLE_RATE = "sample-rate";
+ const char *AMEDIAFORMAT_KEY_WIDTH = "width";
+ const char *AMEDIAFORMAT_KEY_STRIDE = "stride";
+ const char *AMEDIAFORMAT_KEY_REPEAT_PREVIOUS_FRAME_AFTER = "repeat-previous-frame-after";
++const char *AMEDIAFORMAT_KEY_BITRATE_MODE = "bitrate-mode";
++const char *AMEDIAFORMAT_KEY_COLOR_RANGE = "color-range";
++const char *AMEDIAFORMAT_KEY_COLOR_STANDARD = "color-standard";
++const char *AMEDIAFORMAT_KEY_COLOR_TRANSFER = "color-transfer";
++const char *AMEDIAFORMAT_KEY_LATENCY = "latency";
++const char *AMEDIAFORMAT_KEY_PCM_ENCODING = "pcm-encoding";
++const char *AMEDIAFORMAT_KEY_ROTATION = "rotation-degrees";
+ 
+ /*
+  * Copyright (C) 2014 The Android Open Source Project
+diff --git a/src/libandroid/trace.c b/src/libandroid/trace.c
+index 900d912..c6a8800 100644
+--- a/src/libandroid/trace.c
++++ b/src/libandroid/trace.c
+@@ -1,6 +1,11 @@
++#include <stdint.h>
+ #include <stdbool.h>
+ 
+ bool ATrace_isEnabled()
+ {
+ 	return false;
+ }
++
++void ATrace_beginSection(const char *section_name) {}
++void ATrace_endSection(void) {}
++void ATrace_setCounter(const char *counter_name, int64_t counter_value) {}

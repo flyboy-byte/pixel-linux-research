@@ -26,13 +26,25 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 | Quits or crashes | gl2hittestOXR and gl2tri3dOXR (VR, no headset runtime; ATL #129), sample_sdl2_app, sample_unity_app (causes not looked into) |
 
 ### Real apps, 2026-12-23 (x86_64, laptop, off-screen)
-| App | Plain ATL r1396 | With `atl/patches/react-native-text.patch` |
+| App | Plain ATL r1396 | With `atl/patches/omamobile-atl.patch` |
 |---|---|---|
-| **DragTree 1.8.0** (ours; Expo 54, React Native 0.81, Hermes, new architecture) | quits: `SensorEventListener2` missing | **draws its whole main screen**. Not tried: pressing STAGE, sensor, sound, saved runs. Emoji icons show as boxes |
-| **NewPipe 0.29.3** (YouTube, FOSS) | **loads the live list from YouTube** (network on) | same. Not tried: playing a video. Thumbnails were placeholders at the screenshot |
-| microG GmsCore 0.3.19 | starts, blank | not run |
+| **DragTree 1.8.0** (ours; Expo 54, React Native 0.81, Hermes, new architecture) | quits: `SensorEventListener2` missing | **a full run works**: STAGE, green light, "FLOOR IT", then "LATE" and an entry in the history (a laptop has no launch sensor). Not checked: sound, a real launch, whether history survives a restart. Emoji icons show as boxes |
+| **NewPipe 0.29.3** (YouTube, FOSS) | **loads the live list from YouTube** (network on) | same. Not tried: playing a video |
+| **YouTube 21.50.524** (official app, Google's signature checked) | quits at a missing function | **draws its main screen** (logo, search, tabs, "Back online"), but only with two test switches, below; the home feed stays empty and it then stops at a null pointer in its own code |
+| microG GmsCore 0.3.19 | starts, blank window | loads into the YouTube process as Play Services; nothing in it exercised yet |
 
-The patch (253 lines, on ATL 2db8158) adds the missing sensor interface and gives styled text its size, weight and colour in `Layout` and `TextView`; before, both dropped all styling. The 9 sample and probe apps that drew before still draw, with matching colour counts. It is a work in progress for our build: not tidied, not sent to ATL.
+`omamobile-atl.patch` is our work in progress on ATL 2db8158: styled text, the missing sensor interface, Android 10 pieces that YouTube uses at startup (NDK constants, frame timer, media router, network requests, captions, light/dark default). Several classes in it are copied from AOSP android10-release with their licence headers. Not tidied, not sent to ATL.
+
+**YouTube's two test switches.** Neither is a fix:
+1. `ATL_ARGS="-X -Xverify:none"` turns ART's bytecode checker off. With it on, ART rejects the player class `dol` ("Invalid reg type for array index"). Cause unknown; by reading, the register looks valid.
+2. `ATL_DEBUG_KEEP_OPEN=1` ignores the app's request to close. Signed out, YouTube asks its server for the account list, finds nothing usable and quits ("Failed to fetch kids onboarding status"). Whether signing in through microG gets past this is untested.
+
+### Filling gaps by tool
+ATL tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
+- `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).
+- `atl/fill/Fill.java`, run by `rebuild-patched.sh`, adds a placeholder for each of them. A placeholder does nothing, returns null or 0, and logs `ATL-FILL name` once, so `atl/why.sh` shows which gaps an app really reached. Those get a real implementation. A placeholder can hide a fault, so the log is part of any result.
+- The filled jar contains parts of Google's SDK: it stays local. Releases would need another source for them.
+- `atl/debug-exceptions.sh` lists exceptions an app hides, through ATL's Java debugger.
 
 ### Play Services and install source: what ATL has
 - microG as Play Services: ATL loads other installed APKs and already reports Google's signature for the Play Services package (`ATLSigHelper.java`). Sign-in stubs are an open merge request (!335).
