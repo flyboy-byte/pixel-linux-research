@@ -12,6 +12,9 @@ name=${1:-}; over=${2:-$BUILD_OVERLAYS}
 [[ ! -e $SETS/$name ]] || { echo "$name exists already; pick a new name"; exit 1; }
 export DEVICE=$PRODUCT KERNEL_BASE=$BUILD_KERNEL_BASE KERNEL_DIR=$BUILD_KERNEL_BASE/linux KERNEL_OUT=$BUILD_KERNEL_BASE/out WORK=$repo/upstream/work TMPDIR=$repo/upstream/work/tmp
 [[ -z $(git -C "$KERNEL_DIR" status --porcelain --untracked-files=no) ]] || { echo "the kernel tree has uncommitted changes; commit them first"; exit 1; }
+for need in "${REMOTE_BASELINE[@]:-}"; do
+  [[ -z $need ]] || [[ -n $(git -C "$KERNEL_DIR" log -1 --format=%h --fixed-strings --grep="$need") ]] || { echo "STOP: this kernel lacks a remote-control commit, so the phone could be left unreachable: $need"; echo "Add it (kernel #429 for USB, the nvmem reboot reason for restart-to-bootloader) or set REMOTE_BASELINE=() on purpose."; exit 1; }
+done
 conf=$BUILD_ROOT/device/$PRODUCT/device.conf
 git -C "$BUILD_ROOT" diff --quiet -- "$conf" || { echo "$conf is already edited; put it back first"; exit 1; }
 log=$WORK/build-$name.log; mkdir -p "$TMPDIR"; cd "$BUILD_ROOT"
