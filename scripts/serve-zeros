@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Sends 25 MB of zeros to anyone who asks, for the phone's Wi-Fi traffic test. Usage: serve-zeros ADDRESS PORT SECONDS"""
+import http.server, os, socketserver, sys, threading
+
+CHUNK = bytes(1 << 20)
+
+class Zeros(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", str(25 * len(CHUNK)))
+        self.end_headers()
+        for _ in range(25):
+            self.wfile.write(CHUNK)
+
+    def log_message(self, *args):
+        pass
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+
+threading.Timer(int(sys.argv[3]), lambda: os._exit(0)).start()
+Server((sys.argv[1], int(sys.argv[2])), Zeros).serve_forever()

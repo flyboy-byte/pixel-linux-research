@@ -124,7 +124,12 @@ case "${1:-status}" in
       mic) exec "$0" mic test ;;
       wifi)
         case ${3:-} in
-          reconnect|traffic) r "systemd-run -q --collect --unit=phone-wifiqual /usr/local/bin/phone-wifiqual $3 ${4:-10}" </dev/null && echo "started. Then: phone test wifi result" ;;
+          traffic) # downloads from this laptop over the home Wi-Fi, so no public server limits the test
+            n=${4:-10}; [[ $n =~ ^[0-9]+$ ]] || { echo "minutes must be a number"; exit 2; }
+            me=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+'); setsid "$repo/scripts/serve-zeros" "$me" 8765 $((n*60+150)) >/dev/null 2>&1 & sleep 1
+            r "curl --interface wlp1s0 -s -m 20 -o /dev/null http://$me:8765/" </dev/null || { echo "the phone can't reach this laptop over Wi-Fi (same network? firewall?)"; exit 1; }
+            r "systemd-run -q --collect --unit=phone-wifiqual /usr/local/bin/phone-wifiqual traffic $n http://$me:8765/" </dev/null && echo "started. Then: phone test wifi result" ;;
+          reconnect) r "systemd-run -q --collect --unit=phone-wifiqual /usr/local/bin/phone-wifiqual $3 ${4:-10}" </dev/null && echo "started. Then: phone test wifi result" ;;
           result) r 'tail -20 /var/log/phone-wifiqual.log' </dev/null ;;
           boots)
             # Cold starts in a row. Each goes through the bootloader and reselects slot B, so tries never run out

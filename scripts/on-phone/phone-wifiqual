@@ -1,9 +1,9 @@
 #!/bin/bash
 # Wi-Fi qualification on the phone; numbers only, no network names or addresses in the log. Run as root.
 #   phone-wifiqual reconnect [times]     drop and rejoin the saved network
-#   phone-wifiqual traffic [minutes]     repeated 25 MB downloads over Wi-Fi with Bluetooth powered
+#   phone-wifiqual traffic [minutes] [url]   repeated 25 MB downloads over Wi-Fi with Bluetooth powered
 #   results: /var/log/phone-wifiqual.log
-what=${1:-}; n=${2:-10}; log=/var/log/phone-wifiqual.log; dev=wlp1s0
+what=${1:-}; n=${2:-10}; url=${3:-https://speed.cloudflare.com/__down?bytes=25000000}; log=/var/log/phone-wifiqual.log; dev=wlp1s0
 [[ $EUID == 0 && $n =~ ^[0-9]+$ && $what =~ ^(reconnect|traffic)$ ]] || { sed -n 2,5p "$0"; exit 2; }
 errs() { journalctl -b -k --no-pager 2>/dev/null | grep -ciE "ath11k.*(fail|error|crash|timeout)|mhi.*(fail|error)|swiotlb buffer is full"; }
 up() { ping -I $dev -c1 -W1 1.1.1.1 &>/dev/null; }
@@ -20,10 +20,12 @@ else
   bluetoothctl power on >/dev/null 2>&1; end=$((SECONDS + n*60))
   while ((SECONDS < end)); do
     total=$((total+1))
-    r=$(curl --interface $dev -s -o /dev/null -m 120 -w '%{size_download} %{time_total}' "https://speed.cloudflare.com/__down?bytes=25000000")
-    read -r bytes secs <<<"$r"
+    r=$(curl --interface $dev -s -o /dev/null -m 120 -w '%{size_download} %{time_total} %{http_code}' "$url"); done_=$?
+    read -r bytes secs code <<<"$r"
+    # a public server refuses after a few GB; that says nothing about the Wi-Fi
+    [[ $code == 429 ]] && { total=$((total-1)); echo "server limit (429), waiting 60 s" >> $log; sleep 60; continue; }
     mbit=$(awk -v b="${bytes:-0}" -v s="${secs:-0}" 'BEGIN{printf "%.0f", (s>0)? b*8/s/1e6 : 0}')
-    [[ ${bytes%.*} == 25000000 ]] && pass=$((pass+1))
+    [[ $done_ == 0 && $code == 200 && ${bytes%.*} -ge 25000000 ]] && pass=$((pass+1))
     echo "download $total: ${bytes:-0} bytes, $mbit Mbit/s, BT powered $(bluetoothctl show 2>/dev/null | grep -c 'Powered: yes')" >> $log; sync
     sleep 1
   done
