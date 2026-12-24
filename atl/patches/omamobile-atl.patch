@@ -2121,7 +2121,7 @@ index 9b2c732..0000000
 -#endif
 -#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_ScrollView.h b/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
-index 2bb1102..6e3b389 100644
+index 2bb1102..e3fe535 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
 @@ -277,6 +277,14 @@ JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1addView
@@ -2131,10 +2131,10 @@ index 2bb1102..6e3b389 100644
 +/*
 + * Class:     android_widget_ScrollView
 + * Method:    native_scrollTo
-+ * Signature: (JII)V
++ * Signature: (JIIZ)V
 + */
 +JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1scrollTo
-+  (JNIEnv *, jclass, jlong, jint, jint);
++  (JNIEnv *, jclass, jlong, jint, jint, jboolean);
 +
  #ifdef __cplusplus
  }
@@ -4134,7 +4134,7 @@ index 560084b..d82eba8 100644
  	gtk_widget_insert_before(GTK_WIDGET(popover), decor_view, NULL);
  	gtk_popover_present(popover);
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
-index baa8d00..5268650 100644
+index baa8d00..edeb86c 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.c
 +++ b/src/api-impl-jni/widgets/WrapperWidget.c
 @@ -1,3 +1,5 @@
@@ -4221,7 +4221,29 @@ index baa8d00..5268650 100644
  	if (wrapper->have_custom_computeScroll) {
  		atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(wrapper));
  	}
-@@ -509,6 +530,7 @@ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int hei
+@@ -454,6 +475,12 @@ static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer
+ 		currently_unmapping = NULL;
+ }
+ 
++/* onAttachedToWindow() and onDetachedFromWindow(); part of wrapper_widget_set_jobject() */
++void wrapper_widget_tell_attached(WrapperWidget *wrapper)
++{
++	g_signal_connect(wrapper, "notify::root", G_CALLBACK(root_changed_cb), NULL);
++}
++
+ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj)
+ {
+ 	JavaVM *jvm;
+@@ -498,7 +525,7 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
+ 		gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
+ 		gtk_widget_set_focusable(GTK_WIDGET(wrapper), TRUE);
+ 	}
+-	g_signal_connect(wrapper, "notify::root", G_CALLBACK(root_changed_cb), NULL);
++	wrapper_widget_tell_attached(wrapper);
+ }
+ 
+ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height)
+@@ -509,6 +536,7 @@ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int hei
  
  void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintable)
  {
@@ -4229,7 +4251,7 @@ index baa8d00..5268650 100644
  	if (!paintable) {
  		if (wrapper->background) {
  			gtk_widget_unparent(wrapper->background);
-@@ -518,6 +540,7 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
+@@ -518,6 +546,7 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
  	}
  	if (!wrapper->background) {
  		wrapper->background = gtk_picture_new();
@@ -4238,7 +4260,7 @@ index baa8d00..5268650 100644
  	}
  	gtk_picture_set_paintable(GTK_PICTURE(wrapper->background), paintable);
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
-index 0599b5d..956d988 100644
+index 0599b5d..e5fde5a 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.h
 +++ b/src/api-impl-jni/widgets/WrapperWidget.h
 @@ -24,6 +24,7 @@ struct _WrapperWidget {
@@ -4249,8 +4271,11 @@ index 0599b5d..956d988 100644
  	bool have_custom_computeScroll;
  };
  
-@@ -37,6 +38,7 @@ GtkWidget *wrapper_widget_new(void);
+@@ -35,8 +36,10 @@ extern GtkWidget *currently_unmapping;
+ 
+ GtkWidget *wrapper_widget_new(void);
  void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child);
++void wrapper_widget_tell_attached(WrapperWidget *wrapper);
  void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj);
  void wrapper_widget_queue_draw(WrapperWidget *wrapper);
 +void atl_widget_queue_draw_to_root(GtkWidget *widget);
@@ -5079,10 +5104,10 @@ index 2641acf..0000000
 -		(*env)->ReleaseStringUTFChars(env, text, text_str);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_ScrollView.c b/src/api-impl-jni/widgets/android_widget_ScrollView.c
-index 78f5eb8..5cb0ee7 100644
+index 78f5eb8..4a291a0 100644
 --- a/src/api-impl-jni/widgets/android_widget_ScrollView.c
 +++ b/src/api-impl-jni/widgets/android_widget_ScrollView.c
-@@ -5,20 +5,69 @@
+@@ -5,20 +5,136 @@
  
  #include "WrapperWidget.h"
  
@@ -5090,12 +5115,43 @@ index 78f5eb8..5cb0ee7 100644
  #include "../generated_headers/android_widget_ScrollView.h"
  
 -JNIEXPORT jlong JNICALL Java_android_widget_ScrollView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
++static gboolean tell_scrolled(gpointer data)
++{
++	GtkWidget *scrolled_window = data;
++	g_object_set_data(G_OBJECT(scrolled_window), "tell-scrolled", NULL);
++	GtkWidget *wrapper = gtk_widget_get_parent(scrolled_window);
++	JNIEnv *env = get_jni_env();
++	jobject this = WRAPPER_IS_WIDGET(wrapper) ? (*env)->NewLocalRef(env, WRAPPER_WIDGET(wrapper)->jobj) : NULL;
++	if (!this)
++		return G_SOURCE_REMOVE;
++	int x = gtk_adjustment_get_value(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scrolled_window)));
++	int y = gtk_adjustment_get_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scrolled_window)));
++	if (g_object_get_data(G_OBJECT(scrolled_window), "horizontal"))
++		J__HorizontalScrollView__onWidgetScrolled(env, this, x, y);
++	else
++		J__ScrollView__onWidgetScrolled(env, this, x, y);
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
++	(*env)->DeleteLocalRef(env, this);
++	return G_SOURCE_REMOVE;
++}
++
++/* also happens in the middle of a layout, where Java must not be called */
++static void scrolled_cb(GtkAdjustment *adjustment, GtkWidget *scrolled_window)
++{
++	if (g_object_get_data(G_OBJECT(scrolled_window), "tell-scrolled"))
++		return;
++	g_object_set_data(G_OBJECT(scrolled_window), "tell-scrolled", GINT_TO_POINTER(1));
++	g_idle_add_full(G_PRIORITY_HIGH_IDLE, tell_scrolled, g_object_ref(scrolled_window), g_object_unref);
++}
++
 +static jlong scroll_view_new(JNIEnv *env, jobject this, bool horizontal)
  {
  	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
 +	/* not wrapper_widget_set_jobject(): that would hand the touches to onInterceptTouchEvent(), but GTK does the scrolling */
 +	(*env)->GetJavaVM(env, &WRAPPER_WIDGET(wrapper)->jvm);
 +	WRAPPER_WIDGET(wrapper)->jobj = _WEAK_REF(this);
++	wrapper_widget_tell_attached(WRAPPER_WIDGET(wrapper));
  	GtkWidget *scrolled_window = gtk_scrolled_window_new();
  	GtkWidget *viewport = gtk_viewport_new(NULL, NULL);
 -	gtk_scrollable_set_vscroll_policy(GTK_SCROLLABLE(viewport), GTK_SCROLL_NATURAL);
@@ -5111,6 +5167,9 @@ index 78f5eb8..5cb0ee7 100644
  	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), scrolled_window);
  	gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled_window), viewport);
 -	gtk_widget_set_name(scrolled_window, "ScrollView");
++	g_object_set_data(G_OBJECT(scrolled_window), "horizontal", GINT_TO_POINTER(horizontal));
++	g_signal_connect_object(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(scrolled_window)), "value-changed", G_CALLBACK(scrolled_cb), scrolled_window, 0);
++	g_signal_connect_object(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scrolled_window)), "value-changed", G_CALLBACK(scrolled_cb), scrolled_window, 0);
 +	gtk_widget_set_name(scrolled_window, horizontal ? "HorizontalScrollView" : "ScrollView");
  	return _INTPTR(scrolled_window);
  }
@@ -5124,7 +5183,18 @@ index 78f5eb8..5cb0ee7 100644
 +	double x;
 +	double y;
 +	int frames;
++	bool smooth;
++	gint64 start;
++	double from_x;
++	double from_y;
 +};
++
++#define SMOOTH_US 250000
++
++static double end_of(GtkAdjustment *adjustment, double value)
++{
++	return CLAMP(value, 0, MAX(0, gtk_adjustment_get_upper(adjustment) - gtk_adjustment_get_page_size(adjustment)));
++}
 +
 +/* The size of the content is only known once the next frame has been laid out */
 +static gboolean scroll_after_layout(GtkWidget *widget, GdkFrameClock *clock, gpointer data)
@@ -5134,17 +5204,39 @@ index 78f5eb8..5cb0ee7 100644
 +		gtk_widget_queue_draw(widget);
 +		return G_SOURCE_CONTINUE;
 +	}
-+	gtk_adjustment_set_value(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(widget)), target->x);
-+	gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(widget)), target->y);
++	GtkAdjustment *h = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(widget));
++	GtkAdjustment *v = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(widget));
++	double part = 1;
++	if (target->smooth) {
++		gint64 now = gdk_frame_clock_get_frame_time(clock);
++		if (!target->start) {
++			target->start = now;
++			target->from_x = gtk_adjustment_get_value(h);
++			target->from_y = gtk_adjustment_get_value(v);
++		}
++		part = MIN(1, (now - target->start) / (double)SMOOTH_US);
++		part = 1 - (1 - part) * (1 - part) * (1 - part);
++	}
++	gtk_adjustment_set_value(h, target->from_x + (end_of(h, target->x) - target->from_x) * part);
++	gtk_adjustment_set_value(v, target->from_y + (end_of(v, target->y) - target->from_y) * part);
++	if (part < 1)
++		return G_SOURCE_CONTINUE;
++	g_object_set_data(G_OBJECT(widget), "scroll-tick", NULL);
 +	return G_SOURCE_REMOVE;
 +}
 +
-+JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1scrollTo(JNIEnv *env, jclass class, jlong widget_ptr, jint x, jint y)
++JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1scrollTo(JNIEnv *env, jclass class, jlong widget_ptr, jint x, jint y, jboolean smooth)
 +{
 +	struct scroll_target *target = g_new0(struct scroll_target, 1);
 +	target->x = x;
 +	target->y = y;
-+	gtk_widget_add_tick_callback(_PTR(widget_ptr), scroll_after_layout, target, g_free);
++	target->smooth = smooth;
++	/* the latest wins */
++	GtkWidget *widget = _PTR(widget_ptr);
++	guint running = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(widget), "scroll-tick"));
++	if (running)
++		gtk_widget_remove_tick_callback(widget, running);
++	g_object_set_data(G_OBJECT(widget), "scroll-tick", GUINT_TO_POINTER(gtk_widget_add_tick_callback(widget, scroll_after_layout, target, g_free)));
 +}
 +
 +JNIEXPORT jlong JNICALL Java_android_widget_HorizontalScrollView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
@@ -5155,7 +5247,7 @@ index 78f5eb8..5cb0ee7 100644
  JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1addView(JNIEnv *env, jobject this, jlong widget_ptr, jlong child_ptr, jint index, jobject params)
  {
  	GtkScrolledWindow *widget = _PTR(widget_ptr);
-@@ -35,3 +84,13 @@ JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1removeView(JNIEnv
+@@ -35,3 +151,13 @@ JNIEXPORT void JNICALL Java_android_widget_ScrollView_native_1removeView(JNIEnv
  
  	gtk_viewport_set_child(GTK_VIEWPORT(viewport), NULL);
  }
@@ -12076,7 +12168,7 @@ index 535d3b1..cbcec8b 100644
  		return 2 | 4098 /* SOURCE_CLASS_POINTER | SOURCE_TOUCHSCREEN */; // FIXME
  	}
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..433bf25 100644
+index 1c32191..9a47b06 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
 @@ -731,7 +731,7 @@ public class View implements Drawable.Callback {
@@ -12170,6 +12262,15 @@ index 1c32191..433bf25 100644
  		a.recycle();
  	}
  
+@@ -1354,7 +1374,7 @@ public class View implements Drawable.Callback {
+ 	protected native void nativeSetOnClickListener(long widget);
+ 
+ 	private OnScrollChangeListener on_scroll_change_listener = null;
+-	public void setOnScrollChangeListener(OnScrollChangeListener l) {}
++	public void setOnScrollChangeListener(OnScrollChangeListener l) { on_scroll_change_listener = l; }
+ 
+ 	public /*native*/ void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) {}
+ 	public final int getWidth() {
 @@ -1442,8 +1462,19 @@ public class View implements Drawable.Callback {
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		if (haveCustomMeasure) // calling native_measure here would create infinite loop
@@ -12191,7 +12292,17 @@ index 1c32191..433bf25 100644
  	}
  
  	/* Copyright (C) 2006 The Android Open Source Project */
-@@ -1550,7 +1581,10 @@ public class View implements Drawable.Callback {
+@@ -1542,7 +1573,8 @@ public class View implements Drawable.Callback {
+ 				window.view_tree_observer = new ViewTreeObserver(window);
+ 			return window.view_tree_observer;
+ 		} else {
+-			floating_observer = new ViewTreeObserver(null);
++			if (floating_observer == null)
++				floating_observer = new ViewTreeObserver(null);
+ 			return floating_observer;
+ 		}
+ 	}
+@@ -1550,7 +1582,10 @@ public class View implements Drawable.Callback {
  	protected void onFinishInflate() {}
  
  	public void invalidateDrawable(Drawable drawable) {
@@ -12203,7 +12314,7 @@ index 1c32191..433bf25 100644
  	}
  
  	public void scheduleDrawable(Drawable drawable, Runnable runnable, long time) {
-@@ -1564,12 +1598,15 @@ public class View implements Drawable.Callback {
+@@ -1564,12 +1599,15 @@ public class View implements Drawable.Callback {
  	public void unscheduleDrawable(Drawable drawable) {}
  
  	public void invalidate(Rect dirty) {
@@ -12221,7 +12332,7 @@ index 1c32191..433bf25 100644
  		propagateInvalidation();
  		nativeInvalidate(widget);
  	}
-@@ -1584,8 +1621,7 @@ public class View implements Drawable.Callback {
+@@ -1584,8 +1622,7 @@ public class View implements Drawable.Callback {
  
  	protected native void native_setBackgroundColor(long widget, int color);
  	public void setBackgroundColor(int color) {
@@ -12231,7 +12342,7 @@ index 1c32191..433bf25 100644
  	}
  
  	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
-@@ -1604,7 +1640,7 @@ public class View implements Drawable.Callback {
+@@ -1604,7 +1641,7 @@ public class View implements Drawable.Callback {
  			((ViewGroup)parent).requestLayout();
  		}
  		this.visibility = visibility;
@@ -12240,7 +12351,7 @@ index 1c32191..433bf25 100644
  		dispatchVisibilityChanged(this, visibility);
  	}
  
-@@ -1624,7 +1660,28 @@ public class View implements Drawable.Callback {
+@@ -1624,7 +1661,28 @@ public class View implements Drawable.Callback {
  	public void getHitRect(Rect outRect) {
  		outRect.set(left, top, right, bottom);
  	}
@@ -12270,7 +12381,49 @@ index 1c32191..433bf25 100644
  
  	@Export
  	public final int getScrollX() {
-@@ -1752,7 +1809,7 @@ public class View implements Drawable.Callback {
+@@ -1637,16 +1695,38 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void scrollTo(int x, int y) {
++		if (scrollX == x && scrollY == y)
++			return;
++		scrolledTo(x, y);
++		invalidate();
++	}
++
++	/** The content is at a new place: remember it and tell those who want to know */
++	protected final void scrolledTo(int x, int y) {
++		if (scrollX == x && scrollY == y)
++			return;
++		int oldX = scrollX;
++		int oldY = scrollY;
+ 		scrollX = x;
+ 		scrollY = y;
+-		invalidate();
++		onScrollChanged(x, y, oldX, oldY);
++		Window window = native_get_window(widget);
++		if (window != null && window.view_tree_observer != null)
++			window.view_tree_observer.dispatchOnScrollChanged();
++	}
++
++	protected int computeHorizontalScrollOffset() {
++		return scrollX;
+ 	}
+ 
+ 	protected int computeVerticalScrollOffset() {
+-		return -1;
++		return scrollY;
+ 	}
+ 
+-	protected void onScrollChanged(int l, int t, int oldl, int oldt) {}
++	protected void onScrollChanged(int l, int t, int oldl, int oldt) {
++		if (on_scroll_change_listener != null)
++			on_scroll_change_listener.onScrollChange(this, l, t, oldl, oldt);
++	}
+ 
+ 	public void getLocationOnScreen(int[] location) {
+ 		Rect rect = new Rect();
+@@ -1752,7 +1832,7 @@ public class View implements Drawable.Callback {
  		if (atl_enabled == enabled)
  			return;
  		atl_enabled = enabled;
@@ -12279,7 +12432,7 @@ index 1c32191..433bf25 100644
  		refreshDrawableState();
  	}
  
-@@ -1946,14 +2003,24 @@ public class View implements Drawable.Callback {
+@@ -1946,14 +2026,24 @@ public class View implements Drawable.Callback {
  
  	public void setBackgroundDrawable(Drawable backgroundDrawable) {
  		this.background = backgroundDrawable;
@@ -12306,7 +12459,7 @@ index 1c32191..433bf25 100644
  		}
  		native_setBackgroundDrawable(widget, backgroundDrawable != null ? backgroundDrawable.paintable : 0);
  	}
-@@ -2102,7 +2169,35 @@ public class View implements Drawable.Callback {
+@@ -2102,7 +2192,35 @@ public class View implements Drawable.Callback {
  		return nativeIsFocused(widget);
  	}
  
@@ -12343,7 +12496,7 @@ index 1c32191..433bf25 100644
  
  	private ViewPropertyAnimator viewPropertyAnimator;
  	public ViewPropertyAnimator animate() {
-@@ -2140,8 +2235,8 @@ public class View implements Drawable.Callback {
+@@ -2140,8 +2258,8 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setAlpha(float alpha) {
@@ -12353,7 +12506,7 @@ index 1c32191..433bf25 100644
  	}
  
  	@Export
-@@ -2220,7 +2315,10 @@ public class View implements Drawable.Callback {
+@@ -2220,7 +2338,10 @@ public class View implements Drawable.Callback {
  
  	public void jumpDrawablesToCurrentState() {}
  
@@ -12365,7 +12518,7 @@ index 1c32191..433bf25 100644
  
  	public boolean hasWindowFocus() { return true; }
  
-@@ -2237,9 +2335,8 @@ public class View implements Drawable.Callback {
+@@ -2237,9 +2358,8 @@ public class View implements Drawable.Callback {
  	public void startAnimation(Animation animation) {
  		if (animation == null)
  			return;
@@ -12377,7 +12530,7 @@ index 1c32191..433bf25 100644
  	}
  
  	public void getDrawingRect(Rect rect) {
-@@ -2303,7 +2400,9 @@ public class View implements Drawable.Callback {
+@@ -2303,7 +2423,9 @@ public class View implements Drawable.Callback {
  		postInvalidate();
  	}
  
@@ -12388,7 +12541,21 @@ index 1c32191..433bf25 100644
  
  	private native boolean nativeIsAttachedToWindow(long widget);
  	public boolean isAttachedToWindow() {
-@@ -2435,7 +2534,28 @@ public class View implements Drawable.Callback {
+@@ -2383,7 +2505,12 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setForegroundGravity(int gravity) { mForegroundGravity = gravity; }
+ 
+-	public boolean canScrollVertically(int value) { return false; }
++	/** negative: towards the start */
++	public boolean canScrollVertically(int direction) {
++		int offset = computeVerticalScrollOffset();
++		int range = computeVerticalScrollRange() - computeVerticalScrollExtent();
++		return range != 0 && (direction < 0 ? offset > 0 : offset < range - 1);
++	}
+ 
+ 	public boolean isInTouchMode() { return false; }
+ 
+@@ -2435,7 +2562,28 @@ public class View implements Drawable.Callback {
  
  	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
  
@@ -12418,7 +12585,20 @@ index 1c32191..433bf25 100644
  
  	protected int computeHorizontalScrollRange() {
  		return getWidth();
-@@ -2503,7 +2623,10 @@ public class View implements Drawable.Callback {
+@@ -2491,7 +2639,11 @@ public class View implements Drawable.Callback {
+ 		return onTouchEvent(event);
+ 	}
+ 
+-	public boolean canScrollHorizontally(int direction) { return false; }
++	public boolean canScrollHorizontally(int direction) {
++		int offset = computeHorizontalScrollOffset();
++		int range = computeHorizontalScrollRange() - computeHorizontalScrollExtent();
++		return range != 0 && (direction < 0 ? offset > 0 : offset < range - 1);
++	}
+ 
+ 	protected native boolean native_getGlobalVisibleRect(long widget, Rect visibleRect);
+ 
+@@ -2503,7 +2655,10 @@ public class View implements Drawable.Callback {
  
  	public boolean hasOnClickListeners() { return false; }
  
@@ -12429,7 +12609,7 @@ index 1c32191..433bf25 100644
  		String[] classesToRemove = {"ATL-text-align-left", "ATL-text-align-center", "ATL-text-align-right"};
  		native_removeClasses(widget, classesToRemove);
  
-@@ -2561,10 +2684,6 @@ public class View implements Drawable.Callback {
+@@ -2561,10 +2716,6 @@ public class View implements Drawable.Callback {
  
  	public void setLayoutDirection(int layoutDirection) {}
  
@@ -12440,7 +12620,7 @@ index 1c32191..433bf25 100644
  	public String getTransitionName() { return null; }
  
  	public WindowId getWindowId() { return null; }
-@@ -2591,7 +2710,7 @@ public class View implements Drawable.Callback {
+@@ -2591,7 +2742,7 @@ public class View implements Drawable.Callback {
  
  	public void setTransitionName(String transitionName) {}
  
@@ -12449,7 +12629,7 @@ index 1c32191..433bf25 100644
  
  	public ViewOverlay getOverlay() {
  		return new ViewOverlay();
-@@ -2602,7 +2721,7 @@ public class View implements Drawable.Callback {
+@@ -2602,7 +2753,7 @@ public class View implements Drawable.Callback {
  		pendingLongClick = null;
  	}
  
@@ -12458,7 +12638,7 @@ index 1c32191..433bf25 100644
  
  	public View findViewWithTag(Object tag) {
  		if (Objects.equals(tag, this.tag))
-@@ -2683,6 +2802,11 @@ public class View implements Drawable.Callback {
+@@ -2683,6 +2834,11 @@ public class View implements Drawable.Callback {
  
  	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
  
@@ -12470,7 +12650,7 @@ index 1c32191..433bf25 100644
  	public final View requireViewById(int id) {
  		View view = findViewById(id);
  		if (view == null)
-@@ -2695,7 +2819,19 @@ public class View implements Drawable.Callback {
+@@ -2695,7 +2851,19 @@ public class View implements Drawable.Callback {
  
  	public void onWindowFocusChanged(boolean hasFocus) {}
  
@@ -12491,7 +12671,7 @@ index 1c32191..433bf25 100644
  
  	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
  
-@@ -2728,7 +2864,11 @@ public class View implements Drawable.Callback {
+@@ -2728,7 +2896,11 @@ public class View implements Drawable.Callback {
  
  	public boolean isDuplicateParentStateEnabled() { return duplicateParentState; }
  
@@ -12504,7 +12684,20 @@ index 1c32191..433bf25 100644
  
  	public void setNextFocusLeftId(int id) {}
  
-@@ -2884,7 +3024,7 @@ public class View implements Drawable.Callback {
+@@ -2765,10 +2937,10 @@ public class View implements Drawable.Callback {
+ 	public AccessibilityDelegate getAccessibilityDelegate() { return null; }
+ 
+ 	public void setScrollX(int value) {
+-		this.scrollX = value;
++		scrollTo(value, scrollY);
+ 	}
+ 	public void setScrollY(int value) {
+-		this.scrollY = value;
++		scrollTo(scrollX, value);
+ 	}
+ 
+ 	@Export
+@@ -2884,7 +3056,7 @@ public class View implements Drawable.Callback {
  
  	public float getCameraDistance() { return 0; }
  
@@ -12513,7 +12706,7 @@ index 1c32191..433bf25 100644
  
  	public int getTextDirection() { return 0; /* TEXT_DIRECTION_INHERIT */ }
  
-@@ -2900,6 +3040,8 @@ public class View implements Drawable.Callback {
+@@ -2900,6 +3072,8 @@ public class View implements Drawable.Callback {
  		final Drawable bg = background;
  		if (bg != null && bg.isStateful()) {
  			changed |= bg.setState(state);
@@ -14048,12 +14241,13 @@ index 9419792..003b2f6 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-impl/android/widget/HorizontalScrollView.java
-index aecddf8..68b88aa 100644
+index aecddf8..126b5cd 100644
 --- a/src/api-impl/android/widget/HorizontalScrollView.java
 +++ b/src/api-impl/android/widget/HorizontalScrollView.java
-@@ -1,21 +1,98 @@
+@@ -1,21 +1,117 @@
  package android.widget;
  
++import android.atl.annotation.Export;
  import android.content.Context;
 +import android.content.res.TypedArray;
  import android.util.AttributeSet;
@@ -14140,17 +14334,35 @@ index aecddf8..68b88aa 100644
 -	public void setFillViewport(boolean fillViewport) {}
 +	public boolean isFillViewport() { return fillViewport; }
 +
-+	@Override
-+	public void scrollTo(int x, int y) {
-+		ScrollView.native_scrollTo(widget, x, y);
++	/** GTK has scrolled */
++	@Export
++	private void onWidgetScrolled(int x, int y) {
++		scrolledTo(x, y);
 +	}
 +
-+	public final void smoothScrollTo(int x, int y) { // TODO: smoothly
-+		scrollTo(x, y);
++	@Override
++	public void scrollTo(int x, int y) {
++		int range = computeHorizontalScrollRange() - getWidth();
++		if (range > 0) // not before the first layout: GTK knows the end only then
++			scrolledTo(Math.max(0, Math.min(x, range)), 0);
++		ScrollView.native_scrollTo(widget, x, y, false);
++	}
++
++	public final void smoothScrollTo(int x, int y) {
++		ScrollView.native_scrollTo(widget, x, y, true);
++	}
++
++	public final void smoothScrollBy(int dx, int dy) {
++		smoothScrollTo(getScrollX() + dx, getScrollY() + dy);
++	}
++
++	@Override
++	protected int computeHorizontalScrollRange() {
++		return getChildCount() > 0 ? Math.max(getWidth(), getChildAt(0).getWidth()) : getWidth();
 +	}
 +
 +	public boolean fullScroll(int direction) {
-+		scrollTo(direction == FOCUS_RIGHT ? Integer.MAX_VALUE : 0, 0);
++		smoothScrollTo(direction == FOCUS_RIGHT ? Integer.MAX_VALUE : 0, 0);
 +		return true;
 +	}
  }
@@ -15821,18 +16033,19 @@ index a14a703..d163d48 100644
 +	public boolean isIndicator() { return isIndicator; }
  }
 diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/widget/ScrollView.java
-index d85e933..24850c0 100644
+index d85e933..31b018f 100644
 --- a/src/api-impl/android/widget/ScrollView.java
 +++ b/src/api-impl/android/widget/ScrollView.java
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  package android.widget;
  
++import android.atl.annotation.Export;
  import android.content.Context;
 +import android.content.res.TypedArray;
  import android.util.AttributeSet;
  import android.view.MotionEvent;
  import android.view.View;
-@@ -9,6 +10,17 @@ import android.view.ViewGroup;
+@@ -9,6 +11,17 @@ import android.view.ViewGroup;
  public class ScrollView extends FrameLayout {
  	public ScrollView(Context context, AttributeSet attrs) {
  		super(context, attrs);
@@ -15850,7 +16063,7 @@ index d85e933..24850c0 100644
  	}
  
  	public ScrollView(Context context) {
-@@ -32,6 +44,10 @@ public class ScrollView extends FrameLayout {
+@@ -32,6 +45,10 @@ public class ScrollView extends FrameLayout {
  		return native_gtkEventPropagation();
  	}
  
@@ -15861,7 +16074,7 @@ index d85e933..24850c0 100644
  	@Override
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		int width = 0;
-@@ -40,17 +56,45 @@ public class ScrollView extends FrameLayout {
+@@ -40,17 +57,63 @@ public class ScrollView extends FrameLayout {
  			View child = getChildAt(0);
  			ViewGroup.LayoutParams lp = child.getLayoutParams();
  			int childWidthMeasureSpec = getChildMeasureSpec(widthMeasureSpec, 0, lp.width);
@@ -15892,20 +16105,38 @@ index d85e933..24850c0 100644
 +
 +	public boolean isFillViewport() { return fillViewport; }
 +
-+	/* GTK scrolls the content. TODO: getScrollY() and scroll listeners don't hear of it */
-+	static native void native_scrollTo(long widget, int x, int y);
++	/* GTK scrolls the content */
++	static native void native_scrollTo(long widget, int x, int y, boolean smooth);
++
++	/** GTK has scrolled */
++	@Export
++	private void onWidgetScrolled(int x, int y) {
++		scrolledTo(x, y);
++	}
 +
 +	@Override
 +	public void scrollTo(int x, int y) {
-+		native_scrollTo(widget, x, y);
++		int range = computeVerticalScrollRange() - getHeight();
++		if (range > 0) // not before the first layout: GTK knows the end only then
++			scrolledTo(0, Math.max(0, Math.min(y, range)));
++		native_scrollTo(widget, x, y, false);
 +	}
 +
-+	public final void smoothScrollTo(int x, int y) { // TODO: smoothly
-+		scrollTo(x, y);
++	public final void smoothScrollTo(int x, int y) {
++		native_scrollTo(widget, x, y, true);
++	}
++
++	public final void smoothScrollBy(int dx, int dy) {
++		smoothScrollTo(getScrollX() + dx, getScrollY() + dy);
++	}
++
++	@Override
++	protected int computeVerticalScrollRange() {
++		return getChildCount() > 0 ? Math.max(getHeight(), getChildAt(0).getHeight()) : getHeight();
 +	}
  
  	public boolean fullScroll(int direction) {
-+		scrollTo(0, direction == FOCUS_DOWN ? Integer.MAX_VALUE : 0);
++		smoothScrollTo(0, direction == FOCUS_DOWN ? Integer.MAX_VALUE : 0);
  		return true;
  	}
  }
