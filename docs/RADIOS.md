@@ -139,7 +139,7 @@ Kernel `7.3.0-rc6-omamobile-push1-ge8e9d5a850e4`, set `16-modem-node`: upstream 
 Fresh boot, kernel `7.3.0-rc6-omamobile-push1-g307c6e892976`, `omamobile-modem` 0.1.29, `omamobile-modem-sit` 0.3.56, modem node from kernel #440's commit, pktproc overlay. `systemctl start omamobile-modem` (Type=notify) reports active about 8 s before "CP ONLINE". `omamobile-sitd --probe` before ONLINE refuses ("CP is not ONLINE"); the first probe that reaches the SIT channel times out on `GET_SIM_STATUS` (20 s); the next answers with error 0 and later ones in about 0.2 s. A second 7a (FlorencioJP, issue #36) saw the same: an 8 s timeout on the first probe, two later probes fine. Not known whether the channel needs one request or the CP needs time; a first probe 30 s after ONLINE would tell. `phone sim status` waits for "CP ONLINE" and retries up to three times, and says which try answered.
 
 ### A real eSIM line on the 7a (2026-12-24, MEASURED)
-With the owner's own line on the phone's eSIM: LTE registration, data, and voice plus text registration over IMS on two boots in a row.
+With the owner's own line on the phone's eSIM: LTE registration, data, and voice plus text registration over IMS on three boots, the last on set 28.
 - An outgoing call connected. An incoming call was answered and heard in the earpiece. **The other side could not hear the 7a.**
 - Likely cause (HYPOTHESIS until a call proves it): the call uses microphones 0 and 2 in the default order, and stock asks for 0, 3, 2. The fix is on the local branch `lynx-call-mics`.
 - `sim_slot = esim` could start on the empty tray's SIM when the chip answered the slot question too early. Fixed on the local branch `esim-slot-1207`: it asks again, and never goes on with another SIM.

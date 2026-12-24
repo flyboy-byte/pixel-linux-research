@@ -81,7 +81,7 @@ After each update: `phone test`, then B1. Anything worse: put the old package ba
 | What | State |
 |---|---|
 | Speakers missing after a restart: with the microphones' service and the speaker service both enabled, systemd drops the speaker service without a log line | Fixed by moving one `Conflicts=` line to the speaker service; 10 of 10 restarts with both still enabled. Sent upstream: [#1571](https://github.com/omamobile/omamobile/pull/1571) |
-| Phone app: the Contacts page is taller than the space above the on-screen keyboard | One-line fix, checked with screenshots on the laptop only. Local, not sent |
+| Phone app: the Contacts page is taller than the space above the on-screen keyboard | Seen on the 7a: 502 px free, the page needs 712, so the tab bar is hidden. Small fix, checked with screenshots on the laptop at the 7a's size (360 px wide). Local, not sent |
 | A restart loop without `fastboot --set-active=b` ends in stock recovery after 3 boots | Happened again 2026-12-24. Use `phone test wifi boots N`, which reselects slot B each time |
 
 ## Rules that keep the phone reachable
