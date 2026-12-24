@@ -292,10 +292,25 @@ index fc7962c..93a82b2 100644
   * Class:     android_atl_GVariantIterParcel
   * Method:    native_readByte
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
-index 5c4623b..5288622 100644
+index 5c4623b..0ede806 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 +++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
-@@ -57,6 +57,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone
+@@ -33,6 +33,14 @@ extern "C" {
+ #define android_graphics_Paint_AUTO_HINTING_TEXT_FLAG 2048L
+ #undef android_graphics_Paint_VERTICAL_TEXT_FLAG
+ #define android_graphics_Paint_VERTICAL_TEXT_FLAG 4096L
++/*
++ * Class:     android_graphics_Paint
++ * Method:    native_set_letter_spacing
++ * Signature: (JF)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1letter_1spacing
++  (JNIEnv *, jclass, jlong, jfloat);
++
+ /*
+  * Class:     android_graphics_Paint
+  * Method:    native_create
+@@ -57,6 +65,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle
    (JNIEnv *, jclass, jlong);
  
@@ -318,7 +333,7 @@ index 5c4623b..5288622 100644
  /*
   * Class:     android_graphics_Paint
   * Method:    native_set_color
-@@ -161,6 +177,14 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1stroke_1join
+@@ -161,6 +185,14 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1stroke_1join
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size
    (JNIEnv *, jclass, jlong, jfloat);
  
@@ -562,7 +577,7 @@ index d0a0954..9866814 100644
   * Class:     android_view_ViewGroup
   * Method:    native_offsetRect
 diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
-index c73343b..01cc8e7 100644
+index c73343b..c239449 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
 @@ -237,6 +237,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
@@ -593,10 +608,26 @@ index c73343b..01cc8e7 100644
    (JNIEnv *, jobject, jfloat);
  
  /*
-@@ -261,6 +269,14 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
+@@ -261,6 +269,38 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor
    (JNIEnv *, jobject, jint);
  
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_text_style
++ * Signature: (Ljava/lang/String;IZFFZZ)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1style
++  (JNIEnv *, jobject, jstring, jint, jboolean, jfloat, jfloat, jboolean, jboolean);
++
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_lines
++ * Signature: (IZI)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1lines
++  (JNIEnv *, jobject, jint, jboolean, jint);
++
 +/*
 + * Class:     android_widget_TextView
 + * Method:    native_set_text_position
@@ -605,11 +636,19 @@ index c73343b..01cc8e7 100644
 +JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position
 +  (JNIEnv *, jobject, jfloat, jfloat);
 +
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_drawable_padding
++ * Signature: (I)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1drawable_1padding
++  (JNIEnv *, jobject, jint);
++
  /*
   * Class:     android_widget_TextView
   * Method:    native_setCompoundDrawables
 diff --git a/src/api-impl-jni/graphics/AndroidPaint.h b/src/api-impl-jni/graphics/AndroidPaint.h
-index 0841da1..81bf68b 100644
+index 0841da1..74aba5b 100644
 --- a/src/api-impl-jni/graphics/AndroidPaint.h
 +++ b/src/api-impl-jni/graphics/AndroidPaint.h
 @@ -1,8 +1,11 @@
@@ -624,10 +663,11 @@ index 0841da1..81bf68b 100644
  struct AndroidPaint {
  	GdkRGBA color;
  	GskStroke *gsk_stroke;
-@@ -10,7 +13,13 @@ struct AndroidPaint {
+@@ -10,7 +13,16 @@ struct AndroidPaint {
  	PangoAlignment alignment;
  	graphene_matrix_t color_matrix;
  	graphene_vec4_t color_offset;
++	float letter_spacing; // as a part of the text size
 +	struct AndroidGradient *gradient; // instead of the color, which then only gives its alpha
  	bool is_fill : 1;
  	bool is_stroke : 1;
@@ -636,10 +676,12 @@ index 0841da1..81bf68b 100644
 +
 +struct AndroidGradient *atl_gradient_ref(struct AndroidGradient *gradient);
 +void atl_gradient_unref(struct AndroidGradient *gradient);
++PangoLayout *atl_text_layout_for_paint(struct AndroidPaint *paint);
++int atl_text_get_width(PangoLayout *layout);
 +void atl_snapshot_append_paint(GtkSnapshot *snapshot, struct AndroidPaint *paint, const graphene_rect_t *bounds);
 +void atl_snapshot_append_layout(GtkSnapshot *snapshot, PangoLayout *layout, struct AndroidPaint *paint, float x, float y);
 diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
-index c228691..70c5c4c 100644
+index c228691..f2f1738 100644
 --- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 +++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 @@ -1,9 +1,11 @@
@@ -743,7 +785,7 @@ index c228691..70c5c4c 100644
  	if (paint->use_color_filter)
  		gtk_snapshot_pop(snapshot);
  	gtk_snapshot_restore(snapshot);
-@@ -125,13 +178,14 @@ extern GtkWidget *window;
+@@ -125,13 +178,13 @@ extern GtkWidget *window;
  
  JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawText(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jstring text, jfloat x, jfloat y, jlong paint_ptr)
  {
@@ -751,9 +793,9 @@ index c228691..70c5c4c 100644
  	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
  	struct AndroidPaint *paint = _PTR(paint_ptr);
 -	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
-+	PangoLayout *layout = atl_text_layout_new();
- 	pango_layout_set_font_description(layout, paint->font);
+-	pango_layout_set_font_description(layout, paint->font);
 -	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
++	PangoLayout *layout = atl_text_layout_for_paint(paint);
 +	pango_layout_set_single_paragraph_mode(layout, TRUE);
 +	g_autofree char *str = atl_text_from_jstring(env, text);
  	pango_layout_set_text(layout, str, -1);
@@ -761,7 +803,7 @@ index c228691..70c5c4c 100644
  	PangoRectangle rect;
  	pango_layout_get_pixel_extents(layout, NULL, &rect);
  	y -= (float)pango_layout_get_baseline(layout) / PANGO_SCALE;
-@@ -141,9 +195,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawText(JNIEnv *env,
+@@ -141,9 +194,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawText(JNIEnv *env,
  		x -= rect.width;
  	if (paint->use_color_filter)
  		gtk_snapshot_push_color_matrix(snapshot, &paint->color_matrix, &paint->color_offset);
@@ -772,7 +814,7 @@ index c228691..70c5c4c 100644
  	if (paint->use_color_filter)
  		gtk_snapshot_pop(snapshot);
  	g_object_unref(layout);
-@@ -153,28 +205,19 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawRoundRect(JNIEnv *
+@@ -153,28 +204,19 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawRoundRect(JNIEnv *
  {
  	GdkSnapshot *snapshot = (GdkSnapshot *)_PTR(snapshot_ptr);
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -852,7 +894,7 @@ index 029728d..d8f219d 100644
  }
  
 diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
-index b7a12a3..5886ec3 100644
+index b7a12a3..fcfcdbd 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Paint.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
 @@ -1,9 +1,12 @@
@@ -913,7 +955,7 @@ index b7a12a3..5886ec3 100644
  }
  
  #define STYLE_FILL            0
-@@ -132,8 +145,24 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size(JNIEn
+@@ -132,8 +145,30 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size(JNIEn
  	pango_font_description_set_absolute_size(paint->font, roundf(size * PANGO_SCALE));
  }
  
@@ -932,13 +974,68 @@ index b7a12a3..5886ec3 100644
 +	pango_font_description_set_style(paint->font, italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
 +}
 +
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1letter_1spacing(JNIEnv *env, jclass clazz, jlong paint_ptr, jfloat spacing)
++{
++	struct AndroidPaint *paint = _PTR(paint_ptr);
++	paint->letter_spacing = spacing;
++}
++
  JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNIEnv *env, jclass clazz, jlong paint_ptr)
  {
 +	ATL_TEXT_LOCK();
  	struct AndroidPaint *paint = _PTR(paint_ptr);
  	return (jfloat)pango_font_description_get_size(paint->font) / PANGO_SCALE;
  }
-@@ -155,26 +184,63 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color_1filter(JN
+@@ -141,40 +176,110 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNI
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color_1filter(JNIEnv *env, jclass clazz, jlong paint_ptr, jint mode, jint color)
+ {
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
++	float a = ((color >> 24) & 0xFF) / 255.f;
++	float rgb[3] = {((color >> 16) & 0xFF) / 255.f, ((color >> 8) & 0xFF) / 255.f, ((color >> 0) & 0xFF) / 255.f};
++	/* what is kept of the picture, and what is added */
++	float scale[4] = {0, 0, 0, a};
++	float offset[3] = {rgb[0], rgb[1], rgb[2]};
++	for (int i = 0; i < 3; i++) {
++		switch (mode) { // PorterDuff.Mode.nativeInt
++			case 9: // SRC_ATOP
++				scale[i] = 1 - a;
++				offset[i] = rgb[i] * a;
++				scale[3] = 1;
++				break;
++			case 12: // ADD
++				scale[i] = 1;
++				offset[i] = rgb[i] * a;
++				scale[3] = 1;
++				break;
++			case 13: // MULTIPLY
++				scale[i] = rgb[i];
++				offset[i] = 0;
++				break;
++			case 14: // SCREEN
++				scale[i] = 1 - rgb[i] * a;
++				offset[i] = rgb[i] * a;
++				scale[3] = 1;
++				break;
++			default: // SRC_IN. TODO: the others
++				break;
++		}
++	}
+ 	/* clang-format off */
+ 	graphene_matrix_init_from_float(&paint->color_matrix, (float[]){
+-		0, 0, 0, 0,
+-		0, 0, 0, 0,
+-		0, 0, 0, 0,
+-		0, 0, 0, ((color >> 24) & 0xFF) / 255.f,
++		scale[0], 0, 0, 0,
++		0, scale[1], 0, 0,
++		0, 0, scale[2], 0,
++		0, 0, 0, scale[3],
+ 	});
+ 	/* clang-format on */
+-	graphene_vec4_init(&paint->color_offset, ((color >> 16) & 0xFF) / 255.f, ((color >> 8) & 0xFF) / 255.f, ((color >> 0) & 0xFF) / 255.f, 0);
++	graphene_vec4_init(&paint->color_offset, offset[0], offset[1], offset[2], 0);
+ 	paint->use_color_filter = mode != -1;
+ }
  
  extern GtkWidget *window;
  
@@ -947,9 +1044,9 @@ index b7a12a3..5886ec3 100644
  {
 -	struct AndroidPaint *paint = _PTR(paint_ptr);
 -	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
-+	PangoLayout *layout = atl_text_layout_new();
- 	pango_layout_set_font_description(layout, paint->font);
+-	pango_layout_set_font_description(layout, paint->font);
 -	const char *str = (*env)->GetStringUTFChars(env, text_ptr, NULL);
++	PangoLayout *layout = atl_text_layout_for_paint(paint);
 +	pango_layout_set_single_paragraph_mode(layout, TRUE);
 +	g_autofree char *str = atl_text_from_jstring(env, text);
  	pango_layout_set_text(layout, str, -1);
@@ -991,6 +1088,7 @@ index b7a12a3..5886ec3 100644
 +	PangoLayout *layout = layout_for_text(env, _PTR(paint_ptr), text);
 +	PangoRectangle logical;
 +	pango_layout_get_extents(layout, NULL, &logical);
++	int width = atl_text_get_width(layout);
 +	if (advances) {
 +		int n = (*env)->GetArrayLength(env, advances);
 +		const char *str = pango_layout_get_text(layout);
@@ -1002,23 +1100,26 @@ index b7a12a3..5886ec3 100644
 +			unit_of_byte[p - str] = unit;
 +			unit += g_utf8_get_char(p) >= 0x10000 ? 2 : 1;
 +		}
++		int last = -1;
 +		PangoLayoutIter *iter = pango_layout_get_iter(layout);
 +		do {
 +			PangoRectangle cluster;
 +			int byte = pango_layout_iter_get_index(iter);
 +			pango_layout_iter_get_cluster_extents(iter, NULL, &cluster);
 +			if (byte < n_bytes && unit_of_byte[byte] < n)
-+				widths[unit_of_byte[byte]] += (float)cluster.width / PANGO_SCALE;
++				widths[last = unit_of_byte[byte]] += (float)cluster.width / PANGO_SCALE;
 +		} while (pango_layout_iter_next_cluster(iter));
 +		pango_layout_iter_free(iter);
++		if (last >= 0)
++			widths[last] += (float)(width - logical.width) / PANGO_SCALE; // the space after the last letter
 +		(*env)->SetFloatArrayRegion(env, advances, 0, n, widths);
 +	}
  	g_object_unref(layout);
-+	return (float)logical.width / PANGO_SCALE;
++	return (float)width / PANGO_SCALE;
  }
  
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIEnv *env, jclass clazz, jlong paint_ptr, jint align)
-@@ -185,8 +251,9 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIE
+@@ -185,8 +290,9 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIE
  
  JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(JNIEnv *env, jclass clazz, jlong paint_ptr, jobject metrics)
  {
@@ -1029,7 +1130,7 @@ index b7a12a3..5886ec3 100644
  	PangoFontMetrics *font_metrics = pango_context_get_metrics(context, paint->font, NULL);
  	float height = (float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE;
  	if (metrics) {
-@@ -204,8 +271,9 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(
+@@ -204,8 +310,9 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(
  
  JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics_1int(JNIEnv *env, jclass clazz, jlong paint_ptr, jobject metrics)
  {
@@ -1582,10 +1683,10 @@ index 5cca29d..09516a2 100644
  
  	avcodec_free_context(&ctx->codec);
 diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
-index 98e33a9..9bac85a 100644
+index 98e33a9..f761e22 100644
 --- a/src/api-impl-jni/text/android_text_Layout.c
 +++ b/src/api-impl-jni/text/android_text_Layout.c
-@@ -1,17 +1,81 @@
+@@ -1,18 +1,133 @@
 +#define _GNU_SOURCE
 +#include <unistd.h>
 +
@@ -1659,16 +1760,69 @@ index 98e33a9..9bac85a 100644
 +	return layout;
 +}
 +
++static PangoAttribute *letter_spacing_attr(struct AndroidPaint *paint)
++{
++	return pango_attr_letter_spacing_new(paint->letter_spacing * pango_font_description_get_size(paint->font));
++}
++
++/* call with the text lock held */
++PangoLayout *atl_text_layout_for_paint(struct AndroidPaint *paint)
++{
++	PangoLayout *layout = atl_text_layout_new();
++	pango_layout_set_font_description(layout, paint->font);
++	if (paint->letter_spacing != 0) {
++		PangoAttrList *attrs = pango_attr_list_copy(pango_layout_get_attributes(layout));
++		pango_attr_list_insert(attrs, letter_spacing_attr(paint));
++		pango_layout_set_attributes(layout, attrs);
++		pango_attr_list_unref(attrs);
++	}
++	return layout;
++}
++
++/* Android counts the space after the last letter, and Pango does so only when it breaks lines */
++static int get_line_width(PangoLayout *layout, PangoLayoutLine *line)
++{
++	PangoRectangle logical_rect;
++	pango_layout_line_get_extents(line, NULL, &logical_rect);
++	int last = pango_layout_line_get_start_index(line) + pango_layout_line_get_length(line) - 1;
++	PangoAttrList *attrs = pango_layout_get_attributes(layout);
++	if (!attrs || pango_layout_line_get_length(line) == 0)
++		return logical_rect.width;
++	int spacing = 0;
++	PangoAttrIterator *iter = pango_attr_list_get_iterator(attrs);
++	do {
++		int start, end;
++		pango_attr_iterator_range(iter, &start, &end);
++		if (start <= last && last < end) {
++			PangoAttribute *attr = pango_attr_iterator_get(iter, PANGO_ATTR_LETTER_SPACING);
++			if (attr)
++				spacing = ((PangoAttrInt *)attr)->value;
++			break;
++		}
++	} while (pango_attr_iterator_next(iter));
++	pango_attr_iterator_destroy(iter);
++	return logical_rect.width + MAX(spacing, 0);
++}
++
++int atl_text_get_width(PangoLayout *layout)
++{
++	int width = 0;
++	for (int i = 0; i < pango_layout_get_line_count(layout); i++)
++		width = MAX(width, get_line_width(layout, pango_layout_get_line_readonly(layout, i)));
++	return width;
++}
++
  JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env, jobject object, jstring text, jlong paint, jint width)
  {
 +	ATL_TEXT_LOCK();
  	struct AndroidPaint *android_paint = _PTR(paint);
 -	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
-+	PangoLayout *layout = atl_text_layout_new();
- 	pango_layout_set_font_description(layout, android_paint->font);
+-	pango_layout_set_font_description(layout, android_paint->font);
++	PangoLayout *layout = atl_text_layout_for_paint(android_paint);
  	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
  	pango_layout_set_text(layout, str, -1);
-@@ -20,20 +84,68 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+ 	(*env)->ReleaseStringUTFChars(env, text, str);
+@@ -20,20 +135,69 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
  	return _INTPTR(layout);
  }
  
@@ -1708,6 +1862,7 @@ index 98e33a9..9bac85a 100644
 +	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
 +
 +	insert_run_attr(attrs, pango_attr_font_desc_new(android_paint->font), start_index, end_index);
++	insert_run_attr(attrs, letter_spacing_attr(android_paint), start_index, end_index);
 +	if (set_color) {
 +		GdkRGBA *color = &android_paint->color;
 +		insert_run_attr(attrs, pango_attr_foreground_new(color->red * 65535, color->green * 65535, color->blue * 65535), start_index, end_index);
@@ -1737,7 +1892,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle logical_rect;
  	pango_layout_get_extents(pango_layout, NULL, &logical_rect);
-@@ -42,12 +154,14 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
+@@ -42,12 +206,14 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1count(JNIEnv *env, jobject object, jlong layout)
  {
@@ -1752,7 +1907,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int byte_index = pango_layout_line_get_start_index(pango_line);
-@@ -56,6 +170,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
+@@ -56,6 +222,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -1760,7 +1915,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int byte_index = pango_layout_line_get_start_index(pango_line) + pango_layout_line_get_length(pango_line);
-@@ -90,6 +205,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
+@@ -90,6 +257,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -1768,7 +1923,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -98,6 +214,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
+@@ -98,6 +266,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -1776,15 +1931,20 @@ index 98e33a9..9bac85a 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -106,6 +223,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
+@@ -106,10 +275,9 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1width(JNIEnv *env, jobject object, jlong layout, jint line)
  {
 +	ATL_TEXT_LOCK();
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
- 	PangoRectangle logical_rect;
- 	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -122,6 +240,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
+-	PangoRectangle logical_rect;
+-	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
+-	return logical_rect.width / PANGO_SCALE;
++	return PANGO_PIXELS_CEIL(get_line_width(_PTR(layout), pango_line));
+ }
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIEnv *env, jobject object, jlong layout, jint line)
+@@ -122,6 +290,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -1792,7 +1952,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	PangoRectangle logical_rect;
-@@ -131,6 +250,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
+@@ -131,6 +300,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -1800,7 +1960,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	PangoRectangle logical_rect;
-@@ -140,6 +260,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
+@@ -140,6 +310,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical(JNIEnv *env, jobject object, jlong layout, jint y)
  {
@@ -1808,7 +1968,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	int index_, trailing;
  	pango_layout_xy_to_index(pango_layout, 0, y * PANGO_SCALE, &index_, &trailing);
-@@ -150,6 +271,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
+@@ -150,6 +321,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
  
  JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *env, jobject object, jlong layout, jint ellipsize_mode, jfloat ellipsize_width)
  {
@@ -1816,7 +1976,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	pango_layout_set_ellipsize(pango_layout, (PangoEllipsizeMode)ellipsize_mode);
  	pango_layout_set_width(pango_layout, ellipsize_width * PANGO_SCALE);
-@@ -157,21 +279,24 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
+@@ -157,21 +329,24 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1ellipsis_1count(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -1842,7 +2002,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
  
  	const gchar *text = pango_layout_get_text(pango_layout);
-@@ -193,6 +318,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
+@@ -193,6 +368,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
@@ -1850,7 +2010,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	int line;
  	pango_layout_index_to_line_x(pango_layout, offset, FALSE, &line, NULL);
-@@ -201,6 +327,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
+@@ -201,6 +377,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
@@ -1858,7 +2018,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle cursor_rect;
  	pango_layout_get_cursor_pos(pango_layout, offset, &cursor_rect, NULL);
-@@ -209,6 +336,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
+@@ -209,6 +386,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
@@ -1866,7 +2026,7 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle cursor_rect;
  	pango_layout_get_cursor_pos(pango_layout, offset, NULL, &cursor_rect);
-@@ -217,6 +345,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
+@@ -217,6 +395,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizontal(JNIEnv *env, jclass class, jlong layout, jint line, jfloat x)
  {
@@ -1874,15 +2034,17 @@ index 98e33a9..9bac85a 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int index;
-@@ -226,6 +355,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
+@@ -226,14 +405,28 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JNIEnv *env, jclass class, jlong layout)
  {
 +	ATL_TEXT_LOCK();
  	PangoLayout *pango_layout = _PTR(layout);
- 	int width;
- 	pango_layout_get_size(pango_layout, &width, NULL);
-@@ -234,6 +364,21 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JN
+-	int width;
+-	pango_layout_get_size(pango_layout, &width, NULL);
+-	return (jfloat)width / PANGO_SCALE;
++	return (jfloat)atl_text_get_width(pango_layout) / PANGO_SCALE;
+ }
  
  JNIEXPORT void JNICALL Java_android_text_Layout_native_1free(JNIEnv *env, jclass class, jlong layout)
  {
@@ -1930,7 +2092,7 @@ index 0000000..61e12b7
 +
 +#define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
 diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
-index 9275010..44e8f1f 100644
+index 9275010..c1bdade 100644
 --- a/src/api-impl-jni/views/android_view_View.c
 +++ b/src/api-impl-jni/views/android_view_View.c
 @@ -701,6 +701,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
@@ -1941,7 +2103,7 @@ index 9275010..44e8f1f 100644
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout(JNIEnv *env, jobject this, jlong widget_ptr)
-@@ -718,6 +719,16 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+@@ -718,7 +719,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(widget));
  	wrapper_widget_set_background(wrapper, NULL);
@@ -1956,9 +2118,12 @@ index 9275010..44e8f1f 100644
 +		css_color = 0;
 +	}
  
++	if (GTK_IS_BUTTON(widget)) // the background of an Android button is all of its look
++		gtk_widget_add_css_class(widget, "ATL-no-border");
  	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
  
-@@ -727,7 +738,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+ 	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
+@@ -727,7 +740,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
  
  	GtkCssProvider *css_provider = gtk_css_provider_new();
  
@@ -1967,7 +2132,16 @@ index 9275010..44e8f1f 100644
  	gtk_css_provider_load_from_string(css_provider, css_string);
  	g_free(css_string);
  
-@@ -843,8 +854,14 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1drawBackground(JNIEnv *env
+@@ -745,6 +758,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+ 	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
+ 	GdkPaintable *paintable = GDK_PAINTABLE(_PTR(paintable_ptr));
+ 	wrapper_widget_set_background(WRAPPER_WIDGET(gtk_widget_get_parent(widget)), paintable);
++	if (GTK_IS_BUTTON(widget)) // the background of an Android button is all of its look
++		gtk_widget_add_css_class(widget, "ATL-no-border");
+ 	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
+ 
+ 	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
+@@ -843,8 +858,14 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1drawBackground(JNIEnv *env
  {
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
  	GdkSnapshot *snapshot = GDK_SNAPSHOT(_PTR(snapshot_ptr));
@@ -2113,7 +2287,7 @@ index 11b6564..184a60d 100644
  		g_object_unref(surface_view_widget->texture);
  	surface_view_widget->texture = texture;
 diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
-index 07c7605..ee4bd32 100644
+index 07c7605..84208d2 100644
 --- a/src/api-impl-jni/widgets/android_widget_Button.c
 +++ b/src/api-impl-jni/widgets/android_widget_Button.c
 @@ -22,6 +22,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_Button_native_1constructor(JNIEnv *e
@@ -2124,6 +2298,21 @@ index 07c7605..ee4bd32 100644
  	gtk_button_set_child(GTK_BUTTON(button), box);
  	gtk_box_append(GTK_BOX(box), gtk_label_new(text));
  	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), button);
+@@ -68,9 +69,11 @@ JNIEXPORT jobject JNICALL Java_android_widget_Button_getText(JNIEnv *env, jobjec
+ 
+ JNIEXPORT void JNICALL Java_android_widget_Button_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable_ptr)
+ {
+-	GtkButton *button = GTK_BUTTON(_PTR(widget_ptr));
+-	GdkPaintable *paintable = GDK_PAINTABLE(_PTR(paintable_ptr));
+-	GtkWidget *box = gtk_button_get_child(button);
++	GtkButton *button = _PTR(widget_ptr);
++	GdkPaintable *paintable = _PTR(paintable_ptr);
++	GtkWidget *box = GTK_IS_BUTTON(button) ? gtk_button_get_child(button) : NULL;
++	if (!GTK_IS_BOX(box))
++		return;
+ 	GtkWidget *picture = gtk_widget_get_first_child(box);
+ 	if (GTK_IS_PICTURE(picture)) {
+ 		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
 diff --git a/src/api-impl-jni/widgets/android_widget_Progressbar.c b/src/api-impl-jni/widgets/android_widget_Progressbar.c
 index d63ac3a..195d706 100644
 --- a/src/api-impl-jni/widgets/android_widget_Progressbar.c
@@ -2137,19 +2326,74 @@ index d63ac3a..195d706 100644
  }
  
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
-index e59b652..4b9b8ae 100644
+index e59b652..6a872e8 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
 +++ b/src/api-impl-jni/widgets/android_widget_TextView.c
-@@ -72,7 +72,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
+@@ -1,4 +1,5 @@
+ #include <gtk/gtk.h>
++#include <math.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
+@@ -7,12 +8,24 @@
+ 
+ #include "../generated_headers/android_widget_TextView.h"
+ 
+-static GtkLabel *box_get_label(JNIEnv *env, GtkWidget *box)
++/* Also for buttons and check boxes. NULL for text fields, which have no label. */
++static GtkLabel *find_label(GtkWidget *widget)
+ {
+-	GtkWidget *label = gtk_widget_get_last_child(GTK_WIDGET(box));
+-	if (!GTK_IS_LABEL(label))
+-		label = gtk_widget_get_prev_sibling(label);
+-	return GTK_LABEL(label);
++	if (GTK_IS_LABEL(widget))
++		return GTK_LABEL(widget);
++	if (GTK_IS_EDITABLE(widget) || GTK_IS_TEXT_VIEW(widget))
++		return NULL;
++	for (GtkWidget *child = gtk_widget_get_last_child(widget); child; child = gtk_widget_get_prev_sibling(child)) {
++		GtkLabel *label = find_label(child);
++		if (label)
++			return label;
++	}
++	return NULL;
++}
++
++static GtkLabel *get_label(JNIEnv *env, jobject this)
++{
++	return find_label(_PTR(_GET_LONG_FIELD(this, "widget")));
+ }
+ 
+ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+@@ -42,8 +55,11 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
+ 
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText(JNIEnv *env, jobject this, jobject charseq)
+ {
++	GtkLabel *label = get_label(env, this);
++	if (!label)
++		return;
+ 	const char *text = charseq ? (*env)->GetStringUTFChars(env, charseq, NULL) : NULL;
+-	atl_safe_gtk_label_set_text(box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget"))), text ?: "");
++	atl_safe_gtk_label_set_text(label, text ?: "");
+ 	if (text)
+ 		(*env)->ReleaseStringUTFChars(env, charseq, text);
+ }
+@@ -72,10 +88,12 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
  }
  #pragma GCC diagnostic pop
  
 -JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, jobject this, jfloat size)
 +JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize(JNIEnv *env, jobject this, jfloat size)
  {
- 	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
+-	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	GtkLabel *label = get_label(env, this);
  	PangoAttrList *attrs;
-@@ -83,13 +83,25 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
++	if (!label)
++		return;
+ 
+ 	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
+ 	if (old_attrs)
+@@ -83,23 +101,69 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
  	else
  		attrs = pango_attr_list_new();
  
@@ -2167,7 +2411,7 @@ index e59b652..4b9b8ae 100644
 +	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
 +	if (!GTK_IS_BOX(widget)) // buttons and text fields place their text themselves
 +		return;
-+	GtkLabel *label = box_get_label(env, widget);
++	GtkLabel *label = get_label(env, this);
 +	gtk_label_set_xalign(label, x);
 +	gtk_label_set_yalign(label, y);
 +	gtk_label_set_justify(label, x == 0.5f ? GTK_JUSTIFY_CENTER : x == 1.f ? GTK_JUSTIFY_RIGHT : GTK_JUSTIFY_LEFT);
@@ -2175,11 +2419,12 @@ index e59b652..4b9b8ae 100644
 +
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *env, jobject this, jint value)
  {
- 	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
-@@ -97,6 +109,36 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *
- 	gtk_label_set_use_markup(label, value);
- }
- 
+-	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	GtkLabel *label = get_label(env, this);
++	if (label)
++		gtk_label_set_use_markup(label, value);
++}
++
 +static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
 +{
 +	return attr->start_index != PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING || attr->end_index != PANGO_ATTR_INDEX_TO_TEXT_END;
@@ -2188,13 +2433,16 @@ index e59b652..4b9b8ae 100644
 +/* replace the styles of single runs of text, but keep the ones for the whole label */
 +JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *env, jobject this, jlong layout)
 +{
-+	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	GtkLabel *label = get_label(env, this);
++	if (!label)
++		return;
 +	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
 +	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
 +	PangoAttrList *run_attrs = pango_attr_list_filter(attrs, attr_is_for_run, NULL);
 +	if (run_attrs)
 +		pango_attr_list_unref(run_attrs);
-+
+ 
+-	gtk_label_set_use_markup(label, value);
 +	PangoAttrList *styles = layout ? pango_layout_get_attributes(_PTR(layout)) : NULL;
 +	if (styles) {
 +		GSList *list = pango_attr_list_get_attributes(styles);
@@ -2208,11 +2456,99 @@ index e59b652..4b9b8ae 100644
 +	}
 +	gtk_label_set_attributes(label, attrs);
 +	pango_attr_list_unref(attrs);
-+}
-+
+ }
+ 
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong left, jlong top, jlong right, jlong bottom)
  {
  	GtkWidget *box = GTK_WIDGET(_PTR(widget_ptr));
++	if (!GTK_IS_BOX(box))
++		return;
+ 	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), (left || right) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
+ 
+ 	GdkPaintable *paintable = _PTR(left ?: top); // paintable before text
+@@ -120,3 +184,82 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+ 		gtk_widget_insert_before(picture, box, NULL);
+ 	}
+ }
++
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1drawable_1padding(JNIEnv *env, jobject this, jint padding)
++{
++	GtkWidget *box = _PTR(_GET_LONG_FIELD(this, "widget"));
++	if (GTK_IS_BUTTON(box))
++		box = gtk_button_get_child(GTK_BUTTON(box));
++	if (GTK_IS_BOX(box))
++		gtk_box_set_spacing(GTK_BOX(box), MAX(padding, 0));
++}
++
++static gboolean attr_is_text_style(PangoAttribute *attr, gpointer user_data)
++{
++	if (attr_is_for_run(attr, NULL))
++		return FALSE;
++	switch (attr->klass->type) {
++		case PANGO_ATTR_FAMILY:
++		case PANGO_ATTR_WEIGHT:
++		case PANGO_ATTR_STYLE:
++		case PANGO_ATTR_LETTER_SPACING:
++		case PANGO_ATTR_LINE_HEIGHT:
++		case PANGO_ATTR_UNDERLINE:
++		case PANGO_ATTR_STRIKETHROUGH:
++			return TRUE;
++		default:
++			return FALSE;
++	}
++}
++
++/* weight 0: the default font; letter_spacing in pixels; line_height as a factor */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1style(JNIEnv *env, jobject this, jstring family_jstr, jint weight, jboolean italic, jfloat letter_spacing, jfloat line_height, jboolean underline, jboolean strikethrough)
++{
++	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
++	GtkLabel *label = find_label(widget);
++	if (!label) { // a text field
++		(weight >= 600 ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(widget, "ATL-font-bold");
++		(italic ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(widget, "ATL-font-italic");
++		return;
++	}
++	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++	PangoAttrList *removed = pango_attr_list_filter(attrs, attr_is_text_style, NULL);
++	if (removed)
++		pango_attr_list_unref(removed);
++	if (family_jstr) {
++		const char *family = (*env)->GetStringUTFChars(env, family_jstr, NULL);
++		pango_attr_list_insert_before(attrs, pango_attr_family_new(family));
++		(*env)->ReleaseStringUTFChars(env, family_jstr, family);
++	}
++	/* before the others, so that the styles of single runs win */
++	if (weight > 0) {
++		pango_attr_list_insert_before(attrs, pango_attr_weight_new(weight));
++		pango_attr_list_insert_before(attrs, pango_attr_style_new(italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL));
++	}
++	if (letter_spacing != 0)
++		pango_attr_list_insert_before(attrs, pango_attr_letter_spacing_new(letter_spacing * PANGO_SCALE));
++	if (line_height > 0 && fabsf(line_height - 1) > 0.001f)
++		pango_attr_list_insert_before(attrs, pango_attr_line_height_new(line_height));
++	if (underline)
++		pango_attr_list_insert_before(attrs, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
++	if (strikethrough)
++		pango_attr_list_insert_before(attrs, pango_attr_strikethrough_new(TRUE));
++	gtk_label_set_attributes(label, attrs);
++	pango_attr_list_unref(attrs);
++}
++
++/* max_lines -1: no limit; ellipsize as in PangoEllipsizeMode */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1lines(JNIEnv *env, jobject this, jint max_lines, jboolean single_line, jint ellipsize)
++{
++	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
++	if (!GTK_IS_BOX(widget)) // buttons place their text themselves
++		return;
++	GtkLabel *label = find_label(widget);
++	if (!label)
++		return;
++	bool limited = max_lines > 0;
++	gtk_label_set_wrap(label, !single_line);
++	gtk_label_set_lines(label, limited ? max_lines : -1);
++	gtk_label_set_ellipsize(label, limited ? (PangoEllipsizeMode)ellipsize : PANGO_ELLIPSIZE_NONE);
++}
 diff --git a/src/api-impl/android/animation/BidirectionalTypeConverter.java b/src/api-impl/android/animation/BidirectionalTypeConverter.java
 new file mode 100644
 index 0000000..960650e
@@ -3132,7 +3468,7 @@ index c4b02a6..dab2339 100644
  	}
  
 diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
-index 88fed48..2bf3687 100644
+index 88fed48..e8865e9 100644
 --- a/src/api-impl/android/content/Context.java
 +++ b/src/api-impl/android/content/Context.java
 @@ -115,6 +115,11 @@ public abstract class Context {
@@ -3147,6 +3483,24 @@ index 88fed48..2bf3687 100644
  		ATLLoadedApp primary_application = ATLLoadedApp.getPrimaryApplication();
  
  		ApplicationInfo application_info = primary_application.pkg.applicationInfo;
+@@ -201,7 +206,7 @@ public abstract class Context {
+ 	}
+ 
+ 	public int getColor(int resId) {
+-		return this.getResources().getColor(resId);
++		return this.getResources().getColor(resId, getTheme());
+ 	}
+ 
+ 	public final String getString(int resId) {
+@@ -466,7 +471,7 @@ public abstract class Context {
+ 	}
+ 
+ 	public final ColorStateList getColorStateList(int id) {
+-		return getResources().getColorStateList(id);
++		return getResources().getColorStateList(id, getTheme());
+ 	}
+ 
+ 	public final Drawable getDrawable(int resId) {
 @@ -616,4 +621,45 @@ public abstract class Context {
  	public abstract int getThemeResId();
  
@@ -3245,6 +3599,20 @@ index 257bef6..0c7aa1a 100644
 +		return false;
 +	}
  }
+diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
+index 0f7091f..2fd753c 100644
+--- a/src/api-impl/android/content/res/Resources.java
++++ b/src/api-impl/android/content/res/Resources.java
+@@ -2220,7 +2220,8 @@ public class Resources {
+ 		if (dr != null) {
+ 			dr.setChangingConfigurations(value.changingConfigurations);
+ 			Drawable.ConstantState cs = dr.getConstantState();
+-			if (cs != null) {
++			// some of our drawables can't be copied yet; two views must not share one, with its state and tint
++			if (cs != null && cs.newDrawable(this) != dr) {
+ 				/*if (mPreloading) {
+ 					final int changingConfigs = cs.getChangingConfigurations();
+ 					if (isColorDrawable) {
 diff --git a/src/api-impl/android/database/CursorIndexOutOfBoundsException.java b/src/api-impl/android/database/CursorIndexOutOfBoundsException.java
 new file mode 100644
 index 0000000..1f77d00
@@ -3350,7 +3718,7 @@ index ae614a9..0975ab4 100644
 +	}
  }
 diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
-index 61f5e8a..5023fbd 100644
+index 61f5e8a..36db2f1 100644
 --- a/src/api-impl/android/graphics/Paint.java
 +++ b/src/api-impl/android/graphics/Paint.java
 @@ -19,9 +19,10 @@ public class Paint {
@@ -3365,7 +3733,7 @@ index 61f5e8a..5023fbd 100644
  	private ColorFilter color_filter;
  
  	public Paint() {
-@@ -35,6 +36,15 @@ public class Paint {
+@@ -35,6 +36,16 @@ public class Paint {
  
  	public Paint(Paint paint) {
  		this.paint = native_clone(paint.paint);
@@ -3378,10 +3746,11 @@ index 61f5e8a..5023fbd 100644
 +		shader = paint.shader;
 +		align = paint.align;
 +		color_filter = paint.color_filter;
++		letterSpacing = paint.letterSpacing;
  	}
  
  	public void setColor(int color) {
-@@ -77,6 +87,8 @@ public class Paint {
+@@ -77,6 +88,8 @@ public class Paint {
  	}
  
  	public Typeface setTypeface(Typeface typeface) {
@@ -3390,7 +3759,7 @@ index 61f5e8a..5023fbd 100644
  		return typeface;
  	}
  	public void getTextBounds(String text, int start, int end, Rect bounds) {
-@@ -87,10 +99,44 @@ public class Paint {
+@@ -87,10 +100,44 @@ public class Paint {
  	public void getTextBounds(char[] text, int index, int count, Rect bounds) {
  		native_get_text_bounds(paint, new String(text, index, count), bounds);
  	}
@@ -3438,7 +3807,7 @@ index 61f5e8a..5023fbd 100644
  	}
  	public void setFilterBitmap(boolean filter) {}
  
-@@ -104,15 +150,17 @@ public class Paint {
+@@ -104,15 +151,17 @@ public class Paint {
  	}
  
  	public float ascent() {
@@ -3460,7 +3829,16 @@ index 61f5e8a..5023fbd 100644
  	}
  	public float measureText(CharSequence text, int start, int end) {
  		return measureText(text.toString(), start, end);
-@@ -135,6 +183,7 @@ public class Paint {
+@@ -121,7 +170,7 @@ public class Paint {
+ 	public ColorFilter setColorFilter(ColorFilter colorFilter) {
+ 		if (colorFilter instanceof PorterDuffColorFilter) {
+ 			PorterDuffColorFilter porterDuff = (PorterDuffColorFilter)colorFilter;
+-			native_set_color_filter(paint, porterDuff.getMode().ordinal(), porterDuff.getColor());
++			native_set_color_filter(paint, porterDuff.getMode().nativeInt, porterDuff.getColor());
+ 		} else {
+ 			native_set_color_filter(paint, -1, 0);
+ 		}
+@@ -135,6 +184,7 @@ public class Paint {
  
  	public Shader setShader(Shader shader) {
  		this.shader = shader;
@@ -3468,7 +3846,7 @@ index 61f5e8a..5023fbd 100644
  		return shader;
  	}
  
-@@ -230,7 +279,9 @@ public class Paint {
+@@ -230,7 +280,9 @@ public class Paint {
  	public /*native*/ float getTextSkewX() { return 0; }
  	public /*native*/ void setTextSkewX(float skewX) {}
  
@@ -3479,7 +3857,23 @@ index 61f5e8a..5023fbd 100644
  	public float getFontMetrics(FontMetrics metrics) {
  		return native_get_font_metrics(paint, metrics);
  	}
-@@ -313,7 +364,7 @@ public class Paint {
+@@ -260,7 +312,14 @@ public class Paint {
+ 		return null;
+ 	}
+ 
+-	public void setLetterSpacing(float spacing) {}
++	private float letterSpacing = 0;
++
++	public void setLetterSpacing(float spacing) {
++		letterSpacing = spacing;
++		native_set_letter_spacing(paint, spacing);
++	}
++
++	private static native void native_set_letter_spacing(long paint, float spacing);
+ 
+ 	public enum Cap {
+ 		/**
+@@ -313,7 +372,7 @@ public class Paint {
  	}
  
  	public Typeface getTypeface() {
@@ -3488,7 +3882,7 @@ index 61f5e8a..5023fbd 100644
  	}
  
  	public void setTextAlign(Align align) {
-@@ -333,9 +384,39 @@ public class Paint {
+@@ -333,9 +392,39 @@ public class Paint {
  		return effect;
  	}
  
@@ -3531,7 +3925,7 @@ index 61f5e8a..5023fbd 100644
  
  	public void clearShadowLayer() {}
  
-@@ -358,8 +439,11 @@ public class Paint {
+@@ -358,8 +447,11 @@ public class Paint {
  	}
  
  	public void set(Paint paint) {
@@ -3543,13 +3937,23 @@ index 61f5e8a..5023fbd 100644
  	}
  
  	public boolean isFilterBitmap() { return false; }
-@@ -403,13 +487,15 @@ public class Paint {
+@@ -374,7 +466,7 @@ public class Paint {
+ 
+ 	public Locale getTextLocale() { return Locale.getDefault(); }
+ 
+-	public float getLetterSpacing() { return 1.0f; }
++	public float getLetterSpacing() { return letterSpacing; }
+ 
+ 	public Style getStyle() {
+ 		return Style.values[native_get_style(paint)];
+@@ -403,13 +495,16 @@ public class Paint {
  		paint = native_create();
  		xfermode = null;
  		shader = null;
 -		align = Align.CENTER;
 +		align = Align.LEFT;
  		color_filter = null;
++		letterSpacing = 0;
  	}
  
  	private static native long native_create();
@@ -3560,7 +3964,7 @@ index 61f5e8a..5023fbd 100644
  	private static native void native_set_color(long paint, int color);
  	private static native int native_get_color(long paint);
  	private static native void native_set_alpha(long paint, int alpha);
-@@ -423,6 +509,7 @@ public class Paint {
+@@ -423,6 +518,7 @@ public class Paint {
  	private static native void native_set_stroke_join(long paint, int join);
  	private static native int native_get_stroke_join(long paint);
  	private static native void native_set_text_size(long paint, float size);
@@ -3833,7 +4237,7 @@ index 62b6d77..f4f8282 100644
 -	private static native long nativeCreate2(float x, float y, int color0, int color1);
  }
 diff --git a/src/api-impl/android/graphics/Typeface.java b/src/api-impl/android/graphics/Typeface.java
-index 462f767..cec8233 100644
+index 462f767..f0b6bbb 100644
 --- a/src/api-impl/android/graphics/Typeface.java
 +++ b/src/api-impl/android/graphics/Typeface.java
 @@ -2,6 +2,12 @@ package android.graphics;
@@ -3849,7 +4253,31 @@ index 462f767..cec8233 100644
  
  public class Typeface {
  
-@@ -36,33 +42,107 @@ public class Typeface {
+@@ -14,19 +20,19 @@ public class Typeface {
+ 	 * bold, depending on what fonts are installed. Call getStyle() to know
+ 	 * for sure.
+ 	 */
+-	public static final Typeface DEFAULT_BOLD = create((String)null, 0);
++	public static final Typeface DEFAULT_BOLD = create((String)null, 1);
+ 	/**
+ 	 * The NORMAL style of the default sans serif typeface.
+ 	 */
+-	public static final Typeface SANS_SERIF = create((String)null, 0);
++	public static final Typeface SANS_SERIF = create("sans-serif", 0);
+ 	/**
+ 	 * The NORMAL style of the default serif typeface.
+ 	 */
+-	public static final Typeface SERIF = create((String)null, 0);
++	public static final Typeface SERIF = create("serif", 0);
+ 	/**
+ 	 * The NORMAL style of the default monospace typeface.
+ 	 */
+-	public static final Typeface MONOSPACE = create((String)null, 0);
++	public static final Typeface MONOSPACE = create("monospace", 0);
+ 
+ 	// Style
+ 	public static final int NORMAL = 0;
+@@ -36,33 +42,135 @@ public class Typeface {
  
  	public long native_instance = 0; // directly accessed by androidx
  
@@ -3885,11 +4313,15 @@ index 462f767..cec8233 100644
 +
 +	/** null when there is no such asset */
 +	private static Typeface load(AssetManager mgr, String path) {
-+		String key = "asset:" + path;
++		return load(mgr, path, false);
++	}
++
++	private static Typeface load(AssetManager mgr, String path, boolean nonAsset) {
++		String key = (nonAsset ? "apk:" : "asset:") + path;
 +		synchronized (loaded) {
 +			Typeface typeface = loaded.get(key);
 +			if (typeface == null) {
-+				try (InputStream in = mgr.open(path)) {
++				try (InputStream in = nonAsset ? mgr.openNonAsset(path) : mgr.open(path)) {
 +					File file = File.createTempFile("font", null);
 +					file.deleteOnExit();
 +					Files.copy(in, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -3904,7 +4336,8 @@ index 462f767..cec8233 100644
 +		}
 +	}
 +
-+	String getFamily() {
++	/** null for the default font */
++	public String getFamily() {
 +		return family;
 +	}
 +
@@ -3928,10 +4361,33 @@ index 462f767..cec8233 100644
 +		return typeface;
  	}
  
++	/** Like Android, unknown names give the default font. TODO: the condensed ones */
  	public static Typeface create(String family_name, int style) {
 -		Typeface ret = new Typeface();
 -		return ret;
-+		return styled(null, (style & BOLD) != 0 ? 700 : 400, (style & ITALIC) != 0);
++		String name = family_name == null ? "" : family_name.toLowerCase(java.util.Locale.ROOT);
++		String family = null;
++		int weight = 400;
++		if (name.contains("monospace") || name.startsWith("courier"))
++			family = "Monospace";
++		else if (name.equals("serif") || name.equals("times") || name.equals("times new roman") || name.equals("georgia"))
++			family = "Serif";
++		else if (name.endsWith("-thin"))
++			weight = 100;
++		else if (name.endsWith("-light"))
++			weight = 300;
++		else if (name.endsWith("-medium"))
++			weight = 500;
++		else if (name.endsWith("-black"))
++			weight = 900;
++		if ((style & BOLD) != 0)
++			weight = Math.max(weight, 700);
++		return styled(family, weight, (style & ITALIC) != 0);
++	}
++
++	/** @param path of a font in the APK, such as res/font/x.ttf; null when it can't be used */
++	public static Typeface createFromResourcePath(AssetManager mgr, String path) {
++		return load(mgr, path, true);
  	}
  
  	public static Typeface create(Typeface typeface, int style) {
@@ -3966,7 +4422,7 @@ index 462f767..cec8233 100644
  	}
  
  	public static Typeface defaultFromStyle(int style) {
-@@ -78,14 +158,43 @@ public class Typeface {
+@@ -78,14 +186,43 @@ public class Typeface {
  	}
  
  	public static class Builder {
@@ -4012,6 +4468,151 @@ index 462f767..cec8233 100644
 +
 +	private static native String native_load_font(String path, int[] info);
  }
+diff --git a/src/api-impl/android/graphics/drawable/BitmapDrawable.java b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
+index 50fd3f1..b80996a 100644
+--- a/src/api-impl/android/graphics/drawable/BitmapDrawable.java
++++ b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
+@@ -1,16 +1,21 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.ColorStateList;
+ import android.content.res.Resources;
+ import android.content.res.Resources.Theme;
+ import android.content.res.TypedArray;
+ import android.graphics.Bitmap;
+ import android.graphics.BitmapFactory;
+ import android.graphics.Canvas;
++import android.graphics.ColorFilter;
+ import android.graphics.Paint;
++import android.graphics.PorterDuff;
++import android.graphics.PorterDuffColorFilter;
+ import android.graphics.Rect;
+ import android.graphics.RectF;
+ import android.graphics.Shader;
+ import android.util.AttributeSet;
++import android.view.View;
+ import com.android.internal.R;
+ import java.io.IOException;
+ import java.io.InputStream;
+@@ -59,10 +64,79 @@ public class BitmapDrawable extends Drawable {
+ 			if (dr != null)
+ 				bitmap = dr.bitmap;
+ 		}
++		int tintMode = a.getInt(R.styleable.BitmapDrawable_tintMode, -1);
++		ColorStateList tint = a.hasValue(R.styleable.BitmapDrawable_tint) ? a.getColorStateList(R.styleable.BitmapDrawable_tint) : null;
+ 		a.recycle();
+ 		if (bitmap == null)
+ 			throw new XmlPullParserException("<bitmap> needs a valid `src' attribute");
+ 		setPaintable(bitmap.getTexture());
++		if (tintMode != -1)
++			this.tintMode = parseTintMode(tintMode, PorterDuff.Mode.SRC_IN);
++		if (tint != null)
++			setTintList(tint);
++	}
++
++	private final Paint paint = new Paint();
++	private ColorFilter colorFilter;
++	private ColorStateList tint;
++	private PorterDuff.Mode tintMode = DEFAULT_TINT_MODE;
++	private PorterDuffColorFilter tintFilter;
++	private boolean drawnByJava = false; // GTK draws the texture itself while there is nothing to change about it
++
++	private void updateFilter() {
++		tintFilter = updateTintFilter(tintFilter, tint, tintMode);
++		ColorFilter filter = colorFilter != null ? colorFilter : tintFilter;
++		if (filter == paint.getColorFilter())
++			return;
++		paint.setColorFilter(filter);
++		if (!drawnByJava && bitmap != null) {
++			drawnByJava = true;
++			useJavaPaintable();
++			if (getCallback() instanceof View)
++				((View)getCallback()).atl_onPaintableChanged(this);
++		}
++		invalidateSelf();
++	}
++
++	@Override
++	public void draw(Canvas canvas) {
++		if (bitmap != null)
++			canvas.drawBitmap(bitmap, null, getBounds(), paint);
++	}
++
++	@Override
++	public void setColorFilter(ColorFilter filter) {
++		colorFilter = filter;
++		updateFilter();
++	}
++
++	@Override
++	public ColorFilter getColorFilter() {
++		return colorFilter;
++	}
++
++	@Override
++	public void setTintList(ColorStateList tint) {
++		this.tint = tint;
++		updateFilter();
++	}
++
++	@Override
++	public void setTintMode(PorterDuff.Mode tintMode) {
++		this.tintMode = tintMode;
++		updateFilter();
++	}
++
++	@Override
++	public boolean isStateful() {
++		return tint != null && tint.isStateful();
++	}
++
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		PorterDuffColorFilter old = tintFilter;
++		updateFilter();
++		return old != tintFilter;
+ 	}
+ 
+ 	@Override
+@@ -82,8 +156,37 @@ public class BitmapDrawable extends Drawable {
+ 	public void setTileModeX(Shader.TileMode mode) {}
+ 
+ 	public Paint getPaint() {
+-		return new Paint();
++		return paint;
+ 	}
+ 
+ 	public void setGravity(int g) {}
++
++	@Override
++	public ConstantState getConstantState() {
++		if (getClass() != BitmapDrawable.class)
++			return super.getConstantState();
++		final BitmapDrawable original = this;
++		final ColorStateList tint = this.tint;
++		final PorterDuff.Mode tintMode = this.tintMode;
++		return new ConstantState() {
++			@Override
++			public Drawable newDrawable() {
++				BitmapDrawable drawable = new BitmapDrawable(original.bitmap);
++				drawable.tintMode = tintMode;
++				if (tint != null)
++					drawable.setTintList(tint);
++				return drawable;
++			}
++
++			@Override
++			public Drawable newDrawable(Resources res) {
++				return newDrawable();
++			}
++
++			@Override
++			public int getChangingConfigurations() {
++				return 0;
++			}
++		};
++	}
+ }
 diff --git a/src/api-impl/android/graphics/drawable/ClipDrawable.java b/src/api-impl/android/graphics/drawable/ClipDrawable.java
 index a51feed..c5e5036 100644
 --- a/src/api-impl/android/graphics/drawable/ClipDrawable.java
@@ -4050,12 +4651,13 @@ index a51feed..c5e5036 100644
  		if (w > 0 && h > 0) {
  			canvas.save();
 diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api-impl/android/graphics/drawable/ColorDrawable.java
-index d539015..694db22 100644
+index d539015..bda857d 100644
 --- a/src/api-impl/android/graphics/drawable/ColorDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/ColorDrawable.java
-@@ -1,20 +1,23 @@
+@@ -1,20 +1,24 @@
  package android.graphics.drawable;
  
++import android.content.res.ColorStateList;
 +import android.content.res.Resources;
  import android.graphics.Canvas;
  import android.graphics.Paint;
@@ -4081,7 +4683,7 @@ index d539015..694db22 100644
  		this.paint.setColor(color);
  	}
  
-@@ -28,7 +31,62 @@ public class ColorDrawable extends Drawable {
+@@ -28,7 +32,88 @@ public class ColorDrawable extends Drawable {
  	}
  
  	public void setColor(int color) {
@@ -4112,8 +4714,32 @@ index d539015..694db22 100644
 +		}
 +	}
 +
++	private ColorStateList tint;
++
++	@Override
++	public void setTintList(ColorStateList tint) {
++		this.tint = tint;
++		update();
++	}
++
++	@Override
++	public boolean isStateful() {
++		return tint != null && tint.isStateful();
++	}
++
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		int old = color;
++		update();
++		return old != color;
++	}
++
 +	private void update() {
 +		int newColor = (baseColor & 0xffffff) | (((baseColor >>> 24) * (alpha + (alpha >> 7)) >> 8) << 24);
++		if (tint != null) { // SRC_IN: the tint, as far as this was there. TODO: other modes
++			int tintColor = tint.getColorForState(getState(), 0);
++			newColor = (tintColor & 0xffffff) | (((tintColor >>> 24) * (newColor >>> 24) / 255) << 24);
++		}
 +		if (newColor == color)
 +			return;
 +		color = newColor;
@@ -4125,11 +4751,13 @@ index d539015..694db22 100644
 +	public ConstantState getConstantState() {
 +		final int stateColor = baseColor;
 +		final int stateAlpha = alpha;
++		final ColorStateList stateTint = tint;
 +		return new ConstantState() {
 +			@Override
 +			public Drawable newDrawable() {
 +				ColorDrawable drawable = new ColorDrawable(stateColor);
 +				drawable.setAlpha(stateAlpha);
++				drawable.setTintList(stateTint);
 +				return drawable;
 +			}
 +
@@ -4146,7 +4774,7 @@ index d539015..694db22 100644
  	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
-index dd55692..37ad00a 100644
+index dd55692..2c1dc1a 100644
 --- a/src/api-impl/android/graphics/drawable/Drawable.java
 +++ b/src/api-impl/android/graphics/drawable/Drawable.java
 @@ -14,6 +14,7 @@ import android.graphics.BlendModeColorFilter;
@@ -4157,16 +4785,36 @@ index dd55692..37ad00a 100644
  import android.graphics.PorterDuff;
  import android.graphics.PorterDuffColorFilter;
  import android.graphics.Rect;
-@@ -190,8 +191,18 @@ public class Drawable {
+@@ -63,6 +64,14 @@ public class Drawable {
+ 		this.paintable = paintable;
+ 	}
  
- 	public void clearColorFilter() {}
++	/** draw() decides from now on, not the paintable set before */
++	void useJavaPaintable() {
++		long paintable = native_constructor();
++		setPaintable(paintable);
++		if (paintable != 0)
++			native_unref(paintable); // setPaintable() has its own reference
++	}
++
+ 	public int getChangingConfigurations() {
+ 		return 0;
+ 	}
+@@ -188,10 +197,22 @@ public class Drawable {
+ 			return r.obtainAttributes(set, attrs);
+ 	}
  
--	public final int getLevel() { return 0; }
--	public final boolean setLevel(int level) { return false; }
+-	public void clearColorFilter() {}
++	public void clearColorFilter() {
++		setColorFilter(null);
++	}
++
 +	private int level = 0;
 +
 +	public final int getLevel() { return level; }
-+
+ 
+-	public final int getLevel() { return 0; }
+-	public final boolean setLevel(int level) { return false; }
 +	public final boolean setLevel(int level) {
 +		if (this.level == level)
 +			return false;
@@ -4178,7 +4826,42 @@ index dd55692..37ad00a 100644
  
  	public void setColorFilter(int color, PorterDuff.Mode mode) {
  		setColorFilter(new PorterDuffColorFilter(color, mode));
-@@ -377,6 +388,12 @@ public class Drawable {
+@@ -223,6 +244,26 @@ public class Drawable {
+ 		setTintList(ColorStateList.valueOf(tint));
+ 	}
+ 
++	/** @param value of a tintMode attribute, which has numbers of its own */
++	public static PorterDuff.Mode parseTintMode(int value, PorterDuff.Mode defaultMode) {
++		switch (value) {
++			case 3:
++				return PorterDuff.Mode.SRC_OVER;
++			case 5:
++				return PorterDuff.Mode.SRC_IN;
++			case 9:
++				return PorterDuff.Mode.SRC_ATOP;
++			case 14:
++				return PorterDuff.Mode.MULTIPLY;
++			case 15:
++				return PorterDuff.Mode.SCREEN;
++			case 16:
++				return PorterDuff.Mode.ADD;
++			default:
++				return defaultMode;
++		}
++	}
++
+ 	public static BlendMode parseBlendMode(int value, BlendMode defaultMode) {
+ 		return defaultMode;
+ 	}
+@@ -243,7 +284,6 @@ public class Drawable {
+ 
+ 	/* Copyright (C) 2006 The Android Open Source Project */
+ 	PorterDuffColorFilter updateTintFilter(PorterDuffColorFilter tintFilter, ColorStateList tint, PorterDuff.Mode tintMode) {
+-		System.out.println("updateTintFilter(" + tintFilter + ", " + tint + ", " + tintMode + ")");
+ 		if (tint == null || tintMode == null) {
+ 			return null;
+ 		}
+@@ -377,6 +417,12 @@ public class Drawable {
  
  	public void setAlpha(int alpha) {}
  
@@ -4191,8 +4874,62 @@ index dd55692..37ad00a 100644
  	public boolean getPadding(Rect padding) {
  		return false;
  	}
+diff --git a/src/api-impl/android/graphics/drawable/DrawableContainer.java b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+index 92440fb..eb8e743 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableContainer.java
++++ b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+@@ -18,6 +18,7 @@ public class DrawableContainer extends Drawable {
+ 	public boolean selectDrawable(int idx) {
+ 		if (idx >= 0 && idx < state.childCount && idx != curIndex && state.drawables[idx] != null) {
+ 			curIndex = idx;
++			state.drawables[idx].setState(getState());
+ 			native_selectChild(paintable, state.drawables[idx].paintable);
+ 			invalidateSelf();
+ 			return true;
+@@ -116,6 +117,41 @@ public class DrawableContainer extends Drawable {
+ 			state.drawables[curIndex].setBounds(left, top, right, bottom);
+ 	}
+ 
++	/** Without this, a selector's child wouldn't hear of states that select the same child again */
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		return curIndex != -1 && state.drawables[curIndex].setState(stateSet);
++	}
++
++	@Override
++	public boolean getPadding(android.graphics.Rect padding) {
++		return curIndex != -1 ? state.drawables[curIndex].getPadding(padding) : super.getPadding(padding);
++	}
++
++	@Override
++	public void setTintList(android.content.res.ColorStateList tint) {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i].setTintList(tint);
++		}
++	}
++
++	@Override
++	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i].setTintMode(tintMode);
++		}
++	}
++
++	@Override
++	public void setColorFilter(android.graphics.ColorFilter filter) {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i].setColorFilter(filter);
++		}
++	}
++
+ 	public void setEnterFadeDuration(int duration) {}
+ 
+ 	public void setExitFadeDuration(int duration) {}
 diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
-index d98a2e2..a4ed61e 100644
+index d98a2e2..b796a83 100644
 --- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
 +++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
 @@ -27,7 +27,7 @@ import android.content.res.TypedArray;
@@ -4217,7 +4954,19 @@ index d98a2e2..a4ed61e 100644
  
  	@Override
  	public void setHotspot(float x, float y) {
-@@ -363,10 +363,10 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+@@ -318,6 +318,11 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 	}
+ 
+ 	/*@Override
++	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
++		if (mDrawable != null)
++			mDrawable.setTintMode(tintMode);
++	}
++
+ 	public void setTintBlendMode(@NonNull BlendMode blendMode) {
+ 		if (mDrawable != null) {
+ 			mDrawable.setTintBlendMode(blendMode);
+@@ -363,10 +368,10 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
  		}
  	}
  
@@ -4230,6 +4979,156 @@ index d98a2e2..a4ed61e 100644
  
  	@Override
  	protected void onBoundsChange(@NonNull Rect bounds) {
+diff --git a/src/api-impl/android/graphics/drawable/GradientDrawable.java b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+index 81ab119..f2c3b54 100644
+--- a/src/api-impl/android/graphics/drawable/GradientDrawable.java
++++ b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+@@ -268,6 +268,7 @@ public class GradientDrawable extends Drawable {
+ 	 * @see #setStroke(int, int)
+ 	 */
+ 	public void setStroke(int width, int color, float dashWidth, float dashGap) {
++		mGradientState.mStrokeColors = null;
+ 		mGradientState.setStroke(width, color, dashWidth, dashGap);
+ 
+ 		if (mStrokePaint == null) {
+@@ -1019,6 +1020,13 @@ public class GradientDrawable extends Drawable {
+ 			    com.android.internal.R.styleable.GradientDrawable_useLevel, st.mUseLevelForShape);
+ 		}
+ 
++		int tintMode = a.getInt(com.android.internal.R.styleable.GradientDrawable_tintMode, -1);
++		if (tintMode != -1)
++			st.mTintMode = parseTintMode(tintMode, PorterDuff.Mode.SRC_IN);
++		if (a.hasValue(com.android.internal.R.styleable.GradientDrawable_tint))
++			st.mTint = a.getColorStateList(com.android.internal.R.styleable.GradientDrawable_tint);
++		mTintFilter = updateTintFilter(mTintFilter, st.mTint, st.mTintMode);
++
+ 		setShape(shapeType);
+ 		setDither(dither);
+ 	}
+@@ -1109,6 +1117,80 @@ public class GradientDrawable extends Drawable {
+ 		} else {
+ 			setStroke(width, color);
+ 		}
++		if (a.hasValue(R.styleable.GradientDrawableStroke_color))
++			setStrokeColors(a.getColorStateList(R.styleable.GradientDrawableStroke_color));
++	}
++
++	private void setStrokeColors(ColorStateList colors) {
++		mGradientState.mStrokeColors = colors;
++		if (colors == null)
++			return;
++		mGradientState.mStrokeColor = colors.getColorForState(getState(), colors.getDefaultColor());
++		if (mStrokePaint != null)
++			mStrokePaint.setColor(mGradientState.mStrokeColor);
++	}
++
++	public void setStroke(int width, ColorStateList colors) {
++		setStroke(width, colors, 0, 0);
++	}
++
++	public void setStroke(int width, ColorStateList colors, float dashWidth, float dashGap) {
++		setStroke(width, colors != null ? colors.getDefaultColor() : Color.TRANSPARENT, dashWidth, dashGap);
++		setStrokeColors(colors);
++		invalidateSelf();
++	}
++
++	public void setColor(ColorStateList colors) {
++		setColor(colors != null ? colors.getColorForState(getState(), colors.getDefaultColor()) : Color.TRANSPARENT);
++		mGradientState.mSolidColors = colors;
++	}
++
++	public ColorStateList getColor() {
++		return mGradientState.mHasSolidColor ? (mGradientState.mSolidColors != null ? mGradientState.mSolidColors : ColorStateList.valueOf(mGradientState.mSolidColor)) : null;
++	}
++
++	private static boolean isStateful(ColorStateList colors) {
++		return colors != null && colors.isStateful();
++	}
++
++	@Override
++	public boolean isStateful() {
++		final GradientState st = mGradientState;
++		return super.isStateful() || isStateful(st.mSolidColors) || isStateful(st.mStrokeColors) || isStateful(st.mTint);
++	}
++
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		final GradientState st = mGradientState;
++		boolean changed = false;
++		if (isStateful(st.mSolidColors)) {
++			int color = st.mSolidColors.getColorForState(stateSet, st.mSolidColors.getDefaultColor());
++			if (color != st.mSolidColor) {
++				st.mSolidColor = color;
++				mFillPaint.setColor(color);
++				st.computeOpacity();
++				changed = true;
++			}
++		}
++		if (isStateful(st.mStrokeColors)) {
++			int color = st.mStrokeColors.getColorForState(stateSet, st.mStrokeColors.getDefaultColor());
++			if (color != st.mStrokeColor) {
++				st.mStrokeColor = color;
++				if (mStrokePaint != null)
++					mStrokePaint.setColor(color);
++				changed = true;
++			}
++		}
++		if (isStateful(st.mTint)) {
++			PorterDuffColorFilter filter = updateTintFilter(mTintFilter, st.mTint, st.mTintMode);
++			if (filter != mTintFilter) {
++				mTintFilter = filter;
++				changed = true;
++			}
++		}
++		if (changed)
++			invalidateSelf();
++		return changed;
+ 	}
+ 
+ 	private void updateGradientDrawableSolid(TypedArray a) {
+@@ -1123,6 +1205,8 @@ public class GradientDrawable extends Drawable {
+ 		int argb = a.getColor(
+ 		    com.android.internal.R.styleable.GradientDrawableSolid_color, st.mSolidColor);
+ 		setColor(argb);
++		if (a.hasValue(com.android.internal.R.styleable.GradientDrawableSolid_color))
++			setColor(a.getColorStateList(com.android.internal.R.styleable.GradientDrawableSolid_color));
+ 	}
+ 
+ 	private void updateGradientDrawableGradient(Resources r, TypedArray a) throws XmlPullParserException {
+@@ -1311,6 +1395,8 @@ public class GradientDrawable extends Drawable {
+ 		private boolean mOpaque;
+ 
+ 		ColorStateList mTint = null;
++		ColorStateList mSolidColors = null;
++		ColorStateList mStrokeColors = null;
+ 		PorterDuff.Mode mTintMode = DEFAULT_TINT_MODE;
+ 
+ 		int[] mThemeAttrs;
+@@ -1339,6 +1425,8 @@ public class GradientDrawable extends Drawable {
+ 			}
+ 			mHasSolidColor = state.mHasSolidColor;
+ 			mSolidColor = state.mSolidColor;
++			mSolidColors = state.mSolidColors;
++			mStrokeColors = state.mStrokeColors;
+ 			mStrokeWidth = state.mStrokeWidth;
+ 			mStrokeColor = state.mStrokeColor;
+ 			mStrokeDashWidth = state.mStrokeDashWidth;
+@@ -1422,6 +1510,7 @@ public class GradientDrawable extends Drawable {
+ 		}
+ 
+ 		public void setSolidColor(int argb) {
++			mSolidColors = null;
+ 			mHasSolidColor = true;
+ 			mSolidColor = argb;
+ 			mColors = null;
+@@ -1512,6 +1601,7 @@ public class GradientDrawable extends Drawable {
+ 	}
+ 
+ 	private void initializeWithState(GradientState state) {
++		mTintFilter = updateTintFilter(null, state.mTint, state.mTintMode);
+ 		if (state.mHasSolidColor) {
+ 			mFillPaint.setColor(state.mSolidColor);
+ 		} else if (state.mColors == null) {
 diff --git a/src/api-impl/android/graphics/drawable/InsetDrawable.java b/src/api-impl/android/graphics/drawable/InsetDrawable.java
 index 526ffb9..cee3eb6 100644
 --- a/src/api-impl/android/graphics/drawable/InsetDrawable.java
@@ -4334,6 +5233,102 @@ index 526ffb9..cee3eb6 100644
  
  	static final class InsetState extends DrawableWrapper.DrawableWrapperState {
  
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index cb4d5c9..0f43418 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -476,15 +476,20 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		return mLayerState.mAutoMirrored;
+ 	}*/
+ 
+-	/*@Override
++	@Override
+ 	public boolean isStateful() {
+-		return mLayerState.isStateful();
+-	}*/
++		for (int i = 0; i < mLayerState.mNum; i++) {
++			if (mLayerState.mChildren[i].mDrawable.isStateful())
++				return true;
++		}
++		return false;
++	}
+ 
+-	/*@Override
++	@Override
+ 	protected boolean onStateChange(int[] state) {
+ 		final ChildDrawable[] array = mLayerState.mChildren;
+ 		final int N = mLayerState.mNum;
++		ensurePadding();
+ 		boolean paddingChanged = false;
+ 		boolean changed = false;
+ 		for (int i = 0; i < N; i++) {
+@@ -500,7 +505,7 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 			onBoundsChange(getBounds());
+ 		}
+ 		return changed;
+-	}*/
++	}
+ 
+ 	/*@Override
+ 	protected boolean onLevelChange(int level) {
+@@ -541,6 +546,24 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		}
+ 	}
+ 
++	@Override
++	public void setTintList(android.content.res.ColorStateList tint) {
++		for (int i = 0; i < mLayerState.mNum; i++)
++			mLayerState.mChildren[i].mDrawable.setTintList(tint);
++	}
++
++	@Override
++	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
++		for (int i = 0; i < mLayerState.mNum; i++)
++			mLayerState.mChildren[i].mDrawable.setTintMode(tintMode);
++	}
++
++	@Override
++	public void setColorFilter(android.graphics.ColorFilter filter) {
++		for (int i = 0; i < mLayerState.mNum; i++)
++			mLayerState.mChildren[i].mDrawable.setColorFilter(filter);
++	}
++
+ 	@Override
+ 	public int getIntrinsicWidth() {
+ 		int width = -1;
+diff --git a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+index 3d3f345..b087b5c 100644
+--- a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
++++ b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+@@ -15,9 +15,26 @@ public class NinePatchDrawable extends Drawable {
+ 		setPaintable(nativeCreate(path));
+ 	}
+ 
++	private android.content.res.ColorStateList tint;
++
++	@Override
++	public void setTintList(android.content.res.ColorStateList tint) {
++		this.tint = tint;
++		onStateChange(getState());
++	}
++
++	@Override
++	public boolean isStateful() {
++		return tint != null && tint.isStateful();
++	}
++
+ 	@Override
+-	public void setTint(int tint) {
+-		nativeSetTint(paintable, tint);
++	protected boolean onStateChange(int[] stateSet) {
++		if (paintable == 0)
++			return false;
++		nativeSetTint(paintable, tint != null ? tint.getColorForState(stateSet, 0) : 0);
++		invalidateSelf();
++		return true;
+ 	}
+ 
+ 	private native long nativeCreate(byte[] data, long texture);
 diff --git a/src/api-impl/android/graphics/drawable/PaintDrawable.java b/src/api-impl/android/graphics/drawable/PaintDrawable.java
 new file mode 100644
 index 0000000..415a4bd
@@ -4372,6 +5367,19 @@ index 0000000..415a4bd
 +		invalidateSelf();
 +	}
 +}
+diff --git a/src/api-impl/android/graphics/drawable/VectorDrawable.java b/src/api-impl/android/graphics/drawable/VectorDrawable.java
+index 41b75fd..423b60b 100644
+--- a/src/api-impl/android/graphics/drawable/VectorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/VectorDrawable.java
+@@ -1205,7 +1205,7 @@ public class VectorDrawable extends Drawable {
+ 
+ 		final int tintMode = a.getInt(R.styleable.VectorDrawable_tintMode, -1);
+ 		if (tintMode != -1) {
+-			state.mTintMode = Mode.values()[tintMode];
++			state.mTintMode = parseTintMode(tintMode, Mode.SRC_IN);
+ 		}
+ 
+ 		final ColorStateList tint = a.getColorStateList(R.styleable.VectorDrawable_tint);
 diff --git a/src/api-impl/android/hardware/SensorEventListener2.java b/src/api-impl/android/hardware/SensorEventListener2.java
 new file mode 100644
 index 0000000..bd7ba24
@@ -6096,7 +7104,7 @@ index ccc543a..ba284b2 100644
  	protected native int native_get_height(long layout);
  	protected native int native_get_line_count(long layout);
 diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/text/TextPaint.java
-index c8e094f..1a2f682 100644
+index c8e094f..b73192d 100644
 --- a/src/api-impl/android/text/TextPaint.java
 +++ b/src/api-impl/android/text/TextPaint.java
 @@ -46,11 +46,11 @@ public class TextPaint extends Paint {
@@ -6113,6 +7121,14 @@ index c8e094f..1a2f682 100644
  	}
  
  	/**
+@@ -82,7 +82,4 @@ public class TextPaint extends Paint {
+ 		underlineThickness = thickness;
+ 	}
+ 
+-	public float getLetterSpacing() {
+-		return 1.0f;
+-	}
+ }
 diff --git a/src/api-impl/android/text/style/AbsoluteSizeSpan.java b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
 index d3f3b28..a1adb99 100644
 --- a/src/api-impl/android/text/style/AbsoluteSizeSpan.java
@@ -6601,7 +7617,7 @@ index 535d3b1..cbcec8b 100644
  		return 2 | 4098 /* SOURCE_CLASS_POINTER | SOURCE_TOUCHSCREEN */; // FIXME
  	}
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..2c6058b 100644
+index 1c32191..e3cbf9a 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
 @@ -961,6 +961,8 @@ public class View implements Drawable.Callback {
@@ -6613,7 +7629,28 @@ index 1c32191..2c6058b 100644
  	private static final int PFLAG_SELECTED = 0x00000004;
  	private static final int PFLAG_DRAWABLE_STATE_DIRTY = 0x00000400;
  	private static final int PFLAG_PRESSED = 0x00004000;
-@@ -1080,7 +1082,7 @@ public class View implements Drawable.Callback {
+@@ -971,7 +973,8 @@ public class View implements Drawable.Callback {
+ 	private boolean duplicateParentState = false;
+ 
+ 	private Drawable background;
+-	private int backgroundTint = 0;
++	private ColorStateList backgroundTint;
++	private PorterDuff.Mode backgroundTintMode;
+ 	private int mForegroundGravity = Gravity.START | Gravity.TOP;
+ 
+ 	private int minWidth = 0;
+@@ -1063,7 +1066,9 @@ public class View implements Drawable.Callback {
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.View, defStyle, defStyleRes);
+ 		this.id = a.getResourceId(com.android.internal.R.styleable.View_id, View.NO_ID);
+ 		if (a.hasValue(com.android.internal.R.styleable.View_backgroundTint))
+-			backgroundTint = a.getColor(com.android.internal.R.styleable.View_backgroundTint, 0);
++			backgroundTint = a.getColorStateList(com.android.internal.R.styleable.View_backgroundTint);
++		if (a.hasValue(com.android.internal.R.styleable.View_backgroundTintMode))
++			backgroundTintMode = Drawable.parseTintMode(a.getInt(com.android.internal.R.styleable.View_backgroundTintMode, -1), PorterDuff.Mode.SRC_IN);
+ 		if (a.hasValue(com.android.internal.R.styleable.View_background)) {
+ 			try {
+ 				Drawable background = a.getDrawable(com.android.internal.R.styleable.View_background);
+@@ -1080,7 +1085,7 @@ public class View implements Drawable.Callback {
  		}
  		if (a.hasValue(com.android.internal.R.styleable.View_visibility)) {
  			visibility = VISIBILITY_FLAGS[a.getInt(com.android.internal.R.styleable.View_visibility, 0)];
@@ -6622,7 +7659,28 @@ index 1c32191..2c6058b 100644
  		}
  		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
  			clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, true);
-@@ -1148,6 +1150,21 @@ public class View implements Drawable.Callback {
+@@ -1110,16 +1115,16 @@ public class View implements Drawable.Callback {
+ 				paddingTop = paddingVertical;
+ 				paddingBottom = paddingVertical;
+ 			} else {
+-				paddingTop = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingTop, 0);
+-				paddingBottom = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingBottom, 0);
++				paddingTop = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingTop, paddingTop);
++				paddingBottom = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingBottom, paddingBottom);
+ 			}
+ 
+ 			if (paddingHorizontal >= 0) {
+ 				paddingLeft = paddingHorizontal;
+ 				paddingRight = paddingHorizontal;
+ 			} else {
+-				paddingLeft = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingLeft, 0);
+-				paddingRight = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingRight, 0);
++				paddingLeft = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingLeft, paddingLeft);
++				paddingRight = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingRight, paddingRight);
+ 
+ 				if (paddingStart >= 0)
+ 					paddingLeft = paddingStart;
+@@ -1148,6 +1153,21 @@ public class View implements Drawable.Callback {
  			setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, resId));
  		}
  		duplicateParentState = a.getBoolean(com.android.internal.R.styleable.View_duplicateParentState, false);
@@ -6644,7 +7702,28 @@ index 1c32191..2c6058b 100644
  		a.recycle();
  	}
  
-@@ -1550,6 +1567,8 @@ public class View implements Drawable.Callback {
+@@ -1442,8 +1462,19 @@ public class View implements Drawable.Callback {
+ 	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+ 		if (haveCustomMeasure) // calling native_measure here would create infinite loop
+ 			setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
+-		else
++		else {
+ 			native_measure(widget, widthMeasureSpec, heightMeasureSpec);
++			int width = atLeast(getMeasuredWidth(), getSuggestedMinimumWidth(), widthMeasureSpec);
++			int height = atLeast(getMeasuredHeight(), getSuggestedMinimumHeight(), heightMeasureSpec);
++			if (width != getMeasuredWidth() || height != getMeasuredHeight())
++				setMeasuredDimension(width, height);
++		}
++	}
++
++	private static int atLeast(int size, int minimum, int measureSpec) {
++		if (size >= minimum || MeasureSpec.getMode(measureSpec) == MeasureSpec.EXACTLY)
++			return size;
++		return MeasureSpec.getMode(measureSpec) == MeasureSpec.AT_MOST ? Math.max(size, Math.min(minimum, MeasureSpec.getSize(measureSpec))) : minimum;
+ 	}
+ 
+ 	/* Copyright (C) 2006 The Android Open Source Project */
+@@ -1550,6 +1581,8 @@ public class View implements Drawable.Callback {
  	protected void onFinishInflate() {}
  
  	public void invalidateDrawable(Drawable drawable) {
@@ -6653,7 +7732,7 @@ index 1c32191..2c6058b 100644
  		invalidate();
  	}
  
-@@ -1584,8 +1603,7 @@ public class View implements Drawable.Callback {
+@@ -1584,8 +1617,7 @@ public class View implements Drawable.Callback {
  
  	protected native void native_setBackgroundColor(long widget, int color);
  	public void setBackgroundColor(int color) {
@@ -6663,7 +7742,7 @@ index 1c32191..2c6058b 100644
  	}
  
  	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
-@@ -1604,7 +1622,7 @@ public class View implements Drawable.Callback {
+@@ -1604,7 +1636,7 @@ public class View implements Drawable.Callback {
  			((ViewGroup)parent).requestLayout();
  		}
  		this.visibility = visibility;
@@ -6672,7 +7751,7 @@ index 1c32191..2c6058b 100644
  		dispatchVisibilityChanged(this, visibility);
  	}
  
-@@ -1624,7 +1642,28 @@ public class View implements Drawable.Callback {
+@@ -1624,7 +1656,28 @@ public class View implements Drawable.Callback {
  	public void getHitRect(Rect outRect) {
  		outRect.set(left, top, right, bottom);
  	}
@@ -6702,7 +7781,7 @@ index 1c32191..2c6058b 100644
  
  	@Export
  	public final int getScrollX() {
-@@ -1752,7 +1791,7 @@ public class View implements Drawable.Callback {
+@@ -1752,7 +1805,7 @@ public class View implements Drawable.Callback {
  		if (atl_enabled == enabled)
  			return;
  		atl_enabled = enabled;
@@ -6711,15 +7790,34 @@ index 1c32191..2c6058b 100644
  		refreshDrawableState();
  	}
  
-@@ -1947,6 +1986,7 @@ public class View implements Drawable.Callback {
+@@ -1946,14 +1999,24 @@ public class View implements Drawable.Callback {
+ 
  	public void setBackgroundDrawable(Drawable backgroundDrawable) {
  		this.background = backgroundDrawable;
++		if (backgroundDrawable != null) {
++			if (backgroundTintMode != null)
++				backgroundDrawable.setTintMode(backgroundTintMode);
++			if (backgroundTint != null)
++				backgroundDrawable.setTintList(backgroundTint);
++			if (backgroundDrawable.isStateful())
++				backgroundDrawable.setState(getDrawableState());
++			Rect padding = new Rect();
++			if (backgroundDrawable.getPadding(padding))
++				setPadding(padding.left, padding.top, padding.right, padding.bottom);
++		}
  		if (backgroundDrawable instanceof ColorDrawable) {
 +			backgroundDrawable.setCallback(this);
  			native_setBackgroundColor(widget, ((ColorDrawable)backgroundDrawable).getColor());
  			return;
  		}
-@@ -2102,7 +2142,35 @@ public class View implements Drawable.Callback {
+ 		if (backgroundDrawable != null) {
+ 			backgroundDrawable.setCallback(this);
+-			if (backgroundTint != 0)
+-				backgroundDrawable.setTint(backgroundTint);
+ 		}
+ 		native_setBackgroundDrawable(widget, backgroundDrawable != null ? backgroundDrawable.paintable : 0);
+ 	}
+@@ -2102,7 +2165,35 @@ public class View implements Drawable.Callback {
  		return nativeIsFocused(widget);
  	}
  
@@ -6756,7 +7854,7 @@ index 1c32191..2c6058b 100644
  
  	private ViewPropertyAnimator viewPropertyAnimator;
  	public ViewPropertyAnimator animate() {
-@@ -2140,8 +2208,8 @@ public class View implements Drawable.Callback {
+@@ -2140,8 +2231,8 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setAlpha(float alpha) {
@@ -6766,7 +7864,7 @@ index 1c32191..2c6058b 100644
  	}
  
  	@Export
-@@ -2237,9 +2305,8 @@ public class View implements Drawable.Callback {
+@@ -2237,9 +2328,8 @@ public class View implements Drawable.Callback {
  	public void startAnimation(Animation animation) {
  		if (animation == null)
  			return;
@@ -6778,7 +7876,48 @@ index 1c32191..2c6058b 100644
  	}
  
  	public void getDrawingRect(Rect rect) {
-@@ -2503,7 +2570,10 @@ public class View implements Drawable.Callback {
+@@ -2303,7 +2393,9 @@ public class View implements Drawable.Callback {
+ 		postInvalidate();
+ 	}
+ 
+-	public void setPaddingRelative(int start, int top, int end, int bottom) {}
++	public void setPaddingRelative(int start, int top, int end, int bottom) {
++		setPadding(start, top, end, bottom);
++	}
+ 
+ 	private native boolean nativeIsAttachedToWindow(long widget);
+ 	public boolean isAttachedToWindow() {
+@@ -2435,7 +2527,28 @@ public class View implements Drawable.Callback {
+ 
+ 	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
+ 
+-	public void setBackgroundTintList(ColorStateList tint) {}
++	public void setBackgroundTintList(ColorStateList tint) {
++		backgroundTint = tint;
++		if (background != null) {
++			background = background.mutate();
++			background.setTintList(tint);
++			atl_onPaintableChanged(background);
++		}
++	}
++
++	public ColorStateList getBackgroundTintList() { return backgroundTint; }
++
++	public PorterDuff.Mode getBackgroundTintMode() { return backgroundTintMode; }
++
++	/** The drawable is drawn by another paintable now, or its color was handed to GTK */
++	public void atl_onPaintableChanged(Drawable drawable) {
++		if (drawable != background || drawable == null)
++			return;
++		if (drawable instanceof ColorDrawable)
++			native_setBackgroundColor(widget, ((ColorDrawable)drawable).getColor());
++		else
++			native_setBackgroundDrawable(widget, drawable.paintable);
++	}
+ 
+ 	protected int computeHorizontalScrollRange() {
+ 		return getWidth();
+@@ -2503,7 +2616,10 @@ public class View implements Drawable.Callback {
  
  	public boolean hasOnClickListeners() { return false; }
  
@@ -6789,7 +7928,18 @@ index 1c32191..2c6058b 100644
  		String[] classesToRemove = {"ATL-text-align-left", "ATL-text-align-center", "ATL-text-align-right"};
  		native_removeClasses(widget, classesToRemove);
  
-@@ -2591,7 +2661,7 @@ public class View implements Drawable.Callback {
+@@ -2561,10 +2677,6 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setLayoutDirection(int layoutDirection) {}
+ 
+-	public ColorStateList getBackgroundTintList() { return null; }
+-
+-	public PorterDuff.Mode getBackgroundTintMode() { return null; }
+-
+ 	public String getTransitionName() { return null; }
+ 
+ 	public WindowId getWindowId() { return null; }
+@@ -2591,7 +2703,7 @@ public class View implements Drawable.Callback {
  
  	public void setTransitionName(String transitionName) {}
  
@@ -6798,7 +7948,7 @@ index 1c32191..2c6058b 100644
  
  	public ViewOverlay getOverlay() {
  		return new ViewOverlay();
-@@ -2602,7 +2672,7 @@ public class View implements Drawable.Callback {
+@@ -2602,7 +2714,7 @@ public class View implements Drawable.Callback {
  		pendingLongClick = null;
  	}
  
@@ -6807,7 +7957,7 @@ index 1c32191..2c6058b 100644
  
  	public View findViewWithTag(Object tag) {
  		if (Objects.equals(tag, this.tag))
-@@ -2683,6 +2753,11 @@ public class View implements Drawable.Callback {
+@@ -2683,6 +2795,11 @@ public class View implements Drawable.Callback {
  
  	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
  
@@ -6819,7 +7969,7 @@ index 1c32191..2c6058b 100644
  	public final View requireViewById(int id) {
  		View view = findViewById(id);
  		if (view == null)
-@@ -2695,7 +2770,19 @@ public class View implements Drawable.Callback {
+@@ -2695,7 +2812,19 @@ public class View implements Drawable.Callback {
  
  	public void onWindowFocusChanged(boolean hasFocus) {}
  
@@ -6840,6 +7990,28 @@ index 1c32191..2c6058b 100644
  
  	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
  
+@@ -2728,7 +2857,11 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean isDuplicateParentStateEnabled() { return duplicateParentState; }
+ 
+-	public void setBackgroundTintMode(PorterDuff.Mode tintMode) {}
++	public void setBackgroundTintMode(PorterDuff.Mode tintMode) {
++		backgroundTintMode = tintMode;
++		if (background != null)
++			background.setTintMode(tintMode);
++	}
+ 
+ 	public void setNextFocusLeftId(int id) {}
+ 
+@@ -2900,6 +3033,8 @@ public class View implements Drawable.Callback {
+ 		final Drawable bg = background;
+ 		if (bg != null && bg.isStateful()) {
+ 			changed |= bg.setState(state);
++			if (changed && bg instanceof ColorDrawable)
++				atl_onPaintableChanged(bg);
+ 		}
+ 
+ 		if (changed) {
 diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
 index db88ba3..c1641ef 100644
 --- a/src/api-impl/android/view/ViewConfiguration.java
@@ -7453,44 +8625,65 @@ index 6adc9a5..c1a87c6 100644
  		return new Drawable();
  	}
 diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
-index fe72e3c..da92d88 100644
+index fe72e3c..cc2820f 100644
 --- a/src/api-impl/android/widget/Button.java
 +++ b/src/api-impl/android/widget/Button.java
-@@ -60,7 +60,7 @@ public class Button extends TextView {
+@@ -15,7 +15,7 @@ public class Button extends TextView {
+ 	}
+ 
+ 	public Button(Context context, AttributeSet attributeSet) {
+-		this(context, attributeSet, 0);
++		this(context, attributeSet, com.android.internal.R.attr.buttonStyle);
+ 	}
+ 
+ 	public Button(Context context, AttributeSet attrs, int defStyleAttr) {
+@@ -30,9 +30,6 @@ public class Button extends TextView {
+ 			setText(a.getText(com.android.internal.R.styleable.TextView_text));
+ 		}
+ 
+-		if (getBackground() != null) {
+-			native_addClass(widget, "ATL-no-border");
+-		}
+ 		a.recycle();
+ 	}
+ 
+@@ -59,9 +56,6 @@ public class Button extends TextView {
+ 	@Override
  	public native CharSequence getText();
  
- 	@Override
+-	@Override
 -	public void setTextSize(float size) {}
-+	void applyTextSize(float size) {}
- 
+-
  	@Override
  	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
+ 		compoundDrawableLeft = left;
 diff --git a/src/api-impl/android/widget/CheckBox.java b/src/api-impl/android/widget/CheckBox.java
-index 5a2ae98..0fed717 100644
+index 5a2ae98..7b382f7 100644
 --- a/src/api-impl/android/widget/CheckBox.java
 +++ b/src/api-impl/android/widget/CheckBox.java
-@@ -38,7 +38,7 @@ public class CheckBox extends CompoundButton {
+@@ -37,9 +37,6 @@ public class CheckBox extends CompoundButton {
+ 	public void setOnClickListener(final OnClickListener l) {}
  	@Override
  	public void setTextColor(int color) {}
- 	@Override
+-	@Override
 -	public void setTextSize(float size) {}
-+	void applyTextSize(float size) {}
- 
+-
  	@Override
  	public native void native_setText(long widget, String text);
+ }
 diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
-index 63f22ec..f9f92b5 100644
+index 63f22ec..5d60e4a 100644
 --- a/src/api-impl/android/widget/CompoundButton.java
 +++ b/src/api-impl/android/widget/CompoundButton.java
-@@ -87,7 +87,7 @@ public abstract class CompoundButton extends Button implements Checkable {
+@@ -87,8 +87,6 @@ public abstract class CompoundButton extends Button implements Checkable {
  	@Override
  	public void setTextColor(int color) {}
  	@Override
 -	public void setTextSize(float size) {}
-+	void applyTextSize(float size) {}
- 	@Override
+-	@Override
  	public CharSequence getText() {
  		return "FIXME CompoundButton.getText()";
+ 	}
 diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
 index 9419792..84d4951 100644
 --- a/src/api-impl/android/widget/EditText.java
@@ -7504,6 +8697,163 @@ index 9419792..84d4951 100644
  
  	@Override
  	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
+diff --git a/src/api-impl/android/widget/ImageView.java b/src/api-impl/android/widget/ImageView.java
+index bbe54fa..8910fe5 100644
+--- a/src/api-impl/android/widget/ImageView.java
++++ b/src/api-impl/android/widget/ImageView.java
+@@ -9,6 +9,7 @@ import android.graphics.ColorFilter;
+ import android.graphics.Matrix;
+ import android.graphics.PorterDuff;
+ import android.graphics.PorterDuffColorFilter;
++import android.graphics.drawable.BitmapDrawable;
+ import android.graphics.drawable.Drawable;
+ import android.util.AttributeSet;
+ import android.view.View;
+@@ -19,6 +20,8 @@ public class ImageView extends View {
+ 	private ScaleType scaleType = ScaleType.FIT_CENTER;
+ 	private Drawable drawable = null;
+ 	private ColorFilter colorFilter = null;
++	private ColorStateList tint = null;
++	private PorterDuff.Mode tintMode = null;
+ 
+ 	public ImageView(Context context) {
+ 		this(context, null);
+@@ -38,15 +41,12 @@ public class ImageView extends View {
+ 		haveCustomMeasure = false;
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ImageView, defStyleAttr, defStyleRes);
+ 		if (a.hasValue(com.android.internal.R.styleable.ImageView_tint))
+-			colorFilter = new PorterDuffColorFilter(a.getColor(com.android.internal.R.styleable.ImageView_tint, 0),
+-			                                        PorterDuff.Mode.values()[a.getInt(com.android.internal.R.styleable.ImageView_tintMode, PorterDuff.Mode.SRC_IN.nativeInt)]);
+-		drawable = a.getDrawable(com.android.internal.R.styleable.ImageView_src);
+-		if (drawable != null) {
+-			drawable.setCallback(this);
+-			if (colorFilter != null)
+-				drawable.setColorFilter(colorFilter);
+-			native_setDrawable(widget, drawable.paintable);
+-		}
++			tint = a.getColorStateList(com.android.internal.R.styleable.ImageView_tint);
++		if (a.hasValue(com.android.internal.R.styleable.ImageView_tintMode))
++			tintMode = Drawable.parseTintMode(a.getInt(com.android.internal.R.styleable.ImageView_tintMode, -1), PorterDuff.Mode.SRC_IN);
++		Drawable src = a.getDrawable(com.android.internal.R.styleable.ImageView_src);
++		if (src != null)
++			setImageDrawable(src);
+ 		if (a.hasValue(com.android.internal.R.styleable.ImageView_scaleType))
+ 			setScaleType(scaletype_from_int[a.getInt(com.android.internal.R.styleable.ImageView_scaleType, 3 /*CENTER*/)]);
+ 		a.recycle();
+@@ -58,7 +58,7 @@ public class ImageView extends View {
+ 			return;
+ 		}
+ 		bitmap = BitmapFactory.decodeResource(this.getResources(), resid);
+-		native_setDrawable(widget, bitmap != null ? bitmap.getTexture() : 0);
++		setImageDrawable(bitmap != null ? new BitmapDrawable(getResources(), bitmap) : null);
+ 	}
+ 	public void setAdjustViewBounds(boolean adjustViewBounds) {}
+ 
+@@ -88,9 +88,14 @@ public class ImageView extends View {
+ 	}
+ 
+ 	public void setImageDrawable(Drawable drawable) {
+-		if (drawable != null && colorFilter != null) {
++		if (drawable != null && (colorFilter != null || tint != null)) {
+ 			drawable = drawable.mutate();
+-			drawable.setColorFilter(colorFilter);
++			if (tintMode != null)
++				drawable.setTintMode(tintMode);
++			if (tint != null)
++				drawable.setTintList(tint);
++			if (colorFilter != null)
++				drawable.setColorFilter(colorFilter);
+ 		}
+ 		if (this.drawable != null) {
+ 			this.drawable.setCallback(null);
+@@ -108,7 +113,7 @@ public class ImageView extends View {
+ 	public void setImageMatrix(Matrix matrix) {}
+ 
+ 	public void setImageBitmap(Bitmap bitmap) {
+-		native_setDrawable(widget, bitmap != null ? bitmap.getTexture() : 0);
++		setImageDrawable(bitmap != null ? new BitmapDrawable(getResources(), bitmap) : null);
+ 	}
+ 
+ 	/**
+@@ -180,16 +185,25 @@ public class ImageView extends View {
+ 		ScaleType.CENTER_INSIDE,
+ 	};
+ 
+-	public final void setColorFilter(int color, PorterDuff.Mode mode) {}
++	public final void setColorFilter(int color, PorterDuff.Mode mode) {
++		setColorFilter(new PorterDuffColorFilter(color, mode));
++	}
+ 
+ 	public void setImageTintList(ColorStateList tint) {
+-		if (tint == null)
+-			colorFilter = null;
+-		else
+-			colorFilter = new PorterDuffColorFilter(tint.getDefaultColor(), PorterDuff.Mode.SRC_IN);
++		this.tint = tint;
++		if (tint == null && drawable != null)
++			drawable.setTintList(null);
+ 		setImageDrawable(drawable);
+ 	}
+ 
++	@Override
++	public void atl_onPaintableChanged(Drawable drawable) {
++		if (drawable == this.drawable && drawable != null)
++			native_setDrawable(widget, drawable.paintable);
++		else
++			super.atl_onPaintableChanged(drawable);
++	}
++
+ 	public void setImageAlpha(int alpha) {}
+ 
+ 	public void setMaxWidth(int width) {}
+@@ -199,27 +213,41 @@ public class ImageView extends View {
+ 	public void setImageState(int[] state, boolean merge) {}
+ 
+ 	public ColorStateList getImageTintList() {
+-		return null;
++		return tint;
+ 	}
+ 
+ 	public PorterDuff.Mode getImageTintMode() {
+-		return null;
++		return tintMode;
+ 	}
+ 
+-	public void setImageTintMode(PorterDuff.Mode tintMode) {}
++	public void setImageTintMode(PorterDuff.Mode tintMode) {
++		this.tintMode = tintMode;
++		setImageDrawable(drawable);
++	}
+ 
+ 	public void setCropToPadding(boolean crop) {}
+ 
+-	public void setColorFilter(int color) {}
++	public void setColorFilter(int color) {
++		setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
++	}
+ 
+-	public void setColorFilter(ColorFilter cf) {}
++	public void setColorFilter(ColorFilter cf) {
++		colorFilter = cf;
++		if (cf == null && drawable != null)
++			drawable.setColorFilter(null);
++		setImageDrawable(drawable);
++	}
++
++	public ColorFilter getColorFilter() {
++		return colorFilter;
++	}
+ 
+ 	public Matrix getImageMatrix() {
+ 		return Matrix.IDENTITY_MATRIX;
+ 	}
+ 
+ 	public void clearColorFilter() {
+-		colorFilter = null;
++		setColorFilter((ColorFilter)null);
+ 	}
+ 
+ 	@Override
 diff --git a/src/api-impl/android/widget/ProgressBar.java b/src/api-impl/android/widget/ProgressBar.java
 index a7199e6..bb2c732 100644
 --- a/src/api-impl/android/widget/ProgressBar.java
@@ -7622,21 +8972,29 @@ index a7199e6..bb2c732 100644
  
  	public void setIndeterminateTintList(ColorStateList tint) {}
 diff --git a/src/api-impl/android/widget/RadioButton.java b/src/api-impl/android/widget/RadioButton.java
-index e9ac687..77dea71 100644
+index e9ac687..c34a0cd 100644
 --- a/src/api-impl/android/widget/RadioButton.java
 +++ b/src/api-impl/android/widget/RadioButton.java
-@@ -34,5 +34,5 @@ public class RadioButton extends CompoundButton {
+@@ -33,6 +33,4 @@ public class RadioButton extends CompoundButton {
+ 	public void setOnClickListener(final OnClickListener l) {}
  	@Override
  	public void setTextColor(int color) {}
- 	@Override
+-	@Override
 -	public void setTextSize(float size) {}
-+	void applyTextSize(float size) {}
  }
 diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
-index 37d6d95..04e8a6c 100644
+index 37d6d95..571dcef 100644
 --- a/src/api-impl/android/widget/TextView.java
 +++ b/src/api-impl/android/widget/TextView.java
-@@ -39,7 +39,7 @@ public class TextView extends View {
+@@ -5,6 +5,7 @@ import android.atl.annotation.Export;
+ import android.content.Context;
+ import android.content.res.ColorStateList;
+ import android.content.res.TypedArray;
++import android.graphics.Paint;
+ import android.graphics.Typeface;
+ import android.graphics.drawable.Drawable;
+ import android.os.Bundle;
+@@ -39,7 +40,7 @@ public class TextView extends View {
  	private boolean include_padding = false;
  	private int break_strategy = 0 /*BREAK_STRATEGY_SIMPLE*/;
  	private int hyphenation_frequency = 0 /*HYPHENATION_FREQUENCY_NONE*/;
@@ -7645,7 +9003,7 @@ index 37d6d95..04e8a6c 100644
  	private OnEditorActionListener onEditorActionListener;
  	private ArrayList<TextWatcher> textChangeListeners;
  
-@@ -60,6 +60,7 @@ public class TextView extends View {
+@@ -60,6 +61,7 @@ public class TextView extends View {
  
  		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.TextView, defStyleAttr, 0);
  		try {
@@ -7653,41 +9011,92 @@ index 37d6d95..04e8a6c 100644
  			if (a.hasValue(com.android.internal.R.styleable.TextView_text)) {
  				setText(a.getText(com.android.internal.R.styleable.TextView_text));
  			}
-@@ -74,7 +75,7 @@ public class TextView extends View {
- 					setTextColor(aa.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
- 				}
- 				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textSize)) {
--					setTextSize(aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
-+					setTextSize(TypedValue.COMPLEX_UNIT_PX, aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
- 				}
- 				aa.recycle();
+@@ -67,27 +69,51 @@ public class TextView extends View {
+ 				setHint(a.getText(com.android.internal.R.styleable.TextView_hint));
  			}
-@@ -82,7 +83,7 @@ public class TextView extends View {
+ 
++			FontChoice font = new FontChoice();
+ 			int ap = a.getResourceId(com.android.internal.R.styleable.TextView_textAppearance, -1);
+-			if (ap != -1) {
+-				TypedArray aa = context.obtainStyledAttributes(ap, com.android.internal.R.styleable.TextAppearance);
+-				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textColor)) {
+-					setTextColor(aa.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
+-				}
+-				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textSize)) {
+-					setTextSize(aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
+-				}
+-				aa.recycle();
+-			}
++			if (ap != -1)
++				applyTextAppearance(ap, font);
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textColor)) {
  				setTextColor(a.getColorStateList(com.android.internal.R.styleable.TextView_textColor));
  			}
  			if (a.hasValue(com.android.internal.R.styleable.TextView_textSize)) {
 -				setTextSize(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
 +				setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
  			}
- 
- 			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
-@@ -90,6 +91,10 @@ public class TextView extends View {
- 				setTypeface(getTypeface(), textStyle);
- 			}
- 
+-
+-			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
+-				int textStyle = a.getInt(com.android.internal.R.styleable.TextView_textStyle, 0);
+-				setTypeface(getTypeface(), textStyle);
++			if (a.hasValue(com.android.internal.R.styleable.TextView_letterSpacing))
++				setLetterSpacing(a.getFloat(com.android.internal.R.styleable.TextView_letterSpacing, 0));
++			font.read(a, com.android.internal.R.styleable.TextView_fontFamily, com.android.internal.R.styleable.TextView_typeface,
++			          com.android.internal.R.styleable.TextView_textStyle, com.android.internal.R.styleable.TextView_textFontWeight);
++			font.apply();
++			setLineSpacing(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_lineSpacingExtra, 0),
++			               a.getFloat(com.android.internal.R.styleable.TextView_lineSpacingMultiplier, 1));
++			if (a.hasValue(com.android.internal.R.styleable.TextView_lineHeight))
++				setLineHeight(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_lineHeight, 0));
++
++			singleLine = a.getBoolean(com.android.internal.R.styleable.TextView_singleLine, false);
++			maxLines = a.getInt(com.android.internal.R.styleable.TextView_maxLines, a.getInt(com.android.internal.R.styleable.TextView_lines, singleLine ? 1 : Integer.MAX_VALUE));
++			minLines = a.getInt(com.android.internal.R.styleable.TextView_minLines, a.getInt(com.android.internal.R.styleable.TextView_lines, 0));
++			int ellipsis = a.getInt(com.android.internal.R.styleable.TextView_ellipsize, 0);
++			if (ellipsis > 0 && ellipsis <= ELLIPSIZE.length)
++				ellipsize = ELLIPSIZE[ellipsis - 1];
++			updateLines();
++			maxWidth = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxWidth, Integer.MAX_VALUE);
++			maxHeight = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxHeight, Integer.MAX_VALUE);
++
++			Drawable left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableStart);
++			if (left == null)
++				left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableLeft);
++			Drawable right = a.getDrawable(com.android.internal.R.styleable.TextView_drawableEnd);
++			if (right == null)
++				right = a.getDrawable(com.android.internal.R.styleable.TextView_drawableRight);
++			Drawable top = a.getDrawable(com.android.internal.R.styleable.TextView_drawableTop);
++			Drawable bottom = a.getDrawable(com.android.internal.R.styleable.TextView_drawableBottom);
++			if (left != null || top != null || right != null || bottom != null)
++				setCompoundDrawables(left, top, right, bottom);
++			if (a.hasValue(com.android.internal.R.styleable.TextView_drawablePadding))
++				setCompoundDrawablePadding(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_drawablePadding, 0));
++
 +			if (a.hasValue(com.android.internal.R.styleable.TextView_gravity) || getTextAlignment() != TEXT_ALIGNMENT_GRAVITY) {
 +				setGravity(a.getInt(com.android.internal.R.styleable.TextView_gravity, gravity));
-+			}
-+
- 			if (a.hasValue(com.android.internal.R.styleable.TextView_textAllCaps)) {
- 				boolean allCaps = a.getBoolean(com.android.internal.R.styleable.TextView_textAllCaps, false);
- 				setAllCaps(allCaps);
-@@ -118,8 +123,16 @@ public class TextView extends View {
- 		this.text = text == null ? "" : text;
- 		native_setText(text != null ? text.toString() : null);
+ 			}
  
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textAllCaps)) {
+@@ -100,6 +126,8 @@ public class TextView extends View {
+ 		}
+ 
+ 		a.recycle();
++		if (text_size == 0)
++			paint.setTextSize(getTextSize()); // for measuring
+ 		haveCustomMeasure = false;
+ 	}
+ 
+@@ -116,10 +144,18 @@ public class TextView extends View {
+ 
+ 	public void setText(CharSequence text, BufferType type) {
+ 		this.text = text == null ? "" : text;
+-		native_setText(text != null ? text.toString() : null);
+-
 -		if (text instanceof android.text.Spanned)
 -			native_set_markup(1);
++		native_setText(textForLabel());
++
 +		long styles = 0;
 +		if (text instanceof android.text.Spanned) {
 +			android.text.Spanned spanned = (android.text.Spanned)text;
@@ -7701,7 +9110,7 @@ index 37d6d95..04e8a6c 100644
  		if (!isLayoutRequested())
  			requestLayout();
  	}
-@@ -137,15 +150,26 @@ public class TextView extends View {
+@@ -137,15 +173,28 @@ public class TextView extends View {
  	}
  
  	private native final void native_set_markup(int bool);
@@ -7716,6 +9125,8 @@ index 37d6d95..04e8a6c 100644
 +		text_size = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
 +		paint.setTextSize(text_size);
 +		applyTextSize(text_size);
++		if (letterSpacing != 0 || lineSpacingExtra != 0)
++			updateTextStyle();
 +	}
 +
 +	public void setTextSize(float size) {
@@ -7732,7 +9143,298 @@ index 37d6d95..04e8a6c 100644
  
  	public native final void native_setTextColor(int color);
  	public void setTextColor(int color) {
-@@ -211,7 +235,11 @@ public class TextView extends View {
+@@ -185,33 +234,285 @@ public class TextView extends View {
+ 			}
+ 		}
+ 	}
++	/** What a style says about the font; the parts only make sense together */
++	private class FontChoice {
++		private String family;
++		private int kind; // sans, serif or monospace
++		private int style = -1;
++		private int weight = -1;
++
++		void read(TypedArray a, int familyIndex, int typefaceIndex, int styleIndex, int weightIndex) {
++			if (a.hasValue(typefaceIndex)) {
++				kind = a.getInt(typefaceIndex, 0);
++				family = null;
++			}
++			TypedValue value = a.peekValue(familyIndex);
++			if (value != null && value.type == TypedValue.TYPE_STRING)
++				family = value.string.toString();
++			style = a.getInt(styleIndex, style);
++			weight = a.getInt(weightIndex, weight);
++		}
++
++		void apply() {
++			Typeface typeface = null;
++			if (family != null && family.startsWith("res/")) // TODO: font families in XML
++				typeface = family.endsWith(".xml") ? null : Typeface.createFromResourcePath(getResources().getAssets(), family);
++			else if (family != null)
++				typeface = Typeface.create(family, 0);
++			else if (kind > 0)
++				typeface = kind == 2 ? Typeface.SERIF : kind == 3 ? Typeface.MONOSPACE : Typeface.SANS_SERIF;
++			if (weight > 0)
++				typeface = Typeface.create(typeface, weight, style > 0 && (style & Typeface.ITALIC) != 0);
++			else if (style > 0)
++				typeface = Typeface.create(typeface, style);
++			if (typeface != null || style == 0)
++				setTypeface(typeface);
++		}
++	}
++
++	private void applyTextAppearance(int resId, FontChoice font) {
++		TypedArray a = getContext().obtainStyledAttributes(resId, com.android.internal.R.styleable.TextAppearance);
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_textColor))
++			setTextColor(a.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_textSize))
++			setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_textAllCaps))
++			setAllCaps(a.getBoolean(com.android.internal.R.styleable.TextAppearance_textAllCaps, false));
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_letterSpacing))
++			setLetterSpacing(a.getFloat(com.android.internal.R.styleable.TextAppearance_letterSpacing, 0));
++		font.read(a, com.android.internal.R.styleable.TextAppearance_fontFamily, com.android.internal.R.styleable.TextAppearance_typeface,
++		          com.android.internal.R.styleable.TextAppearance_textStyle, com.android.internal.R.styleable.TextAppearance_textFontWeight);
++		a.recycle();
++	}
++
++	public void setTextAppearance(int resId) {
++		FontChoice font = new FontChoice();
++		applyTextAppearance(resId, font);
++		font.apply();
++	}
++
++	public void setTextAppearance(Context context, int resId) {
++		setTextAppearance(resId);
++	}
++
++	private float letterSpacing = 0; // in em
++	private float lineSpacingExtra = 0;
++	private float lineSpacingMultiplier = 1;
++	private int paintFlags = 0;
++
+ 	public void setTypeface(Typeface tf, int style) {
+-		String[] classesToRemove = {"ATL-font-bold", "ATL-font-italic"};
+-		native_removeClasses(widget, classesToRemove);
++		setTypeface(style > 0 ? Typeface.create(tf, style) : tf);
++	}
+ 
+-		switch (style) {
+-			case Typeface.BOLD:
+-				native_addClass(widget, "ATL-font-bold");
+-				break;
+-			case Typeface.ITALIC:
+-				native_addClass(widget, "ATL-font-italic");
+-				break;
+-			case Typeface.BOLD_ITALIC:
+-				native_addClass(widget, "ATL-font-bold");
+-				native_addClass(widget, "ATL-font-italic");
+-				break;
+-			default:
+-				break;
++	public void setTypeface(Typeface tf) {
++		paint.setTypeface(tf);
++		typeface = tf;
++		updateTextStyle();
++	}
++
++	private Typeface typeface;
++
++	public Typeface getTypeface() { return typeface; }
++
++	public void setLetterSpacing(float letterSpacing) {
++		if (this.letterSpacing == letterSpacing)
++			return;
++		this.letterSpacing = letterSpacing;
++		updateTextStyle();
++	}
++
++	public float getLetterSpacing() { return letterSpacing; }
++
++	public void setLineSpacing(float add, float mult) {
++		if (lineSpacingExtra == add && lineSpacingMultiplier == mult)
++			return;
++		lineSpacingExtra = add;
++		lineSpacingMultiplier = mult;
++		updateTextStyle();
++	}
++
++	public void setLineHeight(int lineHeight) {
++		setLineSpacing(lineHeight - paint.getFontMetricsInt(null), 1);
++	}
++
++	public float getLineSpacingExtra() { return lineSpacingExtra; }
++
++	public float getLineSpacingMultiplier() { return lineSpacingMultiplier; }
++
++	public int getPaintFlags() { return paintFlags; }
++
++	public void setPaintFlags(int flags) {
++		if (paintFlags == flags)
++			return;
++		paintFlags = flags;
++		updateTextStyle();
++	}
++
++	private void updateTextStyle() {
++		float lineHeight = paint.getFontMetricsInt(null);
++		native_set_text_style(typeface != null ? typeface.getFamily() : null, typeface != null ? typeface.getWeight() : 0, typeface != null && typeface.isItalic(),
++		                      letterSpacing * getTextSize(), lineHeight > 0 ? lineSpacingMultiplier + lineSpacingExtra / lineHeight : 1,
++		                      (paintFlags & Paint.UNDERLINE_TEXT_FLAG) != 0, (paintFlags & Paint.STRIKE_THRU_TEXT_FLAG) != 0);
++		requestLayout();
++	}
++
++	private native final void native_set_text_style(String family, int weight, boolean italic, float letterSpacing, float lineHeight, boolean underline, boolean strikethrough);
++
++	private static final TextUtils.TruncateAt[] ELLIPSIZE = {TextUtils.TruncateAt.START, TextUtils.TruncateAt.MIDDLE, TextUtils.TruncateAt.END, TextUtils.TruncateAt.MARQUEE};
++	private TextUtils.TruncateAt ellipsize;
++	private boolean singleLine = false;
++	private int maxLines = Integer.MAX_VALUE;
++	private int minLines = 0;
++	private int maxWidth = Integer.MAX_VALUE;
++	private int maxHeight = Integer.MAX_VALUE;
++
++	private void updateLines() {
++		// GTK can only limit the lines of a text that it may cut with dots
++		native_set_lines(maxLines == Integer.MAX_VALUE ? -1 : maxLines, singleLine, ellipsize == TextUtils.TruncateAt.START ? 1 : ellipsize == TextUtils.TruncateAt.MIDDLE ? 2 : 3);
++		if (TextUtils.indexOf(text, '\n') >= 0)
++			native_setText(textForLabel());
++		requestLayout();
++	}
++
++	private native final void native_set_lines(int maxLines, boolean singleLine, int ellipsize);
++
++	/** GTK's limit is for each paragraph, so leave out the ones that can't be seen */
++	private String textForLabel() {
++		String s = text.toString();
++		if (singleLine)
++			return s.replace('\n', ' ');
++		if (maxLines == Integer.MAX_VALUE)
++			return s;
++		int end = -1;
++		for (int i = 0; i < Math.max(maxLines, 1); i++) {
++			end = s.indexOf('\n', end + 1);
++			if (end < 0)
++				return s;
++		}
++		return s.substring(0, end) + (ellipsize != null ? "\u2026" : "");
++	}
++
++	public void setSingleLine() {
++		setSingleLine(true);
++	}
++
++	public void setSingleLine(boolean singleLine) {
++		if (this.singleLine == singleLine)
++			return;
++		this.singleLine = singleLine;
++		maxLines = singleLine ? 1 : Integer.MAX_VALUE;
++		updateLines();
++	}
++
++	public void setMaxLines(int maxLines) {
++		if (this.maxLines == maxLines)
++			return;
++		this.maxLines = maxLines;
++		updateLines();
++	}
++
++	public int getMaxLines() { return maxLines; }
++
++	public void setMinLines(int lines) {
++		minLines = lines;
++		requestLayout();
++	}
++
++	public int getMinLines() { return minLines; }
++
++	public void setLines(int lines) {
++		setMinLines(lines);
++		setMaxLines(lines);
++	}
++
++	public void setEllipsize(TextUtils.TruncateAt truncateAt) {
++		if (ellipsize == truncateAt)
++			return;
++		ellipsize = truncateAt;
++		updateLines();
++	}
++
++	public TextUtils.TruncateAt getEllipsize() { return ellipsize; }
++
++	public int getLineHeight() {
++		return Math.round(paint.getFontMetricsInt(null) * lineSpacingMultiplier + lineSpacingExtra);
++	}
++
++	public void setMinWidth(int minWidth) {
++		setMinimumWidth(minWidth);
++		requestLayout();
++	}
++
++	public int getMinWidth() { return getMinimumWidth(); }
++
++	public void setMinHeight(int minHeight) {
++		setMinimumHeight(minHeight);
++		requestLayout();
++	}
++
++	public int getMinHeight() { return getMinimumHeight(); }
++
++	public void setMaxWidth(int maxWidth) {
++		this.maxWidth = maxWidth;
++		requestLayout();
++	}
++
++	public int getMaxWidth() { return maxWidth; }
++
++	public void setMaxHeight(int maxHeight) {
++		this.maxHeight = maxHeight;
++		requestLayout();
++	}
++
++	public int getMaxHeight() { return maxHeight; }
++
++	public void setWidth(int width) {
++		setMinWidth(width);
++		setMaxWidth(width);
++	}
++
++	public void setHeight(int height) {
++		setMinHeight(height);
++		setMaxHeight(height);
++	}
++
++	@Override
++	protected int getSuggestedMinimumHeight() {
++		int lines = minLines > 0 ? minLines * getLineHeight() + getPaddingTop() + getPaddingBottom() : 0;
++		return Math.max(super.getSuggestedMinimumHeight(), lines);
++	}
++
++	@Override
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		widthMeasureSpec = atMost(widthMeasureSpec, maxWidth);
++		super.onMeasure(widthMeasureSpec, atMost(heightMeasureSpec, maxHeight));
++		if (letterSpacing > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
++			// Pango leaves the space after the last letter out of the width, but wants it when it breaks lines
++			int width = getMeasuredWidth() + (int)Math.ceil(letterSpacing * getTextSize());
++			if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST)
++				width = Math.min(width, MeasureSpec.getSize(widthMeasureSpec));
++			super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), atMost(heightMeasureSpec, maxHeight));
+ 		}
+ 	}
+-	public void setTypeface(Typeface tf) {}
+-	public void setLineSpacing(float add, float mult) {}
++
++	private static int atMost(int measureSpec, int maximum) {
++		int mode = MeasureSpec.getMode(measureSpec);
++		if (maximum < 0 || maximum == Integer.MAX_VALUE || mode == MeasureSpec.EXACTLY)
++			return measureSpec;
++		int size = mode == MeasureSpec.AT_MOST ? Math.min(MeasureSpec.getSize(measureSpec), maximum) : maximum;
++		return MeasureSpec.makeMeasureSpec(size, MeasureSpec.AT_MOST);
++	}
++
+ 	public final void setLinksClickable(boolean whether) {}
+ 
  	public void setInputType(int type) {}
  	public void setFilters(InputFilter[] filters) {}
  	public void setCursorVisible(boolean visible) {}
@@ -7745,7 +9447,7 @@ index 37d6d95..04e8a6c 100644
  
  	public final ColorStateList getTextColors() { return colors; }
  	public static ColorStateList getTextColors(Context context, TypedArray attrs) { return new ColorStateList(new int[][] {new int[0]}, new int[1]); }
-@@ -247,8 +275,11 @@ public class TextView extends View {
+@@ -247,8 +548,11 @@ public class TextView extends View {
  
  	@Export
  	public void onEditorAction(int actionCode) {
@@ -7758,17 +9460,27 @@ index 37d6d95..04e8a6c 100644
  			onEditorActionListener.onEditorAction(this, actionCode, keyEvent);
  		}
  	}
-@@ -284,7 +315,53 @@ public class TextView extends View {
+@@ -261,7 +565,6 @@ public class TextView extends View {
+ 	public void setHintTextColor(int i) {}
+ 	public void setLinkTextColor(ColorStateList colorStateList) {}
  
- 	public Typeface getTypeface() { return null; }
+-	public void setSingleLine() {}
+ 	public void setSelection(int i) {}
+ 	public void setSelection(int i, int j) {}
  
--	public float getTextSize() { return 10; }
+@@ -273,18 +576,53 @@ public class TextView extends View {
+ 		return 0;
+ 	}
+ 
+-	public void setEllipsize(TextUtils.TruncateAt truncateAt) {}
 +	private float text_size; // in pixels, 0 when never set
-+
+ 
+-	public void setTextAppearance(Context context, int appearance) {}
 +	public float getTextSize() {
 +		return text_size > 0 ? text_size : 14 * getResources().getDisplayMetrics().scaledDensity;
 +	}
-+
+ 
+-	public void setMaxLines(int maxLines) {}
 +	public void setGravity(int gravity) {
 +		// Like Android: an axis without a value gets the default
 +		if ((gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == 0)
@@ -7778,13 +9490,16 @@ index 37d6d95..04e8a6c 100644
 +		this.gravity = gravity;
 +		updateTextPosition();
 +	}
-+
+ 
+-	public void setMinWidth(int minWidth) {}
+-	public void setMaxWidth(int maxWidth) {}
 +	@Override
 +	public void setTextAlignment(int textAlignment) {
 +		super.setTextAlignment(textAlignment);
 +		updateTextPosition();
 +	}
-+
+ 
+-	public Typeface getTypeface() { return null; }
 +	private void updateTextPosition() {
 +		boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
 +		float x;
@@ -7808,12 +9523,159 @@ index 37d6d95..04e8a6c 100644
 +		int vertical = gravity & Gravity.VERTICAL_GRAVITY_MASK;
 +		native_set_text_position(x, vertical == Gravity.TOP ? 0 : vertical == Gravity.BOTTOM ? 1 : 0.5f);
 +	}
-+
+ 
+-	public float getTextSize() { return 10; }
 +	private native final void native_set_text_position(float x, float y);
  
  	public int getGravity() {
  		return gravity;
-@@ -519,7 +596,9 @@ public class TextView extends View {
+@@ -297,7 +635,16 @@ public class TextView extends View {
+ 		return text;
+ 	};
+ 
+-	public void setCompoundDrawablePadding(int pad) {}
++	private int compoundDrawablePadding = 0;
++
++	public void setCompoundDrawablePadding(int pad) {
++		compoundDrawablePadding = pad;
++		native_set_drawable_padding(pad);
++	}
++
++	public int getCompoundDrawablePadding() { return compoundDrawablePadding; }
++
++	private native final void native_set_drawable_padding(int pad);
+ 
+ 	protected native void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom);
+ 
+@@ -342,8 +689,6 @@ public class TextView extends View {
+ 
+ 	public InputFilter[] getFilters() { return new InputFilter[0]; }
+ 
+-	public int getMaxLines() { return -1; }
+-
+ 	public void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
+ 		setCompoundDrawables(start, top, end, bottom);
+ 	}
+@@ -362,11 +707,6 @@ public class TextView extends View {
+ 
+ 	public CharSequence getHint() { return "HINT"; }
+ 
+-	public int getMinHeight() { return 0; }
+-	public int getMinWidth() { return 0; }
+-	public void setMinHeight(int minHeight) {}
+-	public void setMaxHeight(int maxHeight) {}
+-
+ 	public void setHorizontallyScrolling(boolean whether) {}
+ 	public boolean getHorizontallyScrolling() {
+ 		return false;
+@@ -391,8 +731,6 @@ public class TextView extends View {
+ 		return curTextColor;
+ 	}
+ 
+-	public void setSingleLine(boolean singleLine) {}
+-
+ 	public int getCompoundPaddingLeft() { return 0; }
+ 
+ 	public int getCompoundPaddingRight() { return 0; }
+@@ -401,27 +739,35 @@ public class TextView extends View {
+ 		setHint(getContext().getResources().getText(resId));
+ 	}
+ 
+-	public float getLetterSpacing() { return 0.f; }
++	private Drawable drawableOrNull(int resId) {
++		return resId != 0 ? getContext().getDrawable(resId) : null;
++	}
+ 
+-	public void setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom) {}
++	public void setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom) {
++		setCompoundDrawablesWithIntrinsicBounds(start, top, end, bottom);
++	}
+ 
+-	public void setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable start, Drawable top, Drawable end, Drawable bottom) {}
++	public void setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable start, Drawable top, Drawable end, Drawable bottom) {
++		setCompoundDrawables(start, top, end, bottom);
++	}
+ 
+ 	public boolean getLinksClickable() { return true; }
+ 
+ 	public boolean isTextSelectable() { return true; }
+ 
+-	public void setCompoundDrawablesWithIntrinsicBounds(int left, int top, int right, int bottom) {}
++	public void setCompoundDrawablesWithIntrinsicBounds(int left, int top, int right, int bottom) {
++		setCompoundDrawables(drawableOrNull(left), drawableOrNull(top), drawableOrNull(right), drawableOrNull(bottom));
++	}
+ 
+-	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
++	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {
++		setCompoundDrawables(left, top, right, bottom);
++	}
+ 
+ 	public void setHint(CharSequence s) {}
+ 
+-	public Drawable[] getCompoundDrawablesRelative() { return new Drawable[4]; }
+-
+-	public Drawable[] getCompoundDrawables() { return new Drawable[4]; }
++	public Drawable[] getCompoundDrawablesRelative() { return getCompoundDrawables(); }
+ 
+-	public void setTextAppearance(int dummy) {}
++	public Drawable[] getCompoundDrawables() { return new Drawable[] {drawableLeft, drawableTop, drawableRight, drawableBottom}; }
+ 
+ 	public int length() {
+ 		return getText().length();
+@@ -433,8 +779,6 @@ public class TextView extends View {
+ 		return new SpannableStringBuilder(getText());
+ 	}
+ 
+-	public int getMaxWidth() { return 1000; }
+-
+ 	public void nullLayouts() {}
+ 
+ 	public void setLinkTextColor(int color) {}
+@@ -445,32 +789,8 @@ public class TextView extends View {
+ 
+ 	public void setRawInputType(int type) {}
+ 
+-	public TextUtils.TruncateAt getEllipsize() { return null; }
+-
+-	public void setLines(int lines) {}
+-
+-	public int getMinLines() {
+-		return -1;
+-	}
+-
+-	public void setMinLines(int lines) {}
+-
+ 	public void setSelectAllOnFocus(boolean selectAllOnFocus) {}
+ 
+-	public int getCompoundDrawablePadding() { return 0; }
+-
+-	public int getPaintFlags() { return 0; }
+-
+-	public void setPaintFlags(int flags) {}
+-
+-	public int getLineHeight() {
+-		return 10; // FIXME
+-	}
+-
+-	public int getMaxHeight() {
+-		return -1;
+-	}
+-
+ 	public boolean isAllCaps() { return false; }
+ 
+ 	public int getAutoSizeStepGranularity() {
+@@ -495,10 +815,6 @@ public class TextView extends View {
+ 		include_padding = includePadding;
+ 	}
+ 
+-	public float getLineSpacingExtra() { return 0.f; }
+-
+-	public float getLineSpacingMultiplier() { return 1.f; }
+-
+ 	public TextDirectionHeuristic getTextDirectionHeuristic() {
+ 		return TextDirectionHeuristics.LTR;
+ 	}
+@@ -519,7 +835,9 @@ public class TextView extends View {
  
  	public int getTotalPaddingBottom() { return 0; }
  
@@ -7824,6 +9686,20 @@ index 37d6d95..04e8a6c 100644
  
  	public void setShadowLayer(float radius, float dx, float dy, int color) {}
  
+@@ -537,13 +855,9 @@ public class TextView extends View {
+ 
+ 	public int getAutoLinkMask() { return 0; }
+ 
+-	public void setWidth(int width) {}
+-	public void setHeight(int height) {}
+ 
+ 	public void setFreezesText(boolean freezesText) {}
+ 
+-	public void setLetterSpacing(float letterSpacing) {}
+-
+ 	public void setMarqueeRepeatLimit(int marqueeLimit) {}
+ 
+ 	public void setShowSoftInputOnFocus(boolean showSoftInputOnFocus) {}
 diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
 index a281dca..34594bb 100644
 --- a/src/api-impl/meson.build

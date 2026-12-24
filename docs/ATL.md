@@ -132,7 +132,7 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Some text in a serif font | our own background-thread text context had no font set, and Pango's default is "serif 12" | use the window's font |
 | Digits cut off at the right | labels draw equal-width digits, but text was measured without them | measure with the same setting |
 | The thumbs-up icon (a Lottie animation) shows only a corner | `PathMeasure` was empty, so everything that moves along a path sat at 0,0 | measure with GSK, contour by contour |
-| DragTree's buttons show boxes with numbers instead of icons, and its bold text is thin | `Typeface` answered every request for a font file with the default font | load the file with fontconfig and give its family to `Paint` (plain `TextView`s still ignore it) |
+| DragTree's buttons show boxes with numbers instead of icons, and its bold text is thin | `Typeface` answered every request for a font file with the default font | load the file with fontconfig and give its family to `Paint` |
 | YouTube's search text and filter buttons sit at the top of their boxes; DragTree's STAGE label is not centred | `TextView` ignored gravity and text alignment | pass both to the label |
 | A dialog shown at start opens beside the app and takes part of its width | Wayland ignores a window's parent until that has drawn something; the dialog was sent first | such a dialog waits for the app's first frame |
 | Dialogs have no margins, list-like buttons and no title on desktops without title bars | ATL's `AlertDialog` was bare | margins, the title inside, a button row at the right |
@@ -141,6 +141,11 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Apps place text wrongly | `measureText()` was 0.6 x size per character, `breakText()` always 10, `descent()` 0 | measured with Pango: ten "i" at size 20 are 48 px, not 120 |
 | Backgrounds that keep their proportions instead of filling the view, `InsetDrawable` without insets, `ClipDrawable` empty, outlines filled or half a stroke too small | stubs and shortcuts | done as Android does it |
 | A view that draws itself loses its background colour | GTK painted it with the widget that `onDraw()` leaves out | painted with the view |
+| Plain text ignores bold, fonts, line limits, "cut with dots", line and letter spacing, minimum and maximum size; `DEFAULT_BOLD`, `SERIF` and `MONOSPACE` were the normal font | nearly all of `TextView`'s setters and XML attributes were empty | done with Pango; measuring counts letter spacing too, including after the last letter, as Android does |
+| Default buttons invisible or with a desktop border; no padding inside | `tint` on shapes was not read, a background's own padding ignored, the default button style not used | all three as on Android |
+| Material's round button pink or magenta instead of the app's colour | `Context.getColorStateList()` dropped the theme, and Android's fallback for an unknown theme colour is magenta | pass the theme |
+| Tinting one button tints others; disabled and pressed colours never show | views shared one drawable from the cache; shapes, layers and selectors did not pass on state or tint | drawables that can't be copied are not cached; state and tint reach the children |
+| Image tints and colour filters ignored on pictures; every filter mode treated as "replace the colour" | stubs | tint, `MULTIPLY`, `SCREEN`, `ADD` and `SRC_ATOP` for bitmaps |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
