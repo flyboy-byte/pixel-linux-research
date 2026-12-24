@@ -300,10 +300,13 @@ PY
     esac ;;
   esim)
     case "${2:-help}" in
-      status|enable|disable|delete|off) r "phone-esim ${2}${3:+ \"${3}\"}" </dev/null ;;
+      delete) ssh -t "${O[@]}" "$HOST" "phone-esim delete${3:+ \"${3}\"}" ;;   # asks on the terminal
+      status|enable|disable|off) r "phone-esim ${2}${3:+ \"${3}\"}" </dev/null ;;
       add) [[ -n ${3:-} ]] || { echo "usage: phone esim add 'LPA:1\$...'"; exit 2; }
            # the activation string goes over ssh's stdin, never into a command line, a log or this script's output
-           printf '%s\n' "$3" | r 'read -r a; phone-esim add "$a"' ;;
+           # the second ssh has a terminal: without one omamobile-esim answers "no" and the code may be used up
+           [[ -t 0 ]] || { echo "run this in a terminal: it asks before loading. Nothing was sent."; exit 1; }
+           printf '%s\n' "$3" | r 'umask 077; cat > /run/phone-esim.code' && ssh -t "${O[@]}" "$HOST" 'phone-esim add; rm -f /run/phone-esim.code' ;;
       *) echo "usage: phone esim status | add 'LPA:1\$...' | enable|disable|delete LAST4 | off"; exit 2 ;;
     esac ;;
   android)
@@ -387,7 +390,13 @@ E2' </dev/null ;;
     t=(); [[ -t 0 ]] && t=(-t)
     ssh "${t[@]}" "${O[@]}" -o ExitOnForwardFailure=yes -R 127.0.0.1:$port:127.0.0.1:$port "$HOST" \
       "exec runuser -l $USER_ON_PHONE -c $(printf %q "$cmd")" ;;
-  reboot) r 'nohup sh -c "sleep 1; systemctl reboot" >/dev/null 2>&1 &' </dev/null; echo "restarting" ;;
+  reboot)
+    # with 0 tries left on slot B the next boot lands in stock recovery (happened 2026-12-23), so refill first
+    left=$("$0" tries status 2>/dev/null | sed -n 's/.*retry[^0-9]*\([0-9]\).*/\1/p' | head -1)
+    [[ -n $left ]] || { echo "could not read slot B's tries; not restarting (check: phone tries)"; exit 1; }
+    if [[ $left == 0 ]]; then echo "slot B has no tries left: refilling on the way"; exec "$0" tries reset; fi
+    echo "tries left on slot B: $left"
+    r 'nohup sh -c "sleep 1; systemctl reboot" >/dev/null 2>&1 &' </dev/null; echo "restarting" ;;
   tries)
     # Slot B is never marked successful (omamobile-boot-success refuses devinfo 3.19, upstream #804), so every boot spends one
     # of its 3 tries and at zero the bootloader falls back to stock on slot A. Reading is safe; reset refills them via fastboot.

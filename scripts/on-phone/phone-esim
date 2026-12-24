@@ -20,6 +20,8 @@ for l in sys.stdin:
         for x in d:
             ic=str(x.get("iccid",""))
             print("  ...%s  %-9s %s %s" % (ic[-4:], x.get("profileState",""), x.get("serviceProviderName",""), x.get("profileNickname") or x.get("profileName","")))
+    elif isinstance(d,dict) and p.get("message")=="preview":
+        print("profile offered:", d.get("serviceProviderName",""), "|", d.get("profileName",""), flush=True)
     elif isinstance(d,dict) and "eidValue" in d:
         print("eUICC: profile version", d.get("EUICCInfo2",{}).get("profileVersion"), "| svn", d.get("EUICCInfo2",{}).get("svn"), "| firmware", d.get("EUICCInfo2",{}).get("euiccFirmwareVer"))
         ext=d.get("EUICCInfo2",{}).get("extCardResource",{})
@@ -35,6 +37,9 @@ modem_up() {
   [ -e /var/lib/omamobile/modem-up ] || { echo "the modem did not come up: journalctl -b -u omamobile-modem"; return 1; }
   sleep 8
 }
+# omamobile-esim asks on /dev/tty and takes no terminal as "no". A download cancelled that way can use up the
+# carrier's code (seen 2026-12-23 with a free test code), so stop before the server is contacted.
+need_tty() { ( : </dev/tty ) 2>/dev/null || { echo "no terminal to answer on: use 'phone esim $1' or ssh -t. Nothing was sent."; exit 1; }; }
 run() { timeout 120 omamobile-esim "$@" 2>&1 | python3 -c "$mask"; }
 last4() { # find the full ICCID that ends in $1 (exactly one), without printing it
   omamobile-esim profile list 2>/dev/null | python3 -c "
@@ -48,13 +53,16 @@ for l in sys.stdin:
 print(hit[0] if len(hit)==1 else '')" "$1"; }
 case "${1:-help}" in
   status) modem_up || exit 1; run chip info; run profile list ;;
-  add)    [ -n "${2:-}" ] || { echo "usage: phone-esim add 'LPA:1\$...'"; exit 2; }; modem_up || exit 1
+  add)    need_tty add
+          # 'phone esim add' leaves the string in this root-only file, so it is never on an ssh command line
+          if [ "$#" = 1 ] && [ -s /run/phone-esim.code ]; then set -- add "$(cat /run/phone-esim.code)"; rm -f /run/phone-esim.code; fi
+          [ -n "${2:-}" ] || { echo "usage: phone-esim add 'LPA:1\$...'"; exit 2; }; modem_up || exit 1
           echo "downloading: lpac shows the profile and asks before loading (type yes at the prompt)"
           omamobile-esim profile download -p -a "$2" 2>&1 | python3 -c "$mask" ;;
   enable|disable) [ "${2:-}" ] || { echo "usage: phone-esim $1 LAST4"; exit 2; }; modem_up || exit 1
           i=$(last4 "$2"); [ -n "$i" ] || { echo "no single profile ends in $2 (phone-esim status)"; exit 1; }
           run profile "$1" "$i" 1 ;;
-  delete) [ "${2:-}" ] || { echo "usage: phone-esim delete LAST4"; exit 2; }; modem_up || exit 1
+  delete) need_tty delete; [ "${2:-}" ] || { echo "usage: phone-esim delete LAST4"; exit 2; }; modem_up || exit 1
           i=$(last4 "$2"); [ -n "$i" ] || { echo "no single profile ends in $2 (phone-esim status)"; exit 1; }
           omamobile-esim profile delete "$i" 2>&1 | python3 -c "$mask" ;;
   off)    echo "rebooting to power the modem down"; systemctl reboot ;;
