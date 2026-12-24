@@ -247,6 +247,20 @@ index 57538b8c..06c9cbb6 100644
          return ses;
      }
  
+diff --git a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLEngineHelper.java b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLEngineHelper.java
+index 3879c5db..4734ed12 100644
+--- a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLEngineHelper.java
++++ b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLEngineHelper.java
+@@ -383,7 +383,8 @@ public class WolfSSLEngineHelper {
+             WolfSSLDebug.log(getClass(), WolfSSLDebug.INFO,
+                 "selected ALPN protocol = " + proto);
+ 
+-            return proto;
++            /* no protocol is an empty string, null means not known yet */
++            return proto != null ? proto : "";
+         }
+         return null;
+     }
 diff --git a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLImplementSSLSession.java b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLImplementSSLSession.java
 index 08cd9b40..72ef143d 100644
 --- a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLImplementSSLSession.java
@@ -314,3 +328,118 @@ index 08cd9b40..72ef143d 100644
      /**
       * Sets the native WOLFSSL_SESSION timeout
       * @param in timeout in seconds
+diff --git a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java
+index 8b4671e5..a006178d 100644
+--- a/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java
++++ b/external/wolfssljni/src/java/com/wolfssl/provider/jsse/WolfSSLSocket.java
+@@ -1424,6 +1424,15 @@ public class WolfSSLSocket extends SSLSocket {
+         }
+     }
+ 
++    /**
++     * Return the application protocol (ALPN) that was negotiated.
++     *
++     * @return null before the handshake is done, empty if there is none
++     */
++    public synchronized String getApplicationProtocol() {
++        return EngineHelper.getAlpnSelectedProtocolString();
++    }
++
+     /**
+      * Set the SSLParameters for this SSLSocket.
+      *
+diff --git a/libcore/ojluni/src/main/java/javax/net/ssl/SSLEngine.java b/libcore/ojluni/src/main/java/javax/net/ssl/SSLEngine.java
+index b6d1e51f..eefef103 100644
+--- a/libcore/ojluni/src/main/java/javax/net/ssl/SSLEngine.java
++++ b/libcore/ojluni/src/main/java/javax/net/ssl/SSLEngine.java
+@@ -1905,4 +1905,23 @@ public abstract class SSLEngine {
+         }
+     }
+ 
++
++    // Android-added: application protocols (ALPN), API level 29.
++    /**
++     * Returns the application layer protocol that was negotiated.
++     *
++     * @return null if not known yet, empty if none will be used
++     */
++    public String getApplicationProtocol() {
++        throw new UnsupportedOperationException();
++    }
++
++    /**
++     * Returns the application layer protocol negotiated in the handshake that is in progress.
++     *
++     * @return null if not known yet, empty if none will be used
++     */
++    public String getHandshakeApplicationProtocol() {
++        throw new UnsupportedOperationException();
++    }
+ }
+diff --git a/libcore/ojluni/src/main/java/javax/net/ssl/SSLParameters.java b/libcore/ojluni/src/main/java/javax/net/ssl/SSLParameters.java
+index c83f656f..722a7d57 100644
+--- a/libcore/ojluni/src/main/java/javax/net/ssl/SSLParameters.java
++++ b/libcore/ojluni/src/main/java/javax/net/ssl/SSLParameters.java
+@@ -464,4 +464,34 @@ public class SSLParameters {
+     public final boolean getUseCipherSuitesOrder() {
+         return preferLocalCipherSuites;
+     }
++
++    // Android-added: application protocols (ALPN), API level 29. Apps with OkHttp call these.
++    private String[] applicationProtocols = new String[0];
++
++    /**
++     * Returns the application layer protocols that can be negotiated, the preferred one first.
++     *
++     * @return the protocols; empty if none are to be negotiated
++     */
++    public String[] getApplicationProtocols() {
++        return applicationProtocols.clone();
++    }
++
++    /**
++     * Sets the application layer protocols that can be negotiated, the preferred one first.
++     *
++     * @param protocols the protocols, or an empty array to negotiate none
++     */
++    public void setApplicationProtocols(String[] protocols) {
++        if (protocols == null) {
++            throw new IllegalArgumentException("protocols was null");
++        }
++        String[] copy = protocols.clone();
++        for (String protocol : copy) {
++            if (protocol == null || protocol.isEmpty()) {
++                throw new IllegalArgumentException("An element of protocols was null or empty");
++            }
++        }
++        applicationProtocols = copy;
++    }
+ }
+diff --git a/libcore/ojluni/src/main/java/javax/net/ssl/SSLSocket.java b/libcore/ojluni/src/main/java/javax/net/ssl/SSLSocket.java
+index dfa5b7ed..6969aa5d 100644
+--- a/libcore/ojluni/src/main/java/javax/net/ssl/SSLSocket.java
++++ b/libcore/ojluni/src/main/java/javax/net/ssl/SSLSocket.java
+@@ -1406,4 +1406,23 @@ public abstract class SSLSocket extends Socket
+     public String toString() {
+         return "SSL" + super.toString();
+     }
++
++    // Android-added: application protocols (ALPN), API level 29.
++    /**
++     * Returns the application layer protocol that was negotiated.
++     *
++     * @return null if not known yet, empty if none will be used
++     */
++    public String getApplicationProtocol() {
++        throw new UnsupportedOperationException();
++    }
++
++    /**
++     * Returns the application layer protocol negotiated in the handshake that is in progress.
++     *
++     * @return null if not known yet, empty if none will be used
++     */
++    public String getHandshakeApplicationProtocol() {
++        throw new UnsupportedOperationException();
++    }
+ }

@@ -1,0 +1,141 @@
+diff --git a/libc/libc-stdio.c b/libc/libc-stdio.c
+index 6ec7242..1f034ef 100644
+--- a/libc/libc-stdio.c
++++ b/libc/libc-stdio.c
+@@ -1,3 +1,4 @@
++#include <stdarg.h>
+ #include <stdio.h>
+ 
+ #include "libc-stdio.h"
+@@ -40,6 +41,131 @@ int bionic_putc(int ch, FILE *f)
+ 	return putc(ch, bionic_file_to_glibc_file(f));
+ }
+ 
++// Every other function that takes a FILE *: apps built for old Android versions pass &__sF[2] for stderr
++
++int bionic_vfprintf(FILE *f, const char *format, va_list args)
++{
++	return vfprintf(bionic_file_to_glibc_file(f), format, args);
++}
++
++int bionic_fprintf(FILE *f, const char *format, ...)
++{
++	va_list args;
++	va_start(args, format);
++	int ret = vfprintf(bionic_file_to_glibc_file(f), format, args);
++	va_end(args);
++	return ret;
++}
++
++int bionic_vfscanf(FILE *f, const char *format, va_list args)
++{
++	return vfscanf(bionic_file_to_glibc_file(f), format, args);
++}
++
++int bionic_fscanf(FILE *f, const char *format, ...)
++{
++	va_list args;
++	va_start(args, format);
++	int ret = vfscanf(bionic_file_to_glibc_file(f), format, args);
++	va_end(args);
++	return ret;
++}
++
++int bionic_fputs(const char *str, FILE *f)
++{
++	return fputs(str, bionic_file_to_glibc_file(f));
++}
++
++int bionic_fputc(int ch, FILE *f)
++{
++	return fputc(ch, bionic_file_to_glibc_file(f));
++}
++
++int bionic_putc_unlocked(int ch, FILE *f)
++{
++	return putc_unlocked(ch, bionic_file_to_glibc_file(f));
++}
++
++int bionic_ungetc(int ch, FILE *f)
++{
++	return ungetc(ch, bionic_file_to_glibc_file(f));
++}
++
++int bionic_fgetc(FILE *f)
++{
++	return fgetc(bionic_file_to_glibc_file(f));
++}
++
++int bionic_getc(FILE *f)
++{
++	return getc(bionic_file_to_glibc_file(f));
++}
++
++int bionic_getc_unlocked(FILE *f)
++{
++	return getc_unlocked(bionic_file_to_glibc_file(f));
++}
++
++char *bionic_fgets(char *buf, int size, FILE *f)
++{
++	return fgets(buf, size, bionic_file_to_glibc_file(f));
++}
++
++size_t bionic_fread(void *ptr, size_t size, size_t nmemb, FILE *f)
++{
++	return fread(ptr, size, nmemb, bionic_file_to_glibc_file(f));
++}
++
++int bionic_fclose(FILE *f)
++{
++	return fclose(bionic_file_to_glibc_file(f));
++}
++
++int bionic_fileno(FILE *f)
++{
++	return fileno(bionic_file_to_glibc_file(f));
++}
++
++int bionic_feof(FILE *f)
++{
++	return feof(bionic_file_to_glibc_file(f));
++}
++
++int bionic_ferror(FILE *f)
++{
++	return ferror(bionic_file_to_glibc_file(f));
++}
++
++void bionic_clearerr(FILE *f)
++{
++	clearerr(bionic_file_to_glibc_file(f));
++}
++
++int bionic_setvbuf(FILE *f, char *buf, int mode, size_t size)
++{
++	return setvbuf(bionic_file_to_glibc_file(f), buf, mode, size);
++}
++
++void bionic_setbuf(FILE *f, char *buf)
++{
++	setbuf(bionic_file_to_glibc_file(f), buf);
++}
++
++void bionic_flockfile(FILE *f)
++{
++	flockfile(bionic_file_to_glibc_file(f));
++}
++
++int bionic_ftrylockfile(FILE *f)
++{
++	return ftrylockfile(bionic_file_to_glibc_file(f));
++}
++
++void bionic_funlockfile(FILE *f)
++{
++	funlockfile(bionic_file_to_glibc_file(f));
++}
++
+ #ifdef __GLIBC__
+ 
+ // Wrapping internal glibc VTABLE functions to handle bionic's pre-M crap

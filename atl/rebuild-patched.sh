@@ -19,6 +19,10 @@ if [ "${FILL:=29}" != 0 ]; then
 fi
 # our wolfSSL fix, when rebuild-wolfssl.sh has built it
 if [ -d "$src/wolf-out/usr" ]; then cp -R "$src/wolf-out/usr" "$src/build/inst/"; fi
+# our C library bridge, when rebuild-bionic.sh has built it
+if [ -d "$src/bionic-out/usr" ]; then cp -a "$src/bionic-out/usr" "$src/build/inst/"; fi
+# our Java library classes, when rebuild-coreoj.sh has built them
+if [ -d "$src/coreoj-out/usr" ]; then cp -R "$src/coreoj-out/usr" "$src/build/inst/"; fi
 old=$(docker images -q atl-test-patched)
 printf 'FROM atl-test\nCOPY usr /usr\n' | docker build -q -t atl-test-patched -f - "$src/build/inst"
 # the image this one replaces (7 GB listed, little of it its own)

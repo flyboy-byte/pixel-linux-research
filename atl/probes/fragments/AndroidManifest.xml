@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="probe.fragments" android:versionCode="1" android:versionName="1">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
-  <application android:label="ATL fragments" android:icon="@drawable/icon">
+  <application android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="ATL fragments">
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

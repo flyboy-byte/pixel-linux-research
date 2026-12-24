@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:id="@+id/find" android:title="Find" android:icon="@android:drawable/ic_menu_search" android:showAsAction="always"/>
+  <item android:id="@+id/words" android:title="WORDS" android:showAsAction="ifRoom"/>
+  <item android:id="@+id/hidden" android:title="In the list" android:showAsAction="never"/>
+</menu>

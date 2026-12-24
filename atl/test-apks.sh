@@ -5,6 +5,7 @@
 #        m:x:y:x2:y2,,wait drags with the mouse,
 #        with a picture after each (screen is 540x1100). v:some_text,MAX,wait waits up to MAX s for exactly that text,
 #        then clicks it (seen texts: OUTDIR/*/labels; d:,,2 logs the whole view tree; ATL counts the 20 px window shadow in positions, so that is taken off). s:BYTES,,MAX waits until the picture is that big: a drawn screen
+#        MEDIA=DIR uses its Music, Pictures and Videos folders (and its user-dirs.dirs) as the user's
 #        KEEP_DATA=1 keeps the app's data folder
 #        SCREEN="1080x2400 scale 3" sets another screen; RESIZE="44 88" shrinks the window by so many px just after it opens
 #        ATL_ARGS= options for ATL; default --sdk-int=29 (Android 10, what our placeholders cover). Empty: the oldest version the app supports
@@ -18,9 +19,9 @@ one() {
   # GMS=microg.apk: install it as Play Services for this run
   [[ -n ${GMS:-} ]] && { mkdir -p "$d/data/_installed_apks_"; cp "$GMS" "$d/data/_installed_apks_/com.google.android.gms.apk"; mkdir -p "$d/data/com.google.android.gms_/lib"; unzip -qoj "$GMS" "lib/$ABI/*" -d "$d/data/com.google.android.gms_/lib"; chmod -R a+rwX "$d/data"; }
   docker run --rm --init --network ${NET:-none} --memory 2g $CPULIMIT --device /dev/dri --group-add "$RGID" \
-    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DISABLE_WINDOW_DECORATIONS -e ATL_DEBUG_MOUSE_BACK_SWIPE -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS---sdk-int=29}" -e N="$n" \
-    -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" ${FONTS:+-v "$FONTS:/home/b/.local/share/fonts:ro"} -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
-    bash -c 'mkdir -p -m 700 $XDG_RUNTIME_DIR; echo "output HEADLESS-1 resolution ${SCREEN:-540x1100}
+    -e XDG_RUNTIME_DIR=/home/b/run -e SECRET_BACKEND=file -e SECRET_FILE_TEST_PATH=/out/data/test.keyring -e SECRET_FILE_TEST_PASSWORD=test -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DISABLE_WINDOW_DECORATIONS -e ATL_DEBUG_MOUSE_BACK_SWIPE -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS---sdk-int=29}" -e N="$n" \
+    -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" ${FONTS:+-v "$FONTS:/home/b/.local/share/fonts:ro"} ${MEDIA:+-v "$MEDIA/Music:/home/b/Music:ro" -v "$MEDIA/Pictures:/home/b/Pictures:ro" -v "$MEDIA/Videos:/home/b/Videos:ro" -v "$MEDIA/user-dirs.dirs:/opt/user-dirs.dirs:ro"} -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
+    bash -c 'mkdir -p -m 700 $XDG_RUNTIME_DIR; [ -f /opt/user-dirs.dirs ] && mkdir -p ~/.config && cp /opt/user-dirs.dirs ~/.config/; echo "output HEADLESS-1 resolution ${SCREEN:-540x1100}
 default_border none" > /tmp/c
       sway -c /tmp/c >/out/sway.log 2>&1 & sleep 2
       [ -z "$RESIZE" ] || (export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1); for i in $(seq 200); do swaymsg -t get_tree | grep -q "\"app_id\": \"" && break; sleep 0.05; done; for g in $RESIZE; do swaymsg gaps bottom all set $g; sleep 0.04; done) >/out/resize.log 2>&1 &

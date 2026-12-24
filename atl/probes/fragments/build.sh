@@ -7,10 +7,10 @@ bt=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
 jar=$(ls -d "$sdk"/platforms/android-*/android.jar | sort -V | tail -1)
 javac=${JAVAC:-/usr/lib/jvm/java-21-openjdk/bin/javac}
 rm -rf out && mkdir -p out/classes out/dex
-"$javac" --release 8 -nowarn -cp "$jar" -d out/classes src/probe/fragments/*.java
-"$bt/d8" --min-api 24 --lib "$jar" --output out/dex $(find out/classes -name '*.class')
 "$bt/aapt2" compile --dir res -o out/res.zip
-"$bt/aapt2" link --manifest AndroidManifest.xml -I "$jar" -o out/unaligned.apk out/res.zip
+"$bt/aapt2" link --java out/gen --manifest AndroidManifest.xml -I "$jar" -o out/unaligned.apk out/res.zip
+"$javac" --release 8 -nowarn -cp "$jar" -d out/classes src/probe/fragments/*.java out/gen/probe/fragments/R.java
+"$bt/d8" --min-api 24 --lib "$jar" --output out/dex $(find out/classes -name '*.class')
 (cd out/dex && zip -q ../unaligned.apk classes.dex)
 "$bt/zipalign" -f 4 out/unaligned.apk out/fragments.apk
 # A throwaway key: this APK is only a test fixture

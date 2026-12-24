@@ -1,201 +1,104 @@
 package probe.fragments;
 
-import android.app.Activity;
-import android.app.Fragment;
-import android.os.Bundle;
-import android.util.Log;
-import android.view.LayoutInflater;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.app.*;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
 
-/** Two-argument replace, then tagged replace, lookup identity and old-tag removal. */
+/** Fragments of the platform: from a layout, added, replaced and brought back, hidden, inside each other, as a dialog, and results. */
 public class MainActivity extends Activity {
-    static final int CONTAINER = 17;
-    static final StringBuilder TRACE = new StringBuilder();
-    static boolean activityCreateReturned;
-    TextView status;
-    FrameLayout container;
-    Pane first;
-    Pane second;
-    Pane held;
-    Pane tagged;
+	static StringBuilder log = new StringBuilder();
+	static void check(String what, Object is, Object want) {
+		System.out.println("CHECK " + (String.valueOf(is).equals(String.valueOf(want)) ? "ok    " + what + ": " + is : "WRONG " + what + ": " + is + ", want " + want));
+	}
+	static String heard() {
+		String s = log.toString().trim();
+		log.setLength(0);
+		return s;
+	}
 
-    static void log(String s) {
-        if (TRACE.length() > 0) TRACE.append('>');
-        TRACE.append(s);
-        Log.i("ATLFRAG", s);
-        System.out.println("ATLFRAG " + s);
-    }
+	public static class Part extends Fragment {
+		String name() { return getArguments() != null ? getArguments().getString("name") : getTag(); }
+		void say(String s) { log.append(name()).append(s).append(' '); }
+		@Override public void onAttach(Activity a) { super.onAttach(a); say("+attach"); }
+		@Override public void onCreate(Bundle b) { super.onCreate(b); say("+create"); }
+		@Override public View onCreateView(LayoutInflater i, ViewGroup c, Bundle b) {
+			say("+view");
+			FrameLayout f = new FrameLayout(getActivity());
+			TextView t = new TextView(getActivity());
+			t.setText("fragment " + name());
+			f.addView(t);
+			f.setId(77);
+			f.setBackgroundColor(name().equals("one") ? 0xffffdddd : 0xffddffdd);
+			return f;
+		}
+		@Override public void onStart() { super.onStart(); say("+start"); }
+		@Override public void onResume() { super.onResume(); say("+resume"); }
+		@Override public void onPause() { super.onPause(); say("-pause"); }
+		@Override public void onStop() { super.onStop(); say("-stop"); }
+		@Override public void onDestroyView() { super.onDestroyView(); say("-view"); }
+		@Override public void onDestroy() { super.onDestroy(); say("-destroy"); }
+		@Override public void onDetach() { super.onDetach(); say("-detach"); }
+		@Override public void onHiddenChanged(boolean h) { say(h ? "hidden" : "shown"); }
+		@Override public void onActivityResult(int q, int r, Intent d) { check("result to the fragment", q + "," + r, "5,0"); }
+		@Override public void onRequestPermissionsResult(int q, String[] p, int[] r) { check("permission answer", q + "," + p.length + "," + r[0], "6,1,0"); }
+	}
+	static Part part(String name) {
+		Part p = new Part();
+		Bundle b = new Bundle();
+		b.putString("name", name);
+		p.setArguments(b);
+		return p;
+	}
+	public static class Ask extends DialogFragment {
+		@Override public Dialog onCreateDialog(Bundle b) { return new AlertDialog.Builder(getActivity()).setTitle("A dialog fragment").setMessage("made by onCreateDialog").setPositiveButton("OK", null).create(); }
+	}
+	public static class Own extends DialogFragment {
+		@Override public View onCreateView(LayoutInflater i, ViewGroup c, Bundle b) { TextView t = new TextView(getActivity()); t.setText("its own view"); return t; }
+		@Override public void onDismiss(android.content.DialogInterface d) { super.onDismiss(d); log.append("dismissed "); }
+	}
 
-    static int count(String token) {
-        String trace = TRACE.toString();
-        int n = 0;
-        int start = 0;
-        while (start <= trace.length()) {
-            int end = trace.indexOf('>', start);
-            if (end < 0) end = trace.length();
-            String part = trace.substring(start, end);
-            // create is a prefix of createView; match a whole callback token only.
-            if (part.equals(token) || part.startsWith(token + " ")) n++;
-            if (end == trace.length()) break;
-            start = end + 1;
-        }
-        return n;
-    }
+	@Override protected void onCreate(Bundle b) {
+		super.onCreate(b);
+		try { setContentView(R.layout.main); } catch (Exception e) { throw new RuntimeException(e); }
+		check("from the layout", heard(), "fixed+attach fixed+create fixed+view");
+		getFragmentManager().beginTransaction().add(R.id.place, part("one"), "one").commit();
+		check("commit waits", heard(), "");
+		new Handler().postDelayed(new Runnable() { public void run() { steps(); } }, 1500);
+	}
 
-    public static class Pane extends Fragment {
-        final String name;
-        public Pane() { this.name = "empty"; }
-        public Pane(String name) { this.name = name; }
-
-        @Override public void onAttach(Activity activity) {
-            super.onAttach(activity);
-            log(name + ".attach");
-        }
-        @Override public void onCreate(Bundle state) {
-            super.onCreate(state);
-            log(name + ".create");
-        }
-        @Override public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle state) {
-            log(name + ".createView");
-            TextView view = new TextView(getActivity());
-            view.setText(name);
-            return view;
-        }
-        @Override public void onViewCreated(View view, Bundle state) {
-            super.onViewCreated(view, state);
-            log(name + ".viewCreated");
-        }
-        @Override public void onActivityCreated(Bundle state) {
-            super.onActivityCreated(state);
-            log(name + ".activityCreated afterReturn=" + activityCreateReturned);
-        }
-        @Override public void onDestroyView() {
-            super.onDestroyView();
-            log(name + ".destroyView");
-        }
-        @Override public void onDestroy() {
-            super.onDestroy();
-            log(name + ".destroy");
-        }
-        @Override public void onDetach() {
-            super.onDetach();
-            log(name + ".detach");
-        }
-    }
-
-    String visible() {
-        if (container.getChildCount() != 1) return "children=" + container.getChildCount();
-        View child = container.getChildAt(0);
-        return child instanceof TextView ? ((TextView) child).getText().toString() : child.getClass().getName();
-    }
-
-    boolean once(String name) {
-        return count(name + ".attach") == 1
-            && count(name + ".create") == 1
-            && count(name + ".createView") == 1
-            && count(name + ".viewCreated") == 1
-            && count(name + ".activityCreated") == 1;
-    }
-
-    boolean removedOnce(String name) {
-        return count(name + ".destroyView") == 1
-            && count(name + ".destroy") == 1
-            && count(name + ".detach") == 1;
-    }
-
-    void fail(String reason) {
-        log("RESULT fail " + reason);
-        status.setText("RESULT fail " + reason);
-    }
-
-    @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        log("activity.onCreate");
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        status = new TextView(this);
-        container = new FrameLayout(this);
-        container.setId(CONTAINER);
-        box.addView(status);
-        box.addView(container);
-        setContentView(box);
-        first = new Pane("first");
-        getFragmentManager().beginTransaction().replace(CONTAINER, first).commit();
-        boolean firstCreated = TRACE.toString().contains("first.activityCreated");
-        log("activity.onCreate.returning firstCreated=" + firstCreated);
-        activityCreateReturned = true;
-        if (firstCreated) {
-            fail("timing first.activityCreated before onCreate returned");
-            return;
-        }
-        if (!"first".equals(visible())) {
-            fail("visible=" + visible());
-            return;
-        }
-        status.setText(TRACE.toString());
-        status.postDelayed(this::replaceSecond, 400);
-    }
-
-    private void replaceSecond() {
-        log("replace.second");
-        second = new Pane("second");
-        getFragmentManager().beginTransaction().replace(CONTAINER, second).commit();
-        if (!"second".equals(visible()) || !removedOnce("first") || !once("second")) {
-            fail("two-arg replace visible=" + visible());
-            return;
-        }
-        status.setText(TRACE.toString());
-        status.postDelayed(this::replaceHeld, 400);
-    }
-
-    private void replaceHeld() {
-        log("replace.held");
-        held = new Pane("held");
-        // Missing on the timing-only JAR. A filled JAR can hide this as a no-op.
-        getFragmentManager().beginTransaction().replace(CONTAINER, held, "held").commit();
-        boolean heldSame = getFragmentManager().findFragmentByTag("held") == held;
-        String heldTag = held.getTag();
-        String shown = visible();
-        log("held.lookup same=" + heldSame + " tag=" + heldTag + " visible=" + shown);
-        if (!heldSame || !"held".equals(heldTag) || !"held".equals(shown) || !removedOnce("second") || !once("held")) {
-            fail("held lookup");
-            return;
-        }
-        status.postDelayed(this::replaceTagged, 400);
-    }
-
-    private void replaceTagged() {
-        log("replace.tagged");
-        tagged = new Pane("tagged");
-        getFragmentManager().beginTransaction().replace(CONTAINER, tagged, "tagged").commit();
-        boolean firstGone = getFragmentManager().findFragmentByTag("first") == null;
-        boolean heldGone = getFragmentManager().findFragmentByTag("held") == null;
-        boolean taggedSame = getFragmentManager().findFragmentByTag("tagged") == tagged;
-        String taggedValue = tagged.getTag();
-        String shown = visible();
-        log("lookup firstGone=" + firstGone
-            + " heldGone=" + heldGone
-            + " taggedSame=" + taggedSame
-            + " taggedTag=" + taggedValue
-            + " visible=" + shown);
-        boolean callbacks = once("first") && once("second") && once("held") && once("tagged")
-            && removedOnce("first") && removedOnce("second") && removedOnce("held")
-            && count("tagged.destroy") == 0
-            && count("first.activityCreated afterReturn=true") == 1
-            && count("second.activityCreated afterReturn=true") == 1
-            && count("held.activityCreated afterReturn=true") == 1
-            && count("tagged.activityCreated afterReturn=true") == 1;
-        if (!"tagged".equals(shown)) fail("visible=" + shown);
-        else if (!firstGone || !heldGone || !taggedSame || !"tagged".equals(taggedValue))
-            fail("lookup");
-        else if (!callbacks) fail("callbacks " + TRACE);
-        else {
-            log("RESULT pass visible=tagged taggedSame=true heldGone=true");
-            status.setText("RESULT pass");
-        }
-    }
+	void steps() {
+		final FragmentManager m = getFragmentManager();
+		check("both start", heard(), "one+attach one+create one+view fixed+start one+start fixed+resume one+resume");
+		m.beginTransaction().replace(R.id.place, part("two"), "two").addToBackStack("x").commit();
+		m.executePendingTransactions();
+		check("replaced", heard(), "one-pause one-stop one-view two+attach two+create two+view two+start two+resume");
+		check("one is kept", m.findFragmentByTag("one").isAdded() + " " + m.getBackStackEntryCount(), "false 1");
+		onBackPressed();
+		check("back", heard() + " " + isFinishing(), "one+view one+start one+resume two-pause two-stop two-view two-destroy two-detach false");
+		Fragment one = m.findFragmentByTag("one");
+		m.beginTransaction().hide(one).commitNow();
+		check("hide", heard() + " " + one.getView().getVisibility(), "onehidden 8");
+		m.beginTransaction().show(one).commitNow();
+		check("show", heard() + " " + one.isVisible(), "oneshown true");
+		one.getChildFragmentManager().beginTransaction().add(77, part("child")).commit();
+		one.getChildFragmentManager().executePendingTransactions();
+		check("a child", heard(), "child+attach child+create child+view child+start child+resume");
+		one.startActivityForResult(new Intent("nobody.does.this"), 5);
+		one.requestPermissions(new String[] {"android.permission.READ_EXTERNAL_STORAGE"}, 6);
+		m.beginTransaction().remove(m.findFragmentById(R.id.fixed)).commitNow();
+		check("removed", heard() + " " + m.findFragmentByTag("fixed"), "fixed-pause fixed-stop fixed-view fixed-destroy fixed-detach null");
+		final Own own = new Own();
+		own.show(m, "own");
+		new Handler().postDelayed(new Runnable() { public void run() {
+			check("dialog shows", own.getDialog().isShowing(), true);
+			own.dismiss();
+			new Handler().postDelayed(new Runnable() { public void run() {
+				check("dialog goes", heard() + " " + m.findFragmentByTag("own"), "dismissed null");
+				new Ask().show(m, "ask");
+			} }, 500);
+		} }, 500);
+	}
 }

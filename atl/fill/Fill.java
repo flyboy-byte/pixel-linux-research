@@ -60,6 +60,7 @@ public class Fill {
 	}
 
 	static final Set<MethodNode> added = new HashSet<>();
+	static final Map<String, String> EMPTY = Map.of("Ljava/util/List;", "emptyList", "Ljava/util/Collection;", "emptyList", "Ljava/util/Set;", "emptySet", "Ljava/util/Map;", "emptyMap");
 
 	static boolean prefix(String shorter, String longer) {
 		Type[] s = Type.getArgumentTypes(shorter), l = Type.getArgumentTypes(longer);
@@ -111,6 +112,8 @@ public class Fill {
 				&& m.name.startsWith("check") && m.name.endsWith("Permission")) {
 			code.add(new LdcInsnNode(sdkConstant("android/content/pm/PackageManager", "PERMISSION_DENIED")));
 		} else if (self) code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+		// Android gives an empty list where there is nothing, and apps walk through it without a check
+		else if (EMPTY.containsKey(r.getDescriptor())) code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "java/util/Collections", EMPTY.get(r.getDescriptor()), "()" + (r.getInternalName().equals("java/util/Collection") ? "Ljava/util/List;" : r.getDescriptor()), false));
 		else if (r.getSort() == Type.OBJECT || r.getSort() == Type.ARRAY) code.add(new InsnNode(Opcodes.ACONST_NULL));
 		else if (r == Type.LONG_TYPE) code.add(new InsnNode(Opcodes.LCONST_0));
 		else if (r == Type.FLOAT_TYPE) code.add(new InsnNode(Opcodes.FCONST_0));

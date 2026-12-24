@@ -1,0 +1,27 @@
+# The 25 apps of docs/ATL-READY.md line 2, fixed on 2026-12-24 before any of them was started. From F-Droid.
+# package	versionCode	the main job it has to do (and still show after a restart)
+org.joinmastodon.android	199	shows a server's public page without an account
+org.secuso.privacyfriendlysudoku	101	a new game opens and takes a number
+com.beemdevelopment.aegis	82	a vault with one code by hand
+org.fossify.calendar	25	an event is saved
+org.fossify.clock	10	a stopwatch runs, an alarm is saved
+org.jellyfin.mobile	2070399	its connect page answers a wrong address
+org.fossify.filemanager	17	a folder is made and opened
+org.fossify.notes	13	a note is saved
+com.fsck.k9	39049	account set-up reaches the server check
+de.dennisguse.opentracks	6792	the list opens and a track can be started
+org.fossify.musicplayer	19	a song plays
+org.isoron.uhabits	20302	a habit is made and ticked
+net.gsantner.markor	164	a text file is written and shown formatted
+KeePassDX (F-Droid build)	46200	a password file is made and opened
+de.danoeh.antennapod	3130095	a podcast is added and an episode plays
+org.breezyweather	60203	weather for a typed place
+org.tasks	151414	a task is saved
+org.koreader.launcher.fdroid	119463	a book opens and turns a page
+org.fossify.gallery	50	a picture opens and zooms
+com.ichi2.anki	225033004	a card is made and answered
+org.videolan.vlc	13070208	a video plays
+app.organicmaps	26120205	a map is downloaded and moves
+im.vector.app	40106624	the sign-in page opens and lists a server's ways to sign in
+com.nextcloud.client	350010190	its connect page answers a wrong address
+org.mozilla.fennec_fdroid	1620120	a web page loads
