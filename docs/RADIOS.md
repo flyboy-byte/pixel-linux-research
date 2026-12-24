@@ -65,7 +65,7 @@ and a clear map of what stays closed. Tags: DOCUMENTED = upstream's files say so
 |---|---|---|
 | Modem (calls, texts, data) | Samsung modem firmware (signed, lives in `modem_a/b`), Google's `cbd`/`rfsd` helpers, the carrier settings the modem keeps (DOCUMENTED) | kernel link driver (`cpif` port), the Python RIL client (`omamobile-modem-sit`), the ModemManager bridge, boot units, packages (DOCUMENTED) |
 | GPS | Broadcom chip firmware, Google's `lhd`/`gpsd` programs run in a chroot (DOCUMENTED) | kernel driver, the GeoClue hookup, `omamobile-gnss` (DOCUMENTED) |
-| Wi-Fi, Bluetooth | Qualcomm WCN6855 firmware, taken from `linux-firmware` (free to ship, not open source) (DOCUMENTED) | `ath11k` driver, our boot scripts, the restricted-memory pool, board-file builder |
+| Wi-Fi, Bluetooth | Qualcomm WCN6855. **Wi-Fi: the main firmware, `m3`, regulatory and antenna files come from this phone's own stock image** (MEASURED 2026-12-23: their hashes differ from `linux-firmware`'s). `linux-firmware` has the first three, free to ship but not open source; whether they work on the 7a is not tested. Bluetooth: `linux-firmware` (DOCUMENTED) | `ath11k` driver, our boot scripts, the restricted-memory pool, board-file builder |
 | Sensors, audio DSP (AoC) | Google's AoC firmware (INFERRED from the extract tool: pulled from the owner's own image) | kernel `aoc` driver, the services that start it |
 | Haptics | Cirrus tuning files (INFERRED) | the driver, and our ROM fallback that works without the tuning |
 | Boot chain, secure world | bootloader, TrustZone, GSA (signed; the unlock question in `DEVICES-AND-UNLOCK.md`) | nothing; we only choose the kernel in slot B |
