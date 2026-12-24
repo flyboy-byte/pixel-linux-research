@@ -28,6 +28,8 @@ The same script, the same apps in ARM builds, ATL compiled on the phone itself a
 - **First start is slow:** the runtime compiles its libraries and each app for the phone once. The first probe run missed its 8 s limit for that reason; the next one passed.
 - **Same flaws as on the laptop:** pale button labels, some YouTube icons missing. NewPipe shows its start-up notice beside the app instead of over it.
 
+- **Two of the 11 passed with a wrong answer from our placeholders:** YouTube search and video called `Context.checkCallingPermission`, which ATL lacks, and the placeholder returned 0, which means "granted". Fixed on the laptop the same day (below); the phone still has the old build, so those two need repeating there.
+
 **What the ARM build needed beyond the recipes** (all in `atl/phone/`):
 1. `vixl`, ARM's code-generation library. The runtime's recipe doesn't list it, because an Intel build never uses it. We build 8.0.0 with Alpine's patch.
 2. 2 GB for Java instead of 1 GB in the step that converts the core library. At 1 GB it spent about 85% of its time freeing memory.
@@ -88,6 +90,8 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 ATL tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
 - `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).
 - `atl/fill/Fill.java`, run by `rebuild-patched.sh`, adds a placeholder for each of them. A placeholder does nothing, returns null or 0, and logs `ATL-FILL name` once, so `atl/why.sh` shows which gaps an app really reached. Those get a real implementation. A placeholder can hide a fault, so the log is part of any result.
+- Placeholders for permission and AppOps checks answer "denied" since 2026-12-23. Before that they returned 0, which Android reads as granted. Laptop, x86_64: 11 of 11 with the change. YouTube reached one of them, `AppOpsManager.checkOpNoThrow`.
+- `atl/baseline_diff.py BEFORE AFTER` compares two baseline folders and lists placeholders that only the second run reached. It exits 1 when there are any: a reason to look, not a failure by itself. A match can also be the same mistake twice. `atl/compare.py` holds its log reader; its `matrix` command needs a runner change we have not taken. Both, the "denied" fix and the stricter DragTree check came from a separate validation pass and were rerun here.
 - The filled jar contains parts of Google's SDK: it stays local. Releases would need another source for them.
 - `ATL_DEBUG_LABELS=file` writes the visible texts and where they are, once a second; the test's click-by-text uses it.
 - `ATL_DEBUG_VIEWS=seconds` prints the app's view tree, which shows whether a blank area is missing content or missing paint.

@@ -11,6 +11,7 @@ import org.w3c.dom.*;
  *   Fill atl-classes.jar android.jar api-versions.xml API out.jar
  * Every public class, method and field that Android version API has and ATL lacks is added. A placeholder method logs
  * "ATL-FILL class.method" the first time it is called and returns null, 0 or false ("this" for builder-style methods).
+ * Generated AppOps checks and permission queries explicitly deny unsupported operations.
  * Nothing that ATL implements is changed. The output holds parts of the SDK: local use only, don't publish it.
  */
 public class Fill {
@@ -101,7 +102,15 @@ public class Fill {
 		code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, "android/atl/ATLFill", "hit", "(Ljava/lang/String;)V", false));
 		Type r = Type.getReturnType(m.desc);
 		boolean self = (m.access & Opcodes.ACC_STATIC) == 0 && r.getSort() == Type.OBJECT && r.getInternalName().equals(owner.name);
-		if (self) code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+		// Generic zero is a grant for both Android permission APIs. Read the
+		// denial constants from this SDK and fail the build if either is absent.
+		if (r == Type.INT_TYPE && owner.name.equals("android/app/AppOpsManager")
+				&& m.name.matches("(unsafeCheck|check|note|start)(Proxy)?Op(Raw)?(NoThrow)?")) {
+			code.add(new LdcInsnNode(sdkConstant(owner.name, "MODE_ERRORED")));
+		} else if (r == Type.INT_TYPE && owner.name.startsWith("android/content/")
+				&& m.name.startsWith("check") && m.name.endsWith("Permission")) {
+			code.add(new LdcInsnNode(sdkConstant("android/content/pm/PackageManager", "PERMISSION_DENIED")));
+		} else if (self) code.add(new VarInsnNode(Opcodes.ALOAD, 0));
 		else if (r.getSort() == Type.OBJECT || r.getSort() == Type.ARRAY) code.add(new InsnNode(Opcodes.ACONST_NULL));
 		else if (r == Type.LONG_TYPE) code.add(new InsnNode(Opcodes.LCONST_0));
 		else if (r == Type.FLOAT_TYPE) code.add(new InsnNode(Opcodes.FCONST_0));
@@ -112,6 +121,13 @@ public class Fill {
 		m.tryCatchBlocks = new ArrayList<>();
 		m.localVariables = null;
 		return true;
+	}
+
+	private static int sdkConstant(String owner, String name) {
+		for (FieldNode field : sdk.get(owner).fields)
+			if (field.name.equals(name) && field.value instanceof Integer value)
+				return value;
+		throw new IllegalStateException("Missing SDK constant " + owner + "." + name);
 	}
 
 	public static void main(String[] a) throws Exception {

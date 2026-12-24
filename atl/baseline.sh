@@ -28,7 +28,8 @@ EOF
 
 one() {
   IFS='|' read -r name apk colours want avoid settings <<<"$1"
-  [[ -f $apk ]] || { echo "SKIP  $name (no APK)"; return; }
+  [[ -f $apk ]] || { echo "FAIL  $name (no APK)"; return; }
+  [[ $name != youtube-* || -f $gms ]] || { echo "FAIL  $name (no microG)"; return; }
   env_args=(); for s in $settings; do env_args+=("${s//;/ }"); done
   env "${env_args[@]}" JOBS=1 ./test-apks.sh "$out/$name" "$apk" >/dev/null 2>&1
   d=$(ls -d "$out/$name"/*/ | head -1); state=$(cat "$d/state" 2>/dev/null || echo 'no result'); why=
@@ -38,6 +39,11 @@ one() {
   ((n >= colours)) || why="${why:+$why; }picture has $n colours, expected $colours or more"
   [[ -z $want ]] || cat "$d/log" "$d/labels" 2>/dev/null | tr -d '\0' | grep -aqF -- "$want" || why="${why:+$why; }\"$want\" missing"
   [[ -z $avoid ]] || ! tr -d '\0' <"$d/log" | grep -aqF -- "$avoid" || why="${why:+$why; }\"$avoid\" present"
+  if [[ $name == dragtree ]]; then # no launch sensor on the bench: the run must end as LATE and be the first in the history
+    for label in LATE 'HISTORY (1)' 'TAP TO RESET'; do
+      cut -d' ' -f3- "$d/labels" 2>/dev/null | grep -Fx -- "$label" >/dev/null || why="${why:+$why; }missing $label"
+    done
+  fi
   if [[ " $settings " == *" VIDEO=1 "* ]]; then # the picture must move and the recording must not be silent
     prev=$(ls "$d"/tap*.png 2>/dev/null | sort -V | tail -2 | head -1)
     moved=$(magick compare -metric AE -fuzz 5% "$prev" "$shot" null: 2>&1 | grep -oE '^[0-9]+'); ((${moved:-0} >= 3000)) || why="${why:+$why; }picture did not move (${moved:-0} pixels changed)"
@@ -46,7 +52,7 @@ one() {
   cp "$shot" "$out/$name.png" 2>/dev/null
   echo "$([[ -z $why ]] && echo PASS || echo FAIL)  $name${why:+ ($why)}"
 }
-export -f one; export out
+export -f one; export out gms
 cases | grep -E "^(${ONLY:-.*})\|" | tr '\n' '\0' | xargs -0 -P "${JOBS:-3}" -I{} bash -c 'one "$1"' _ {} | sort -k2 | tee "$out/baseline.txt"
 magick montage "$out"/*.png -tile 5x -geometry 300x611+4+4 "$out/sheet.jpg" 2>/dev/null
-! grep -q '^FAIL' "$out/baseline.txt"
+want=$(cases | grep -cE "^(${ONLY:-.*})\|"); ((want > 0)) && [[ $(grep -c '^PASS ' "$out/baseline.txt") -eq $want ]]
