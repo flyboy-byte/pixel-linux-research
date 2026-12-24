@@ -717,10 +717,16 @@ index 9275010..90e6f61 100644
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout(JNIEnv *env, jobject this, jlong widget_ptr)
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
-index baa8d00..e2679d5 100644
+index baa8d00..411cd9e 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.c
 +++ b/src/api-impl-jni/widgets/WrapperWidget.c
-@@ -192,7 +192,7 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+@@ -1,3 +1,5 @@
++#define _GNU_SOURCE
++#include <unistd.h>
+ #include <gtk/gtk.h>
+ 
+ #include "../defines.h"
+@@ -192,7 +194,7 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
  	if (wrapper->have_custom_draw_method) {
  		JNIEnv *env = get_jni_env();
  		_SET_LONG_FIELD(wrapper->canvas, "snapshot", _INTPTR(snapshot));
@@ -729,7 +735,16 @@ index baa8d00..e2679d5 100644
  		if ((*env)->ExceptionCheck(env))
  			(*env)->ExceptionDescribe(env);
  	} else {
-@@ -245,9 +245,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
+@@ -236,6 +238,8 @@ static void wrapper_widget_class_init(WrapperWidgetClass *class)
+ 
+ GtkWidget *wrapper_widget_new(void)
+ {
++	if (getpid() != gettid())
++		g_warning_once("the app creates views on a background thread; GTK isn't made for that, so it can crash at random");
+ 	return g_object_new(wrapper_widget_get_type(), NULL);
+ }
+ 
+@@ -245,9 +249,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
  	parent->child = child;
  }
  
@@ -748,7 +763,7 @@ index baa8d00..e2679d5 100644
  	g_object_unref(widget);
  	return G_SOURCE_REMOVE;
  }
-@@ -261,7 +269,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
+@@ -261,7 +273,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
  	}
  
  	if (wrapper->child)
@@ -1032,11 +1047,142 @@ index 0000000..9ead2ad
 +     */
 +    public abstract V convert(T value);
 +}
+diff --git a/src/api-impl/android/app/ActionBar.java b/src/api-impl/android/app/ActionBar.java
+index b7a9485..6e264a2 100644
+--- a/src/api-impl/android/app/ActionBar.java
++++ b/src/api-impl/android/app/ActionBar.java
+@@ -1,3 +1,106 @@
+ package android.app;
+ 
+-public class ActionBar {}
++import android.content.Context;
++import android.graphics.drawable.Drawable;
++
++/* Only the title reaches the window, there is no bar with the app's icon and actions. */
++public class ActionBar {
++	public static final int DISPLAY_USE_LOGO = 0x1;
++	public static final int DISPLAY_SHOW_HOME = 0x2;
++	public static final int DISPLAY_HOME_AS_UP = 0x4;
++	public static final int DISPLAY_SHOW_TITLE = 0x8;
++	public static final int DISPLAY_SHOW_CUSTOM = 0x10;
++
++	private final Activity activity;
++	private CharSequence subtitle;
++	private int options = DISPLAY_SHOW_HOME | DISPLAY_SHOW_TITLE;
++	private boolean showing = true;
++
++	ActionBar(Activity activity) {
++		this.activity = activity;
++	}
++
++	public void setTitle(CharSequence title) {
++		activity.setTitle(title);
++	}
++
++	public void setTitle(int resId) {
++		activity.setTitle(resId);
++	}
++
++	public CharSequence getTitle() {
++		return activity.getTitle();
++	}
++
++	public void setSubtitle(CharSequence subtitle) {
++		this.subtitle = subtitle;
++	}
++
++	public void setSubtitle(int resId) {
++		subtitle = activity.getText(resId);
++	}
++
++	public CharSequence getSubtitle() {
++		return subtitle;
++	}
++
++	public void setDisplayOptions(int options) {
++		this.options = options;
++	}
++
++	public void setDisplayOptions(int options, int mask) {
++		this.options = (this.options & ~mask) | (options & mask);
++	}
++
++	public int getDisplayOptions() {
++		return options;
++	}
++
++	public void setDisplayUseLogoEnabled(boolean useLogo) {
++		setDisplayOptions(useLogo ? DISPLAY_USE_LOGO : 0, DISPLAY_USE_LOGO);
++	}
++
++	public void setDisplayShowHomeEnabled(boolean showHome) {
++		setDisplayOptions(showHome ? DISPLAY_SHOW_HOME : 0, DISPLAY_SHOW_HOME);
++	}
++
++	public void setDisplayHomeAsUpEnabled(boolean showHomeAsUp) {
++		setDisplayOptions(showHomeAsUp ? DISPLAY_HOME_AS_UP : 0, DISPLAY_HOME_AS_UP);
++	}
++
++	public void setDisplayShowTitleEnabled(boolean showTitle) {
++		setDisplayOptions(showTitle ? DISPLAY_SHOW_TITLE : 0, DISPLAY_SHOW_TITLE);
++	}
++
++	public void setHomeButtonEnabled(boolean enabled) {}
++
++	public void setIcon(int resId) {}
++
++	public void setIcon(Drawable icon) {}
++
++	public void setLogo(int resId) {}
++
++	public void setLogo(Drawable logo) {}
++
++	public void setBackgroundDrawable(Drawable background) {}
++
++	public Context getThemedContext() {
++		return activity;
++	}
++
++	public int getHeight() {
++		return 0;
++	}
++
++	public void show() {
++		showing = true;
++	}
++
++	public void hide() {
++		showing = false;
++	}
++
++	public boolean isShowing() {
++		return showing;
++	}
++}
 diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
-index 9c7d4b8..f1a386e 100644
+index 9c7d4b8..7100a51 100644
 --- a/src/api-impl/android/app/Activity.java
 +++ b/src/api-impl/android/app/Activity.java
-@@ -190,6 +190,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
+ import android.content.pm.PackageParser;
+ import android.content.res.Configuration;
+ import android.content.res.Resources;
++import android.content.res.TypedArray;
+ import android.net.Uri;
+ import android.os.Build;
+ import android.os.Bundle;
+@@ -53,8 +54,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	private boolean paused = false;
+ 	private CharSequence title = null;
+ 	List<Fragment> fragments = new ArrayList<>();
++	boolean creationComplete;
+ 	boolean destroyed = false;
+ 	private boolean finishing = false;
++	private ActionBar actionBar;
+ 
+ 	public static Activity internalCreateActivity(String className, long native_window, Intent intent) throws ReflectiveOperationException {
+ 		Activity activity = ATLLoadedApp.getPrimaryApplication().createActivity(className, intent);
+@@ -190,6 +193,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		}
  
  		paused = false;
@@ -1044,7 +1190,7 @@ index 9c7d4b8..f1a386e 100644
  		return;
  	}
  
-@@ -569,6 +570,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -569,6 +573,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	public void finishAffinity() {
@@ -1055,6 +1201,40 @@ index 9c7d4b8..f1a386e 100644
  		finish();
  	}
  
+@@ -618,6 +626,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	/* called from native code around the lifecycle methods, like the ones in AOSP's Activity */
+ 	@Export
+ 	private void dispatchActivityPostCreated() {
++		// During onCreate the host may still be restoring its saved state.
++		// Fragments added by a callback below are notified by the transaction.
++		creationComplete = true;
++		for (Fragment fragment : new ArrayList<>(fragments)) {
++			if (fragments.contains(fragment))
++				fragment.onActivityCreated(null);
++		}
++
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityPostCreated(this, null);
+ 	}
+@@ -714,8 +730,17 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		return true;
+ 	}
+ 
++	/* null without a bar in the theme, as on Android */
+ 	public ActionBar getActionBar() {
+-		return null;
++		if (actionBar == null) {
++			TypedArray a = obtainStyledAttributes(new int[] {android.R.attr.windowNoTitle, android.R.attr.windowActionBar});
++			boolean noTitle = a.getBoolean(0, false);
++			boolean hasBar = a.getBoolean(1, false);
++			a.recycle();
++			if (hasBar && !noTitle)
++				actionBar = new ActionBar(this);
++		}
++		return actionBar;
+ 	}
+ 
+ 	@Override
 diff --git a/src/api-impl/android/app/ActivityManager.java b/src/api-impl/android/app/ActivityManager.java
 index 4fe0d85..0881c3c 100644
 --- a/src/api-impl/android/app/ActivityManager.java
@@ -1123,6 +1303,112 @@ index 4fe0d85..0881c3c 100644
 +	public boolean isBackgroundRestricted() { return false; }
 +	public static boolean isRunningInTestHarness() { return false; }
 +	public static boolean isRunningInUserTestHarness() { return false; }
+ }
+diff --git a/src/api-impl/android/app/Fragment.java b/src/api-impl/android/app/Fragment.java
+index 05b1e0b..d56f5f6 100644
+--- a/src/api-impl/android/app/Fragment.java
++++ b/src/api-impl/android/app/Fragment.java
+@@ -11,6 +11,7 @@ public class Fragment {
+ 	Activity activity;
+ 	View view;
+ 	int containerViewId;
++	String tag;
+ 
+ 	public static Fragment instantiate(Context context, String fname, Bundle args) {
+ 		try {
+@@ -64,4 +65,8 @@ public class Fragment {
+ 	public Activity getActivity() {
+ 		return activity;
+ 	}
++
++	public String getTag() {
++		return tag;
++	}
+ }
+diff --git a/src/api-impl/android/app/FragmentManager.java b/src/api-impl/android/app/FragmentManager.java
+index 0a14d3c..ba88bfa 100644
+--- a/src/api-impl/android/app/FragmentManager.java
++++ b/src/api-impl/android/app/FragmentManager.java
+@@ -9,6 +9,13 @@ public class FragmentManager {
+ 	}
+ 
+ 	public Fragment findFragmentByTag(String tag) {
++		if (tag == null)
++			return null;
++		for (int i = activity.fragments.size() - 1; i >= 0; i--) {
++			Fragment fragment = activity.fragments.get(i);
++			if (tag.equals(fragment.tag))
++				return fragment;
++		}
+ 		return null;
+ 	}
+ 
+diff --git a/src/api-impl/android/app/FragmentTransaction.java b/src/api-impl/android/app/FragmentTransaction.java
+index 0af56b0..def4276 100644
+--- a/src/api-impl/android/app/FragmentTransaction.java
++++ b/src/api-impl/android/app/FragmentTransaction.java
+@@ -13,6 +13,7 @@ public class FragmentTransaction {
+ 		int cmd;
+ 		int containerViewId;
+ 		Fragment fragment;
++		String tag;
+ 	}
+ 
+ 	private final Activity activity;
+@@ -26,15 +27,21 @@ public class FragmentTransaction {
+ 		Op op = new Op();
+ 		op.cmd = OP_ADD;
+ 		op.fragment = fragment;
++		op.tag = tag;
+ 		ops.add(op);
+ 		return this;
+ 	}
+ 
+ 	public FragmentTransaction replace(int containerViewId, Fragment fragment) {
++		return replace(containerViewId, fragment, null);
++	}
++
++	public FragmentTransaction replace(int containerViewId, Fragment fragment, String tag) {
+ 		Op op = new Op();
+ 		op.cmd = OP_REPLACE;
+ 		op.containerViewId = containerViewId;
+ 		op.fragment = fragment;
++		op.tag = tag;
+ 		ops.add(op);
+ 		return this;
+ 	}
+@@ -43,9 +50,9 @@ public class FragmentTransaction {
+ 		for (Op op : ops) {
+ 			if (op.cmd == OP_REPLACE) {
+ 				removeFragmentsInContainer(op.containerViewId);
+-				addFragment(op.containerViewId, op.fragment);
++				addFragment(op.containerViewId, op.fragment, op.tag);
+ 			} else if (op.cmd == OP_ADD) {
+-				addFragment(op.containerViewId, op.fragment);
++				addFragment(op.containerViewId, op.fragment, op.tag);
+ 			}
+ 		}
+ 		ops.clear();
+@@ -66,9 +73,10 @@ public class FragmentTransaction {
+ 		}
+ 	}
+ 
+-	private void addFragment(int containerViewId, Fragment fragment) {
++	private void addFragment(int containerViewId, Fragment fragment, String tag) {
+ 		fragment.activity = activity;
+ 		fragment.containerViewId = containerViewId;
++		fragment.tag = tag;
+ 		if (!activity.fragments.contains(fragment))
+ 			activity.fragments.add(fragment);
+ 		fragment.onAttach(activity);
+@@ -80,6 +88,7 @@ public class FragmentTransaction {
+ 			container.addView(fragment.view);
+ 		}
+ 		fragment.onViewCreated(fragment.view, null);
+-		fragment.onActivityCreated(null);
++		if (activity.creationComplete)
++			fragment.onActivityCreated(null);
+ 	}
  }
 diff --git a/src/api-impl/android/app/backup/BackupManager.java b/src/api-impl/android/app/backup/BackupManager.java
 index b09d0d3..85c9ae3 100644
@@ -4116,8 +4402,40 @@ index 0000000..c4c177a
 +    private final T mLower;
 +    private final T mUpper;
 +};
+diff --git a/src/api-impl/android/view/InputDevice.java b/src/api-impl/android/view/InputDevice.java
+index 535d3b1..cbcec8b 100644
+--- a/src/api-impl/android/view/InputDevice.java
++++ b/src/api-impl/android/view/InputDevice.java
+@@ -1,5 +1,7 @@
+ package android.view;
+ 
++import android.os.Vibrator;
++
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+@@ -44,6 +46,19 @@ public class InputDevice {
+ 		return false;
+ 	}
+ 
++	/* never null: a device that can't vibrate gives a vibrator that says so */
++	public Vibrator getVibrator() {
++		return new Vibrator() {
++			@Override
++			public boolean hasVibrator() {
++				return false;
++			}
++
++			@Override
++			public void vibrate(long millis) {}
++		};
++	}
++
+ 	public int getSources() {
+ 		return 2 | 4098 /* SOURCE_CLASS_POINTER | SOURCE_TOUCHSCREEN */; // FIXME
+ 	}
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..11d6713 100644
+index 1c32191..eed2320 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
 @@ -961,6 +961,8 @@ public class View implements Drawable.Callback {
@@ -4301,7 +4619,19 @@ index 1c32191..11d6713 100644
  
  	public ViewOverlay getOverlay() {
  		return new ViewOverlay();
-@@ -2695,7 +2764,19 @@ public class View implements Drawable.Callback {
+@@ -2683,6 +2752,11 @@ public class View implements Drawable.Callback {
+ 
+ 	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
+ 
++	/* where each attribute came from is only recorded for debugging tools; AOSP never returns null here */
++	public Map<Integer, Integer> getAttributeSourceResourceMap() {
++		return new HashMap<>();
++	}
++
+ 	public final View requireViewById(int id) {
+ 		View view = findViewById(id);
+ 		if (view == null)
+@@ -2695,7 +2769,19 @@ public class View implements Drawable.Callback {
  
  	public void onWindowFocusChanged(boolean hasFocus) {}
  

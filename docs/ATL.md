@@ -111,8 +111,14 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - Without a sound card, an app's audio clock stood still and players hung or crashed.
 - Not fixed: ATL reports screen positions 20 px off, because it counts the window's invisible shadow (the test corrects for it).
 
+### Android version told to apps, and fragments (2026-12-24, x86_64 laptop)
+- **Every app is now told it runs on Android 10 (`--sdk-int=29`)**, the version our placeholders cover. ATL's own default is the oldest version the app supports, which hides newer pictures and layouts: Flower Finder's rose exists only for Android 7 and up. With three small fixes (Compose's attribute map, SDL's vibrator, the action bar object) all 8 ordinary baseline apps and 6 of 7 further samples draw this way. The seventh is the next point.
+- Gravity Defied crashes at random: 6 of 15 runs, against 0 of 9 on the build before. It builds its menus on a background thread, which Android allows and GTK does not (ATL now logs a warning). Not caused by a single change as far as we can tell; not fixed. A fix needs one lock around everything that touches GTK.
+- Fragment timing and tagged replacement, from the Codex and Grok sessions ([ATL-TAGGED-FRAGMENTS.md](ATL-TAGGED-FRAGMENTS.md), [ATL-VALIDATION.md](ATL-VALIDATION.md)), are in `omamobile-atl.patch`. Their probe passes on our build and the 11 checks still pass 11 of 11 with no new placeholders. Flower Finder no longer crashes.
+- The SDL2 sample needs a screen at least as wide as its window, and the tunnel sample needs a sound card. Their earlier "failures" on the test bench were the bench's.
+
 ### Filling gaps by tool
-ATL tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
+ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
 - `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).
 - `atl/fill/Fill.java`, run by `rebuild-patched.sh`, adds a placeholder for each of them. A placeholder does nothing, returns null or 0, and logs `ATL-FILL name` once, so `atl/why.sh` shows which gaps an app really reached. Those get a real implementation. A placeholder can hide a fault, so the log is part of any result.
 - Placeholders for permission and AppOps checks answer "denied" since 2026-12-23. Before that they returned 0, which Android reads as granted. Laptop, x86_64: 11 of 11 with the change. YouTube reached one of them, `AppOpsManager.checkOpNoThrow`.

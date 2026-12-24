@@ -1,0 +1,7 @@
+# Private local validation image. Never push this derivative.
+FROM atl-test-patched
+USER root
+RUN rm -f /etc/sudoers.d/b /usr/bin/sudo /usr/bin/sudoedit /usr/bin/su /usr/bin/pkexec
+COPY api-impl.jar /usr/lib/java/dex/android_translation_layer/api-impl.jar
+USER 1000:1000
+ENV HOME=/home/b

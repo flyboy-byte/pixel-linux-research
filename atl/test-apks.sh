@@ -6,6 +6,7 @@
 #        then clicks it (seen texts: OUTDIR/*/labels; d:,,2 logs the whole view tree; ATL counts the 20 px window shadow in positions, so that is taken off). s:BYTES,,MAX waits until the picture is that big: a drawn screen
 #        KEEP_DATA=1 keeps the app's data folder
 #        SCREEN="1080x2400 scale 3" sets another screen; RESIZE="44 88" shrinks the window by so many px just after it opens
+#        ATL_ARGS= options for ATL; default --sdk-int=29 (Android 10, what our placeholders cover). Empty: the oldest version the app supports
 # up = still running at the screenshot. Colours in the screenshot: 1 or 2 means a blank window. Look at the pictures too.
 set -u
 here=$(cd "$(dirname "$0")" && pwd); out=$(realpath -m "$1"); shift; mkdir -p "$out" "$here/results/cache${IMAGE#atl-test}"
@@ -16,7 +17,7 @@ one() {
   # GMS=microg.apk: install it as Play Services for this run
   [[ -n ${GMS:-} ]] && { mkdir -p "$d/data/_installed_apks_"; cp "$GMS" "$d/data/_installed_apks_/com.google.android.gms.apk"; mkdir -p "$d/data/com.google.android.gms_/lib"; unzip -qoj "$GMS" "lib/$ABI/*" -d "$d/data/com.google.android.gms_/lib"; chmod -R a+rwX "$d/data"; }
   docker run --rm --init --network ${NET:-none} --memory 2g $CPULIMIT --device /dev/dri --group-add "$RGID" \
-    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS:-}" -e N="$n" \
+    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS---sdk-int=29}" -e N="$n" \
     -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
     bash -c 'mkdir -p -m 700 $XDG_RUNTIME_DIR; echo "output HEADLESS-1 resolution ${SCREEN:-540x1100}
 default_border none" > /tmp/c

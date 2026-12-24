@@ -1,0 +1,40 @@
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index f1a386e..2b1ef39 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -53,6 +53,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	private boolean paused = false;
+ 	private CharSequence title = null;
+ 	List<Fragment> fragments = new ArrayList<>();
++	boolean creationComplete;
+ 	boolean destroyed = false;
+ 	private boolean finishing = false;
+ 
+@@ -623,6 +624,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	/* called from native code around the lifecycle methods, like the ones in AOSP's Activity */
+ 	@Export
+ 	private void dispatchActivityPostCreated() {
++		// During onCreate the host may still be restoring its saved state.
++		// Fragments added by a callback below are notified by the transaction.
++		creationComplete = true;
++		for (Fragment fragment : new ArrayList<>(fragments)) {
++			if (fragments.contains(fragment))
++				fragment.onActivityCreated(null);
++		}
++
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityPostCreated(this, null);
+ 	}
+diff --git a/src/api-impl/android/app/FragmentTransaction.java b/src/api-impl/android/app/FragmentTransaction.java
+index 0af56b0..25ab408 100644
+--- a/src/api-impl/android/app/FragmentTransaction.java
++++ b/src/api-impl/android/app/FragmentTransaction.java
+@@ -80,6 +80,7 @@ public class FragmentTransaction {
+ 			container.addView(fragment.view);
+ 		}
+ 		fragment.onViewCreated(fragment.view, null);
+-		fragment.onActivityCreated(null);
++		if (activity.creationComplete)
++			fragment.onActivityCreated(null);
+ 	}
+ }

@@ -1,0 +1,91 @@
+--- a/src/api-impl/android/app/Fragment.java
++++ b/src/api-impl/android/app/Fragment.java
+@@ -11,6 +11,7 @@
+ 	Activity activity;
+ 	View view;
+ 	int containerViewId;
++	String tag;
+ 
+ 	public static Fragment instantiate(Context context, String fname, Bundle args) {
+ 		try {
+@@ -64,4 +65,8 @@
+ 	public Activity getActivity() {
+ 		return activity;
+ 	}
++
++	public String getTag() {
++		return tag;
++	}
+ }
+--- a/src/api-impl/android/app/FragmentManager.java
++++ b/src/api-impl/android/app/FragmentManager.java
+@@ -9,6 +9,13 @@
+ 	}
+ 
+ 	public Fragment findFragmentByTag(String tag) {
++		if (tag == null)
++			return null;
++		for (int i = activity.fragments.size() - 1; i >= 0; i--) {
++			Fragment fragment = activity.fragments.get(i);
++			if (tag.equals(fragment.tag))
++				return fragment;
++		}
+ 		return null;
+ 	}
+ 
+--- a/src/api-impl/android/app/FragmentTransaction.java
++++ b/src/api-impl/android/app/FragmentTransaction.java
+@@ -13,6 +13,7 @@
+ 		int cmd;
+ 		int containerViewId;
+ 		Fragment fragment;
++		String tag;
+ 	}
+ 
+ 	private final Activity activity;
+@@ -26,15 +27,21 @@
+ 		Op op = new Op();
+ 		op.cmd = OP_ADD;
+ 		op.fragment = fragment;
++		op.tag = tag;
+ 		ops.add(op);
+ 		return this;
+ 	}
+ 
+ 	public FragmentTransaction replace(int containerViewId, Fragment fragment) {
++		return replace(containerViewId, fragment, null);
++	}
++
++	public FragmentTransaction replace(int containerViewId, Fragment fragment, String tag) {
+ 		Op op = new Op();
+ 		op.cmd = OP_REPLACE;
+ 		op.containerViewId = containerViewId;
+ 		op.fragment = fragment;
++		op.tag = tag;
+ 		ops.add(op);
+ 		return this;
+ 	}
+@@ -43,9 +50,9 @@
+ 		for (Op op : ops) {
+ 			if (op.cmd == OP_REPLACE) {
+ 				removeFragmentsInContainer(op.containerViewId);
+-				addFragment(op.containerViewId, op.fragment);
++				addFragment(op.containerViewId, op.fragment, op.tag);
+ 			} else if (op.cmd == OP_ADD) {
+-				addFragment(op.containerViewId, op.fragment);
++				addFragment(op.containerViewId, op.fragment, op.tag);
+ 			}
+ 		}
+ 		ops.clear();
+@@ -66,9 +73,10 @@
+ 		}
+ 	}
+ 
+-	private void addFragment(int containerViewId, Fragment fragment) {
++	private void addFragment(int containerViewId, Fragment fragment, String tag) {
+ 		fragment.activity = activity;
+ 		fragment.containerViewId = containerViewId;
++		fragment.tag = tag;
+ 		if (!activity.fragments.contains(fragment))
+ 			activity.fragments.add(fragment);
+ 		fragment.onAttach(activity);
