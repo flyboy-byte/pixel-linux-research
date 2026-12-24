@@ -27,12 +27,34 @@ Upstream moved to `github.com/omamobile/` (was `derekross/`).
 |---|---|---|---|---|
 | B1 | Reconnect | `phone test wifi reconnect 20` | 20 of 20, no new driver errors | **PASS on set 20, 2026-12-23**: 20 of 20, back online in 0 to 5 s, 0 new driver errors |
 | B2 | Repeated cold starts | `phone test wifi boots 10` | 10 of 10 | **PASS on set 20, 2026-12-23**: 10 of 10, kernel `7.3.0-rc6-omamobile-push1-g2b4ead647c76` |
-| B3 | Sustained traffic with Bluetooth on | `phone test wifi traffic 30` | every download complete, no errors | running on set 20, 2026-12-23 15:27. The first try stopped counting at 182 of 182: the public server refused more (429), so the laptop now serves the data |
-| B4 | Suspend and resume | `phone test sleep 50 60`, then `phone test sleep result` | 50 of 50. Another 7a saw 3 resets in a few dozen sleeps (js-surya, #36) | 13 of 13 on 2026-12-17 |
+| B3 | Sustained traffic with Bluetooth on | `phone test wifi traffic 30` | every download complete, no errors | **PASS on set 20, 2026-12-23**: 30 min from the laptop, 373 of 373 downloads, 0 new driver errors, 12 to 125 Mbit/s |
+| B4 | Suspend and resume | `phone test sleep 50 60`, then `phone test sleep result` | 50 of 50. Another 7a saw 3 resets in a few dozen sleeps (js-surya, #36) | **PASS 2026-12-23** with the patched drivers (S4) |
 | B5 | Sleep on battery, cable out | needs a person | no reset | not run |
 | B6 | Bluetooth audio while Wi-Fi transfers | needs earbuds | no dropouts | not run |
 
 Run B1 to B4 on set 20 first (the working stack), then on set 25. Post results with `uname -r` and package versions.
+
+### B4: why a wake can kill the phone, and the fix (2026-12-23)
+What js-surya's report (#36) and the source of our running kernel say:
+- In sleep, ath11k switches the Wi-Fi chip off; on wake it loads the firmware again. If that load fails, `ath11k_core_resume_default()` still waits up to 20 s for a restart that cannot come, and it never tries again. On js-surya's phone the last kernel line is in that wait, then a watchdog reset.
+- On our phone nothing uses the hardware watchdog, so a real hang would stay dark until someone holds the buttons.
+
+| # | Step | Done when | State |
+|---|---|---|---|
+| S1 | Turn on the hardware watchdog (systemd) and prove it brings a hung phone back to Linux | one forced hang, back by itself | **DONE 2026-12-23**: watchdog left unfed, phone back by itself in 65 s. `RuntimeWatchdogSec=30` is now on |
+| S2 | Driver fix: power-cycle the chip and retry, 3 tries in all; if it still fails, don't wait | branch `lynx-ath11k-resume` (mhi and ath11k, 10 files) | **Running on the 7a** since 2026-12-23 (includes a test-only fail switch, off by default) |
+| S3 | Force the failure once, then three times in one wake | once: Wi-Fi back; three times: phone awake, Wi-Fi off, no hang | **PASS 2026-12-23**: one forced failure, Wi-Fi back after 4 s; three, phone woke with Wi-Fi off and did not hang |
+| S4 | The sleep test, 50 of 60 s, crash log kept | 50 of 50 | **PASS 2026-12-23**: 50 of 50 on the cable, set 20 + patched drivers, 0 real failed starts, so the fix was not exercised by a natural failure |
+| S5 | Send the fix to linux-omamobile, tell js-surya | Logan's sign-off | |
+
+Both drivers are modules, so `scripts/wifi-drivers` swaps them without flashing.
+
+### After sleep works, in this order
+1. A1 (#254 test) and A2 (board node): first the promised report, then our PR.
+2. A3, the memory limit: talk to the maintainer before any code.
+3. Range and roaming: signal and speed in other rooms, 2.4 and 5 GHz, router restart, airplane mode, wrong password. Nothing measured yet.
+4. Power: what Wi-Fi costs idle, with power save on and off.
+5. A4: Wi-Fi in the 7a package, online after a plain install.
 
 ## Track C: stay current without breaking the phone
 | # | Item | Now → upstream (2026-12-23) | Note |
