@@ -13655,6 +13655,175 @@ index 5a2ae98..5fcdf5f 100644
 +		super(context, attributeSet, defStyleAttr, defStyleRes);
 +	}
  }
+diff --git a/src/api-impl/android/widget/Checkable.java b/src/api-impl/android/widget/Checkable.java
+index 34412fb..764bc1c 100644
+--- a/src/api-impl/android/widget/Checkable.java
++++ b/src/api-impl/android/widget/Checkable.java
+@@ -5,4 +5,6 @@ public interface Checkable {
+ 	public void setChecked(boolean checked);
+ 
+ 	public boolean isChecked();
++
++	void toggle();
+ }
+diff --git a/src/api-impl/android/widget/CheckedTextView.java b/src/api-impl/android/widget/CheckedTextView.java
+index 6c21f5c..174eebc 100644
+--- a/src/api-impl/android/widget/CheckedTextView.java
++++ b/src/api-impl/android/widget/CheckedTextView.java
+@@ -1,24 +1,146 @@
+ package android.widget;
+ 
+ import android.content.Context;
++import android.content.res.ColorStateList;
++import android.content.res.TypedArray;
++import android.graphics.PorterDuff;
+ import android.graphics.drawable.Drawable;
+ import android.util.AttributeSet;
++import com.android.internal.R;
+ 
+-public class CheckedTextView extends TextView {
++/** Text with a mark after it. A list with a choice mode ticks its rows through {@link Checkable}. */
++public class CheckedTextView extends TextView implements Checkable {
++	// no initializers: the constructors of the parents call into here
++	private boolean checked;
++	private Drawable checkMark;
++	private ColorStateList checkMarkTintList;
++	private PorterDuff.Mode checkMarkTintMode;
++
++	private static final int[] CHECKED_STATE_SET = {R.attr.state_checked};
+ 
+ 	public CheckedTextView(Context context) {
+-		super(context);
++		this(context, null);
++	}
++
++	public CheckedTextView(Context context, AttributeSet attrs) {
++		this(context, attrs, R.attr.checkedTextViewStyle);
++	}
++
++	public CheckedTextView(Context context, AttributeSet attrs, int defStyleAttr) {
++		this(context, attrs, defStyleAttr, 0);
+ 	}
+ 
+-	public CheckedTextView(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++	public CheckedTextView(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
++		super(context, attrs, defStyleAttr, defStyleRes);
++		TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.CheckedTextView, defStyleAttr, defStyleRes);
++		if (a.hasValue(R.styleable.CheckedTextView_checkMarkTint))
++			setCheckMarkTintList(a.getColorStateList(R.styleable.CheckedTextView_checkMarkTint));
++		if (a.hasValue(R.styleable.CheckedTextView_checkMarkTintMode))
++			setCheckMarkTintMode(Drawable.parseTintMode(a.getInt(R.styleable.CheckedTextView_checkMarkTintMode, -1), null));
++		Drawable drawable = a.getDrawable(R.styleable.CheckedTextView_checkMark);
++		if (drawable != null)
++			setCheckMarkDrawable(drawable);
++		setChecked(a.getBoolean(R.styleable.CheckedTextView_checked, false));
++		a.recycle();
+ 	}
+ 
+-	public void setChecked(boolean checked) {}
++	@Override
++	public void toggle() {
++		setChecked(!checked);
++	}
+ 
+-	public void setCheckMarkDrawable(Drawable d) {}
++	@Override
++	public boolean isChecked() {
++		return checked;
++	}
++
++	@Override
++	public void setChecked(boolean checked) {
++		if (this.checked == checked)
++			return;
++		this.checked = checked;
++		refreshDrawableState();
++	}
++
++	public void setCheckMarkDrawable(int resId) {
++		setCheckMarkDrawable(resId != 0 ? getContext().getDrawable(resId) : null);
++	}
++
++	public void setCheckMarkDrawable(Drawable drawable) {
++		if (checkMark == drawable)
++			return;
++		if (checkMark != null)
++			checkMark.setCallback(null);
++		checkMark = drawable;
++		if (drawable != null) {
++			drawable.setCallback(this);
++			drawable.setBounds(0, 0, drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight());
++			applyTint();
++		}
++		Drawable[] others = getCompoundDrawables();
++		setCompoundDrawables(others[0], others[1], checkMark, others[3]);
++		requestLayout();
++	}
+ 
+ 	public Drawable getCheckMarkDrawable() {
+-		return null;
++		return checkMark;
++	}
++
++	private void applyTint() {
++		if (checkMark == null)
++			return;
++		if (checkMarkTintList != null || checkMarkTintMode != null) {
++			checkMark = checkMark.mutate();
++			if (checkMarkTintList != null)
++				checkMark.setTintList(checkMarkTintList);
++			if (checkMarkTintMode != null)
++				checkMark.setTintMode(checkMarkTintMode);
++		}
++		if (checkMark.isStateful())
++			checkMark.setState(getDrawableState());
++	}
++
++	public void setCheckMarkTintList(ColorStateList tint) {
++		checkMarkTintList = tint;
++		applyTint();
++		invalidate();
++	}
++
++	public ColorStateList getCheckMarkTintList() {
++		return checkMarkTintList;
++	}
++
++	public void setCheckMarkTintMode(PorterDuff.Mode tintMode) {
++		checkMarkTintMode = tintMode;
++		applyTint();
++		invalidate();
++	}
++
++	public PorterDuff.Mode getCheckMarkTintMode() {
++		return checkMarkTintMode;
++	}
++
++	@Override
++	protected int[] onCreateDrawableState(int extraSpace) {
++		int[] drawableState = super.onCreateDrawableState(extraSpace + 1);
++		if (checked)
++			mergeDrawableStates(drawableState, CHECKED_STATE_SET);
++		return drawableState;
++	}
++
++	@Override
++	protected void drawableStateChanged() {
++		super.drawableStateChanged();
++		if (checkMark != null && checkMark.isStateful() && checkMark.setState(getDrawableState())) {
++			invalidateDrawable(checkMark);
++			invalidate();
++		}
++	}
++
++	@Override
++	public void jumpDrawablesToCurrentState() {
++		super.jumpDrawablesToCurrentState();
++		if (checkMark != null)
++			checkMark.jumpToCurrentState();
+ 	}
+ }
 diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
 index 63f22ec..9e7f2e4 100644
 --- a/src/api-impl/android/widget/CompoundButton.java

@@ -50,7 +50,9 @@ public class MainActivity extends Activity {
 		list = new ListView(this);
 		String[] items = new String[50];
 		for (int i = 0; i < 50; i++) items[i] = "item " + i;
-		list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items));
+		list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_multiple_choice, items));
+		list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+		list.setItemChecked(21, true);
 		page.addView(verdict);
 		page.addView(live);
 		page.addView(across);
@@ -91,6 +93,8 @@ public class MainActivity extends Activity {
 			check("scrolls back by 50", Math.abs(down.getScrollY() - (end - 50)) <= 1);
 			check("sideways", across.getScrollX() == 80 && across.canScrollHorizontally(-1));
 			check("list can go up", list.canScrollVertically(-1) && list.canScrollVertically(1));
+			View row = list.getChildAt(21 - list.getFirstVisiblePosition()), other = list.getChildAt(22 - list.getFirstVisiblePosition());
+			check("ticked row", row instanceof Checkable && ((Checkable)row).isChecked() && !((Checkable)other).isChecked());
 			check("a text can't scroll", !verdict.canScrollVertically(1) && !verdict.canScrollVertically(-1));
 			verdict.setText(bad.length() == 0 ? "SCROLL PASS " + good : "SCROLL FAIL:" + bad);
 			Log.i("HEARD", verdict.getText().toString());
