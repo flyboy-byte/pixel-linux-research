@@ -122,7 +122,7 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - **Correction:** the three YouTube checks in that run were *not* in Android 10 mode. They set their own options, which replaced the new default. The other eight were. `atl/baseline.sh` now passes `--sdk-int=29` to YouTube too.
 - The on-screen version (`atl-open`) uses that build. NewPipe opens in its own window with its live list and real thumbnails, which were missing before.
 
-### Eight drawing faults fixed (2026-12-24, x86_64 laptop only so far)
+### Nine drawing faults fixed (2026-12-24, x86_64 laptop only so far)
 YouTube's video page had no title, no button labels, cut-off icons and a cut-off like counter. Each had its own cause in ATL, and none is special to YouTube:
 
 | What was seen | Cause | Fix |
@@ -133,10 +133,22 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Digits cut off at the right | labels draw equal-width digits, but text was measured without them | measure with the same setting |
 | The thumbs-up icon (a Lottie animation) shows only a corner | `PathMeasure` was empty, so everything that moves along a path sat at 0,0 | measure with GSK, contour by contour |
 | DragTree's buttons show boxes with numbers instead of icons, and its bold text is thin | `Typeface` answered every request for a font file with the default font | load the file with fontconfig and give its family to `Paint` (plain `TextView`s still ignore it) |
+| YouTube's search text and filter buttons sit at the top of their boxes; DragTree's STAGE label is not centred | `TextView` ignored gravity and text alignment | pass both to the label |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
 Result: **11 of 11 on the laptop, all in Android 10 mode**, one run, pictures looked at. The font and the digits hid each other: with the font fixed, DragTree's "5.000s" was cut until digits were measured properly, and the checks did not notice. Look at the pictures, not only at PASS.
+### NewPipe quit at start 1 time in 6: secure connections (fixed 2026-12-24)
+
+MEASURED on the laptop, both builds side by side, 60 starts each: **10 failures before, 0 after.** Most were a clean exit after NewPipe's own error report, some were heap corruption (`double free or corruption`) on a download thread. Older than our changes: builds from before them do it too. It needs several connections to one server, so other apps can hit it.
+
+The cause is in ART's copy of wolfssljni (`external/wolfssljni`), read in the source and matching the logs:
+- **Freed memory reused.** On close it keeps wolfSSL's bare session pointer, then frees the connection and the session with it. The next connection to that host resumes from the freed pointer.
+- **One session object for several connections.** A second connection to a host re-points the first one's `SSLSession` at itself. When it closes, the first reports no certificates (`Object has been freed`), and okhttp fails on the null.
+- **Getters without the lock** that `freeSSL()` takes.
+
+The fix (`atl/patches/art-wolfssl-sessions.patch`, built by `atl/rebuild-wolfssl.sh`): copy a session when saving and again when resuming, give each connection its own object, lock the getters. wolfSSL's own project also copies sessions now; ATL carries an older version. Not on the phone yet, not sent to ATL.
+
 Left: the download arrows in the search list are a placeholder picture, and NewPipe's start-up notice opens beside the app. ATL's newest source (`2db8158`) still has the matrix, drawing order, label size and path faults.
 
 **On the phone (2026-12-24, all but the font files):** 10 of 11 in one run with two apps at a time; YouTube's video had not opened, and passed when run alone (moving picture, sound). NewPipe and DragTree, opened on the phone's own screen, draw at the right size with NewPipe's icons right.

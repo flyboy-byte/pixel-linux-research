@@ -17,6 +17,8 @@ if [ "${FILL:=29}" != 0 ]; then
   "$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/d8" --min-api 29 --lib "$p/android.jar" --output "$w/api-impl.jar" "$w/filled.jar" 2>"$w/d8.log" || { tail -5 "$w/d8.log"; exit 1; }
   cp "$w/api-impl.jar" "$src/build/inst/usr/lib/java/dex/android_translation_layer/api-impl.jar"
 fi
+# our wolfSSL fix, when rebuild-wolfssl.sh has built it
+if [ -d "$src/wolf-out/usr" ]; then cp -R "$src/wolf-out/usr" "$src/build/inst/"; fi
 old=$(docker images -q atl-test-patched)
 printf 'FROM atl-test\nCOPY usr /usr\n' | docker build -q -t atl-test-patched -f - "$src/build/inst"
 # the image this one replaces (7 GB listed, little of it its own)
