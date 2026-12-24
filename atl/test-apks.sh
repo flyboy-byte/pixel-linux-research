@@ -16,7 +16,7 @@ one() {
   # GMS=microg.apk: install it as Play Services for this run
   [[ -n ${GMS:-} ]] && { mkdir -p "$d/data/_installed_apks_"; cp "$GMS" "$d/data/_installed_apks_/com.google.android.gms.apk"; mkdir -p "$d/data/com.google.android.gms_/lib"; unzip -qoj "$GMS" "lib/$ABI/*" -d "$d/data/com.google.android.gms_/lib"; chmod -R a+rwX "$d/data"; }
   docker run --rm --init --network ${NET:-none} --memory 2g $CPULIMIT --device /dev/dri --group-add "$RGID" \
-    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS:-}" -e N="$n" \
+    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS:-}" -e N="$n" \
     -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
     bash -c 'mkdir -p -m 700 $XDG_RUNTIME_DIR; echo "output HEADLESS-1 resolution ${SCREEN:-540x1100}
 default_border none" > /tmp/c

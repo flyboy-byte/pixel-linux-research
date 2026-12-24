@@ -39,9 +39,13 @@ DragTree in an ordinary window on Omamobile's desktop, opened as the normal user
 | Touch and swipe, sent by a virtual touchscreen (`atl/phone/finger.py`): STAGE, countdown, green light | a person's finger, a real launch with the motion sensor |
 | Two-player button opens its page | sound, the on-screen keyboard, sleep and wake, NewPipe and YouTube on this screen |
 
-**Used by hand the same evening** (Logan): it works, "slightly laggy". A 0.619 s run and a changed setting were still there after a restart of the app. NewPipe opens full width and loads its live list; thumbnails stay grey.
+**Used by hand the same evening** (Logan): it works, "slightly laggy". A 0.619 s run and a changed setting were still there after a restart of the app. NewPipe opens full width, loads its live list and played a live video full screen by hand, without sound.
 
 **The lag had a cause: software drawing.** Plain Arch Linux ARM's Mesa 26.3.3 can't drive this phone's Mali-G710 ("failed to create dri2 screen") and falls back to `llvmpipe`. Omamobile's patched Mesa (1:26.2.4-1.4) can, so `/home/atl-app-root` now holds the phone's own Mesa files and the app draws on the GPU. The 11 of 11 above ran in images with the plain Mesa, so with software drawing. A package that uses the phone's own libraries would not have this problem. Processor time for the same three swipes, two rounds each: 14.4 and 11.9 s with software drawing, 4.2 and 3.8 s on the GPU. Idle for 4 s: 1.0 s against 0.4 s, so an open app still does work when nothing moves.
+
+**NewPipe, two gaps in our sandbox, not in ATL (2026-12-23):**
+- **No sound:** ATL opens ALSA's `default` device and the sandbox had none. `/home/atl-app-root/etc/asound.conf` now points it at PulseAudio (`pcm.!default { type pulse }`, the same for `ctl`). One second of silence opens and plays from inside the sandbox; nobody has heard NewPipe through it yet.
+- **Grey thumbnails:** ATL asks GLib whether the network is up. In the sandbox GLib picks its systemd backend, which starts at "no", so the image library (Coil) never asked the server. `GIO_USE_NETWORK_MONITOR=netlink` in `atl-open` and `test-apks.sh` fixes it. Laptop: 1 thumbnail after 18 s, every visible one after 40 s. Not seen on the 7a yet.
 
 **Lag that is left (parked 2026-12-23, Logan: not worth long work now).** On the GPU, scrolling DragTree still takes 4.1 s of ATL's main thread for three swipes; many frames take 33 to 66 ms where 17 is smooth, and the GPU stays at its lowest clock when read right after. So the time goes into ATL laying out and drawing its views in one thread. Tried: redrawing only the parent of a moved view, no gain (4.2 and 3.7 s), reverted. Next idea: profile that thread with `perf` (not installed on the phone).
 
