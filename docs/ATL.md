@@ -42,7 +42,7 @@ DragTree in an ordinary window on Omamobile's desktop, opened as the normal user
 | Two-player button opens its page | sound, the on-screen keyboard, sleep and wake, NewPipe and YouTube on this screen |
 
 **2026-12-24, with every fix below installed** (touches from the virtual touchscreen, sound muted):
-- **The official YouTube app** opens from its icon in 4 s, three starts out of three. Search with the on-screen keyboard, live results, a video that plays with its sound stream running. Icons are soft: ATL picks pictures for density 1 and the screen has 3.
+- **The official YouTube app** opens from its icon in 4 s, three starts out of three. Search with the on-screen keyboard, live results, a video that plays with its sound stream running.
 - **NewPipe:** its start-up notice fits and closes, a live video fills the screen, its page scrolls.
 - **Widgets test app:** slider by dragging, half a star by tapping, menu, both choice dialogs. **Fields test app:** 10 of 10, and the page makes room for the keyboard.
 - **DragTree:** scrolls, its history survived the update.
@@ -187,6 +187,7 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | In a dialog's list only the text can be tapped, not the row | the list was measured once without a width and never again with the real one | measured again |
 | A dialog is wider than the phone, its OK button off the screen (NewPipe's notice) | shown before the window has a size, so ATL guessed a wide one and never looked again | placed again whenever the window's size changes; buttons that don't fit in a row are below each other; long messages scroll |
 | Button text runs out of a narrow button | the label could not wrap | it wraps |
+| Icons are blurry on a dense screen, and some are too large | the resource lookup never reported a picture's density, so every picture counted as density 1 and the coarsest was taken; vector drawings were painted at density 1 | the density is reported and used: right size, the sharpest version for the monitor's scale, vectors at the screen's resolution |
 | YouTube crashes at its second start | `getSystemService("netstats")` gave null | the service exists and has counted nothing |
 | `onCreate()` of a dialog runs each time it is shown | called from `show()` | once |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |

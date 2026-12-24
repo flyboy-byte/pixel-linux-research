@@ -55,6 +55,18 @@ index c68eead..e918c6b 100644
                                          ],
                                          link_args: [
                                          	'-rdynamic'
+diff --git a/src/api-impl-jni/android_content_res_AssetManager.c b/src/api-impl-jni/android_content_res_AssetManager.c
+index 53c5dcf..d29bafb 100644
+--- a/src/api-impl-jni/android_content_res_AssetManager.c
++++ b/src/api-impl-jni/android_content_res_AssetManager.c
+@@ -194,6 +194,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadResourceValue(J
+ 		_SET_INT_FIELD(outValue, "data", value.data);
+ 		_SET_INT_FIELD(outValue, "resourceId", resId);
+ 		_SET_INT_FIELD(outValue, "assetCookie", JAVA_COOKIE(cookie));
++		_SET_INT_FIELD(outValue, "density", outConfig.density);
+ 		if (value.dataType == TYPE_STRING) {
+ 			const struct ResStringPool *string_pool = AssetManager_getStringPoolForCookie(asset_manager, cookie);
+ 			size_t len;
 diff --git a/src/api-impl-jni/android_view_Window.c b/src/api-impl-jni/android_view_Window.c
 index 427cede..6933e7e 100644
 --- a/src/api-impl-jni/android_view_Window.c
@@ -972,6 +984,25 @@ index 0000000..7f86fba
 +}
 +#endif
 +#endif
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h b/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h
+index 3004ae5..54ab42c 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h
+@@ -15,6 +15,14 @@ extern "C" {
+ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_Drawable_native_1paintable_1from_1path
+   (JNIEnv *, jclass, jstring);
+ 
++/*
++ * Class:     android_graphics_drawable_Drawable
++ * Method:    native_screen_scale
++ * Signature: ()F
++ */
++JNIEXPORT jfloat JNICALL Java_android_graphics_drawable_Drawable_native_1screen_1scale
++  (JNIEnv *, jclass);
++
+ /*
+  * Class:     android_graphics_drawable_Drawable
+  * Method:    native_constructor
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h b/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
 index d82ca88..959e75b 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
@@ -3189,10 +3220,33 @@ index 0000000..e454c5e
 +	return result;
 +}
 diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
-index ff85b00..a0e8c42 100644
+index ff85b00..b7a5ddd 100644
 --- a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
 +++ b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
-@@ -24,7 +24,7 @@ static void java_paintable_snapshot(GdkPaintable *gdk_paintable, GdkSnapshot *sn
+@@ -12,6 +12,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_Drawable_native_1paintabl
+ 	return _INTPTR(texture);
+ }
+ 
++/* the largest of the monitors', the window may move */
++JNIEXPORT jfloat JNICALL Java_android_graphics_drawable_Drawable_native_1screen_1scale(JNIEnv *env, jclass class)
++{
++	static double scale = 0;
++	if (scale == 0) {
++		GListModel *monitors = gdk_display_get_monitors(gdk_display_get_default());
++		scale = 1;
++		for (guint i = 0; i < g_list_model_get_n_items(monitors); i++) {
++			GdkMonitor *monitor = g_list_model_get_item(monitors, i);
++			scale = MAX(scale, gdk_monitor_get_scale(monitor));
++			g_object_unref(monitor);
++		}
++	}
++	return scale;
++}
++
+ struct _JavaPaintable {
+ 	GObject parent_instance;
+ 	jobject drawable;
+@@ -24,7 +40,7 @@ static void java_paintable_snapshot(GdkPaintable *gdk_paintable, GdkSnapshot *sn
  	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
  	jobject canvas = J_new__GskCanvas(env, _INTPTR(snapshot));
  	J__Drawable__setBounds(env, paintable->drawable, 0, 0, (int)width, (int)height);
@@ -7239,7 +7293,7 @@ index 257bef6..0c7aa1a 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
-index 0f7091f..9d44e25 100644
+index 0f7091f..fdd264e 100644
 --- a/src/api-impl/android/content/res/Resources.java
 +++ b/src/api-impl/android/content/res/Resources.java
 @@ -1263,6 +1263,7 @@ public class Resources {
@@ -7266,7 +7320,28 @@ index 0f7091f..9d44e25 100644
  		}
  
  		@Override
-@@ -2220,7 +2223,8 @@ public class Resources {
+@@ -2197,6 +2200,20 @@ public class Resources {
+ 
+ 				} else {
+ 					Trace.traceBegin(Trace.TRACE_TAG_RESOURCES, file);
++					int pictureDensity = Drawable.atlPictureDensity();
++					if (id != 0 && !file.endsWith(".9.png") && value.density != TypedValue.DENSITY_NONE && value.density < pictureDensity) {
++						try { // there may be a sharper one
++							TypedValue sharper = new TypedValue();
++							getValueForDensity(id, pictureDensity, sharper, true);
++							if (sharper.string != null && sharper.density > value.density && sharper.density != TypedValue.DENSITY_NONE
++							    && !sharper.string.toString().endsWith(".xml") && !sharper.string.toString().endsWith(".9.png")) {
++								value = sharper;
++								file = value.string.toString();
++							}
++						} catch (NotFoundException e) {
++							// what we have is fine
++						}
++					}
+ 					try {
+ 						InputStream is = mAssets.openNonAsset(
+ 						    value.assetCookie, file, AssetManager.ACCESS_STREAMING);
+@@ -2220,7 +2237,8 @@ public class Resources {
  		if (dr != null) {
  			dr.setChangingConfigurations(value.changingConfigurations);
  			Drawable.ConstantState cs = dr.getConstantState();
@@ -7313,6 +7388,26 @@ index 0000000..1f77d00
 +        super(message);
 +    }
 +}
+diff --git a/src/api-impl/android/graphics/BitmapFactory.java b/src/api-impl/android/graphics/BitmapFactory.java
+index ca354ae..756df8c 100644
+--- a/src/api-impl/android/graphics/BitmapFactory.java
++++ b/src/api-impl/android/graphics/BitmapFactory.java
+@@ -446,7 +446,14 @@ public class BitmapFactory {
+ 	 *         size be returned (in opts.outWidth and opts.outHeight)
+ 	 */
+ 	public static Bitmap decodeResource(Resources res, int id, Options opts) throws NotFoundException {
+-		Bitmap bitmap = decodeStreamInternal(res.openRawResource(id), null, opts);
++		TypedValue value = new TypedValue();
++		Bitmap bitmap = decodeStreamInternal(res.openRawResource(id, value), null, opts);
++		int density = value.density == TypedValue.DENSITY_DEFAULT ? DisplayMetrics.DENSITY_DEFAULT : value.density;
++		int target = res.getDisplayMetrics().densityDpi;
++		if (bitmap != null && density != TypedValue.DENSITY_NONE && density != target && (opts == null || (opts.inScaled && opts.inBitmap == null && opts.inDensity == 0))) {
++			float scale = (float)target / density;
++			bitmap = Bitmap.createScaledBitmap(bitmap, Math.max(1, (int)(bitmap.getWidth() * scale + 0.5f)), Math.max(1, (int)(bitmap.getHeight() * scale + 0.5f)), true);
++		}
+ 		if (bitmap == null && opts != null && opts.inBitmap != null) {
+ 			throw new IllegalArgumentException("Problem decoding into existing bitmap");
+ 		}
 diff --git a/src/api-impl/android/graphics/BitmapShader.java b/src/api-impl/android/graphics/BitmapShader.java
 index 79192ce..838223c 100644
 --- a/src/api-impl/android/graphics/BitmapShader.java
@@ -8132,7 +8227,7 @@ index 462f767..f0b6bbb 100644
 +	private static native String native_load_font(String path, int[] info);
  }
 diff --git a/src/api-impl/android/graphics/drawable/BitmapDrawable.java b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
-index 50fd3f1..b80996a 100644
+index 50fd3f1..63579b1 100644
 --- a/src/api-impl/android/graphics/drawable/BitmapDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
 @@ -1,16 +1,21 @@
@@ -8157,9 +8252,59 @@ index 50fd3f1..b80996a 100644
  import com.android.internal.R;
  import java.io.IOException;
  import java.io.InputStream;
-@@ -59,10 +64,79 @@ public class BitmapDrawable extends Drawable {
- 			if (dr != null)
+@@ -20,6 +25,25 @@ import org.xmlpull.v1.XmlPullParserException;
+ public class BitmapDrawable extends Drawable {
+ 
+ 	private Bitmap bitmap;
++	/** the size on the screen, if the picture was made for another density. 0: that of the bitmap */
++	private int width;
++	private int height;
++
++	/** a picture from the resources. It stays as sharp as it is, but takes the room that Android would give it */
++	static BitmapDrawable forDensity(Bitmap bitmap, float scale) {
++		BitmapDrawable drawable = new BitmapDrawable(bitmap);
++		drawable.setSize(Math.max(1, (int)(bitmap.getWidth() * scale + 0.5f)), Math.max(1, (int)(bitmap.getHeight() * scale + 0.5f)));
++		return drawable;
++	}
++
++	private void setSize(int width, int height) {
++		if (bitmap == null || width == 0 || (width == bitmap.getWidth() && height == bitmap.getHeight()))
++			return;
++		this.width = width;
++		this.height = height;
++		drawnByJava = true; // the texture would report its own size
++		useJavaPaintable();
++	}
+ 
+ 	public BitmapDrawable() {
+ 	}
+@@ -40,8 +64,15 @@ public class BitmapDrawable extends Drawable {
+ 		this(res, BitmapFactory.decodeStream(inputStream));
+ 	}
+ 
++	private Bitmap scaled;
++
++	/** as large as on Android, for those who draw it themselves */
+ 	public Bitmap getBitmap() {
+-		return bitmap;
++		if (width == 0)
++			return bitmap;
++		if (scaled == null)
++			scaled = Bitmap.createScaledBitmap(bitmap, width, height, true);
++		return scaled;
+ 	}
+ 
+ 	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme)
+@@ -56,34 +87,137 @@ public class BitmapDrawable extends Drawable {
+ 			} catch (java.lang.Exception e) {
+ 				e.printStackTrace();
+ 			}
+-			if (dr != null)
++			if (dr != null) {
  				bitmap = dr.bitmap;
++				width = dr.width;
++				height = dr.height;
++			}
  		}
 +		int tintMode = a.getInt(R.styleable.BitmapDrawable_tintMode, -1);
 +		ColorStateList tint = a.hasValue(R.styleable.BitmapDrawable_tint) ? a.getColorStateList(R.styleable.BitmapDrawable_tint) : null;
@@ -8167,6 +8312,7 @@ index 50fd3f1..b80996a 100644
  		if (bitmap == null)
  			throw new XmlPullParserException("<bitmap> needs a valid `src' attribute");
  		setPaintable(bitmap.getTexture());
++		setSize(width, height);
 +		if (tintMode != -1)
 +			this.tintMode = parseTintMode(tintMode, PorterDuff.Mode.SRC_IN);
 +		if (tint != null)
@@ -8237,7 +8383,21 @@ index 50fd3f1..b80996a 100644
  	}
  
  	@Override
-@@ -82,8 +156,37 @@ public class BitmapDrawable extends Drawable {
+ 	public int getIntrinsicWidth() {
+ 		if (bitmap == null)
+ 			return 0;
+-		return bitmap.getWidth();
++		return width != 0 ? width : bitmap.getWidth();
+ 	}
+ 
+ 	@Override
+ 	public int getIntrinsicHeight() {
+ 		if (bitmap == null)
+ 			return 0;
+-		return bitmap.getHeight();
++		return height != 0 ? height : bitmap.getHeight();
+ 	}
+ 
  	public void setTileModeX(Shader.TileMode mode) {}
  
  	public Paint getPaint() {
@@ -8258,6 +8418,7 @@ index 50fd3f1..b80996a 100644
 +			@Override
 +			public Drawable newDrawable() {
 +				BitmapDrawable drawable = new BitmapDrawable(original.bitmap);
++				drawable.setSize(original.width, original.height);
 +				drawable.tintMode = tintMode;
 +				if (tint != null)
 +					drawable.setTintList(tint);
@@ -8464,7 +8625,7 @@ index d539015..bda857d 100644
  	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
-index dd55692..d6c668a 100644
+index dd55692..fc3445f 100644
 --- a/src/api-impl/android/graphics/drawable/Drawable.java
 +++ b/src/api-impl/android/graphics/drawable/Drawable.java
 @@ -14,6 +14,7 @@ import android.graphics.BlendModeColorFilter;
@@ -8498,13 +8659,13 @@ index dd55692..d6c668a 100644
 +	public void clearColorFilter() {
 +		setColorFilter(null);
 +	}
-+
-+	private int level = 0;
-+
-+	public final int getLevel() { return level; }
  
 -	public final int getLevel() { return 0; }
 -	public final boolean setLevel(int level) { return false; }
++	private int level = 0;
++
++	public final int getLevel() { return level; }
++
 +	public final boolean setLevel(int level) {
 +		if (this.level == level)
 +			return false;
@@ -8587,7 +8748,19 @@ index dd55692..d6c668a 100644
  			case "animated-vector": {
  				return new AnimatedVectorDrawable();
  			}
-@@ -358,7 +411,13 @@ public class Drawable {
+@@ -345,7 +398,10 @@ public class Drawable {
+ 			final Bitmap bm = BitmapFactory.decodeStream(is);
+ 			if (bm == null)
+ 				return null;
+-			return new BitmapDrawable(resources, bm);
++			int density = value != null ? value.density : 0;
++			if (density == TypedValue.DENSITY_NONE)
++				return new BitmapDrawable(resources, bm);
++			return BitmapDrawable.forDensity(bm, (float)resources.getDisplayMetrics().densityDpi / (density == TypedValue.DENSITY_DEFAULT ? DisplayMetrics.DENSITY_DEFAULT : density));
+ 		}
+ 		Path path = Paths.get(android.os.Environment.getExternalStorageDirectory().getPath(), file);
+ 		if (!Files.exists(path)) {
+@@ -358,7 +414,13 @@ public class Drawable {
  				e.printStackTrace();
  			}
  		}
@@ -8602,7 +8775,7 @@ index dd55692..d6c668a 100644
  	}
  
  	public static Drawable createFromPath(String path) {
-@@ -377,6 +436,12 @@ public class Drawable {
+@@ -377,6 +439,12 @@ public class Drawable {
  
  	public void setAlpha(int alpha) {}
  
@@ -8615,6 +8788,19 @@ index dd55692..d6c668a 100644
  	public boolean getPadding(Rect padding) {
  		return false;
  	}
+@@ -443,6 +511,12 @@ public class Drawable {
+ 	}
+ 
+ 	protected static native long native_paintable_from_path(String path);
++	private static native float native_screen_scale();
++
++	/** What pictures should be made for to look sharp. Apps are told density 1, whatever the screen has. */
++	public static int atlPictureDensity() {
++		return (int)(DisplayMetrics.DENSITY_DEFAULT * native_screen_scale());
++	}
+ 	protected native long native_constructor();
+ 	protected native void native_invalidate(long paintable);
+ 	protected native void native_draw(long paintable, long snapshot, int width, int height);
 diff --git a/src/api-impl/android/graphics/drawable/DrawableContainer.java b/src/api-impl/android/graphics/drawable/DrawableContainer.java
 index 92440fb..d6b5267 100644
 --- a/src/api-impl/android/graphics/drawable/DrawableContainer.java
@@ -9557,10 +9743,22 @@ index 57c7cd6..f8e3bc0 100644
  			a.recycle();
  
 diff --git a/src/api-impl/android/graphics/drawable/VectorDrawable.java b/src/api-impl/android/graphics/drawable/VectorDrawable.java
-index 41b75fd..423b60b 100644
+index 41b75fd..6e0fbac 100644
 --- a/src/api-impl/android/graphics/drawable/VectorDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/VectorDrawable.java
-@@ -1205,7 +1205,7 @@ public class VectorDrawable extends Drawable {
+@@ -917,8 +917,9 @@ public class VectorDrawable extends Drawable {
+ 		mTmpMatrix.getValues(mTmpFloats);
+ 		float canvasScaleX = Math.abs(mTmpFloats[Matrix.MSCALE_X]);
+ 		float canvasScaleY = Math.abs(mTmpFloats[Matrix.MSCALE_Y]);
+-		int scaledWidth = (int)(mTmpBounds.width() * canvasScaleX);
+-		int scaledHeight = (int)(mTmpBounds.height() * canvasScaleY);
++		float screenScale = direct_draw_override ? 1 : atlPictureDensity() / 160f; // the canvas doesn't know of it
++		int scaledWidth = (int)(mTmpBounds.width() * canvasScaleX * screenScale);
++		int scaledHeight = (int)(mTmpBounds.height() * canvasScaleY * screenScale);
+ 		scaledWidth = Math.min(MAX_CACHED_BITMAP_SIZE, scaledWidth);
+ 		scaledHeight = Math.min(MAX_CACHED_BITMAP_SIZE, scaledHeight);
+ 
+@@ -1205,7 +1206,7 @@ public class VectorDrawable extends Drawable {
  
  		final int tintMode = a.getInt(R.styleable.VectorDrawable_tintMode, -1);
  		if (tintMode != -1) {
