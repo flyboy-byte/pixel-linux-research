@@ -1,6 +1,6 @@
 # Plan: Wi-Fi on the Pixel 7a
 
-Status: 2026-12-23. This is the one checklist; tick items here. Current hardware state: [STATUS.md](STATUS.md). Today's next step: [TONIGHT.md](TONIGHT.md). Older test results: [TESTS.md](TESTS.md).
+Status: 2026-12-23. This is the one current page and checklist; tick items here. Device B runs set `20-rebased` with our patched Wi-Fi drivers. Background and history: [STATUS.md](STATUS.md). Older test results: [TESTS.md](TESTS.md).
 
 ## The goal (Logan, 2026-12-23)
 Daily driving this phone is no longer the aim. The aim is to move the project forward and own a part of it: **Wi-Fi on the Pixel 7a**. The maintainer (derekross) set the target on kernel #255: someone installs Omamobile, picks a network, is online, still online after a sleep, with nothing built by hand, and the Wi-Fi chip can reach only the memory we give it. There is no formal maintainer title upstream (no CODEOWNERS entry); the role is earned by delivering these.
@@ -78,3 +78,14 @@ Fingerprint enroll, eSIM activation string and carrier questions (`ESIM-DAY.md`)
 1. Every kernel carries the USB tuning and the reboot-reason commit (enforced by `scripts/build-set`).
 2. Slot B only; stock stays on slot A; `phone tries` before long unattended stretches.
 3. Set 20 (`20-rebased`) is the known-good set: `phone flash 20-rebased`.
+
+## Longer term (does not change the steps or order above)
+From an outside review by Codex, relayed by Logan on 2026-12-23 and checked against our notes and the phone.
+
+| # | Question | Where it stands | What would settle it |
+|---|---|---|---|
+| L1 | Does Linux give the Wi-Fi chip memory only from its pool? | Wi-Fi runs from the pool (A3) | Enough for A3 |
+| L2 | Does the **hardware** stop the chip from reaching anything else? | **Open: no.** The pool only limits what Linux hands out. MEASURED 2026-12-23: neither the chip nor its PCIe port has an IOMMU group. Wi-Fi and storage share one bus ID, so the guard can't tell them apart (DOCUMENTED on the 7 Pro, INFERRED here) | Point the chip at an address outside its pool; the hardware blocks it, logs a fault, and that memory is unchanged. Needs a guard first: [WIFI-MEMORY.md](WIFI-MEMORY.md) step 2 is a proposal that narrows the reach without fully fencing it |
+| L3 | Does Wi-Fi work on a clean install? | Not tested. Today it needs our local kernel branches, patched drivers, start scripts and files from the phone's stock image | A fresh install with nothing added by hand, then a second person repeating it |
+
+Until L2 is settled, "the chip can reach only the memory we give it" in the goal above is an aim, not a result.

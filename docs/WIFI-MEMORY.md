@@ -1,6 +1,6 @@
 # Wi-Fi and memory safety on the 7a
 
-Status: researched and built, nothing run on the phone (2026-12-16).
+Status: step 1 (the pool) runs on the phone; step 2 (hardware confinement) is not built (2026-12-23).
 
 ## The problem
 The Wi-Fi chip (WCN6855) runs closed firmware and reads and writes RAM by itself (DMA). On our kernel nothing stops it from reaching all of RAM.
