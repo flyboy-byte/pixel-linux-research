@@ -15,7 +15,23 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 | NewPipe: live list loads | PASS |
 | YouTube: home / search with results / **a video plays with moving picture and sound** | PASS / PASS / PASS |
 
-Two full runs in a row, 11 of 11 each. Everything here is the x86_64 laptop. Nothing has run on the 7a yet. YouTube still needs its two test switches (below).
+Two full runs in a row on the laptop, 11 of 11 each. YouTube still needs its two test switches (below).
+
+### On the Pixel 7a (MEASURED 2026-12-23): 11 of 11
+The same script, the same apps in ARM builds, ATL compiled on the phone itself at the same versions with the same patch. Kernel `7.3.0-rc6-omamobile-push1-g2b4ead647c76`, one run, screenshots looked at. The whole list took 2 min 22 s after one warm-up start of each app.
+
+| What this shows | What it does not show |
+|---|---|
+| ATL and its Android runtime work natively on this ARM phone, in a container | an app on the phone's own screen, by touch, with its keyboard |
+| DragTree finishes a run, NewPipe loads its live list, YouTube searches and plays a video that moves and has sound (peak -16 dB on a virtual sound card) | the phone's speaker, hardware video decoding, speed, battery |
+
+- **First start is slow:** the runtime compiles its libraries and each app for the phone once. The first probe run missed its 8 s limit for that reason; the next one passed.
+- **Same flaws as on the laptop:** pale button labels, some YouTube icons missing. NewPipe shows its start-up notice beside the app instead of over it.
+
+**What the ARM build needed beyond the recipes** (all in `atl/phone/`):
+1. `vixl`, ARM's code-generation library. The runtime's recipe doesn't list it, because an Intel build never uses it. We build 8.0.0 with Alpine's patch.
+2. 2 GB for Java instead of 1 GB in the step that converts the core library. At 1 GB it spent about 85% of its time freeing memory.
+3. Limits by core, not by CPU share: the phone's kernel has no `CFS_BANDWIDTH`, so `--cpus` is refused by Docker and `CPUQuota` is silently ignored by systemd.
 
 ## Where it stands
 | Claim | Evidence |
@@ -23,7 +39,7 @@ Two full runs in a row, 11 of 11 each. Everything here is the x86_64 laptop. Not
 | Omamobile's Android app support is Waydroid; nothing in its tree mentions ATL | upstream `docs/ANDROID_APPS.md`, searched 2026-12-23 |
 | ATL has AUR packages listing x86_64 and aarch64 (`android_translation_layer-git`, `art_standalone-git`, `bionic_translation-git`) | PKGBUILDs read 2026-12-23; not built here |
 | **The probe saves and recovers its state on the laptop** (x86_64): "lynx 42" and count 2 came back in a new process | PASSED 2026-12-23, driven by the probe's self-test (`-e auto=`), in the container. APK `a990577b`, ATL r1396.2db81583, ART r233.381138f5, bionic r131.764bd6c |
-| Real keyboard and mouse input on the laptop; background and resume; anything on the 7a | UNTESTED |
+| Real keyboard and mouse input on the laptop; background and resume; touch and the real screen on the 7a | UNTESTED |
 | An APK without an icon aborts at start: GDK "Unable to create shared memory pool". 4 of 4 runs; never with an icon | observed 2026-12-23, ATL r1396.2db81583; not reported, not searched for duplicates |
 | An APK whose full path is under 17 characters aborts: `std::out_of_range`, `basic_string::compare` position -3 for a 14-character path. The same file works from a longer path | observed 2026-12-23, same versions; the code line not located; not reported |
 
@@ -111,7 +127,7 @@ The order that follows: (1) build ATL on the 7a and run the same baseline there;
 |---|---|---|
 | 1 | ~~ATL on the laptop; probe saves and reopens~~ | DONE 2026-12-23, in a container (`atl/Dockerfile`). Not on the host: ATL needs `wolfssl-jni` (libwolfssl.so.47); KiCad (nng) and QEMU (vde2) need the host's .so.46 |
 | 2 | ~~Repeatable off-screen app test~~ | DONE 2026-12-23: `atl/test-apks.sh OUTDIR app.apk...` |
-| 3 | ARM build: the same packages for Arch Linux ARM, **built on the 7a itself**. Under qemu on the laptop the first of six packages was unfinished after 78 minutes (stopped 2026-12-23) | the probe APK `a990577b` passes on the 7a |
+| 3 | ~~ARM build: the same packages for Arch Linux ARM, built on the 7a itself~~ | DONE 2026-12-23: the probe and all 11 checks pass on the 7a (`atl/phone/`) |
 | 4 | The table above, row by row on the 7a: window size, on-screen keyboard, touch, back, sleep and wake, memory and battery next to Waydroid | every "no" has a result |
 | 2b | ~~One-command baseline~~ | DONE 2026-12-23: `atl/baseline.sh` |
 | 5 | Three apps working fairly well (on the laptop: YouTube plays, DragTree does a run; NewPipe's player not tried): DragTree (a full run with sound and a saved result), NewPipe (plays a video), then YouTube itself with microG | each used by hand, on the laptop and then the 7a |

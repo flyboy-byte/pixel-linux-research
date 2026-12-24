@@ -6,16 +6,16 @@ set -euo pipefail
 B=${1:-/home/logan/atl-bench}; R=/home/atl-root
 [ -e $R/usr/bin/android-translation-layer ] || { echo "ATL isn't built yet"; exit 1; }
 if [ -z "$(docker images -q atl-dev)" ]; then
-  tar -C $R --one-file-system --exclude=./var/cache/pacman/pkg --exclude=./home/b --exclude=./proc --exclude=./sys --exclude=./dev -c . | docker import -c 'USER b' -c 'WORKDIR /home/b' -c 'ENV HOME=/home/b' - atl-dev
+  tar -C $R --one-file-system --exclude=./var/cache/pacman/pkg --exclude='./home/b/*' --exclude='./proc/*' --exclude='./sys/*' --exclude='./dev/*' -c . | docker import -c 'USER b' -c 'WORKDIR /home/b' -c 'ENV HOME=/home/b' - atl-dev
 fi
 cd "$B/w/atl"
 docker build -q -t atl-test -f Dockerfile.test vmouse
 # our patched ATL, compiled here; the Java half with the placeholders comes ready-made from the laptop (it has no machine code)
 mkdir -p "$B/atl-src/build"; chown -R 1000:1000 "$B/atl-src"
-docker run --rm --init --cpus 4 --memory 4g -v "$B/atl-src/android_translation_layer:/src" -v "$B/atl-src/build:/build" atl-dev bash -c '
+docker run --rm --init --cpuset-cpus 4-7 --memory 4g -v "$B/atl-src/android_translation_layer:/src" -v "$B/atl-src/build:/build" atl-dev bash -c '
   set -e; export JAVA_HOME=/usr/lib/jvm/java-17-openjdk PATH=/usr/lib/jvm/java-17-openjdk/bin:$PATH; cd /src
   [ -f /build/build.ninja ] || { meson subprojects download; arch-meson . /build -Ddownload_tool_deps=true; }
-  ninja -C /build; rm -rf /build/inst; DESTDIR=/build/inst meson install --no-rebuild -C /build >/dev/null'
+  ninja -j4 -C /build; rm -rf /build/inst; DESTDIR=/build/inst meson install --no-rebuild -C /build >/dev/null'
 cp "$B/filled-api-impl.jar" "$B/atl-src/build/inst/usr/lib/java/dex/android_translation_layer/api-impl.jar"
 printf 'FROM atl-test\nCOPY usr /usr\n' | docker build -q -t atl-test-patched -f - "$B/atl-src/build/inst"
 docker images | grep atl; df -h /home | tail -1
