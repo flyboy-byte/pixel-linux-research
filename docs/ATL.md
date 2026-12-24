@@ -117,6 +117,11 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - Fragment timing and tagged replacement, from the Codex and Grok sessions ([ATL-TAGGED-FRAGMENTS.md](ATL-TAGGED-FRAGMENTS.md), [ATL-VALIDATION.md](ATL-VALIDATION.md)), are in `omamobile-atl.patch`. Their probe passes on our build and the 11 checks still pass 11 of 11 with no new placeholders. Flower Finder no longer crashes.
 - The SDL2 sample needs a screen at least as wide as its window, and the tunnel sample needs a sound card. Their earlier "failures" on the test bench were the bench's.
 
+### The same build on the 7a (2026-12-24, MEASURED)
+- Rebuilt on the phone with tonight's fixes and Android 10 as the default: **11 of 11 checks pass**, YouTube home, search and video included. Kernel `7.3.0-rc6-omamobile-push1-g6798ff9847f4`, one run.
+- The on-screen version (`atl-open`) uses it too. NewPipe opens in its own window with its live list and **real thumbnails**, which were missing before.
+- Still visible in the screenshots: YouTube's buttons under the video are cut off, and one row of icons there shows a placeholder.
+
 ### Filling gaps by tool
 ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
 - `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).
