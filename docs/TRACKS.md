@@ -4,7 +4,7 @@ Status: 2026-12-23. Read this to find the right track, then open only that track
 
 | Track | State | Its page | Its code |
 |---|---|---|---|
-| **1. Wi-Fi on the 7a** (the main goal) | Active. Two PRs wait for Logan's sign-off | [PLAN.md](PLAN.md); background: [WIFI-MEMORY.md](WIFI-MEMORY.md) | kernel branches `test/254-usb`, `test/255-usb`, `test/wifi-poollimit`, `lynx-wifi-board`, `swiotlb-pool-segsize`; sets 22 to 25; `phone test wifi` |
+| **1. Wi-Fi on the 7a** (the main goal) | Active. PRs #473 and #474 are in review; the memory limit waits for the maintainer's answer on #255 | [PLAN.md](PLAN.md); background: [WIFI-MEMORY.md](WIFI-MEMORY.md) | kernel branches `test/254-usb`, `test/255-usb`, `test/wifi-poollimit`, `lynx-wifi-board`, `swiotlb-pool-segsize`; sets 22 to 25; `phone test wifi` |
 | **2. Cellular, modem, eSIM** | Parked until Logan is at the phone | [ESIM-DAY.md](ESIM-DAY.md), [RADIOS.md](RADIOS.md); carrier and line details only in `private/notes/` | `phone sim`, `phone esim` |
 | **3. Upkeep** | Weekly | [PLAN.md](PLAN.md) track C, [LESSONS.md](LESSONS.md) | kernel `test/lynx-2026-12-22` (set 20, known good), `scripts/phone`, `scripts/build-set` |
 | **4. New devices, offline screening** | Merged, idle | [ports/infiniti.md](ports/infiniti.md), [NEW-DEVICE.md](NEW-DEVICE.md) | `scripts/port-*`; from the ChatGPT branches |

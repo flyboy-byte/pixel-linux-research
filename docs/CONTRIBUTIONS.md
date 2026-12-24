@@ -14,9 +14,9 @@ We debug what others need too, and what we fix goes up as a PR.
 | Thread | What | Who has the next move |
 |---|---|---|
 | kernel #254, #251, #252 | One boot of each alone on a 7a, which each review was waiting for. #252 also with its deferral forced | The maintainer: Pixel 7 Pro runs |
-| os #36 | Fix for the reset js-surya captured on wake, as a branch | js-surya to test; Logan to sign off for the PR |
+| os #36 | Fix for the reset js-surya captured on wake: PR kernel #474 and a branch to test | js-surya to test, the maintainer to review |
 | kernel #452 | The 7a does not have the interrupt storm: 100 interrupts over 50 sleeps | nobody |
-| kernel #255 | Pushed the tested Wi-Fi branch, `test/lynx-wifi-pool`, as the maintainer asked | us: board node PR |
+| kernel #255 | Pushed the tested Wi-Fi branch, board node PR kernel #473, and a proposal for the per-pool memory limit | The maintainer: review, and which shape he wants |
 
 ## Next requests we can answer without a person at the phone
 | Thread | Test |
