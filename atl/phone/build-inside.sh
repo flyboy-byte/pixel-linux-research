@@ -8,6 +8,9 @@ if [ "$(id -u)" = 0 ]; then
   echo "MAKEFLAGS=-j${JOBS:-6}" >/etc/makepkg.conf.d/jobs.conf
   exec sudo -u b -H "$(realpath "$0")"
 fi
+# The runtime's build caps Java at 1 GB, and turning the core library into dex needs more on ARM: it spent 85% of its time
+# collecting garbage. This wins over the -Xmx on the command line.
+export _JAVA_OPTIONS=-Xmx2048M
 build() { # package, AUR recipe commit, source commit
   if pacman -Q "$1" >/dev/null 2>&1; then echo "== $1 already there"; return; fi
   echo "== $(date +%T) $1"; cd ~; [ -d "$1" ] || git clone -q "https://aur.archlinux.org/$1.git"; cd "$1"; [ -z "$2" ] || git checkout -q -f "$2"
