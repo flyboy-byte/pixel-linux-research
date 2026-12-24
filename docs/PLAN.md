@@ -30,7 +30,7 @@ Upstream moved to `github.com/omamobile/` (was `derekross/`).
 | B3 | Sustained traffic with Bluetooth on | `phone test wifi traffic 30` | every download complete, no errors | **PASS on set 20, 2026-12-23**: 30 min from the laptop, 373 of 373 downloads, 0 new driver errors, 12 to 125 Mbit/s |
 | B4 | Suspend and resume | `phone test sleep 50 60`, then `phone test sleep result` | 50 of 50. Another 7a saw 3 resets in a few dozen sleeps (js-surya, #36) | **PASS 2026-12-23** with the patched drivers (S4) |
 | B5 | Sleep on battery, cable out | needs a person | no reset | not run |
-| B6 | Bluetooth audio while Wi-Fi transfers | needs earbuds | no dropouts | not run |
+| B6 | Bluetooth audio while Wi-Fi transfers | needs earbuds | no dropouts | **PASS by ear 2026-12-23**, set 20: YouTube in Chromium over Wi-Fi to Bluetooth headphones, "solid" (Logan). Short, not timed. The log has two A2DP links ending unexpectedly that evening, while a test was cycling Wi-Fi and sleep; cause not checked |
 
 Run B1 to B4 on set 20 first (the working stack), then on set 25. Post results with `uname -r` and package versions.
 
