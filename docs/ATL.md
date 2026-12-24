@@ -5,6 +5,8 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 ## Goal (Logan, 2026-12-23)
 **Android apps on Omamobile through ATL**: each app a native window started from the launcher, with no Android system underneath, then mapped to the phone's own services (notifications, audio, Bluetooth, location). The work goes to Omamobile. ATL is used as released, plus a small patch only where the phone needs one; there is no fork of our own. Sending patches to ATL is optional and needs Logan's word.
 
+**When do we talk to Omamobile about it?** When every line of [ATL-READY.md](ATL-READY.md) passes.
+
 ## The baseline: one command
 `atl/baseline.sh OUTDIR` runs 11 checks on the laptop, off-screen, in about two minutes, and says PASS or FAIL for each. It fails a blank picture, a crash that hangs, a missing text, a video that doesn't move and a video without sound. It clicks by the text on the screen, not by position.
 
@@ -200,6 +202,8 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Dark download circles beside every YouTube search result | the layout says `<include android:visibility="gone">`, which our loader ignored; it hides or shows the included part now, and `layout="?attr/..."` works | 8 checks in `atl/probes/images`; the circles are gone and the titles use the whole width |
 | Now and then a page laid out far too wide and cut off at the right (YouTube's video page) | every app was told the screen is 960x540 until its window was there; one that reads the size early keeps it | on a small screen the launcher gives the display's own size, less the title bar, from the start. The baseline now fails when the Subscribe button isn't at the right edge |
 | An alert whose button has no listener (`setPositiveButton("OK", null)`) never closed | the button called the listener without looking whether there is one | the button closes it; `setOnDismissListener`, icon, custom title and key listener work too (`atl/probes/looks`) |
+| A view that an app moves, turns or scales takes touches where it used to be; each step of an animation lays out the whole parent | the transform was applied only while painting | GTK gets the transform when the view is placed. Probe `turned`: 14 of 14 on the laptop, 181 animation steps cause 0 layouts. `rotationX/Y` are drawn too, their direction follows React Native's and is not compared with Android |
+| Switches can't be dragged and jump from side to side; `PopupMenu` never shows icons | missing | they drag and slide; a half drag goes back. Icons show when the app asks for them. Probe `switches`, laptop only |
 | Apps lost their own fonts: families in XML, and all fonts loaded through AndroidX | `Font`, `FontFamily` and `Typeface.CustomFallbackBuilder` were missing, XML families skipped | each weight comes from its own file; bold is made up only when the family has none. Fonts that a provider should download are still the default font |
 | `getCurrentFocus()` was always null; key listeners, foregrounds and icons in text fields did nothing | empty methods | filled in. A key listener hears only keys for its own view, before the text field does, as on Android |
 | Views never turned, shrank or grew; round corners stayed square; `bringToFront` did nothing | empty methods | drawn turned and scaled around their pivot, clipped to their outline (rounded, oval, or the app's own), and moved to the front: last two rows of `atl/probes/images`. A touch still goes by the unscaled place |

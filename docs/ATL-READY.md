@@ -1,0 +1,29 @@
+# Is ATL ready to show to Omamobile?
+
+**Today (2026-12-24): no. 0 of 8 pass.** Logan asked for this list on 2026-12-24: when every line says PASS, that is the
+time to talk to the Omamobile maintainer about how ATL could fit next to Waydroid. Not before.
+
+The numbers are PROPOSED (Claude), set before the results are known. Changing one needs a date and a reason below.
+A line passes only with a date, the build and where the evidence is. All of it counts **on the 7a**; the laptop only shows that it is worth trying there.
+
+| # | Question | Passes when | Now |
+|---|---|---|---|
+| 1 | Does what worked still work? | `atl/baseline.sh` 11 of 11, twice in a row, with the current build | **Not yet.** 11 of 11 once on 2026-12-23 with an old build |
+| 2 | Do ordinary apps work? | 15 of 25 open-source apps, chosen before the first run, do their main job and still have their data after a restart. The ones that fail stay in the count | **Not started.** This is the big unknown |
+| 3 | Can a person use it? | Five of those apps by hand: touch, keyboard, Back, scrolling, sound, sleep and wake. Logan says yes | **Partly.** DragTree, NewPipe and YouTube used by hand; "slightly laggy"; sleep and wake not tried |
+| 4 | Does it stay up? | One hour of switching between apps. A crash closes that app and nothing else | Not tested |
+| 5 | Is it better than Waydroid at something people miss? | Same phone, same apps: start time, memory and processor use while idle, all three written down; ATL wins at least two | Not measured. Waydroid's display crashes are reported on three phone models (omamobile#767) |
+| 6 | Is it safe to hand out? | Android's code checks stay on, an app sees only its own files, nothing we have not written answers "allowed" to a permission question, no Google files in it | **Partly.** The sandbox exists. YouTube still needs the checks off (`-Xverify:none`), so it does not count as a working app here |
+| 7 | Can someone install it? | One package: installs, opens an APK file, puts it in the launcher, removes cleanly, leaves Waydroid alone | Not started |
+| 8 | Can someone other than us keep it alive? | Our patch is cut into pieces that each say what they fix, builds without our placeholder generator, and there is a plan for what goes to ATL | **No.** One patch of 11,451 added lines in 182 files |
+
+## When all eight pass
+1. Logan reads the results and gives the word.
+2. One issue on Omamobile: the comparison from line 5, the app list from line 2 with its failures, and one question: would you want this next to Waydroid?
+3. No pull request before the answer. ATL's own maintainers get small fixes only, with messages Logan writes.
+
+## What it can't become
+- **A full replacement for Waydroid:** apps that need many Google services, Play Integrity or rare Android parts will keep failing. The offer is "try ATL first, Waydroid for the rest".
+
+## Changes to this list
+- 2026-12-24: written.
