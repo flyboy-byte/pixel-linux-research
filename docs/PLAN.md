@@ -98,8 +98,9 @@ Asked for: connectivity settings like Android's, with states, a working mobile d
 - [x] One page (Setup > Connections): Wi-Fi, Bluetooth and mobile data switches, data used this month, speed limit, monthly amount, and each service behind them with its state. Tested by touch on the 7a.
 - [x] Bluetooth and the Wi-Fi sign-in service start again after a crash (both killed on purpose; Wi-Fi was connected again after 11 s). A service that stays down turns red with a Restart button. The modem's services can't start twice on one boot, so theirs says Restart phone.
 - [x] The speed limit works on real mobile data by dropping packets. What is dropped on arrival was already sent, so it can still count against the plan.
-- [ ] The speed limit that makes packets wait instead: written, needs a kernel with CAKE, IFB and matchall (set 37, building).
-- [ ] Untested: the monthly amount being reached, the Restart phone button.
+- [x] The speed limit now makes packets wait (CAKE, IFB and matchall, set `37-shaping`, on the phone). For one 300 kB download on real mobile data 4 packets were dropped on arrival instead of 85, with CAKE told to be patient (`rtt 1000ms`); its default dropped 64.
+- [x] The monthly amount: data went off 12 s after it was used up, doesn't start again, and the page says why.
+- [ ] Untested: the Restart phone button.
 - [ ] Offer it upstream: compare with the open settings work there first (#1429 eSIM page, #1109 mobile network card).
 
 ## Android apps (ATL), 2026-12-24
