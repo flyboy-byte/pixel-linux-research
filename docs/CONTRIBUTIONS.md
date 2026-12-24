@@ -1,7 +1,30 @@
 # What we can send upstream
 
-Status: 2026-12-16, checked against open and closed threads that night. Nothing on this page is sent unless it says SENT.
+Status: 2026-12-23. Nothing on this page is sent unless it says SENT.
 Rule: the owner of an area goes first; we send what only this phone can show. Run `phone upstream` before starting any item.
+
+## The rule for every bug and test (Logan, 2026-12-23)
+We debug what others need too, and what we fix goes up as a PR.
+1. **Before debugging:** `phone upstream` (threads we follow) and `phone upstream asks` (open requests a 7a can answer). A request somebody waits on goes before our own ideas.
+2. **While testing:** one run can answer several threads. The 50 sleeps on 2026-12-23 were for our Wi-Fi fix and also answered kernel #452.
+3. **After a fix:** search for an open item. If there is one, the fix goes there as a PR or a branch the reporter can test, the same day. If the bug is in mainline, say so and plan the mainline patch.
+4. **What still needs Logan:** the Signed-off-by on kernel commits, and anything in a project we haven't posted in.
+
+## Sent 2026-12-23
+| Thread | What | Who has the next move |
+|---|---|---|
+| kernel #254, #251, #252 | One boot of each alone on a 7a, which each review was waiting for. #252 also with its deferral forced | The maintainer: Pixel 7 Pro runs |
+| os #36 | Fix for the reset js-surya captured on wake, as a branch | js-surya to test; Logan to sign off for the PR |
+| kernel #452 | The 7a does not have the interrupt storm: 100 interrupts over 50 sleeps | nobody |
+| kernel #255 | Pushed the tested Wi-Fi branch, `test/lynx-wifi-pool`, as the maintainer asked | us: board node PR |
+
+## Next requests we can answer without a person at the phone
+| Thread | Test |
+|---|---|
+| os #1322 | USB rescue script for the 7a, written but never run on a phone |
+| os #1280 | Clocks refresh after a wake |
+| os #1427 | Sleep service backs off when sleep is refused |
+| kernel #253 | Same as #251 and #252, after the maintainer says it still stands |
 
 ## Who owns what on the 7a
 | Area | Owner | Where |
@@ -9,7 +32,7 @@ Rule: the owner of an area goes first; we send what only this phone can show. Ru
 | Keys, charger, torch, haptics, sleep | pgattic | merged; sleep notes on #36 |
 | Sub-PMIC, GPS, fingerprint, cameras, audio, modem | FlorencioJP | #413-#415 landed, #1437; working sources in their `omamobile-lynx-lab` branch |
 | Display, GPU | cx3301J | kernel #202, waits for #181 |
-| Wi-Fi | latentoperator | kernel #251-#255 |
+| Wi-Fi | **us** since 2026-12-23 (board node, memory limit, turning it on); latentoperator keeps credit for the node and #251-#254 | kernel #251-#255 |
 
 ## Send, in this order
 | # | What | Why it is ours | State |

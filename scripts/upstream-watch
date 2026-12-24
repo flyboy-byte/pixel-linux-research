@@ -3,16 +3,17 @@
   upstream-watch          only what changed since last time, then remember it
   upstream-watch all      every watched thread with its state
   upstream-watch peek     like the first, without remembering
+  upstream-watch asks     open threads where somebody asks for a run on a 7a or gs201 phone and we haven't answered since
 The list of threads and why we care: scripts/upstream-watch.tsv. The last look is kept in private/upstream-seen.json."""
-import json, pathlib, subprocess, sys
+import json, pathlib, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 root = pathlib.Path(__file__).resolve().parent.parent
 seen_file = root / "private/upstream-seen.json"
 mode = sys.argv[1] if len(sys.argv) > 1 else "new"
-if mode not in ("new", "all", "peek"): sys.exit(__doc__)
-REPOS = {"os": "derekross/omamobile", "kernel": "derekross/linux-omamobile"}
+if mode not in ("new", "all", "peek", "asks"): sys.exit(__doc__)
+REPOS = {"os": "omamobile/omamobile", "kernel": "omamobile/linux-omamobile"}
 BRANCH = {"os": "main", "kernel": "omamobile"}
 # a new thread mentioning one of these shows up even if it isn't on the list
 WORDS = ["lynx", "gs201", "ath11k", "cs40l26", "voxtype", "AoC"]
@@ -36,6 +37,32 @@ def safe(f):
         try: return f(x)
         except Exception as e: errors.append(f"{x}: {e}"); return None
     return g
+
+ASK = re.compile(r"[^.\n]*(?:\b7a\b|lynx|gs201 (?:phone|board|owner))[^.\n]*", re.I)
+WANT = re.compile(r"not (?:been )?tested|untested|needs? (?:a|one|some)|\?|please|still open|would help|waiting (?:on|for)|await|one (?:boot|run)|any(?:one| other)|remain open|pending", re.I)
+
+@safe
+def asks(x):
+    repo, i = x; R = REPOS[repo]; n = i["number"]
+    said = [(i["created_at"], i["user"]["login"], i["body"] or "")]
+    said += [(c["created_at"], c["user"]["login"], c["body"]) for c in gh(f"repos/{R}/issues/{n}/comments?per_page=100")]
+    if i.get("pull_request"):
+        said += [(c.get("submitted_at") or "", c["user"]["login"], c["body"]) for c in gh(f"repos/{R}/pulls/{n}/reviews?per_page=100")]
+    ours = max([t for t, who, _ in said if who == me], default="")
+    hits = [(t, who, m.group(0).strip()) for t, who, b in said if who != me and t > ours for m in ASK.finditer(b) if WANT.search(m.group(0))]
+    return (repo, n, i["title"], ours, max(hits)) if hits else None
+
+if mode == "asks":
+    todo = {}
+    for repo in REPOS:
+        for w in ("lynx", '"7a"', "gs201"):
+            for i in gh("-X", "GET", "search/issues", "-f", f"q=repo:{REPOS[repo]} is:open {w}", "-f", "sort=updated", "-f", "per_page=40")["items"]: todo[repo, i["number"]] = (repo, i)
+    with ThreadPoolExecutor(8) as ex: found = [f for f in ex.map(asks, todo.values()) if f]
+    print(f"{len(found)} of {len(todo)} open threads may want something from a 7a. A pattern match: read the thread before acting.")
+    for repo, n, title, ours, (t, who, line) in sorted(found, key=lambda f: f[4][0], reverse=True):
+        print(f"\n{repo:6} #{n} {title[:90]}\n       {t[:10]} {who}: {line[:230]}" + (f"\n       (we last wrote {ours[:10]})" if ours else ""))
+    for e in errors: print("couldn't read", str(e)[:120])
+    sys.exit(bool(errors))
 
 @safe
 def thread(w):

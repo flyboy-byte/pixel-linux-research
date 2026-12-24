@@ -4,7 +4,7 @@ Status: 2026-12-23. Read this to find the right track, then open only that track
 
 | Track | State | Its page | Its code |
 |---|---|---|---|
-| **1. Wi-Fi on the 7a** (the main goal) | Active. Waiting on one button hold | [PLAN.md](PLAN.md); background: [WIFI-MEMORY.md](WIFI-MEMORY.md) | kernel branches `test/254-usb`, `test/255-usb`, `test/wifi-poollimit`, `lynx-wifi-board`, `swiotlb-pool-segsize`; sets 22 to 25; `phone test wifi` |
+| **1. Wi-Fi on the 7a** (the main goal) | Active. Two PRs wait for Logan's sign-off | [PLAN.md](PLAN.md); background: [WIFI-MEMORY.md](WIFI-MEMORY.md) | kernel branches `test/254-usb`, `test/255-usb`, `test/wifi-poollimit`, `lynx-wifi-board`, `swiotlb-pool-segsize`; sets 22 to 25; `phone test wifi` |
 | **2. Cellular, modem, eSIM** | Parked until Logan is at the phone | [ESIM-DAY.md](ESIM-DAY.md), [RADIOS.md](RADIOS.md); carrier and line details only in `private/notes/` | `phone sim`, `phone esim` |
 | **3. Upkeep** | Weekly | [PLAN.md](PLAN.md) track C, [LESSONS.md](LESSONS.md) | kernel `test/lynx-2026-12-22` (set 20, known good), `scripts/phone`, `scripts/build-set` |
 | **4. New devices, offline screening** | Merged, idle | [ports/infiniti.md](ports/infiniti.md), [NEW-DEVICE.md](NEW-DEVICE.md) | `scripts/port-*`; from the ChatGPT branches |
@@ -19,7 +19,7 @@ Fencecraft's cellular questions belong to the Fencecraft repository, not here.
 | `scripts/phone` | Don't edit it while a command from it is still running; restart that command after an edit |
 | Kernel build tree `upstream/kernel-tonight/linux` | One build at a time. It is only ever set with `checkout --detach`; work happens in a worktree per branch |
 | `upstream/wt-omamobile-tonight` (overlays, builder) | Shared by every set; a new overlay is added, existing ones are not changed for one experiment |
-| Set numbers | Next is **26**. Never reuse a number |
+| Set numbers | Next is **28**. Never reuse a number |
 | This repo | It is public. Another agent works on its own branch and worktree, and merges when Logan says |
 
 ## Starting a new track

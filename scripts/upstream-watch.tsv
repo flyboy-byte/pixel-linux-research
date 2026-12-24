@@ -1,11 +1,10 @@
 # repo (os = omamobile, kernel = linux-omamobile)	number	why we watch it
 kernel	429	our PR: 7a USB tuning, approved, waits for CI and the merge
-os	1488	our PR: the package half of the fastboot restart (kernel #434, merged)
 kernel	255	7a Wi-Fi: our pool report; the maintainer's answer decides the segment limit and who sends what
-kernel	251	7a Wi-Fi series
-kernel	252	7a Wi-Fi series
+kernel	251	7a Wi-Fi series; our 7a boot report is in (2026-12-23), the 7 Pro run is next
+kernel	252	7a Wi-Fi series; our 7a boot report is in (2026-12-23), the 7 Pro run is next
 kernel	253	7a Wi-Fi series
-kernel	254	7a Wi-Fi series: PCIe MSI
+kernel	254	7a Wi-Fi series: PCIe MSI; our boot report is in (2026-12-23), blocks our board node
 kernel	181	gs201 display base; #202 waits for it
 kernel	202	7a panel and display path; runs on our phone
 kernel	193	gs201 sound card
@@ -28,3 +27,5 @@ os	943	power baselines
 os	1012	Wi-Fi stays off after an interrupted sleep
 os	887	gesture: our test report
 os	1150	recent apps: our test report
+kernel	452	S2MPG13 interrupt storm; our 7a does not have it
+os	1322	USB rescue script for the 7a too, never run on a phone

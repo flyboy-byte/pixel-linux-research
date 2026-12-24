@@ -10,9 +10,9 @@ Upstream moved to `github.com/omamobile/` (was `derekross/`).
 ## Track A: the maintainer's four steps
 | # | Step | State | Done when |
 |---|---|---|---|
-| A1 | Boot #254's three commits alone on a 7a, on today's `omamobile`; report on #254, link on #255 | Claimed on #255 (2026-12-23). Set `22-254-usb` built (upstream + #254 + our USB tuning; say so in the report). Not booted | It boots, USB and modem-link unchanged, reported |
-| A2 | The board node (#255), per the maintainer's list | Branch `lynx-wifi-board` done; sets `23-board-plain`, `24-board-bench` | Plain boot: PCIe off, nothing reserved, Bluetooth as before. Bench boot: pool assigned to `ath11k_pci` (it is expected to stop at the allocation limit). Then Logan's Signed-off-by, push, new PR pointing at #255 |
-| A3 | The memory limit: a confined pool gives 256 KiB per allocation, ath11k needs up to 2 MiB | Prototype: per-pool segment size (branch `test/wifi-poollimit`, set `25-wifi-poollimit`). **Not discussed upstream yet** | Wi-Fi works from the pool with the global limit unchanged; design agreed with the maintainer before any PR |
+| A1 | Boot #254's three commits alone on a 7a, on today's `omamobile`; report on #254, link on #255 | **DONE 2026-12-23.** Booted on `omamobile` `29616956e`, [reported on #254](https://github.com/omamobile/linux-omamobile/pull/254#issuecomment-8015145009). Next is the maintainer's Pixel 7 Pro run. #251 and #252 waited for the same thing and are reported too | It boots, USB and modem-link unchanged, reported |
+| A2 | The board node (#255), per the maintainer's list | **Both boots PASS 2026-12-23** (`23-board-plain`, `24-board-bench`), exactly as the maintainer predicted. Branch `lynx-wifi-board-v2` on today's base; the project's own checker complains only about the missing sign-off | Plain boot: PCIe off, nothing reserved, Bluetooth as before. Bench boot: pool assigned to `ath11k_pci` (it is expected to stop at the allocation limit). Then Logan's Signed-off-by, push, new PR pointing at #255 |
+| A3 | The memory limit: a confined pool gives 256 KiB per allocation, ath11k needs up to 2 MiB | **Prototype WORKS 2026-12-23** (set `25-wifi-poollimit`): Wi-Fi online from the pool, global limit unchanged, 20 of 20 downloads at 140 to 155 Mbit/s, 27512 of 32768 slots used. The shape is not agreed with the maintainer yet | Wi-Fi works from the pool with the global limit unchanged; design agreed with the maintainer before any PR |
 | A4 | Turn it on: our start script in the 7a package, longer sleeps, a day on battery | Not started; waits on A2, A3 and #251 to #253 | Online after a plain boot with nothing by hand |
 
 ### A3 design notes (for the conversation with the maintainer)
@@ -45,7 +45,7 @@ What js-surya's report (#36) and the source of our running kernel say:
 | S2 | Driver fix: power-cycle the chip and retry, 3 tries in all; if it still fails, don't wait | branch `lynx-ath11k-resume` (mhi and ath11k, 10 files) | **Running on the 7a** since 2026-12-23 (includes a test-only fail switch, off by default) |
 | S3 | Force the failure once, then three times in one wake | once: Wi-Fi back; three times: phone awake, Wi-Fi off, no hang | **PASS 2026-12-23**: one forced failure, Wi-Fi back after 4 s; three, phone woke with Wi-Fi off and did not hang |
 | S4 | The sleep test, 50 of 60 s, crash log kept | 50 of 50 | **PASS 2026-12-23**: 50 of 50 on the cable, set 20 + patched drivers, 0 real failed starts, so the fix was not exercised by a natural failure |
-| S5 | Send the fix to linux-omamobile, tell js-surya | Logan's sign-off | |
+| S5 | Send the fix to linux-omamobile, tell js-surya | Logan's sign-off | js-surya has the branch `test/ath11k-resume-retry` and two questions (#36, 2026-12-23). PR waits for the sign-off. The bug is in mainline too, so linux-wireless is the next stop |
 
 Both drivers are modules, so `scripts/wifi-drivers` swaps them without flashing.
 
