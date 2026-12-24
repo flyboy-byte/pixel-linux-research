@@ -20,9 +20,9 @@ demo|$samples/demo_app.apk|100|||NET=none SECS=8
 gles3|$samples/gles3jni.apk|1000|||NET=none SECS=8
 dragtree|$(ls results/apks/drag-tree-*.apk)|300|||NET=none SECS=9 TAPS=270,733,3;270,733,8
 newpipe|$(ls results/apks/NewPipe*.apk | head -1)|800|||NET=bridge SECS=14
-youtube-home|$yt|300|Search with your voice||NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none ATL_DEBUG_KEEP_OPEN=1 TAPS=s:16500,,40
-youtube-search|$yt|2000|Big Buck Bunny||NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,2;s:200000,,30
-youtube-video|$yt|2000|onPlaying(role=PRIMARY)||VIDEO=1 NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,1;v:Big_Buck_Bunny,40,14;k:Shift_L,,4;k:Shift_L,,2
+youtube-home|$yt|300|Search with your voice||NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=s:16500,,40
+youtube-search|$yt|2000|Big Buck Bunny||NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,2;s:200000,,30
+youtube-video|$yt|2000|onPlaying(role=PRIMARY)||VIDEO=1 NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,1;v:Big_Buck_Bunny,40,14;k:Shift_L,,4;k:Shift_L,,2
 EOF
 }
 

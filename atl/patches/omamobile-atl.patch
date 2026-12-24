@@ -158,8 +158,27 @@ index a7c69bc..5e04c51 100644
  /*
   * Class:     android_text_Layout
   * Method:    native_get_width
+diff --git a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
+index d0a0954..9866814 100644
+--- a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
++++ b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
+@@ -283,6 +283,14 @@ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChildren
+ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChild
+   (JNIEnv *, jobject, jlong, jlong, jlong);
+ 
++/*
++ * Class:     android_view_ViewGroup
++ * Method:    native_drawChildInOrder
++ * Signature: (JJJ)V
++ */
++JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChildInOrder
++  (JNIEnv *, jobject, jlong, jlong, jlong);
++
+ /*
+  * Class:     android_view_ViewGroup
+  * Method:    native_offsetRect
 diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
-index c73343b..8538b97 100644
+index c73343b..020e517 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
 @@ -237,6 +237,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
@@ -177,8 +196,21 @@ index c73343b..8538b97 100644
  /*
   * Class:     android_widget_TextView
   * Method:    native_setText
+@@ -247,10 +255,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText
+ 
+ /*
+  * Class:     android_widget_TextView
+- * Method:    setTextSize
++ * Method:    native_setTextSize
+  * Signature: (F)V
+  */
+-JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize
+   (JNIEnv *, jobject, jfloat);
+ 
+ /*
 diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
-index c228691..4ca7eb1 100644
+index c228691..3c2a6fb 100644
 --- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 +++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 @@ -4,6 +4,7 @@
@@ -197,12 +229,60 @@ index c228691..4ca7eb1 100644
  	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
  	struct AndroidPaint *paint = _PTR(paint_ptr);
 -	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
-+	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	PangoLayout *layout = atl_text_layout_new();
  	pango_layout_set_font_description(layout, paint->font);
  	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
  	pango_layout_set_text(layout, str, -1);
+diff --git a/src/api-impl-jni/graphics/android_graphics_Matrix.c b/src/api-impl-jni/graphics/android_graphics_Matrix.c
+index 029728d..d8f219d 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Matrix.c
++++ b/src/api-impl-jni/graphics/android_graphics_Matrix.c
+@@ -8,7 +8,12 @@
+ 
+ JNIEXPORT jlong JNICALL Java_android_graphics_Matrix_native_1create(JNIEnv *env, jclass class, jlong src)
+ {
+-	return _INTPTR(graphene_matrix_init_identity(graphene_matrix_alloc()));
++	graphene_matrix_t *matrix = graphene_matrix_alloc();
++	if (src)
++		graphene_matrix_init_from_matrix(matrix, (graphene_matrix_t *)_PTR(src));
++	else
++		graphene_matrix_init_identity(matrix);
++	return _INTPTR(matrix);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_graphics_Matrix_native_1getValues(JNIEnv *env, jclass class, jlong src, jfloatArray values_ref)
+@@ -237,10 +242,10 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preScale__JFFFF(
+ {
+ 	graphene_matrix_t *matrix = (graphene_matrix_t *)_PTR(matrix_ptr);
+ 	graphene_matrix_t scale;
+-	graphene_matrix_init_scale(&scale, x, y, 1);
+-	graphene_matrix_translate(&scale, &GRAPHENE_POINT3D_INIT(-px, -py, 0));
++	graphene_matrix_init_translate(&scale, &GRAPHENE_POINT3D_INIT(-px, -py, 0));
++	graphene_matrix_scale(&scale, x, y, 1);
++	graphene_matrix_translate(&scale, &GRAPHENE_POINT3D_INIT(px, py, 0));
+ 	graphene_matrix_multiply(&scale, matrix, matrix);
+-	graphene_matrix_translate(matrix, &GRAPHENE_POINT3D_INIT(px, py, 0));
+ 	return true;
+ }
+ 
+@@ -257,12 +262,10 @@ JNIEXPORT jboolean JNICALL Java_android_graphics_Matrix_native_1preRotate__JFFF(
+ {
+ 	graphene_matrix_t *matrix = (graphene_matrix_t *)_PTR(matrix_ptr);
+ 	graphene_matrix_t rotation;
+-	graphene_vec3_t rotation_axis;
+-	graphene_vec3_init(&rotation_axis, 0, 0, 1);
+-	graphene_matrix_init_rotate(&rotation, degrees, &rotation_axis);
+-	graphene_matrix_translate(&rotation, &GRAPHENE_POINT3D_INIT(-px, -py, 0));
++	graphene_matrix_init_translate(&rotation, &GRAPHENE_POINT3D_INIT(-px, -py, 0));
++	graphene_matrix_rotate_z(&rotation, degrees);
++	graphene_matrix_translate(&rotation, &GRAPHENE_POINT3D_INIT(px, py, 0));
+ 	graphene_matrix_multiply(&rotation, matrix, matrix);
+-	graphene_matrix_translate(matrix, &GRAPHENE_POINT3D_INIT(px, py, 0));
+ 	return true;
+ }
+ 
 diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
-index b7a12a3..912c12e 100644
+index b7a12a3..e9986c9 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Paint.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
 @@ -4,6 +4,7 @@
@@ -237,7 +317,7 @@ index b7a12a3..912c12e 100644
 +	ATL_TEXT_LOCK();
  	struct AndroidPaint *paint = _PTR(paint_ptr);
 -	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
-+	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	PangoLayout *layout = atl_text_layout_new();
  	pango_layout_set_font_description(layout, paint->font);
  	const char *str = (*env)->GetStringUTFChars(env, text_ptr, NULL);
  	pango_layout_set_text(layout, str, -1);
@@ -408,10 +488,10 @@ index 5cca29d..09516a2 100644
  
  	avcodec_free_context(&ctx->codec);
 diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
-index 98e33a9..1643c51 100644
+index 98e33a9..38cfafe 100644
 --- a/src/api-impl-jni/text/android_text_Layout.c
 +++ b/src/api-impl-jni/text/android_text_Layout.c
-@@ -1,17 +1,51 @@
+@@ -1,17 +1,81 @@
 +#define _GNU_SOURCE
 +#include <unistd.h>
 +
@@ -440,19 +520,49 @@ index 98e33a9..1643c51 100644
 +	g_rec_mutex_unlock(*mutex);
 +}
 +
++/* call with the text lock held */
 +PangoContext *atl_text_get_context(void)
 +{
 +	static PangoContext *background_context;
++	static PangoFontDescription *window_font;
++	static bool window_font_applied;
 +
-+	if (getpid() == gettid())
-+		return gtk_widget_get_pango_context(window);
++	if (getpid() == gettid()) {
++		PangoContext *context = gtk_widget_get_pango_context(window);
++		if (!window_font && pango_context_get_font_description(context))
++			window_font = pango_font_description_copy(pango_context_get_font_description(context));
++		return context;
++	}
 +	if (!background_context) {
 +		PangoFontMap *font_map = pango_cairo_font_map_new();
 +		background_context = pango_font_map_create_context(font_map);
 +		pango_context_set_round_glyph_positions(background_context, FALSE);
++		// Pango's own default is a serif font
++		PangoFontDescription *sans = pango_font_description_from_string("Sans");
++		pango_context_set_font_description(background_context, sans);
++		pango_font_description_free(sans);
 +		g_object_unref(font_map);
 +	}
++	if (window_font && !window_font_applied) {
++		pango_context_set_font_description(background_context, window_font);
++		window_font_applied = true;
++	}
 +	return background_context;
++}
++
++/* Digits of equal width, like Android's own font and like our TextView: text must be measured the way it is drawn.
++ * Call with the text lock held. */
++PangoLayout *atl_text_layout_new(void)
++{
++	static PangoAttrList *attrs;
++
++	if (!attrs) {
++		attrs = pango_attr_list_new();
++		pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum"));
++	}
++	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	pango_layout_set_attributes(layout, attrs);
++	return layout;
 +}
 +
  JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env, jobject object, jstring text, jlong paint, jint width)
@@ -460,11 +570,11 @@ index 98e33a9..1643c51 100644
 +	ATL_TEXT_LOCK();
  	struct AndroidPaint *android_paint = _PTR(paint);
 -	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
-+	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	PangoLayout *layout = atl_text_layout_new();
  	pango_layout_set_font_description(layout, android_paint->font);
  	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
  	pango_layout_set_text(layout, str, -1);
-@@ -20,20 +54,68 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+@@ -20,20 +84,68 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
  	return _INTPTR(layout);
  }
  
@@ -533,7 +643,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle logical_rect;
  	pango_layout_get_extents(pango_layout, NULL, &logical_rect);
-@@ -42,12 +124,14 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
+@@ -42,12 +154,14 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1count(JNIEnv *env, jobject object, jlong layout)
  {
@@ -548,7 +658,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int byte_index = pango_layout_line_get_start_index(pango_line);
-@@ -56,6 +140,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
+@@ -56,6 +170,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -556,7 +666,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int byte_index = pango_layout_line_get_start_index(pango_line) + pango_layout_line_get_length(pango_line);
-@@ -90,6 +175,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
+@@ -90,6 +205,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -564,7 +674,7 @@ index 98e33a9..1643c51 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -98,6 +184,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
+@@ -98,6 +214,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -572,7 +682,7 @@ index 98e33a9..1643c51 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -106,6 +193,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
+@@ -106,6 +223,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1width(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -580,7 +690,7 @@ index 98e33a9..1643c51 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -122,6 +210,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
+@@ -122,6 +240,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -588,7 +698,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	PangoRectangle logical_rect;
-@@ -131,6 +220,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
+@@ -131,6 +250,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -596,7 +706,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	PangoRectangle logical_rect;
-@@ -140,6 +230,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
+@@ -140,6 +260,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical(JNIEnv *env, jobject object, jlong layout, jint y)
  {
@@ -604,7 +714,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	int index_, trailing;
  	pango_layout_xy_to_index(pango_layout, 0, y * PANGO_SCALE, &index_, &trailing);
-@@ -150,6 +241,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
+@@ -150,6 +271,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
  
  JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *env, jobject object, jlong layout, jint ellipsize_mode, jfloat ellipsize_width)
  {
@@ -612,7 +722,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	pango_layout_set_ellipsize(pango_layout, (PangoEllipsizeMode)ellipsize_mode);
  	pango_layout_set_width(pango_layout, ellipsize_width * PANGO_SCALE);
-@@ -157,12 +249,14 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
+@@ -157,12 +279,14 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1ellipsis_1count(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -627,7 +737,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
  	GtkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
  	struct AndroidPaint *android_paint = _PTR(paint_ptr);
-@@ -172,6 +266,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw(JNIEnv *env, jobjec
+@@ -172,6 +296,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw(JNIEnv *env, jobjec
  
  JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNIEnv *env, jobject object, jlong layout, jobject canvas, jobject paint)
  {
@@ -635,7 +745,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
  
  	const gchar *text = pango_layout_get_text(pango_layout);
-@@ -193,6 +288,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
+@@ -193,6 +318,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
@@ -643,7 +753,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	int line;
  	pango_layout_index_to_line_x(pango_layout, offset, FALSE, &line, NULL);
-@@ -201,6 +297,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
+@@ -201,6 +327,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
@@ -651,7 +761,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle cursor_rect;
  	pango_layout_get_cursor_pos(pango_layout, offset, &cursor_rect, NULL);
-@@ -209,6 +306,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
+@@ -209,6 +336,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
@@ -659,7 +769,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle cursor_rect;
  	pango_layout_get_cursor_pos(pango_layout, offset, NULL, &cursor_rect);
-@@ -217,6 +315,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
+@@ -217,6 +345,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizontal(JNIEnv *env, jclass class, jlong layout, jint line, jfloat x)
  {
@@ -667,7 +777,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int index;
-@@ -226,6 +325,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
+@@ -226,6 +355,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JNIEnv *env, jclass class, jlong layout)
  {
@@ -675,7 +785,7 @@ index 98e33a9..1643c51 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	int width;
  	pango_layout_get_size(pango_layout, &width, NULL);
-@@ -234,6 +334,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JN
+@@ -234,6 +364,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JN
  
  JNIEXPORT void JNICALL Java_android_text_Layout_native_1free(JNIEnv *env, jclass class, jlong layout)
  {
@@ -685,10 +795,10 @@ index 98e33a9..1643c51 100644
  }
 diff --git a/src/api-impl-jni/text/text_lock.h b/src/api-impl-jni/text/text_lock.h
 new file mode 100644
-index 0000000..0d64923
+index 0000000..e7998e4
 --- /dev/null
 +++ b/src/api-impl-jni/text/text_lock.h
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,16 @@
 +#pragma once
 +
 +#include <pango/pango.h>
@@ -702,6 +812,7 @@ index 0000000..0d64923
 +void atl_text_unlock(GRecMutex **mutex);
 +/* call with the lock held; the context stays owned by ATL */
 +PangoContext *atl_text_get_context(void);
++PangoLayout *atl_text_layout_new(void);
 +
 +#define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
 diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
@@ -716,6 +827,23 @@ index 9275010..90e6f61 100644
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout(JNIEnv *env, jobject this, jlong widget_ptr)
+diff --git a/src/api-impl-jni/views/android_view_ViewGroup.c b/src/api-impl-jni/views/android_view_ViewGroup.c
+index bf35361..031977b 100644
+--- a/src/api-impl-jni/views/android_view_ViewGroup.c
++++ b/src/api-impl-jni/views/android_view_ViewGroup.c
+@@ -64,6 +64,12 @@ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChild(JNIEnv *env
+ 	gtk_widget_snapshot_child(widget, child, snapshot);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChildInOrder(JNIEnv *env, jobject this, jlong widget_ptr, jlong child_ptr, jlong snapshot_ptr)
++{
++	GtkWidget *child = gtk_widget_get_parent(GTK_WIDGET(_PTR(child_ptr)));
++	gtk_widget_snapshot_child(GTK_WIDGET(_PTR(widget_ptr)), child, GDK_SNAPSHOT(_PTR(snapshot_ptr)));
++}
++
+ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1offsetRect(JNIEnv *env, jobject this, jlong from_widget_ptr, jlong to_widget_ptr, jobject rect)
+ {
+ 	GtkWidget *from_widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(from_widget_ptr)));
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
 index baa8d00..411cd9e 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.c
@@ -805,10 +933,28 @@ index 11b6564..184a60d 100644
  		g_object_unref(surface_view_widget->texture);
  	surface_view_widget->texture = texture;
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
-index e59b652..c83ee51 100644
+index e59b652..d1b704a 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
 +++ b/src/api-impl-jni/widgets/android_widget_TextView.c
-@@ -97,6 +97,32 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *
+@@ -72,7 +72,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
+ }
+ #pragma GCC diagnostic pop
+ 
+-JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, jobject this, jfloat size)
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize(JNIEnv *env, jobject this, jfloat size)
+ {
+ 	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
+ 	PangoAttrList *attrs;
+@@ -83,7 +83,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
+ 	else
+ 		attrs = pango_attr_list_new();
+ 
+-	PangoAttribute *size_attr = pango_attr_size_new(size * PANGO_SCALE);
++	PangoAttribute *size_attr = pango_attr_size_new_absolute(size * PANGO_SCALE);
+ 	pango_attr_list_change(attrs, size_attr);
+ 	gtk_label_set_attributes(label, attrs);
+ 
+@@ -97,6 +97,36 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *
  	gtk_label_set_use_markup(label, value);
  }
  
@@ -830,8 +976,12 @@ index e59b652..c83ee51 100644
 +	PangoAttrList *styles = layout ? pango_layout_get_attributes(_PTR(layout)) : NULL;
 +	if (styles) {
 +		GSList *list = pango_attr_list_get_attributes(styles);
-+		for (GSList *l = list; l; l = l->next)
-+			pango_attr_list_insert(attrs, l->data);
++		for (GSList *l = list; l; l = l->next) {
++			if (attr_is_for_run(l->data, NULL))
++				pango_attr_list_insert(attrs, l->data);
++			else
++				pango_attribute_destroy(l->data);
++		}
 +		g_slist_free(list);
 +	}
 +	gtk_label_set_attributes(label, attrs);
@@ -4666,10 +4816,57 @@ index db88ba3..c1641ef 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
-index d1aa152..726fab9 100644
+index d1aa152..266b52d 100644
 --- a/src/api-impl/android/view/ViewGroup.java
 +++ b/src/api-impl/android/view/ViewGroup.java
-@@ -644,6 +644,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -312,6 +312,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 	@Override
+ 	protected native void native_drawChildren(long widget, long snapshot);
+ 	protected native void native_drawChild(long widget, long child, long snapshot);
++	protected native void native_drawChildInOrder(long widget, long child, long snapshot);
+ 	@Override
+ 	protected void native_drawContent(long widget, long snapshot) {}
+ 
+@@ -471,14 +472,36 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 	public void focusableViewAvailable(View v) {}
+ 
+-	protected void setChildrenDrawingOrderEnabled(boolean enabled) {}
++	private boolean children_drawing_order_enabled = false;
++
++	protected void setChildrenDrawingOrderEnabled(boolean enabled) {
++		children_drawing_order_enabled = enabled;
++	}
+ 
+ 	public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+ 		for (ViewGroup iter = this; iter != null; iter = iter.parent instanceof ViewGroup ? (ViewGroup)iter.parent : null)
+ 			iter.disallowIntercept = disallowIntercept;
+ 	}
+ 
+-	protected boolean isChildrenDrawingOrderEnabled() { return false; }
++	protected boolean isChildrenDrawingOrderEnabled() { return children_drawing_order_enabled; }
++
++	protected int getChildDrawingOrder(int childCount, int drawingPosition) { return drawingPosition; }
++
++	/** Litho draws its own content between the children, from inside getChildDrawingOrder: ask once for every child */
++	@Export
++	@Override
++	protected void dispatchDraw(Canvas canvas) {
++		if (!(canvas instanceof GskCanvas) || !isChildrenDrawingOrderEnabled()) {
++			super.dispatchDraw(canvas);
++			return;
++		}
++		int count = getChildCount();
++		for (int i = 0; i < count; i++) {
++			View child = getChildAt(getChildDrawingOrder(count, i));
++			if (child != null && child.getVisibility() == VISIBLE)
++				native_drawChildInOrder(widget, child.widget, ((GskCanvas)canvas).snapshot);
++		}
++	}
+ 
+ 	@Override
+ 	public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
+@@ -644,6 +667,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  			// FIXME
  		}
  
@@ -5201,8 +5398,71 @@ index faf8d01..0564dd4 100644
 +
 +	public float getAlpha() { return mAlpha; }
  }
+diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
+index fe72e3c..da92d88 100644
+--- a/src/api-impl/android/widget/Button.java
++++ b/src/api-impl/android/widget/Button.java
+@@ -60,7 +60,7 @@ public class Button extends TextView {
+ 	public native CharSequence getText();
+ 
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
+diff --git a/src/api-impl/android/widget/CheckBox.java b/src/api-impl/android/widget/CheckBox.java
+index 5a2ae98..0fed717 100644
+--- a/src/api-impl/android/widget/CheckBox.java
++++ b/src/api-impl/android/widget/CheckBox.java
+@@ -38,7 +38,7 @@ public class CheckBox extends CompoundButton {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 
+ 	@Override
+ 	public native void native_setText(long widget, String text);
+diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
+index 63f22ec..f9f92b5 100644
+--- a/src/api-impl/android/widget/CompoundButton.java
++++ b/src/api-impl/android/widget/CompoundButton.java
+@@ -87,7 +87,7 @@ public abstract class CompoundButton extends Button implements Checkable {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 	@Override
+ 	public CharSequence getText() {
+ 		return "FIXME CompoundButton.getText()";
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 9419792..84d4951 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -45,7 +45,7 @@ public class EditText extends TextView {
+ 		native_setText(widget, text == null ? "" : text.toString());
+ 	}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
+diff --git a/src/api-impl/android/widget/RadioButton.java b/src/api-impl/android/widget/RadioButton.java
+index e9ac687..77dea71 100644
+--- a/src/api-impl/android/widget/RadioButton.java
++++ b/src/api-impl/android/widget/RadioButton.java
+@@ -34,5 +34,5 @@ public class RadioButton extends CompoundButton {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ }
 diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
-index 37d6d95..dca9181 100644
+index 37d6d95..e05cb5c 100644
 --- a/src/api-impl/android/widget/TextView.java
 +++ b/src/api-impl/android/widget/TextView.java
 @@ -60,6 +60,7 @@ public class TextView extends View {
@@ -5213,6 +5473,24 @@ index 37d6d95..dca9181 100644
  			if (a.hasValue(com.android.internal.R.styleable.TextView_text)) {
  				setText(a.getText(com.android.internal.R.styleable.TextView_text));
  			}
+@@ -74,7 +75,7 @@ public class TextView extends View {
+ 					setTextColor(aa.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
+ 				}
+ 				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textSize)) {
+-					setTextSize(aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
++					setTextSize(TypedValue.COMPLEX_UNIT_PX, aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
+ 				}
+ 				aa.recycle();
+ 			}
+@@ -82,7 +83,7 @@ public class TextView extends View {
+ 				setTextColor(a.getColorStateList(com.android.internal.R.styleable.TextView_textColor));
+ 			}
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textSize)) {
+-				setTextSize(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
++				setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
+ 			}
+ 
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
 @@ -118,8 +119,16 @@ public class TextView extends View {
  		this.text = text == null ? "" : text;
  		native_setText(text != null ? text.toString() : null);
@@ -5232,7 +5510,7 @@ index 37d6d95..dca9181 100644
  		if (!isLayoutRequested())
  			requestLayout();
  	}
-@@ -137,6 +146,7 @@ public class TextView extends View {
+@@ -137,15 +146,26 @@ public class TextView extends View {
  	}
  
  	private native final void native_set_markup(int bool);
@@ -5240,7 +5518,30 @@ index 37d6d95..dca9181 100644
  
  	public native final void native_setText(String text);
  
-@@ -211,7 +221,11 @@ public class TextView extends View {
+ 	public void setTextSize(int unit, float size) {
+-		if (unit != TypedValue.COMPLEX_UNIT_SP)
+-			System.out.println("setTextSize called with non-SP unit (" + unit + "), we don't currently handle that");
+-		setTextSize(size);
++		text_size = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
++		paint.setTextSize(text_size);
++		applyTextSize(text_size);
++	}
++
++	public void setTextSize(float size) {
++		setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+ 	}
+-	public native void setTextSize(float size);
++
++	/** in pixels; views without a label of their own override this */
++	void applyTextSize(float size) {
++		native_setTextSize(size);
++	}
++
++	private native final void native_setTextSize(float size);
+ 
+ 	public native final void native_setTextColor(int color);
+ 	public void setTextColor(int color) {
+@@ -211,7 +231,11 @@ public class TextView extends View {
  	public void setInputType(int type) {}
  	public void setFilters(InputFilter[] filters) {}
  	public void setCursorVisible(boolean visible) {}
@@ -5253,7 +5554,7 @@ index 37d6d95..dca9181 100644
  
  	public final ColorStateList getTextColors() { return colors; }
  	public static ColorStateList getTextColors(Context context, TypedArray attrs) { return new ColorStateList(new int[][] {new int[0]}, new int[1]); }
-@@ -247,8 +261,11 @@ public class TextView extends View {
+@@ -247,8 +271,11 @@ public class TextView extends View {
  
  	@Export
  	public void onEditorAction(int actionCode) {
@@ -5266,7 +5567,20 @@ index 37d6d95..dca9181 100644
  			onEditorActionListener.onEditorAction(this, actionCode, keyEvent);
  		}
  	}
-@@ -519,7 +536,9 @@ public class TextView extends View {
+@@ -284,7 +311,11 @@ public class TextView extends View {
+ 
+ 	public Typeface getTypeface() { return null; }
+ 
+-	public float getTextSize() { return 10; }
++	private float text_size; // in pixels, 0 when never set
++
++	public float getTextSize() {
++		return text_size > 0 ? text_size : 14 * getResources().getDisplayMetrics().scaledDensity;
++	}
+ 
+ 	public int getGravity() {
+ 		return gravity;
+@@ -519,7 +550,9 @@ public class TextView extends View {
  
  	public int getTotalPaddingBottom() { return 0; }
  

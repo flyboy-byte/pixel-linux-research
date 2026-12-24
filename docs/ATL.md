@@ -118,9 +118,23 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - The SDL2 sample needs a screen at least as wide as its window, and the tunnel sample needs a sound card. Their earlier "failures" on the test bench were the bench's.
 
 ### The same build on the 7a (2026-12-24, MEASURED)
-- Rebuilt on the phone with tonight's fixes and Android 10 as the default: **11 of 11 checks pass**, YouTube home, search and video included. Kernel `7.3.0-rc6-omamobile-push1-g6798ff9847f4`, one run.
-- The on-screen version (`atl-open`) uses it too. NewPipe opens in its own window with its live list and **real thumbnails**, which were missing before.
-- Still visible in the screenshots: YouTube's buttons under the video are cut off, and one row of icons there shows a placeholder.
+- Rebuilt on the phone at ATL source `00f0db1`: **11 of 11 checks pass**. Kernel `7.3.0-rc6-omamobile-push1-g6798ff9847f4`, one run.
+- **Correction:** the three YouTube checks in that run were *not* in Android 10 mode. They set their own options, which replaced the new default. The other eight were. `atl/baseline.sh` now passes `--sdk-int=29` to YouTube too.
+- The on-screen version (`atl-open`) uses that build. NewPipe opens in its own window with its live list and real thumbnails, which were missing before.
+
+### Five drawing faults fixed (2026-12-24, x86_64 laptop only so far)
+YouTube's video page had no title, no button labels, cut-off icons and a cut-off like counter. Each had its own cause in ATL, and none is special to YouTube:
+
+| What was seen | Cause | Fix |
+| --- | --- | --- |
+| Icons drawn too big and cut off | `new Matrix(other)` ignored `other` and gave an identity matrix, so scaling was lost. `preScale` and `preRotate` around a point also did their steps in the wrong order | copy the values; right order, checked with a small separate program |
+| No title, no text on buttons | ATL never called `getChildDrawingOrder`. Litho draws its own text from inside that call, so whatever came after the first child view was skipped | `ViewGroup.dispatchDraw` asks once per child when an app turns the order on |
+| Some text in a serif font | our own background-thread text context had no font set, and Pango's default is "serif 12" | use the window's font |
+| Digits cut off at the right | labels draw equal-width digits, but text was measured without them | measure with the same setting |
+| Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
+
+Result: **11 of 11 on the laptop, all in Android 10 mode**, one run, pictures looked at. The last two faults hid each other: with the font fixed, DragTree's "5.000s" was cut until digits were measured properly, and the checks did not notice. Look at the pictures, not only at PASS.
+Left on that page: the thumbs-up icon (a Lottie animation) shows only a corner, and the download arrows in the search list are a placeholder.
 
 ### Filling gaps by tool
 ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
