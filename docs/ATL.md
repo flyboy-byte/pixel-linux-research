@@ -122,7 +122,7 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - **Correction:** the three YouTube checks in that run were *not* in Android 10 mode. They set their own options, which replaced the new default. The other eight were. `atl/baseline.sh` now passes `--sdk-int=29` to YouTube too.
 - The on-screen version (`atl-open`) uses that build. NewPipe opens in its own window with its live list and real thumbnails, which were missing before.
 
-### Five drawing faults fixed (2026-12-24, x86_64 laptop only so far)
+### Seven drawing faults fixed (2026-12-24, x86_64 laptop only so far)
 YouTube's video page had no title, no button labels, cut-off icons and a cut-off like counter. Each had its own cause in ATL, and none is special to YouTube:
 
 | What was seen | Cause | Fix |
@@ -131,10 +131,12 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | No title, no text on buttons | ATL never called `getChildDrawingOrder`. Litho draws its own text from inside that call, so whatever came after the first child view was skipped | `ViewGroup.dispatchDraw` asks once per child when an app turns the order on |
 | Some text in a serif font | our own background-thread text context had no font set, and Pango's default is "serif 12" | use the window's font |
 | Digits cut off at the right | labels draw equal-width digits, but text was measured without them | measure with the same setting |
+| The thumbs-up icon (a Lottie animation) shows only a corner | `PathMeasure` was empty, so everything that moves along a path sat at 0,0 | measure with GSK, contour by contour |
+| Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
-Result: **11 of 11 on the laptop, all in Android 10 mode**, one run, pictures looked at. The last two faults hid each other: with the font fixed, DragTree's "5.000s" was cut until digits were measured properly, and the checks did not notice. Look at the pictures, not only at PASS.
-Left on that page: the thumbs-up icon (a Lottie animation) shows only a corner, and the download arrows in the search list are a placeholder.
+Result: **11 of 11 on the laptop, all in Android 10 mode**, one run, pictures looked at. The font and the digits hid each other: with the font fixed, DragTree's "5.000s" was cut until digits were measured properly, and the checks did not notice. Look at the pictures, not only at PASS.
+Left: the download arrows in the search list are a placeholder picture, and NewPipe's start-up notice opens beside the app. ATL's newest source (`2db8158`) still has the matrix, drawing order, label size and path faults.
 
 ### Filling gaps by tool
 ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
