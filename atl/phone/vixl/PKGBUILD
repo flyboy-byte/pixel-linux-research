@@ -14,5 +14,5 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz"
 sha256sums=(6aebbebcd9b66686ea246b450af529e1fc50fe25209522cc9ab42beae2377d38
             ccd6129b2a94ea382c48bc3c3068448d173c536a7fd25f89d24bd5e548bef230)
 prepare() { cd "$pkgname-$pkgver"; patch -Np1 -i ../0001-vixl-Meson-support.patch; }
-build() { arch-meson "$pkgname-$pkgver" build -Db_lto=false; meson compile -C build; }
+build() { meson setup --prefix=/usr --libdir=lib --buildtype=release -Db_lto=false -Ddoc=disabled "$pkgname-$pkgver" build; meson compile -C build; }
 package() { meson install -C build --destdir "$pkgdir" --no-rebuild; install -Dm644 "$pkgname-$pkgver/LICENCE" "$pkgdir/usr/share/licenses/$pkgname/LICENCE"; }
