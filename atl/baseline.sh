@@ -18,11 +18,11 @@ multitouch|$(ls $samples/*multitouch*.apk)|100|||NET=none SECS=8
 compose|$samples/compose_demo_app.apk|100|||NET=none SECS=8
 demo|$samples/demo_app.apk|100|||NET=none SECS=8
 gles3|$samples/gles3jni.apk|1000|||NET=none SECS=8
-dragtree|$(ls results/apks/drag-tree-*.apk)|300|||NET=none SECS=9 TAPS=270,733,3;270,733,8
+dragtree|$(ls results/apks/drag-tree-*.apk)|300|||NET=none SECS=9 TAPS=270,1020,3;270,1020,8
 newpipe|$(ls results/apks/NewPipe*.apk | head -1)|800|||NET=bridge SECS=14
 youtube-home|$yt|300|Search with your voice||NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=s:16500,,40
 youtube-search|$yt|2000|Big Buck Bunny||NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,2;s:200000,,30
-youtube-video|$yt|2000|onPlaying(role=PRIMARY)||VIDEO=1 NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,1;v:Big_Buck_Bunny,40,14;k:Shift_L,,4;k:Shift_L,,2
+youtube-video|$yt|2000|onPlaying(role=PRIMARY)||VIDEO=1 NET=bridge SECS=4 GMS=$gms ATL_ARGS=-X;-Xverify:none;--sdk-int=29 ATL_DEBUG_KEEP_OPEN=1 TAPS=v:Search_YouTube,40,3;t:big_buck_bunny,,1;k:Return,,1;v:Big_Buck_Bunny_60fps_4K_-_Official_Blender_Foundation_Short_Film,40,14;k:Shift_L,,4;k:Shift_L,,2
 EOF
 }
 
@@ -50,6 +50,9 @@ one() {
   if [[ " $settings " == *" VIDEO=1 "* ]]; then # the picture must move and the recording must not be silent
     prev=$(ls "$d"/tap*.png 2>/dev/null | sort -V | tail -2 | head -1)
     moved=$(magick compare -metric AE -fuzz 5% "$prev" "$shot" null: 2>&1 | grep -oE '^[0-9]+'); ((${moved:-0} >= 3000)) || why="${why:+$why; }picture did not move (${moved:-0} pixels changed)"
+    # the black Subscribe button sits at the right edge; it is missing when the page was laid out for a wider screen
+    dark=$(magick "$shot" -crop 90x100+440+400 -fill white +opaque '#0f0f0f' -fill black -opaque '#0f0f0f' -format '%[fx:int((1-mean)*w*h)]' info:)
+    ((${dark:-0} > 500)) || why="${why:+$why; }page too wide (no Subscribe button at the right)"
     db=$(ffmpeg -hide_banner -i "$d/sound.wav" -af volumedetect -f null - 2>&1 | grep -oP 'max_volume: -?\K[0-9]+'); ((${db:-99} < 25)) || why="${why:+$why; }no sound (peak -${db:-none} dB)"
   fi
   cp "$shot" "$out/$name.png" 2>/dev/null

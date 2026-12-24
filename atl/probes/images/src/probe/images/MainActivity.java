@@ -78,7 +78,59 @@ public class MainActivity extends Activity {
 		button.setPadding(0, 0, 0, 0);
 		place(button, "button FIT_END", 2, 4);
 		place(new ImageButton(this), "empty button", 3, 4);
+		String[] names = {"turned 90, animated", "half size", "half, pivot 0", "round corners", "circle", "blue in front", "gone: scale 0", "own outline"};
+		for (int i = 0; i < names.length; i++) {
+			ImageView v = new ImageView(this);
+			v.setImageBitmap(picture(100, 100));
+			v.setScaleType(ImageView.ScaleType.FIT_XY);
+			place(v, names[i], i % 4, 5 + i / 4);
+			if (i == 0)
+				v.animate().rotation(90).setDuration(300).start();
+			if (i == 1 || i == 2) {
+				v.setScaleX(0.5f);
+				v.setScaleY(0.5f);
+			}
+			if (i == 2) {
+				v.setPivotX(0);
+				v.setPivotY(0);
+			}
+			if (i == 3 || i == 4) {
+				android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+				shape.setColor(Color.GREEN);
+				shape.setCornerRadius(30);
+				if (i == 4)
+					shape.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+				v.setBackground(shape);
+				v.setClipToOutline(true);
+			}
+			if (i == 5) {
+				View blue = new View(this);
+				blue.setBackgroundColor(Color.BLUE);
+				FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(60, 60);
+				at.leftMargin = 15 + 130;
+				at.topMargin = 10 + 6 * 130;
+				all.addView(blue, 0, at); // behind, until:
+				blue.bringToFront();
+			}
+			if (i == 6)
+				v.setScaleX(0);
+			if (i == 7) {
+				v.setOutlineProvider(new android.view.ViewOutlineProvider() {
+					@Override public void getOutline(View view, Outline outline) { outline.setRoundRect(20, 20, view.getWidth() - 20, view.getHeight() - 20, 15); }
+				});
+				v.setClipToOutline(true);
+			}
+		}
 		setContentView(all);
+
+		android.content.res.Resources r = getResources();
+		getTheme().applyStyle(r.getIdentifier("Probe", "style", getPackageName()), true);
+		LinearLayout parts = (LinearLayout)getLayoutInflater().inflate(r.getIdentifier("includes", "layout", getPackageName()), null);
+		String seen = "";
+		for (int i = 0; i < parts.getChildCount(); i++)
+			seen += parts.getChildAt(i).getVisibility() + " ";
+		check("included parts (0 shown, 4 invisible, 8 gone)", seen.trim(), "0 8 4 8 0 0");
+		check("id from include", r.getResourceEntryName(parts.getChildAt(1).getId()), "other");
 
 		int free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
 		int most = View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.AT_MOST);

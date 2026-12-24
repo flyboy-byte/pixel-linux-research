@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content">
+	<include layout="@layout/part" />
+	<include layout="@layout/part" android:id="@+id/other" android:visibility="gone" />
+	<include layout="@layout/part" android:visibility="invisible" />
+	<include layout="@layout/hidden_part" />
+	<include layout="@layout/hidden_part" android:visibility="visible" />
+	<include layout="?attr/partLayout" />
+</LinearLayout>
