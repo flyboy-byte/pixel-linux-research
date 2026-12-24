@@ -39,6 +39,10 @@ DragTree in an ordinary window on Omamobile's desktop, opened as the normal user
 | Touch and swipe, sent by a virtual touchscreen (`atl/phone/finger.py`): STAGE, countdown, green light | a person's finger, a real launch with the motion sensor |
 | Two-player button opens its page | sound, the on-screen keyboard, sleep and wake, NewPipe and YouTube on this screen |
 
+**Used by hand the same evening** (Logan): it works, "slightly laggy". A 0.619 s run and a changed setting were still there after a restart of the app. NewPipe opens full width and loads its live list; thumbnails stay grey.
+
+**The lag had a cause: software drawing.** Plain Arch Linux ARM's Mesa 26.3.3 can't drive this phone's Mali-G710 ("failed to create dri2 screen") and falls back to `llvmpipe`. Omamobile's patched Mesa (1:26.2.4-1.4) can, so `/home/atl-app-root` now holds the phone's own Mesa files and the app draws on the GPU. The 11 of 11 above ran in images with the plain Mesa, so with software drawing. A package that uses the phone's own libraries would not have this problem. Processor time for the same three swipes, two rounds each: 14.4 and 11.9 s with software drawing, 4.2 and 3.8 s on the GPU. Idle for 4 s: 1.0 s against 0.4 s, so an open app still does work when nothing moves.
+
 **The first try showed half a tree.** The laptop had the same fault: the first screen was wrong until the first click, and the baseline judged only the last picture. Two causes, both ATL's own and both fixed in our patch:
 1. **Clips left behind.** A view may set a clip and leave it; Android undoes it after drawing the view. ATL did not, and GTK then drops whatever that view drew before the clip, and its offset. Now undone after every view and drawable.
 2. **Lost redraws.** GTK stops passing a redraw request up at the first widget already marked. A widget skipped in an early frame keeps its mark while its parents lose theirs, so later requests never reach the window. Requests now go all the way up.
