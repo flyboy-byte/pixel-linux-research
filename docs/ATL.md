@@ -266,7 +266,7 @@ opening again (build `a711f09`): a note, a folder, a habit ticked, an alarm, an 
 | Clock 6 hours off | ATL left Java on UTC | the zone comes from `TZ` or `/etc/localtime`; `atl-open` passes `TZ`. Seen right on the phone |
 | Dialogs too narrow | the theme's minimum width was not used | content is measured first and widened to that minimum |
 | OK and Cancel below each other, the second one cut off by the keyboard | a `Space` between the buttons asked for all the room | it asks for none. Seen right on the phone |
-| The big time cut off ("16:54:...") | text that should shrink to fit kept its size | `autoSizeTextType` written out; laptop only so far |
+| The big time cut off ("16:54:...") | text that should shrink to fit kept its size | `autoSizeTextType` written out. Seen right on the phone |
 
 ### Filling gaps by tool
 ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
