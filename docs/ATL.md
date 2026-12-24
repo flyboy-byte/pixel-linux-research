@@ -196,6 +196,7 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 | The title bar takes 46 px on a phone, and holds the only Back button | ATL has a switch to hide the bar, but then nothing goes back | swipe in from the left or right edge, or press the Back key; `atl-open` hides the bar (`ATL_NO_BAR=0` keeps it). Checked with a dialog: each goes back once, a swipe in the middle does nothing. By a mouse; a finger still to try |
 | Boxes instead of Thai, Hindi, Japanese, Korean | the sandbox has only DejaVu and emoji | `atl-open` shows it the system's own fonts, read-only; `FONTS=/usr/share/fonts` does the same for the laptop tests. All six scripts of `atl/probes/text` draw |
+| Memory grows with every `Paint` an app makes, about 50 MB per 200,000 | nothing freed the native half when Java dropped the object | a finalizer frees it 2 s later, in case a drawing call still uses it. 4 rounds of 200,000: +104 to +196 MB before, flat at +110 to +118 MB after |
 
 Result: **11 of 11 on the laptop, all in Android 10 mode**, one run, pictures looked at. The font and the digits hid each other: with the font fixed, DragTree's "5.000s" was cut until digits were measured properly, and the checks did not notice. Look at the pictures, not only at PASS.
 ### NewPipe quit at start 1 time in 6: secure connections (fixed 2026-12-24)

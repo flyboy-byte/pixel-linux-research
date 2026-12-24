@@ -765,7 +765,7 @@ index fc7962c..93a82b2 100644
   * Class:     android_atl_GVariantIterParcel
   * Method:    native_readByte
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
-index 5c4623b..0ede806 100644
+index 5c4623b..03177a0 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 +++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 @@ -33,6 +33,14 @@ extern "C" {
@@ -783,7 +783,22 @@ index 5c4623b..0ede806 100644
  /*
   * Class:     android_graphics_Paint
   * Method:    native_create
-@@ -57,6 +65,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone
+@@ -41,6 +49,14 @@ extern "C" {
+ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1create
+   (JNIEnv *, jclass);
+ 
++/*
++ * Class:     android_graphics_Paint
++ * Method:    native_recycle_later
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle_1later
++  (JNIEnv *, jclass, jlong);
++
+ /*
+  * Class:     android_graphics_Paint
+  * Method:    native_clone
+@@ -57,6 +73,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle
    (JNIEnv *, jclass, jlong);
  
@@ -806,7 +821,7 @@ index 5c4623b..0ede806 100644
  /*
   * Class:     android_graphics_Paint
   * Method:    native_set_color
-@@ -161,6 +185,14 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1stroke_1join
+@@ -161,6 +193,14 @@ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1stroke_1join
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size
    (JNIEnv *, jclass, jlong, jfloat);
  
@@ -2501,6 +2516,19 @@ index c228691..f2f1738 100644
  	}
  	if (paint->use_color_filter)
  		gtk_snapshot_pop(snapshot);
+diff --git a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+index 71bd89c..b9c5567 100644
+--- a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
++++ b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+@@ -60,6 +60,8 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(J
+ 
+ 	GdkPixbuf *pixbuf = gdk_pixbuf_new_from_stream(stream, NULL, NULL);
+ 	g_object_unref(stream);
++	if (!pixbuf) // not a picture, or a broken one
++		return 0;
+ 	GdkTexture *texture = gdk_texture_new_for_pixbuf(pixbuf);
+ 	g_object_unref(pixbuf);
+ 	return _INTPTR(texture);
 diff --git a/src/api-impl-jni/graphics/android_graphics_Matrix.c b/src/api-impl-jni/graphics/android_graphics_Matrix.c
 index 029728d..d8f219d 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Matrix.c
@@ -2550,7 +2578,7 @@ index 029728d..d8f219d 100644
  }
  
 diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
-index b7a12a3..e56ffa2 100644
+index b7a12a3..4da947b 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Paint.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
 @@ -1,9 +1,12 @@
@@ -2574,7 +2602,7 @@ index b7a12a3..e56ffa2 100644
  	return _INTPTR(paint);
  }
  
-@@ -24,6 +28,7 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone(JNIEnv *env, j
+@@ -24,17 +28,61 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone(JNIEnv *env, j
  	struct AndroidPaint *clone = g_memdup2(paint, sizeof(struct AndroidPaint));
  	clone->gsk_stroke = gsk_stroke_copy(paint->gsk_stroke);
  	clone->font = pango_font_description_copy(paint->font);
@@ -2582,14 +2610,51 @@ index b7a12a3..e56ffa2 100644
  	return _INTPTR(clone);
  }
  
-@@ -32,9 +37,18 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle(JNIEnv *env,
- 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle(JNIEnv *env, jclass clazz, jlong paint_ptr)
++static void paint_free(gpointer data)
+ {
+-	struct AndroidPaint *paint = _PTR(paint_ptr);
++	struct AndroidPaint *paint = data;
++
  	gsk_stroke_free(paint->gsk_stroke);
  	pango_font_description_free(paint->font);
 +	atl_gradient_unref(paint->gradient);
  	g_free(paint);
  }
  
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle(JNIEnv *env, jclass clazz, jlong paint_ptr)
++{
++	paint_free(_PTR(paint_ptr));
++}
++
++static GMutex old_paints_lock;
++static GSList *old_paints; // waiting to be freed
++
++static gboolean free_old_paints(gpointer data)
++{
++	g_slist_free_full(data, paint_free);
++	return G_SOURCE_REMOVE;
++}
++
++static gboolean collect_old_paints(gpointer data)
++{
++	g_mutex_lock(&old_paints_lock);
++	GSList *paints = g_steal_pointer(&old_paints);
++	g_mutex_unlock(&old_paints_lock);
++	g_timeout_add_seconds(2, free_old_paints, paints);
++	return G_SOURCE_REMOVE;
++}
++
++/* From the finalizer. Java may drop a paint while a native call still draws with it, so it is freed a moment later. */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle_1later(JNIEnv *env, jclass clazz, jlong paint_ptr)
++{
++	g_mutex_lock(&old_paints_lock);
++	if (!old_paints)
++		g_idle_add(collect_old_paints, NULL);
++	old_paints = g_slist_prepend(old_paints, _PTR(paint_ptr));
++	g_mutex_unlock(&old_paints_lock);
++}
++
 +JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1gradient(JNIEnv *env, jclass clazz, jlong paint_ptr, jlong gradient_ptr)
 +{
 +	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -2601,7 +2666,7 @@ index b7a12a3..e56ffa2 100644
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color(JNIEnv *env, jclass clazz, jlong paint_ptr, jint color)
  {
  	struct AndroidPaint *paint = _PTR(paint_ptr);
-@@ -47,7 +61,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color(JNIEnv *en
+@@ -47,7 +95,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color(JNIEnv *en
  JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1color(JNIEnv *env, jclass clazz, jlong paint_ptr)
  {
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -2610,7 +2675,7 @@ index b7a12a3..e56ffa2 100644
  }
  
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1alpha(JNIEnv *env, jclass clazz, jlong paint_ptr, jint alpha)
-@@ -59,7 +73,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1alpha(JNIEnv *en
+@@ -59,7 +107,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1alpha(JNIEnv *en
  JNIEXPORT int JNICALL Java_android_graphics_Paint_native_1get_1alpha(JNIEnv *env, jclass clazz, jlong paint_ptr)
  {
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -2619,7 +2684,7 @@ index b7a12a3..e56ffa2 100644
  }
  
  #define STYLE_FILL            0
-@@ -91,6 +105,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1stroke_1width(JN
+@@ -91,6 +139,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1stroke_1width(JN
  	 * meanwile width of 1 should care about scaling;
  	 * The problem is, 0 is not a valid value for gsk_stroke_set_line_width,
  	 * so at least change it to 1 for now */
@@ -2627,7 +2692,7 @@ index b7a12a3..e56ffa2 100644
  	if (width == 0)
  		width = 1;
  	gsk_stroke_set_line_width(paint->gsk_stroke, width);
-@@ -99,7 +114,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1stroke_1width(JN
+@@ -99,7 +148,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1stroke_1width(JN
  JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1stroke_1width(JNIEnv *env, jclass clazz, jlong paint_ptr)
  {
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -2636,7 +2701,7 @@ index b7a12a3..e56ffa2 100644
  }
  
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1stroke_1cap(JNIEnv *env, jclass clazz, jlong paint_ptr, jint cap)
-@@ -132,8 +147,30 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size(JNIEn
+@@ -132,8 +181,30 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1size(JNIEn
  	pango_font_description_set_absolute_size(paint->font, roundf(size * PANGO_SCALE));
  }
  
@@ -2667,7 +2732,7 @@ index b7a12a3..e56ffa2 100644
  	struct AndroidPaint *paint = _PTR(paint_ptr);
  	return (jfloat)pango_font_description_get_size(paint->font) / PANGO_SCALE;
  }
-@@ -141,40 +178,110 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNI
+@@ -141,40 +212,110 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNI
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color_1filter(JNIEnv *env, jclass clazz, jlong paint_ptr, jint mode, jint color)
  {
  	struct AndroidPaint *paint = _PTR(paint_ptr);
@@ -2800,7 +2865,7 @@ index b7a12a3..e56ffa2 100644
  }
  
  JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIEnv *env, jclass clazz, jlong paint_ptr, jint align)
-@@ -185,8 +292,9 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIE
+@@ -185,8 +326,9 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIE
  
  JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(JNIEnv *env, jclass clazz, jlong paint_ptr, jobject metrics)
  {
@@ -2811,7 +2876,7 @@ index b7a12a3..e56ffa2 100644
  	PangoFontMetrics *font_metrics = pango_context_get_metrics(context, paint->font, NULL);
  	float height = (float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE;
  	if (metrics) {
-@@ -204,8 +312,9 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(
+@@ -204,8 +346,9 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(
  
  JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics_1int(JNIEnv *env, jclass clazz, jlong paint_ptr, jobject metrics)
  {
@@ -7568,7 +7633,7 @@ index ae614a9..0975ab4 100644
 +	}
  }
 diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
-index 61f5e8a..36db2f1 100644
+index 61f5e8a..0c23d0a 100644
 --- a/src/api-impl/android/graphics/Paint.java
 +++ b/src/api-impl/android/graphics/Paint.java
 @@ -19,9 +19,10 @@ public class Paint {
@@ -7796,7 +7861,7 @@ index 61f5e8a..36db2f1 100644
  
  	public Style getStyle() {
  		return Style.values[native_get_style(paint)];
-@@ -403,13 +495,16 @@ public class Paint {
+@@ -403,13 +495,26 @@ public class Paint {
  		paint = native_create();
  		xfermode = null;
  		shader = null;
@@ -7804,9 +7869,19 @@ index 61f5e8a..36db2f1 100644
 +		align = Align.LEFT;
  		color_filter = null;
 +		letterSpacing = 0;
++	}
++
++	@Override
++	protected void finalize() throws Throwable {
++		try {
++			native_recycle_later(paint);
++		} finally {
++			super.finalize();
++		}
  	}
  
  	private static native long native_create();
++	private static native void native_recycle_later(long paint);
  	private static native long native_clone(long paint);
  	private static native void native_recycle(long paint);
 +	private static native void native_set_gradient(long paint, long gradient);
@@ -7814,7 +7889,7 @@ index 61f5e8a..36db2f1 100644
  	private static native void native_set_color(long paint, int color);
  	private static native int native_get_color(long paint);
  	private static native void native_set_alpha(long paint, int alpha);
-@@ -423,6 +518,7 @@ public class Paint {
+@@ -423,6 +528,7 @@ public class Paint {
  	private static native void native_set_stroke_join(long paint, int join);
  	private static native int native_get_stroke_join(long paint);
  	private static native void native_set_text_size(long paint, float size);
