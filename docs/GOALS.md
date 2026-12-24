@@ -86,7 +86,7 @@ its eSIM work (`omamobile-esim` over `lpac`) is early (DOCUMENTED, `device/cheet
 ## What "usable" can mean on the 7a today
 
 - A pocket Linux computer, not a replacement phone: no calls, texts or mobile data, and emergency calls must not be relied on.
-- Wi-Fi works on our own kernel, with the chip's memory access confined to a pool. Upstream does not ship it for the 7a yet.
+- Wi-Fi works on our own kernel, with the chip's buffers in a pool of their own (this does not stop its firmware from reaching other memory). Upstream does not ship it for the 7a yet.
 - Android apps run in Waydroid, a container, not an emulator. It is untested on the 7a. Android apps in it do not get the
   phone's own hardware (no cameras, no direct sound device), so features such as Bluetooth have to work in Linux itself.
 
