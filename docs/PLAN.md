@@ -1,6 +1,6 @@
 # Plan: Wi-Fi on the Pixel 7a
 
-Status: 2026-12-24. This is the one current page and checklist; tick items here. Device B runs set `28-wifi-all` (`7.3.0-rc6-omamobile-push1-g6798ff9847f4`): the board node, the per-pool limit and the resume retry in one kernel, on upstream's `omamobile` of 2026-12-23. Background and history: [STATUS.md](STATUS.md). Older test results: [TESTS.md](TESTS.md).
+Status: 2026-12-24. This is the one current page and checklist; tick items here. Device B runs set `30-no-vt-switch` (`7.3.0-rc6-omamobile-push1-gc52925a0372a`): set `28-wifi-all` (the board node, the per-pool limit and the resume retry on upstream's `omamobile` of 2026-12-23) plus one line that stops a sleep hang. Background and history: [STATUS.md](STATUS.md). Older test results: [TESTS.md](TESTS.md).
 
 ## The goal (Logan, 2026-12-23)
 Daily driving this phone is no longer the aim. The aim is to move the project forward and own a part of it: **Wi-Fi on the Pixel 7a**. The maintainer (derekross) set the target on kernel #255: someone installs Omamobile, picks a network, is online, still online after a sleep, with nothing built by hand, and the Wi-Fi chip can reach only the memory we give it. There is no formal maintainer title for the 7a upstream (a CODEOWNERS file exists since 2026-12, without an entry for `lynx`); the role is earned by delivering these.
@@ -45,6 +45,7 @@ What js-surya's report (#36) and the source of our running kernel say:
 | S2 | Driver fix: power-cycle the chip and retry, 3 tries in all; if it still fails, don't wait | branch `lynx-ath11k-resume` (mhi and ath11k, 10 files) | **Running on the 7a** since 2026-12-23 (includes a test-only fail switch, off by default) |
 | S3 | Force the failure once, then three times in one wake | once: Wi-Fi back; three times: phone awake, Wi-Fi off, no hang | **PASS 2026-12-23**: one forced failure, Wi-Fi back after 4 s; three, phone woke with Wi-Fi off and did not hang |
 | S4 | The sleep test, 50 of 60 s, crash log kept | 50 of 50 | **PASS 2026-12-23**: 50 of 50 on the cable, set 20 + patched drivers, 0 real failed starts, so the fix was not exercised by a natural failure |
+| S6 | A normal sleep after a wake with three failures (asked by a reviewer on #474) | Wi-Fi back on the next wake | **FAILED, then FIXED 2026-12-24.** Before: Wi-Fi stayed off, that wake took 22 s, the driver hit a NULL pointer and the phone reset. Cause: `ath11k_pcic_ce_irqs_disable()` switches the interrupts off a second time and the next start switches them on once. After the fix: 8 of 8 cases as wanted, Wi-Fi back in 5 to 6 s after one or two failed wakes, then 10 of 10 ordinary sleeps. A failure slower than 5 s is no longer retried. Local branch `ath11k-resume-v2`; waits for Logan's sign-off. The NULL pointer itself is still there |
 | S5 | Send the fix to linux-omamobile, tell js-surya | Logan's sign-off | js-surya has the branch `test/ath11k-resume-retry` and two questions (#36, 2026-12-23). PR [#474](https://github.com/omamobile/linux-omamobile/pull/474) open since 2026-12-23. The bug is in mainline too, so linux-wireless is the next stop |
 
 Both drivers are modules, so `scripts/wifi-drivers` swaps them without flashing.
@@ -80,6 +81,8 @@ After each update: `phone test`, then B1. Anything worse: put the old package ba
 ## Found and fixed 2026-12-24
 | What | State |
 |---|---|
+| A sleep in the seconds between login and the desktop's start hangs for good, and a normal restart hangs behind it. The kernel switches consoles before sleep and nobody answers yet (`vt_waitactive`) | Fixed by `.vt_switch_fbdev_only = true` in `gs201_lynx_decon_data`: 3 of 3 hung without it, 1 of 1 slept with it, then 10 of 10 ordinary sleeps. Suggested on [#202](https://github.com/omamobile/linux-omamobile/pull/202#issuecomment-8028490533), where that table lives |
+| The desktop (Hyprland) died once while the unlock password was typed, after about 30 sleeps on set 30; it came back in its recovery mode | **Cause unknown.** No crash report, nothing from the kernel. 6 unlocks since then were fine (3 without sleep, 2 after one sleep, 1 after eight). A debugger is attached for the next time |
 | Speakers missing after a restart: with the microphones' service and the speaker service both enabled, systemd drops the speaker service without a log line | Fixed by moving one `Conflicts=` line to the speaker service; 10 of 10 restarts with both still enabled. Sent upstream: [#1571](https://github.com/omamobile/omamobile/pull/1571) |
 | Phone app: the Contacts page is taller than the space above the on-screen keyboard | Seen on the 7a: 502 px free, the page needs 712, so the tab bar is hidden. Small fix, checked with screenshots on the laptop at the 7a's size (360 px wide). Local, not sent |
 | A restart loop without `fastboot --set-active=b` ends in stock recovery after 3 boots | Happened again 2026-12-24. Use `phone test wifi boots N`, which reselects slot B each time |
@@ -87,7 +90,7 @@ After each update: `phone test`, then B1. Anything worse: put the old package ba
 ## Rules that keep the phone reachable
 1. Every kernel carries the USB tuning and the reboot-reason commit (enforced by `scripts/build-set`).
 2. Slot B only; stock stays on slot A; `phone tries` before long unattended stretches.
-3. Known-good sets: `28-wifi-all` (current) and `20-rebased` (the older fallback): `phone flash SET`.
+3. Known-good sets: `30-no-vt-switch` (current), `28-wifi-all` and `20-rebased` (fallbacks). Not `29-no-vt-switch`: its change is in the wrong table and does nothing: `phone flash SET`.
 
 ## Longer term (does not change the steps or order above)
 From an outside review by Codex, relayed by Logan on 2026-12-23 and checked against our notes and the phone.
