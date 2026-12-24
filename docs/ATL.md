@@ -122,7 +122,7 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - **Correction:** the three YouTube checks in that run were *not* in Android 10 mode. They set their own options, which replaced the new default. The other eight were. `atl/baseline.sh` now passes `--sdk-int=29` to YouTube too.
 - The on-screen version (`atl-open`) uses that build. NewPipe opens in its own window with its live list and real thumbnails, which were missing before.
 
-### Eleven drawing faults fixed (2026-12-24, x86_64 laptop only so far)
+### Drawing faults fixed (2026-12-24, x86_64 laptop only so far)
 YouTube's video page had no title, no button labels, cut-off icons and a cut-off like counter. Each had its own cause in ATL, and none is special to YouTube:
 
 | What was seen | Cause | Fix |
@@ -136,6 +136,11 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | YouTube's search text and filter buttons sit at the top of their boxes; DragTree's STAGE label is not centred | `TextView` ignored gravity and text alignment | pass both to the label |
 | A dialog shown at start opens beside the app and takes part of its width | Wayland ignores a window's parent until that has drawn something; the dialog was sent first | such a dialog waits for the app's first frame |
 | Dialogs have no margins, list-like buttons and no title on desktops without title bars | ATL's `AlertDialog` was bare | margins, the title inside, a button row at the right |
+| YouTube's home card has a thick black frame, NewPipe's toolbar no shadow | ATL had no gradients at all: linear, radial and sweep ones came out as the flat paint colour | GTK's own gradients, with tiling, local matrix and alpha, for fills, outlines and text |
+| Download buttons in YouTube's lists are dark squares with a bar across | plain-colour backgrounds bypassed the view's own `setBackgroundDrawable()`; app-made progress bars were never drawn; drawable levels did nothing | all three work as on Android |
+| Apps place text wrongly | `measureText()` was 0.6 x size per character, `breakText()` always 10, `descent()` 0 | measured with Pango: ten "i" at size 20 are 48 px, not 120 |
+| Backgrounds that keep their proportions instead of filling the view, `InsetDrawable` without insets, `ClipDrawable` empty, outlines filled or half a stroke too small | stubs and shortcuts | done as Android does it |
+| A view that draws itself loses its background colour | GTK painted it with the widget that `onDraw()` leaves out | painted with the view |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
