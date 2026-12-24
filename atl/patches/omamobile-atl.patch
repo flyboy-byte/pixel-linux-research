@@ -263,6 +263,19 @@ index b7a12a3..912c12e 100644
  	PangoFontMetrics *font_metrics = pango_context_get_metrics(context, paint->font, NULL);
  	int height = ceil((float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE);
  	if (metrics) {
+diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
+index ff85b00..a0e8c42 100644
+--- a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
++++ b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
+@@ -24,7 +24,7 @@ static void java_paintable_snapshot(GdkPaintable *gdk_paintable, GdkSnapshot *sn
+ 	JavaPaintable *paintable = JAVA_PAINTABLE(gdk_paintable);
+ 	jobject canvas = J_new__GskCanvas(env, _INTPTR(snapshot));
+ 	J__Drawable__setBounds(env, paintable->drawable, 0, 0, (int)width, (int)height);
+-	J__Drawable__draw(env, paintable->drawable, canvas);
++	J__GskCanvas__drawDrawable(env, canvas, paintable->drawable);
+ 	if ((*env)->ExceptionCheck(env))
+ 		(*env)->ExceptionDescribe(env);
+ }
 diff --git a/src/api-impl-jni/media/android_media_MediaCodec.c b/src/api-impl-jni/media/android_media_MediaCodec.c
 index 5cca29d..09516a2 100644
 --- a/src/api-impl-jni/media/android_media_MediaCodec.c
@@ -691,6 +704,71 @@ index 0000000..0d64923
 +PangoContext *atl_text_get_context(void);
 +
 +#define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 9275010..90e6f61 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -701,6 +701,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
+ 	}
+ 
+ 	gtk_widget_size_allocate(widget, &allocation, -1);
++	atl_widget_queue_draw_to_root(widget);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout(JNIEnv *env, jobject this, jlong widget_ptr)
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index baa8d00..e2679d5 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -192,7 +192,7 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 	if (wrapper->have_custom_draw_method) {
+ 		JNIEnv *env = get_jni_env();
+ 		_SET_LONG_FIELD(wrapper->canvas, "snapshot", _INTPTR(snapshot));
+-		J__View__draw(env, wrapper->jobj, wrapper->canvas);
++		J__GskCanvas__drawView(env, wrapper->canvas, wrapper->jobj);
+ 		if ((*env)->ExceptionCheck(env))
+ 			(*env)->ExceptionDescribe(env);
+ 	} else {
+@@ -245,9 +245,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
+ 	parent->child = child;
+ }
+ 
++/* gtk_widget_queue_draw stops at the first ancestor that is already marked. A widget which was skipped in a frame
++ * (not allocated yet) keeps its mark while its ancestors lose theirs, so its requests would never reach the window. */
++void atl_widget_queue_draw_to_root(GtkWidget *widget)
++{
++	for (; widget; widget = gtk_widget_get_parent(widget))
++		gtk_widget_queue_draw(widget);
++}
++
+ static guint queue_queue_redraw(GtkWidget *widget)
+ {
+-	gtk_widget_queue_draw(widget);
++	atl_widget_queue_draw_to_root(widget);
+ 	g_object_unref(widget);
+ 	return G_SOURCE_REMOVE;
+ }
+@@ -261,7 +269,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
+ 	}
+ 
+ 	if (wrapper->child)
+-		gtk_widget_queue_draw(wrapper->child);
++		atl_widget_queue_draw_to_root(wrapper->child);
+ 	if (wrapper->have_custom_computeScroll) {
+ 		atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(wrapper));
+ 	}
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index 0599b5d..dd72c90 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -37,6 +37,7 @@ GtkWidget *wrapper_widget_new(void);
+ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child);
+ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj);
+ void wrapper_widget_queue_draw(WrapperWidget *wrapper);
++void atl_widget_queue_draw_to_root(GtkWidget *widget);
+ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height);
+ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintable);
+ void wrapper_widget_consume_touch_events(WrapperWidget *wrapper);
 diff --git a/src/api-impl-jni/widgets/android_view_SurfaceView.c b/src/api-impl-jni/widgets/android_view_SurfaceView.c
 index 11b6564..184a60d 100644
 --- a/src/api-impl-jni/widgets/android_view_SurfaceView.c
@@ -1122,10 +1200,10 @@ index 6ca40db..fe16dd4 100644
  					}
 diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
 new file mode 100644
-index 0000000..db4cae4
+index 0000000..db59b5e
 --- /dev/null
 +++ b/src/api-impl/android/atl/ATLViewDump.java
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,135 @@
 +package android.atl;
 +
 +import android.app.Activity;
@@ -1209,6 +1287,9 @@ index 0000000..db4cae4
 +		String visibility = view.getVisibility() == View.VISIBLE ? "" : view.getVisibility() == View.GONE ? " GONE" : " INVISIBLE";
 +		line.append(view.getClass().getName()).append(' ').append(view.getLeft()).append(',').append(view.getTop()).append(' ')
 +		    .append(view.getWidth()).append('x').append(view.getHeight()).append(visibility);
++		// what GTK draws: the same view, measured in the window
++		android.graphics.Rect rect = new android.graphics.Rect();
++		line.append(view.getGlobalVisibleRect(rect) ? " gtk=" + rect.toShortString() : " gtk=none");
 +		if (view.getId() > 0) {
 +			try {
 +				line.append(" id=").append(view.getResources().getResourceEntryName(view.getId()));
@@ -1259,10 +1340,39 @@ index 0000000..db4cae4
 +	}
 +}
 diff --git a/src/api-impl/android/atl/GskCanvas.java b/src/api-impl/android/atl/GskCanvas.java
-index c4b02a6..fb879ba 100644
+index c4b02a6..dab2339 100644
 --- a/src/api-impl/android/atl/GskCanvas.java
 +++ b/src/api-impl/android/atl/GskCanvas.java
-@@ -114,8 +114,25 @@ public class GskCanvas extends DisplayListCanvas {
+@@ -24,6 +24,28 @@ public class GskCanvas extends DisplayListCanvas {
+ 		state_stack.push(new Matrix());
+ 	}
+ 
++	/** A view may leave clips and saved states behind. Like Android, undo them: GTK drops what was drawn before an open push. */
++	@Export
++	private void drawView(android.view.View view) {
++		int count = save();
++		try {
++			view.draw(this);
++		} finally {
++			restoreToCount(count);
++		}
++	}
++
++	/** The same for a drawable that GTK paints directly */
++	@Export
++	private void drawDrawable(android.graphics.drawable.Drawable drawable) {
++		int count = save();
++		try {
++			drawable.draw(this);
++		} finally {
++			restoreToCount(count);
++		}
++	}
++
+ 	@Override
+ 	public int save() {
+ 		native_save(snapshot);
+@@ -114,8 +136,25 @@ public class GskCanvas extends DisplayListCanvas {
  			native_drawBitmap(snapshot, bitmap.getTexture(), dst.left, dst.top, dst.width(), dst.height(), src.left, src.top, src.width(), src.height(), paint != null ? paint.paint : default_paint.paint);
  	}
  
@@ -1288,7 +1398,7 @@ index c4b02a6..fb879ba 100644
  		if (path != null)
  			native_drawPath(snapshot, path.getGskPath(), path.getFillType().fill_rule, paint != null ? paint.paint : default_paint.paint);
  	}
-@@ -125,6 +142,12 @@ public class GskCanvas extends DisplayListCanvas {
+@@ -125,6 +164,12 @@ public class GskCanvas extends DisplayListCanvas {
  		// TODO: implement xfermode using gtk_snapshot_push_composite in GTK >= 4.22
  		if (paint != null && paint.getXfermode() != null)
  			return;
@@ -1301,7 +1411,7 @@ index c4b02a6..fb879ba 100644
  		native_drawRect(snapshot, left, top, right, bottom, paint != null ? paint.paint : default_paint.paint);
  	}
  
-@@ -151,6 +174,12 @@ public class GskCanvas extends DisplayListCanvas {
+@@ -151,6 +196,12 @@ public class GskCanvas extends DisplayListCanvas {
  
  	@Override
  	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {

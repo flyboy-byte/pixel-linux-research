@@ -28,7 +28,22 @@ The same script, the same apps in ARM builds, ATL compiled on the phone itself a
 - **First start is slow:** the runtime compiles its libraries and each app for the phone once. The first probe run missed its 8 s limit for that reason; the next one passed.
 - **Same flaws as on the laptop:** pale button labels, some YouTube icons missing. NewPipe shows its start-up notice beside the app instead of over it.
 
-- **Two of the 11 passed with a wrong answer from our placeholders:** YouTube search and video called `Context.checkCallingPermission`, which ATL lacks, and the placeholder returned 0, which means "granted". Fixed on the laptop the same day (below); the phone still has the old build, so those two need repeating there.
+- **Two of the 11 passed with a wrong answer from our placeholders:** YouTube search and video called `Context.checkCallingPermission`, which ATL lacks, and the placeholder returned 0, which means "granted". Fixed on the laptop the same day (below); the phone was rebuilt with the fix the same evening, and those two still need repeating there.
+
+### On the 7a's own screen (MEASURED 2026-12-23)
+DragTree in an ordinary window on Omamobile's desktop, opened as the normal user, no Docker: `atl/phone/atl-open` runs ATL in a `bwrap` sandbox that sees its own data folder, the GPU, the display and sound, and the network only when asked.
+
+| Works | Not yet |
+|---|---|
+| Full-width window; opens in about 2 s, 22 s the first time | Title bar takes 46 px of a small screen, so the STAGE button needs a swipe |
+| Touch and swipe, sent by a virtual touchscreen (`atl/phone/finger.py`): STAGE, countdown, green light | a person's finger, a real launch with the motion sensor |
+| Two-player button opens its page | sound, the on-screen keyboard, sleep and wake, NewPipe and YouTube on this screen |
+
+**The first try showed half a tree.** The laptop had the same fault: the first screen was wrong until the first click, and the baseline judged only the last picture. Two causes, both ATL's own and both fixed in our patch:
+1. **Clips left behind.** A view may set a clip and leave it; Android undoes it after drawing the view. ATL did not, and GTK then drops whatever that view drew before the clip, and its offset. Now undone after every view and drawable.
+2. **Lost redraws.** GTK stops passing a redraw request up at the first widget already marked. A widget skipped in an early frame keeps its mark while its parents lose theirs, so later requests never reach the window. Requests now go all the way up.
+
+`atl/baseline.sh` now also checks DragTree's first screen (0 matching pixels in three saved older runs, 3289 with the fix). Laptop after both fixes: 11 of 11. The 11 checks have not been repeated on the 7a with this build.
 
 **What the ARM build needed beyond the recipes** (all in `atl/phone/`):
 1. `vixl`, ARM's code-generation library. The runtime's recipe doesn't list it, because an Intel build never uses it. We build 8.0.0 with Alpine's patch.
@@ -41,7 +56,7 @@ The same script, the same apps in ARM builds, ATL compiled on the phone itself a
 | Omamobile's Android app support is Waydroid; nothing in its tree mentions ATL | upstream `docs/ANDROID_APPS.md`, searched 2026-12-23 |
 | ATL has AUR packages listing x86_64 and aarch64 (`android_translation_layer-git`, `art_standalone-git`, `bionic_translation-git`) | PKGBUILDs read 2026-12-23; not built here |
 | **The probe saves and recovers its state on the laptop** (x86_64): "lynx 42" and count 2 came back in a new process | PASSED 2026-12-23, driven by the probe's self-test (`-e auto=`), in the container. APK `a990577b`, ATL r1396.2db81583, ART r233.381138f5, bionic r131.764bd6c |
-| Real keyboard and mouse input on the laptop; background and resume; touch and the real screen on the 7a | UNTESTED |
+| Real keyboard and mouse input on the laptop; background and resume; a person's touch on the 7a | UNTESTED |
 | An APK without an icon aborts at start: GDK "Unable to create shared memory pool". 4 of 4 runs; never with an icon | observed 2026-12-23, ATL r1396.2db81583; not reported, not searched for duplicates |
 | An APK whose full path is under 17 characters aborts: `std::out_of_range`, `basic_string::compare` position -3 for a 14-character path. The same file works from a longer path | observed 2026-12-23, same versions; the code line not located; not reported |
 

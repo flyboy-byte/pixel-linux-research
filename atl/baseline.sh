@@ -40,6 +40,9 @@ one() {
   [[ -z $want ]] || cat "$d/log" "$d/labels" 2>/dev/null | tr -d '\0' | grep -aqF -- "$want" || why="${why:+$why; }\"$want\" missing"
   [[ -z $avoid ]] || ! tr -d '\0' <"$d/log" | grep -aqF -- "$avoid" || why="${why:+$why; }\"$avoid\" present"
   if [[ $name == dragtree ]]; then # no launch sensor on the bench: the run must end as LATE and be the first in the history
+    # the first screen, before any click, must show the blue strip of the tree: ATL once drew it only after a click
+    blue=$(magick "$d/shot.png" -fill black +opaque 'srgb(26,58,92)' -fill white -opaque 'srgb(26,58,92)' -format '%[fx:int(mean*w*h)]' info:)
+    ((${blue:-0} > 1000)) || why="${why:+$why; }first screen incomplete"
     for label in LATE 'HISTORY (1)' 'TAP TO RESET'; do
       cut -d' ' -f3- "$d/labels" 2>/dev/null | grep -Fx -- "$label" >/dev/null || why="${why:+$why; }missing $label"
     done
