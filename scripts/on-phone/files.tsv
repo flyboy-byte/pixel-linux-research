@@ -30,3 +30,4 @@ phone-gps	/usr/local/bin/phone-gps	755
 phone-esim	/usr/local/bin/phone-esim	755
 phone-sim	/usr/local/bin/phone-sim	755
 phone-wifiqual	/usr/local/bin/phone-wifiqual	755
+boot/60-phone-watchdog.conf	/etc/systemd/system.conf.d/60-phone-watchdog.conf	644

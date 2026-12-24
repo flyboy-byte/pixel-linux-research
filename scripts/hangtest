@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Prove that the hardware watchdog brings the 7a back: starts it with 20 s, never feeds it, and waits for the phone to return.
+# If it does not return: hold Power + Volume Down, then fastboot --set-active=b && fastboot reboot
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+r() { ssh -o LogLevel=ERROR -o ConnectTimeout=4 -o UserKnownHostsFile="$repo/private/phone-known-hosts" -o HostKeyAlias=172.16.42.1 root@172.16.42.1 "$@"; }
+old=$(r cat /proc/sys/kernel/random/boot_id)
+r "sync; systemd-run -q --unit=hangtest python3 -Ic 'import fcntl,struct,time
+f=open(\"/dev/watchdog0\",\"wb\",0); print(\"timeout\", struct.unpack(\"i\",fcntl.ioctl(f,0xC0045706,struct.pack(\"i\",20)))[0],flush=True); time.sleep(600)'; sleep 1; journalctl -u hangtest -o cat --no-pager | tail -2"
+t=$SECONDS
+while ((SECONDS-t < 240)); do sleep 3; new=$(r cat /proc/sys/kernel/random/boot_id 2>/dev/null || true); [[ -n $new && $new != "$old" ]] && { echo "back by itself after $((SECONDS-t)) s, kernel $(r uname -r)"; exit 0; }; done
+echo "not back after 240 s"; timeout 6 fastboot devices; exit 1

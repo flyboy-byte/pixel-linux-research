@@ -3,8 +3,12 @@
 #   phone-sleeptest [cycles] [seconds asleep]     results: /var/log/phone-sleeptest.log
 n=${1:-3}; s=${2:-20}; log=/var/log/phone-sleeptest.log; st=/sys/power/suspend_stats; pass=0
 [[ $EUID == 0 && $n =~ ^[0-9]+$ && $s =~ ^[0-9]+$ ]] || { sed -n 2,3p "$0"; exit 2; }
+# keep the kernel log going while asleep, so a crash during wake-up leaves its last lines in /var/lib/systemd/pstore
+echo N > /sys/module/printk/parameters/console_suspend; echo 1 > /sys/power/pm_print_times
+starts() { journalctl -k -b --no-pager -o cat | grep -c 'failed to power up hif during resume'; }
 echo "$(date -Is) kernel $(uname -r), $n sleeps of $s s" > $log
 for ((i=1;i<=n;i++)); do
+  w0=$(starts); echo "cycle $i: going to sleep" >> $log; sync
   ok0=$(<$st/success); f0=$(<$st/fail)
   rtcwake -m no -s "$s" >/dev/null && systemctl suspend || { echo "cycle $i: couldn't start the sleep" >> $log; break; }
   for ((k=0;k<s+60;k++)); do sleep 1; (( $(<$st/success) > ok0 || $(<$st/fail) > f0 )) && break; done
@@ -13,6 +17,7 @@ for ((i=1;i<=n;i++)); do
   bt=no; bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && bt=yes
   slept=no; (( $(<$st/success) > ok0 )) && slept=yes
   [[ $slept$aoc$bt == yesyesyes && $wifi == yes* ]] && pass=$((pass+1))
-  echo "cycle $i: slept $slept, failed suspends +$(( $(<$st/fail)-f0 )) $(<$st/last_failed_dev), Wi-Fi $wifi, audio chip $aoc, Bluetooth $bt" >> $log; sync
+  echo "cycle $i: slept $slept, failed suspends +$(( $(<$st/fail)-f0 )) $(<$st/last_failed_dev), Wi-Fi $wifi, audio chip $aoc, Bluetooth $bt, failed Wi-Fi starts +$(( $(starts)-w0 ))" >> $log; sync
 done
+echo Y > /sys/module/printk/parameters/console_suspend; echo 0 > /sys/power/pm_print_times
 echo "finished: $pass of $n passed" >> $log

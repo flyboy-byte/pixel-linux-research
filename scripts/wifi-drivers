@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Try a rebuilt Wi-Fi driver on the running phone, without flashing.   wifi-drivers install DIR | remove | which
+# install copies DIR/*.ko beside the kernel's own drivers (updates/ wins); remove deletes them. Both take effect at the next restart: phone tries reset
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+# shellcheck source=devices/lynx.sh
+source "$repo/scripts/devices/${PHONE_DEVICE:-lynx}.sh"
+r() { ssh -o LogLevel=ERROR -o ConnectTimeout=5 -o UserKnownHostsFile="$repo/private/phone-known-hosts" -o HostKeyAlias=172.16.42.1 root@172.16.42.1 "$@"; }
+case ${1:-} in
+  install)
+    want=$(modinfo -F vermagic "$2"/*.ko | awk '{print $1}' | sort -u); have=$(r uname -r)
+    [[ $want == "$have" ]] || { echo "built for $want, the phone runs $have"; exit 1; }
+    r 'mkdir -p /lib/modules/$(uname -r)/updates && tar -xC /lib/modules/$(uname -r)/updates && depmod && sync' < <(tar -cC "$2" --owner=0 --group=0 $(cd "$2" && ls *.ko)) ;;
+  remove) r 'rm -f /lib/modules/$(uname -r)/updates/{mhi,ath11k,ath11k_pci}.ko; depmod; sync' ;;
+  which) r 'modinfo -n mhi ath11k ath11k_pci' ;;
+  *) sed -n 2,3p "$0"; exit 2 ;;
+esac
