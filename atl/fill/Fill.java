@@ -150,6 +150,7 @@ public class Fill {
 			if (!s.name.startsWith("android/") || !inApi(s.name, null)) continue;
 			ClassNode c = atl.get(s.name);
 			if (c == null) {
+				s.methods.removeIf(m -> !inApi(s.name, m.name + m.desc)); // apps built for newer versions would override them with classes we lack
 				for (MethodNode m : s.methods) placeholder(s, m, false);
 				fresh.add(s);
 				classes++;

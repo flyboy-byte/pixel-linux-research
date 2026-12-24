@@ -8,6 +8,8 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 ## The baseline: one command
 `atl/baseline.sh OUTDIR` runs 11 checks on the laptop, off-screen, in about two minutes, and says PASS or FAIL for each. It fails a blank picture, a crash that hangs, a missing text, a video that doesn't move and a video without sound. It clicks by the text on the screen, not by position.
 
+Two small test apps cover widgets one by one: `atl/probes/controls` (check boxes, radio buttons, switches, dialogs) and `atl/probes/fields` (text fields; it logs `CHECK ok` or `CHECK WRONG` for each). Build with their `build.sh`, run with `atl/test-apks.sh`.
+
 | Check | 2026-12-23, ATL 2db8158 with our patch |
 |---|---|
 | 6 sample apps: probe, accelerometer, multitouch, compose, demo, gles3 | PASS |
@@ -155,6 +157,18 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Icon beside a title grows to the row's height, the title is cut | `GtkPicture` scales up with the height it is given | own size kept |
 | App stops at start: "Permission ...DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is required" | `AppOpsManager.permissionToOp()` named an op for every permission; Android gives null for an app's own | null, and the missing check methods |
 | Native GL apps that never set a viewport draw into 0 x 0 pixels | EGL sets it to the first surface's size; ATL's surfaces are not EGL's | set on first use |
+| Dialogs open as separate windows beside or behind the app | each was a GTK window | drawn over the activity on a dimmed page, with gravity, Back, tapping outside and cancel listeners. `ATL_DIALOG_WINDOWS=1` brings the old way back. Still missing: the title of a plain `Dialog` |
+| Alert dialogs as narrow as their text, and white in dark apps | nothing set a width or looked at the theme | as wide as the screen minus margins; dark when the app's theme is |
+| Every check box, switch and toggle is a stretched GTK switch, or draws nothing | `CompoundButton` was a GTK box with a `GtkSwitch`; `animated-selector` was unknown | text plus the theme's own drawable; `Switch` has a track and a thumb. Not done: dragging a switch, the animation |
+| Switches from androidx and Material show only their text | `onLayout()` and `onSizeChanged()` were never called for text, images and buttons | called after GTK placed them |
+| Tinting one check box tints all of them | selectors handed out the same children to every copy | each copy has its own |
+| Theme colours in a selector come out magenta | its pictures were loaded without the theme | theme passed on |
+| `<nine-patch>` in XML draws nothing; nine-patches have no size and no padding | stub | loaded, with tint, size, padding and density |
+| Layers fill the whole drawable (a 14 dp switch track as tall as the switch) | `LayerDrawable` ignored `gravity`, `width`, `height`, `start` and `end` | applied |
+| Passwords are shown as plain text; Enter never starts a new line; text size, gravity, `maxLength` and the selection are ignored; a stray frame | `EditText` was a bare `GtkText` with most setters empty | one or several lines, passwords, input type for the on-screen keyboard, filters, selection, focus listeners |
+| `editText.getText().append(...)` does nothing | `getText()` gave a copy, and `Editable` had no `append()`, so the generator supplied an empty one | the text is live; the interface is complete |
+| App ops answered without looking at the app's permissions | placeholder | the answer of the permission check |
+| "Next" in a setup page crashes (Tokalot) | generated classes had methods newer than the API they claim | left out (`Fill.java`) |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
