@@ -9,7 +9,7 @@ if [ -z "$(docker images -q atl-dev)" ]; then
   tar -C $R --one-file-system --exclude=./var/cache/pacman/pkg --exclude=./home/b --exclude=./proc --exclude=./sys --exclude=./dev -c . | docker import -c 'USER b' -c 'WORKDIR /home/b' -c 'ENV HOME=/home/b' - atl-dev
 fi
 cd "$B/w/atl"
-docker build -q -t atl-test -f Dockerfile.test .
+docker build -q -t atl-test -f Dockerfile.test vmouse
 # our patched ATL, compiled here; the Java half with the placeholders comes ready-made from the laptop (it has no machine code)
 mkdir -p "$B/atl-src/build"; chown -R 1000:1000 "$B/atl-src"
 docker run --rm --init --cpus 4 --memory 4g -v "$B/atl-src/android_translation_layer:/src" -v "$B/atl-src/build:/build" atl-dev bash -c '
