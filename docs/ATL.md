@@ -8,7 +8,7 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 ## The baseline: one command
 `atl/baseline.sh OUTDIR` runs 11 checks on the laptop, off-screen, in about two minutes, and says PASS or FAIL for each. It fails a blank picture, a crash that hangs, a missing text, a video that doesn't move and a video without sound. It clicks by the text on the screen, not by position.
 
-Two small test apps cover widgets one by one: `atl/probes/controls` (check boxes, radio buttons, switches, dialogs) and `atl/probes/fields` (text fields; it logs `CHECK ok` or `CHECK WRONG` for each). Build with their `build.sh`, run with `atl/test-apks.sh`.
+Three small test apps cover widgets one by one: `atl/probes/controls` (check boxes, radio buttons, switches, dialogs) and `atl/probes/fields` (text fields; it logs `CHECK ok` or `CHECK WRONG` for each) and `atl/probes/widgets` (lists, drop-downs, sliders, progress bars, menus, toasts, choice dialogs). Build with their `build.sh`, run with `atl/test-apks.sh`.
 
 | Check | 2026-12-23, ATL 2db8158 with our patch |
 |---|---|
@@ -169,6 +169,14 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | `editText.getText().append(...)` does nothing | `getText()` gave a copy, and `Editable` had no `append()`, so the generator supplied an empty one | the text is live; the interface is complete |
 | App ops answered without looking at the app's permissions | placeholder | the answer of the permission check |
 | "Next" in a setup page crashes (Tokalot) | generated classes had methods newer than the API they claim | left out (`Fill.java`) |
+| After choosing from a menu or a drop-down, the app ignores every tap | a click that closes its own popup left a flag behind that swallowed the end of the next touch, so a finger seemed to stay down | the flag counts only for its own event; a new press clears old fingers |
+| A popup with a scrolling list crashes at the first touch | scroll views never told their GTK widget which view they are | they do |
+| Menus and drop-downs: white frame with an arrow, over the button instead of below it, one row high; `clear()`, `isChecked()` and many more throw | GTK popovers with GTK's look; the menu was a `GMenu` | plain popups below the button with the app's background; menus and spinners made of Android views, with check marks, disabled entries and submenus |
+| A scroll view in a dialog shows one row | its content was never measured there | measured when nothing in Java did |
+| Themed progress bars never fill; sliders and stars look like GTK's | `<scale>` and `<clip>` drawables were unknown in XML; `ProgressBar`, `SeekBar` and `RatingBar` were GTK widgets | drawn with the theme's drawables; busy circles and stars are drawn by ATL |
+| Toasts appear as desktop notifications, or nowhere | sent to the notification service | drawn over the app for 2 or 3.5 seconds |
+| `setSingleChoiceItems()`, `setMultiChoiceItems()`, `setAdapter()` do nothing | missing in `AlertDialog.Builder` | added |
+| `onCreate()` of a dialog runs each time it is shown | called from `show()` | once |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
