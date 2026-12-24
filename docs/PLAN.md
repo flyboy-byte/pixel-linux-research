@@ -1,9 +1,9 @@
 # Plan: Wi-Fi on the Pixel 7a
 
-Status: 2026-12-23. This is the one current page and checklist; tick items here. Device B runs set `20-rebased` with our patched Wi-Fi drivers. Background and history: [STATUS.md](STATUS.md). Older test results: [TESTS.md](TESTS.md).
+Status: 2026-12-24. This is the one current page and checklist; tick items here. Device B runs set `28-wifi-all` (`7.3.0-rc6-omamobile-push1-g6798ff9847f4`): the board node, the per-pool limit and the resume retry in one kernel, on upstream's `omamobile` of 2026-12-23. Background and history: [STATUS.md](STATUS.md). Older test results: [TESTS.md](TESTS.md).
 
 ## The goal (Logan, 2026-12-23)
-Daily driving this phone is no longer the aim. The aim is to move the project forward and own a part of it: **Wi-Fi on the Pixel 7a**. The maintainer (derekross) set the target on kernel #255: someone installs Omamobile, picks a network, is online, still online after a sleep, with nothing built by hand, and the Wi-Fi chip can reach only the memory we give it. There is no formal maintainer title upstream (no CODEOWNERS entry); the role is earned by delivering these.
+Daily driving this phone is no longer the aim. The aim is to move the project forward and own a part of it: **Wi-Fi on the Pixel 7a**. The maintainer (derekross) set the target on kernel #255: someone installs Omamobile, picks a network, is online, still online after a sleep, with nothing built by hand, and the Wi-Fi chip can reach only the memory we give it. There is no formal maintainer title for the 7a upstream (a CODEOWNERS file exists since 2026-12, without an entry for `lynx`); the role is earned by delivering these.
 
 Upstream moved to `github.com/omamobile/` (was `derekross/`).
 
@@ -12,8 +12,8 @@ Upstream moved to `github.com/omamobile/` (was `derekross/`).
 |---|---|---|---|
 | A1 | Boot #254's three commits alone on a 7a, on today's `omamobile`; report on #254, link on #255 | **DONE 2026-12-23.** Booted on `omamobile` `29616956e`, [reported on #254](https://github.com/omamobile/linux-omamobile/pull/254#issuecomment-8015145009). Next is the maintainer's Pixel 7 Pro run. #251 and #252 waited for the same thing and are reported too | It boots, USB and modem-link unchanged, reported |
 | A2 | The board node (#255), per the maintainer's list | **Both boots PASS 2026-12-23** (`23-board-plain`, `24-board-bench`), exactly as the maintainer predicted. Branch `lynx-wifi-board-v2` on today's base; PR [#473](https://github.com/omamobile/linux-omamobile/pull/473) open since 2026-12-23, waits for #254 | Plain boot: PCIe off, nothing reserved, Bluetooth as before. Bench boot: pool assigned to `ath11k_pci` (it is expected to stop at the allocation limit). Then Logan's Signed-off-by, push, new PR pointing at #255 |
-| A3 | The memory limit: a confined pool gives 256 KiB per allocation, ath11k needs up to 2 MiB | **Prototype WORKS 2026-12-23** (set `25-wifi-poollimit`): Wi-Fi online from the pool, global limit unchanged, 20 of 20 downloads at 39 to 162 Mbit/s, 10 of 10 sleeps of 30 s, 27512 of 32768 slots used. The shape is proposed to the maintainer on #255 (a property on the pool node); no PR before the answer | Wi-Fi works from the pool with the global limit unchanged; design agreed with the maintainer before any PR |
-| A4 | Turn it on: our start script in the 7a package, longer sleeps, a day on battery | Waits on A2, A3 and #251 to #253. Settled 2026-12-23: the package needs all four Wi-Fi files from stock, `linux-firmware`'s crash on the 7a's board file ([RADIOS.md](RADIOS.md)) | Online after a plain boot with nothing by hand |
+| A3 | The memory limit: a confined pool gives 256 KiB per allocation, ath11k needs up to 2 MiB | **Prototype WORKS 2026-12-23** (set `25-wifi-poollimit`): Wi-Fi online from the pool, global limit unchanged, 20 of 20 downloads at 39 to 162 Mbit/s, 10 of 10 sleeps of 30 s, 27512 of 32768 slots used. The shape is proposed to the maintainer on #255 (a property on the pool node); no PR before the answer. **Repeated 2026-12-24 with everything in one kernel** (set `28-wifi-all`): 20 of 20 reconnects, 77 of 77 downloads in 10 min with Bluetooth on (3 to 87 Mbit/s), 20 of 20 sleeps of 30 s, peak 27577 of 32768 slots, no driver errors | Wi-Fi works from the pool with the global limit unchanged; design agreed with the maintainer before any PR |
+| A4 | Turn it on: our start script in the 7a package, longer sleeps, a day on battery | **Package written and running on the 7a 2026-12-24** (local branch `lynx-wifi-package`, no PR yet): the Pixel 7's audio-chip start, a Wi-Fi start with its own guard, and `tools/extract-vendor-firmware -d lynx` taking the files from the stock image. 10 of 10 restarts came up online with speakers and Bluetooth. The PR waits on A2, A3 and #251 to #253. Settled 2026-12-23: the package needs all four Wi-Fi files from stock, `linux-firmware`'s crash on the 7a's board file ([RADIOS.md](RADIOS.md)) | Online after a plain boot with nothing by hand |
 
 ### A3 design notes (for the conversation with the maintainer)
 - Today `IO_TLB_SEGSIZE` (128 slots of 2 KiB) is one global number. Our test builds raised it to 2048 for every pool on every phone; that is not mergeable.
@@ -72,12 +72,22 @@ After each update: `phone test`, then B1. Anything worse: put the old package ba
 - #1210, #767, #1457: comments wait on measurements (PDF section 7).
 
 ## Needs Logan in person (later)
-Fingerprint enroll, eSIM activation string and carrier questions (`ESIM-DAY.md`), GPS outdoors, Authenticator sign-in, Pixel 9 carrier settings.
+1. One call from the 7a: can the other side hear it? (microphone fix, untested in a real call)
+2. A text message in and one out.
+3. Fingerprint enroll, GPS outdoors, Authenticator sign-in.
+4. Range and roaming: a walk through the house with Wi-Fi on.
+
+## Found and fixed 2026-12-24
+| What | State |
+|---|---|
+| Speakers missing after a restart: with the microphones' service and the speaker service both enabled, systemd drops the speaker service without a log line | Fixed by moving one `Conflicts=` line to the speaker service; 10 of 10 restarts with both still enabled. Sent upstream: [#1571](https://github.com/omamobile/omamobile/pull/1571) |
+| Phone app: the Contacts page is taller than the space above the on-screen keyboard | One-line fix, checked with screenshots on the laptop only. Local, not sent |
+| A restart loop without `fastboot --set-active=b` ends in stock recovery after 3 boots | Happened again 2026-12-24. Use `phone test wifi boots N`, which reselects slot B each time |
 
 ## Rules that keep the phone reachable
 1. Every kernel carries the USB tuning and the reboot-reason commit (enforced by `scripts/build-set`).
 2. Slot B only; stock stays on slot A; `phone tries` before long unattended stretches.
-3. Set 20 (`20-rebased`) is the known-good set: `phone flash 20-rebased`.
+3. Known-good sets: `28-wifi-all` (current) and `20-rebased` (the older fallback): `phone flash SET`.
 
 ## Longer term (does not change the steps or order above)
 From an outside review by Codex, relayed by Logan on 2026-12-23 and checked against our notes and the phone.

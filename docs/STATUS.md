@@ -1,12 +1,12 @@
 # Hardware status and game plan
 
-**Current state and next steps: [PLAN.md](PLAN.md); if this page disagrees with it, PLAN wins.** On 2026-12-23 Device B runs set `20-rebased` (`7.3.0-rc6-omamobile-push1-g2b4ead647c76`) with our patched `ath11k` and `mhi` drivers. The rest of this page is the record from 2026-12-16 and later additions.
+**Current state and next steps: [PLAN.md](PLAN.md); if this page disagrees with it, PLAN wins.** Since 2026-12-24 Device B runs set `28-wifi-all` (`7.3.0-rc6-omamobile-push1-g6798ff9847f4`). The rest of this page is the record from 2026-12-16 and later additions.
 
 Page last revised as a whole 2026-12-16 (late night). **Whole picture on one page: [PICTURE.md](PICTURE.md).** **Next session: [TONIGHT.md](TONIGHT.md). Tests: [TESTS.md](TESTS.md). Upstream: [CONTRIBUTIONS.md](CONTRIBUTIONS.md). Next kernel list: [NEXT-BUILD.md](NEXT-BUILD.md).** Evidence: [experiment log](../experiments/2026-12-15-device-b-first-install.md).
 Daily commands: [DEV-LOOP.md](DEV-LOOP.md). Why we are doing this: [GOALS.md](GOALS.md). Lessons to reuse: [LESSONS.md](LESSONS.md).
 
 - **Device A**, Pixel 7 (`panther`): OEM unlocking grayed out. Nothing done on it; the investigation was closed on 2026-12-17 by the owner (stock reference only, see DEVICES-AND-UNLOCK.md).
-- **Device B**, Pixel 7a (`lynx`): **slot B; on 2026-12-16 its kernel was `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`; now `20-rebased`, see above).** Works:
+- **Device B**, Pixel 7a (`lynx`): **slot B; on 2026-12-16 its kernel was `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`; now `28-wifi-all`, see above).** Works:
   USB, graphics (panthor, 60 Hz), built-in buzz (ROM), microphones (muffled), **Wi-Fi from a 64 MiB restricted pool**,
   hands-off restart to the bootloader, timed sleep and wake (13 of 13). **Starts by itself since 2026-12-16** (`scripts/on-phone/boot/`, upstream's
   own services adapted); nothing to type after a restart.
