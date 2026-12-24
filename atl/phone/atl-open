@@ -1,13 +1,18 @@
 #!/bin/bash
 # Opens an Android app through ATL in an ordinary window, as this user, in a sandbox that sees only its own data folder.
-#   atl-open NAME file.apk [net]
+#   atl-open NAME file.apk [net]       GMS=microg.apk: installs that as its Play Services
 set -eu
 name=$1; apk=$(realpath "$2"); root=/home/atl-app-root; data=$HOME/.local/share/atl-apps/$name; mkdir -p "$data/data" "$data/cache"
+if [ -n "${GMS:-}" ] && [ ! "$data/data/_installed_apks_/com.google.android.gms.apk" -nt "$GMS" ]; then
+  case $(uname -m) in aarch64) abi=arm64-v8a;; *) abi=x86_64;; esac
+  mkdir -p "$data/data/_installed_apks_" "$data/data/com.google.android.gms_/lib"
+  unzip -qoj "$GMS" "lib/$abi/*" -d "$data/data/com.google.android.gms_/lib"; cp "$GMS" "$data/data/_installed_apks_/com.google.android.gms.apk"
+fi
 R=$XDG_RUNTIME_DIR; net=(--unshare-net); dns=(); [ "${3:-}" = net ] && { net=(); dns=(--ro-bind /etc/resolv.conf /etc/resolv.conf); }
 snd=(); [ -S "$R/pulse/native" ] && snd=(--ro-bind "$R/pulse/native" /run/atl/pulse --setenv PULSE_SERVER unix:/run/atl/pulse)
 exec bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts "${net[@]}" --die-with-parent --new-session --clearenv \
   --ro-bind "$root" / "${dns[@]}" --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri --ro-bind /sys /sys --tmpfs /tmp --tmpfs /run --dir /run/atl --chmod 700 /run/atl \
   --tmpfs /home --dir /home/b --bind "$data/cache" /home/b/.cache --bind "$data/data" /mnt \
   --tmpfs /opt --ro-bind "$apk" "/opt/atl/apks/$name.apk" --ro-bind "$R/$WAYLAND_DISPLAY" /run/atl/wayland-0 "${snd[@]}" \
-  --setenv PATH /usr/bin --setenv HOME /home/b --setenv LANG C.UTF-8 --setenv XDG_RUNTIME_DIR /run/atl --setenv WAYLAND_DISPLAY wayland-0 --setenv GDK_BACKEND wayland --setenv GIO_USE_NETWORK_MONITOR netlink --setenv ANDROID_APP_DATA_DIR /mnt ${ATL_ENV:+--setenv ${ATL_ENV%%=*} ${ATL_ENV#*=}} ${ATL_DBG:+--setenv WAYLAND_DEBUG client --setenv ATL_DEBUG_LABELS /mnt/labels} \
+  --setenv PATH /usr/bin --setenv HOME /home/b --setenv LANG C.UTF-8 --setenv XDG_RUNTIME_DIR /run/atl --setenv WAYLAND_DISPLAY wayland-0 --setenv GDK_BACKEND wayland --setenv GIO_USE_NETWORK_MONITOR netlink --setenv LINKER_DIE_AT_RUNTIME 1 --setenv ANDROID_APP_DATA_DIR /mnt ${ATL_ENV:+--setenv ${ATL_ENV%%=*} ${ATL_ENV#*=}} ${ATL_DBG:+--setenv WAYLAND_DEBUG client --setenv ATL_DEBUG_LABELS /mnt/labels} \
   dbus-run-session -- android-translation-layer ${ATL_ARGS---sdk-int=29} "/opt/atl/apks/$name.apk"

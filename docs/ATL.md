@@ -41,9 +41,17 @@ DragTree in an ordinary window on Omamobile's desktop, opened as the normal user
 | Touch and swipe, sent by a virtual touchscreen (`atl/phone/finger.py`): STAGE, countdown, green light | a person's finger, a real launch with the motion sensor |
 | Two-player button opens its page | sound, the on-screen keyboard, sleep and wake, NewPipe and YouTube on this screen |
 
-**Used by hand the same evening** (Logan): it works, "slightly laggy". A 0.619 s run and a changed setting were still there after a restart of the app. NewPipe opens full width, loads its live list and played a live video full screen by hand, without sound.
+**2026-12-24, with every fix below installed** (touches from the virtual touchscreen, sound muted):
+- **The official YouTube app** opens from its icon in 4 s, three starts out of three. Search with the on-screen keyboard, live results, a video that plays with its sound stream running. Icons are soft: ATL picks pictures for density 1 and the screen has 3.
+- **NewPipe:** its start-up notice fits and closes, a live video fills the screen, its page scrolls.
+- **Widgets test app:** slider by dragging, half a star by tapping, menu, both choice dialogs. **Fields test app:** 10 of 10, and the page makes room for the keyboard.
+- **DragTree:** scrolls, its history survived the update.
+
+**Used by hand the same evening, 2026-12-23** (Logan): it works, "slightly laggy". A 0.619 s run and a changed setting were still there after a restart of the app. NewPipe opens full width, loads its live list and played a live video full screen by hand, without sound.
 
 **The lag had a cause: software drawing.** Plain Arch Linux ARM's Mesa 26.3.3 can't drive this phone's Mali-G710 ("failed to create dri2 screen") and falls back to `llvmpipe`. Omamobile's patched Mesa (1:26.2.4-1.4) can, so `/home/atl-app-root` now holds the phone's own Mesa files and the app draws on the GPU. The 11 of 11 above ran in images with the plain Mesa, so with software drawing. A package that uses the phone's own libraries would not have this problem. Processor time for the same three swipes, two rounds each: 14.4 and 11.9 s with software drawing, 4.2 and 3.8 s on the GPU. Idle for 4 s: 1.0 s against 0.4 s, so an open app still does work when nothing moves.
+
+**YouTube, a third gap (2026-12-24):** its library `libgoogle3.so` wants functions that ATL lacks and is refused, unless `LINKER_DIE_AT_RUNTIME=1` is set as in the tests. `atl-open` sets it now. `GMS=microg.apk` gives the app microG.
 
 **NewPipe, two gaps in our sandbox, not in ATL (2026-12-23):**
 - **No sound:** ATL opens ALSA's `default` device and the sandbox had none. `/home/atl-app-root/etc/asound.conf` now points it at PulseAudio (`pcm.!default { type pulse }`, the same for `ctl`). One second of silence opens and plays from inside the sandbox; with a video playing, ATL's stream reaches the phone's speaker output (peak 25747 of 32767). **It is still silent, and that is not ATL:** the 7a's speakers are muted until their protection firmware is installed and checked (a plain test tone is silent too).
@@ -176,6 +184,10 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Themed progress bars never fill; sliders and stars look like GTK's | `<scale>` and `<clip>` drawables were unknown in XML; `ProgressBar`, `SeekBar` and `RatingBar` were GTK widgets | drawn with the theme's drawables; busy circles and stars are drawn by ATL |
 | Toasts appear as desktop notifications, or nowhere | sent to the notification service | drawn over the app for 2 or 3.5 seconds |
 | `setSingleChoiceItems()`, `setMultiChoiceItems()`, `setAdapter()` do nothing | missing in `AlertDialog.Builder` | added |
+| In a dialog's list only the text can be tapped, not the row | the list was measured once without a width and never again with the real one | measured again |
+| A dialog is wider than the phone, its OK button off the screen (NewPipe's notice) | shown before the window has a size, so ATL guessed a wide one and never looked again | placed again whenever the window's size changes; buttons that don't fit in a row are below each other; long messages scroll |
+| Button text runs out of a narrow button | the label could not wrap | it wraps |
+| YouTube crashes at its second start | `getSystemService("netstats")` gave null | the service exists and has counted nothing |
 | `onCreate()` of a dialog runs each time it is shown | called from `show()` | once |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
@@ -190,7 +202,7 @@ The cause is in ART's copy of wolfssljni (`external/wolfssljni`), read in the so
 - **One session object for several connections.** A second connection to a host re-points the first one's `SSLSession` at itself. When it closes, the first reports no certificates (`Object has been freed`), and okhttp fails on the null.
 - **Getters without the lock** that `freeSSL()` takes.
 
-The fix (`atl/patches/art-wolfssl-sessions.patch`, built by `atl/rebuild-wolfssl.sh`): copy a session when saving and again when resuming, give each connection its own object, lock the getters. wolfSSL's own project also copies sessions now; ATL carries an older version. Not on the phone yet, not sent to ATL.
+The fix (`atl/patches/art-wolfssl-sessions.patch`, built by `atl/rebuild-wolfssl.sh`): copy a session when saving and again when resuming, give each connection its own object, lock the getters. wolfSSL's own project also copies sessions now; ATL carries an older version. On the phone since 2026-12-24, not sent to ATL.
 
 Left: the download arrows in the search list are a placeholder picture; ATL's newest source (`2db8158`) still has the matrix, drawing order, label size and path faults.
 

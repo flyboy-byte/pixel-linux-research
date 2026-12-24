@@ -24,7 +24,7 @@ default_border none" > /tmp/c
       sway -c /tmp/c >/out/sway.log 2>&1 & sleep 2
       [ -z "$RESIZE" ] || (export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1); for i in $(seq 200); do swaymsg -t get_tree | grep -q "\"app_id\": \"" && break; sleep 0.05; done; for g in $RESIZE; do swaymsg gaps bottom all set $g; sleep 0.04; done) >/out/resize.log 2>&1 &
       export WAYLAND_DISPLAY=$(ls $XDG_RUNTIME_DIR | grep -m1 "^wayland-[0-9]*$") GDK_BACKEND=wayland
-      mkfifo /tmp/m; vmouse 540 1100 </tmp/m 2>/dev/null & exec 3>/tmp/m; sleep 0.5
+      mkfifo /tmp/m; S=${SCREEN:-540x1100}; vmouse ${S%x*} ${S#*x} </tmp/m 2>/dev/null & exec 3>/tmp/m; sleep 0.5
       # a virtual sound card; whatever plays is recorded to sound.wav unless SOUND=no
       if [ "$SOUND" != no ]; then pulseaudio -n -D --exit-idle-time=-1 -L module-native-protocol-unix -L "module-null-sink sink_name=out" 2>/dev/null
         printf "pcm.!default { type pulse }\nctl.!default { type pulse }\n" > ~/.asoundrc; sleep 0.5; parecord -d out.monitor --file-format=wav /out/sound.wav 2>/dev/null & fi

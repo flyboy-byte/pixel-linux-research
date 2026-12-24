@@ -26,6 +26,11 @@ public class MainActivity extends Activity {
 		to.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 	}
 
+	private void notice(String text) {
+		new AlertDialog.Builder(this).setTitle("Notice").setMessage(text).setPositiveButton("Understood", (d, w) -> hear("understood"))
+			.setNegativeButton("Not now", (d, w) -> hear("not now")).setNeutralButton("Details", (d, w) -> hear("details")).show();
+	}
+
 	@Override
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
@@ -85,6 +90,12 @@ public class MainActivity extends Activity {
 		button(row, "Some of", () -> new AlertDialog.Builder(this).setTitle("Some of")
 			.setMultiChoiceItems(names, new boolean[] {true, false, true, false, false, false, false, false}, (d, w, on) -> hear(names[w] + " " + on)).setPositiveButton("Done", (d, w) -> hear("done")).show());
 		all.addView(row);
+
+		LinearLayout notices = new LinearLayout(this);
+		String line = "A notice with more text than fits on one line, and three buttons that may not fit beside each other. ";
+		button(notices, "Notice", () -> notice(line));
+		button(notices, "Long", () -> notice(new String(new char[25]).replace("\0", line + "\n\n")));
+		all.addView(notices);
 
 		ListView list = new ListView(this);
 		list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, names));
