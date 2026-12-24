@@ -242,7 +242,7 @@ Left: the download arrows in the search list are a placeholder picture; ATL's ne
 
 **Wrong icons in the phone's test pictures are Mesa's software renderer, not ATL.** YouTube's search bar showed other icons or pieces of letters there. The test container draws with `llvmpipe`; the laptop shows the same as soon as it does too (`GSK_RENDERER=gl LIBGL_ALWAYS_SOFTWARE=1`), and not with its GPU, Vulkan or `GSK_RENDERER=cairo`. Apps on the phone's screen use the GPU.
 
-### Apps doing their job, not just starting (2026-12-24, x86_64 laptop only so far)
+### Apps doing their job, not just starting (2026-12-24, laptop and 7a)
 
 Six of the 25 panel apps now do their main job and still have the result after closing and opening again: Notes, Calendar,
 Habits, Sudoku, Clock, File Manager. What stood in the way (MEASURED: each fix was followed by the 11-app baseline, 11 of 11):
@@ -256,7 +256,17 @@ Habits, Sudoku, Clock, File Manager. What stood in the way (MEASURED: each fix w
 | Wrong layout picked in some apps | the orientation was never set | set from the window's size |
 
 Open: Tasks stays on its welcome page after "Continue without sync" (also before the touch change, so not caused by it).
-OK and Cancel stand below each other although they would fit.
+On the phone the buttons of Sudoku's welcome page are white on white.
+
+**On the 7a (2026-12-24, through the real screen, by script):** all six do the same job there and still have the result after closing and
+opening again (build `a711f09`): a note, a folder, a habit ticked, an alarm, an event, numbers in a saved game. Not tested: whether the alarm rings.
+
+| Seen on the phone | Cause | Fix (`afcab35`, `649daf0`) |
+|---|---|---|
+| Clock 6 hours off | ATL left Java on UTC | the zone comes from `TZ` or `/etc/localtime`; `atl-open` passes `TZ`. Seen right on the phone |
+| Dialogs too narrow | the theme's minimum width was not used | content is measured first and widened to that minimum |
+| OK and Cancel below each other, the second one cut off by the keyboard | a `Space` between the buttons asked for all the room | it asks for none. Seen right on the phone |
+| The big time cut off ("16:54:...") | text that should shrink to fit kept its size | `autoSizeTextType` written out; laptop only so far |
 
 ### Filling gaps by tool
 ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.

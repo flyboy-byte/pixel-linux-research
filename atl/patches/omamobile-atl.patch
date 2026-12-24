@@ -1665,10 +1665,21 @@ index d0a0954..9866814 100644
   * Class:     android_view_ViewGroup
   * Method:    native_offsetRect
 diff --git a/src/api-impl-jni/generated_headers/android_widget_Button.h b/src/api-impl-jni/generated_headers/android_widget_Button.h
-index bcbf46a..edd93bb 100644
+index bcbf46a..3285b78 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_Button.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_Button.h
-@@ -255,10 +255,10 @@ JNIEXPORT void JNICALL Java_android_widget_Button_native_1setCompoundDrawables
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_Button_PFLAG_HOVERED 268435456L
+ #undef android_widget_Button_PFLAG_ACTIVATED
+ #define android_widget_Button_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_Button_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_Button_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_Button_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_Button_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ /*
+  * Class:     android_widget_Button
+  * Method:    native_constructor
+@@ -255,10 +259,10 @@ JNIEXPORT void JNICALL Java_android_widget_Button_native_1setCompoundDrawables
  
  /*
   * Class:     android_widget_Button
@@ -1955,10 +1966,21 @@ index 612bc37..0000000
 -#endif
 -#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
-index 6af8412..e197371 100644
+index 6af8412..7ec9628 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
-@@ -231,35 +231,27 @@ JNIEXPORT jlong JNICALL Java_android_widget_CompoundButton_native_1constructor
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_CompoundButton_PFLAG_HOVERED 268435456L
+ #undef android_widget_CompoundButton_PFLAG_ACTIVATED
+ #define android_widget_CompoundButton_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ /*
+  * Class:     android_widget_CompoundButton
+  * Method:    native_constructor
+@@ -231,35 +235,27 @@ JNIEXPORT jlong JNICALL Java_android_widget_CompoundButton_native_1constructor
  
  /*
   * Class:     android_widget_CompoundButton
@@ -2007,13 +2029,17 @@ index 6af8412..e197371 100644
  #ifdef __cplusplus
  }
 diff --git a/src/api-impl-jni/generated_headers/android_widget_EditText.h b/src/api-impl-jni/generated_headers/android_widget_EditText.h
-index e712854..838f3f7 100644
+index e712854..b516679 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_EditText.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_EditText.h
-@@ -221,6 +221,18 @@ extern "C" {
+@@ -221,6 +221,22 @@ extern "C" {
  #define android_widget_EditText_PFLAG_HOVERED 268435456L
  #undef android_widget_EditText_PFLAG_ACTIVATED
  #define android_widget_EditText_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_EditText_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_EditText_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_EditText_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_EditText_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
 +#undef android_widget_EditText_TYPE_MASK_CLASS
 +#define android_widget_EditText_TYPE_MASK_CLASS 15L
 +#undef android_widget_EditText_TYPE_CLASS_TEXT
@@ -2029,7 +2055,7 @@ index e712854..838f3f7 100644
  /*
   * Class:     android_widget_EditText
   * Method:    native_constructor
-@@ -231,36 +243,100 @@ JNIEXPORT jlong JNICALL Java_android_widget_EditText_native_1constructor
+@@ -231,36 +247,100 @@ JNIEXPORT jlong JNICALL Java_android_widget_EditText_native_1constructor
  
  /*
   * Class:     android_widget_EditText
@@ -2752,10 +2778,21 @@ index 2bb1102..e3fe535 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
-index c73343b..c239449 100644
+index c73343b..07bdabb 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
-@@ -237,6 +237,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_TextView_PFLAG_HOVERED 268435456L
+ #undef android_widget_TextView_PFLAG_ACTIVATED
+ #define android_widget_TextView_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_TextView_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_TextView_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_TextView_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_TextView_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_constructor
+@@ -237,6 +241,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup
    (JNIEnv *, jobject, jint);
  
@@ -2770,7 +2807,7 @@ index c73343b..c239449 100644
  /*
   * Class:     android_widget_TextView
   * Method:    native_setText
-@@ -247,10 +255,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText
+@@ -247,10 +259,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText
  
  /*
   * Class:     android_widget_TextView
@@ -2783,7 +2820,7 @@ index c73343b..c239449 100644
    (JNIEnv *, jobject, jfloat);
  
  /*
-@@ -261,6 +269,38 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
+@@ -261,6 +273,38 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor
    (JNIEnv *, jobject, jint);
  
@@ -9168,7 +9205,7 @@ index ee1870f..6c9a385 100644
  	public void startActivity(Intent intent) {
  		Slog.i(TAG, "startActivity(" + intent + ") called");
 diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
-index 507b9c0..41fd0b6 100644
+index 507b9c0..20af2eb 100644
 --- a/src/api-impl/android/app/Dialog.java
 +++ b/src/api-impl/android/app/Dialog.java
 @@ -3,6 +3,7 @@ package android.app;
@@ -9269,17 +9306,17 @@ index 507b9c0..41fd0b6 100644
 +	public View getCurrentFocus() {
 +		return getWindow().getCurrentFocus();
 +	}
- 
--	public void setCancelable(boolean cancelable) {}
++
 +	public void setCancelable(boolean cancelable) {
 +		this.cancelable = cancelable;
 +	}
  
--	public void setOnCancelListener(OnCancelListener onCancelListener) {}
+-	public void setCancelable(boolean cancelable) {}
 +	public void setOnCancelListener(OnCancelListener onCancelListener) {
 +		this.onCancelListener = onCancelListener;
 +	}
-+
+ 
+-	public void setOnCancelListener(OnCancelListener onCancelListener) {}
 +	public void onBackPressed() {
 +		if (cancelable)
 +			cancel();
@@ -9351,7 +9388,7 @@ index 507b9c0..41fd0b6 100644
  				if (onShowListener != null)
  					onShowListener.onShow(Dialog.this);
  			}
-@@ -135,6 +186,46 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -135,6 +186,57 @@ public class Dialog implements Window.Callback, DialogInterface {
  		}
  	}
  
@@ -9371,11 +9408,13 @@ index 507b9c0..41fd0b6 100644
 +		if (show && !touchOutsideSet && a.hasValue(R.styleable.Window_windowCloseOnTouchOutside))
 +			nativeSetCanceledOnTouchOutside(nativePtr, cancelable && a.getBoolean(R.styleable.Window_windowCloseOnTouchOutside, true));
 +		float windowWidthFraction = 1;
++		boolean hasMinWidth = false;
 +		if (a.getBoolean(R.styleable.Window_windowIsFloating, false)) {
 +			if (displayFrame.width() > displayFrame.height())
 +				windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMajor, 1, 1, 1);
 +			else
 +				windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMinor, 1, 1, 1);
++			hasMinWidth = windowWidthFraction > 0 && windowWidthFraction < 1;
 +		}
 +		a.recycle();
 +
@@ -9385,6 +9424,15 @@ index 507b9c0..41fd0b6 100644
 +
 +		int heightMeasureSpec = View.MeasureSpec.makeMeasureSpec(lp.height >= 0 ? lp.height : (int)(displayFrame.height()),
 +		                                                         lp.height == LayoutParams.WRAP_CONTENT ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY);
++
++		if (hasMinWidth && lp.width == LayoutParams.WRAP_CONTENT) {
++			// As Android does: as wide as the content likes, but not below the theme's minimum
++			int minWidth = View.MeasureSpec.getSize(widthMeasureSpec);
++			View decorView = getWindow().getDecorView();
++			decorView.measure(widthMeasureSpec, heightMeasureSpec);
++			if (decorView.getMeasuredWidth() < minWidth)
++				widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(minWidth, View.MeasureSpec.EXACTLY);
++		}
 +
 +		getWindow().getDecorView().internalSetDefaultMeasureSpec(widthMeasureSpec, heightMeasureSpec);
 +
@@ -9398,7 +9446,7 @@ index 507b9c0..41fd0b6 100644
  	public boolean isShowing() {
  		return nativeIsShowing(nativePtr);
  	}
-@@ -149,6 +240,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -149,6 +251,7 @@ public class Dialog implements Window.Callback, DialogInterface {
  		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
  			@Override
  			public void run() {
@@ -9406,7 +9454,7 @@ index 507b9c0..41fd0b6 100644
  				nativeClose(nativePtr);
  				if (onDismissListener != null)
  					onDismissListener.onDismiss(Dialog.this);
-@@ -161,6 +253,9 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -161,6 +264,9 @@ public class Dialog implements Window.Callback, DialogInterface {
  	}
  
  	public void setCanceledOnTouchOutside(boolean cancel) {
@@ -9416,7 +9464,7 @@ index 507b9c0..41fd0b6 100644
  		nativeSetCanceledOnTouchOutside(nativePtr, cancel);
  	}
  
-@@ -211,11 +306,14 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -211,11 +317,14 @@ public class Dialog implements Window.Callback, DialogInterface {
  
  	public void hide() {
  		System.out.println("hiding the Dialog " + this);
@@ -9431,7 +9479,7 @@ index 507b9c0..41fd0b6 100644
  		dismiss();
  	}
  
-@@ -231,9 +329,20 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -231,9 +340,20 @@ public class Dialog implements Window.Callback, DialogInterface {
  		return false;
  	}
  
@@ -12855,7 +12903,7 @@ index c9ac9d0..f2fd126 100644
  	}
  
 diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
-index 88fed48..6d02862 100644
+index 88fed48..c68356a 100644
 --- a/src/api-impl/android/content/Context.java
 +++ b/src/api-impl/android/content/Context.java
 @@ -78,6 +78,8 @@ import java.util.Map;
@@ -12899,8 +12947,26 @@ index 88fed48..6d02862 100644
  	File data_dir = null;
  	File prefs_dir = null;
  	File files_dir = null;
-@@ -115,6 +142,11 @@ public abstract class Context {
+@@ -112,9 +139,29 @@ public abstract class Context {
+ 
+ 	private static Map<IntentFilter, BroadcastReceiver> receiverMap = new ConcurrentHashMap<>();
+ 
++	/** The system's time zone; without it Java takes UTC. TZ goes first, as for every other program */
++	private static void setTimeZone() {
++		try {
++			String id = System.getenv("TZ");
++			if (id == null || id.isEmpty())
++				id = new File("/etc/localtime").getCanonicalPath();
++			int at = id.indexOf("zoneinfo/");
++			java.util.TimeZone zone = java.util.TimeZone.getTimeZone(at < 0 ? id.replaceFirst("^:", "") : id.substring(at + 9));
++			java.util.TimeZone.setDefault(zone);
++		} catch (IOException e) {
++			Slog.w(TAG, "no time zone: " + e);
++		}
++	}
++
  	static {
++		setTimeZone();
  		sys_config = new Configuration();
  		native_updateConfig(sys_config);
 +		// Android always reports one or the other; AppCompat recurses forever if it can't make the two agree
@@ -12911,7 +12977,7 @@ index 88fed48..6d02862 100644
  		ATLLoadedApp primary_application = ATLLoadedApp.getPrimaryApplication();
  
  		ApplicationInfo application_info = primary_application.pkg.applicationInfo;
-@@ -201,7 +233,7 @@ public abstract class Context {
+@@ -201,7 +248,7 @@ public abstract class Context {
  	}
  
  	public int getColor(int resId) {
@@ -12920,7 +12986,7 @@ index 88fed48..6d02862 100644
  	}
  
  	public final String getString(int resId) {
-@@ -396,7 +428,7 @@ public abstract class Context {
+@@ -396,7 +443,7 @@ public abstract class Context {
  	public FileOutputStream openFileOutput(String name, int mode) throws java.io.FileNotFoundException {
  		if (Log.isLoggable(TAG, Log.VERBOSE))
  			Slog.v(TAG, "openFileOutput called for: '" + name + "'");
@@ -12929,7 +12995,7 @@ index 88fed48..6d02862 100644
  	}
  
  	public int checkCallingOrSelfPermission(String permission) {
-@@ -466,7 +498,7 @@ public abstract class Context {
+@@ -466,7 +513,7 @@ public abstract class Context {
  	}
  
  	public final ColorStateList getColorStateList(int id) {
@@ -12938,7 +13004,7 @@ index 88fed48..6d02862 100644
  	}
  
  	public final Drawable getDrawable(int resId) {
-@@ -509,7 +541,7 @@ public abstract class Context {
+@@ -509,7 +556,7 @@ public abstract class Context {
  
  	public abstract boolean stopService(Intent intent);
  
@@ -12947,7 +13013,7 @@ index 88fed48..6d02862 100644
  
  	public void unregisterReceiver(BroadcastReceiver receiver) {
  		while (receiverMap.values().remove(receiver))
-@@ -616,4 +648,45 @@ public abstract class Context {
+@@ -616,4 +663,45 @@ public abstract class Context {
  	public abstract int getThemeResId();
  
  	public abstract ATLLoadedApp get_atl_loaded_app();
@@ -26038,6 +26104,55 @@ index ad2925d..79c68e0 100644
  		public void onStopTrackingTouch(SeekBar seekBar);
  	}
  }
+diff --git a/src/api-impl/android/widget/Space.java b/src/api-impl/android/widget/Space.java
+index 138409a..ce32bef 100644
+--- a/src/api-impl/android/widget/Space.java
++++ b/src/api-impl/android/widget/Space.java
+@@ -4,13 +4,41 @@ import android.content.Context;
+ import android.util.AttributeSet;
+ import android.view.View;
+ 
++/** Takes up room and draws nothing. Where the parent leaves the size open it asks for none, unlike a plain View. */
+ public class Space extends View {
+ 
+ 	public Space(Context context) {
+-		super(context);
++		this(context, null);
+ 	}
+ 
+-	public Space(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++	public Space(Context context, AttributeSet attrs) {
++		this(context, attrs, 0);
++	}
++
++	public Space(Context context, AttributeSet attrs, int defStyleAttr) {
++		this(context, attrs, defStyleAttr, 0);
++	}
++
++	public Space(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
++		super(context, attrs, defStyleAttr, defStyleRes);
++		if (getVisibility() == VISIBLE)
++			setVisibility(INVISIBLE);
++	}
++
++	private static int sizeFor(int minimum, int measureSpec) {
++		int size = MeasureSpec.getSize(measureSpec);
++		switch (MeasureSpec.getMode(measureSpec)) {
++			case MeasureSpec.EXACTLY:
++				return size;
++			case MeasureSpec.AT_MOST:
++				return Math.min(minimum, size);
++			default:
++				return minimum;
++		}
++	}
++
++	@Override
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		setMeasuredDimension(sizeFor(getSuggestedMinimumWidth(), widthMeasureSpec), sizeFor(getSuggestedMinimumHeight(), heightMeasureSpec));
+ 	}
+ }
 diff --git a/src/api-impl/android/widget/Spinner.java b/src/api-impl/android/widget/Spinner.java
 index 5fccce4..2c9f96c 100644
 --- a/src/api-impl/android/widget/Spinner.java
@@ -26736,7 +26851,7 @@ index 41eda08..bbe37a0 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
-index 37d6d95..8d7fec5 100644
+index 37d6d95..a7f2ffc 100644
 --- a/src/api-impl/android/widget/TextView.java
 +++ b/src/api-impl/android/widget/TextView.java
 @@ -5,6 +5,7 @@ import android.atl.annotation.Export;
@@ -26747,7 +26862,15 @@ index 37d6d95..8d7fec5 100644
  import android.graphics.Typeface;
  import android.graphics.drawable.Drawable;
  import android.os.Bundle;
-@@ -39,7 +40,7 @@ public class TextView extends View {
+@@ -13,6 +14,7 @@ import android.text.Editable;
+ import android.text.InputFilter;
+ import android.text.Layout;
+ import android.text.SpannableStringBuilder;
++import android.text.StaticLayout;
+ import android.text.TextDirectionHeuristic;
+ import android.text.TextDirectionHeuristics;
+ import android.text.TextPaint;
+@@ -39,7 +41,7 @@ public class TextView extends View {
  	private boolean include_padding = false;
  	private int break_strategy = 0 /*BREAK_STRATEGY_SIMPLE*/;
  	private int hyphenation_frequency = 0 /*HYPHENATION_FREQUENCY_NONE*/;
@@ -26756,7 +26879,7 @@ index 37d6d95..8d7fec5 100644
  	private OnEditorActionListener onEditorActionListener;
  	private ArrayList<TextWatcher> textChangeListeners;
  
-@@ -60,6 +61,7 @@ public class TextView extends View {
+@@ -60,6 +62,7 @@ public class TextView extends View {
  
  		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.TextView, defStyleAttr, 0);
  		try {
@@ -26764,7 +26887,7 @@ index 37d6d95..8d7fec5 100644
  			if (a.hasValue(com.android.internal.R.styleable.TextView_text)) {
  				setText(a.getText(com.android.internal.R.styleable.TextView_text));
  			}
-@@ -67,27 +69,51 @@ public class TextView extends View {
+@@ -67,27 +70,69 @@ public class TextView extends View {
  				setHint(a.getText(com.android.internal.R.styleable.TextView_hint));
  			}
  
@@ -26788,11 +26911,7 @@ index 37d6d95..8d7fec5 100644
  			if (a.hasValue(com.android.internal.R.styleable.TextView_textSize)) {
 -				setTextSize(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
 +				setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
- 			}
--
--			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
--				int textStyle = a.getInt(com.android.internal.R.styleable.TextView_textStyle, 0);
--				setTypeface(getTypeface(), textStyle);
++			}
 +			if (a.hasValue(com.android.internal.R.styleable.TextView_letterSpacing))
 +				setLetterSpacing(a.getFloat(com.android.internal.R.styleable.TextView_letterSpacing, 0));
 +			font.read(a, com.android.internal.R.styleable.TextView_fontFamily, com.android.internal.R.styleable.TextView_typeface,
@@ -26813,6 +26932,27 @@ index 37d6d95..8d7fec5 100644
 +			maxWidth = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxWidth, Integer.MAX_VALUE);
 +			maxHeight = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxHeight, Integer.MAX_VALUE);
 +
++			String features = a.getString(com.android.internal.R.styleable.TextView_fontFeatureSettings);
++			evenDigits = features != null && features.contains("tnum");
++			if (a.getInt(com.android.internal.R.styleable.TextView_autoSizeTextType, AUTO_SIZE_TEXT_TYPE_NONE) == AUTO_SIZE_TEXT_TYPE_UNIFORM) {
++				int presets = a.getResourceId(com.android.internal.R.styleable.TextView_autoSizePresetSizes, 0);
++				if (presets != 0) {
++					TypedArray sizes = getResources().obtainTypedArray(presets);
++					int[] px = new int[sizes.length()];
++					for (int i = 0; i < px.length; i++)
++						px[i] = sizes.getDimensionPixelSize(i, -1);
++					sizes.recycle();
++					setAutoSizeTextTypeUniformWithPresetSizes(px, TypedValue.COMPLEX_UNIT_PX);
++				} else {
++					float sp = getResources().getDisplayMetrics().scaledDensity;
++					setAutoSize(a.getDimension(com.android.internal.R.styleable.TextView_autoSizeMinTextSize, 12 * sp), a.getDimension(com.android.internal.R.styleable.TextView_autoSizeMaxTextSize, 112 * sp),
++					            a.getDimension(com.android.internal.R.styleable.TextView_autoSizeStepGranularity, 1));
++				}
+ 			}
+ 
+-			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
+-				int textStyle = a.getInt(com.android.internal.R.styleable.TextView_textStyle, 0);
+-				setTypeface(getTypeface(), textStyle);
 +			Drawable left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableStart);
 +			if (left == null)
 +				left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableLeft);
@@ -26831,7 +26971,7 @@ index 37d6d95..8d7fec5 100644
  			}
  
  			if (a.hasValue(com.android.internal.R.styleable.TextView_textAllCaps)) {
-@@ -100,6 +126,8 @@ public class TextView extends View {
+@@ -100,6 +145,8 @@ public class TextView extends View {
  		}
  
  		a.recycle();
@@ -26840,7 +26980,7 @@ index 37d6d95..8d7fec5 100644
  		haveCustomMeasure = false;
  	}
  
-@@ -116,10 +144,18 @@ public class TextView extends View {
+@@ -116,10 +163,18 @@ public class TextView extends View {
  
  	public void setText(CharSequence text, BufferType type) {
  		this.text = text == null ? "" : text;
@@ -26863,7 +27003,7 @@ index 37d6d95..8d7fec5 100644
  		if (!isLayoutRequested())
  			requestLayout();
  	}
-@@ -137,15 +173,28 @@ public class TextView extends View {
+@@ -137,15 +192,34 @@ public class TextView extends View {
  	}
  
  	private native final void native_set_markup(int bool);
@@ -26875,17 +27015,23 @@ index 37d6d95..8d7fec5 100644
 -		if (unit != TypedValue.COMPLEX_UNIT_SP)
 -			System.out.println("setTextSize called with non-SP unit (" + unit + "), we don't currently handle that");
 -		setTextSize(size);
-+		text_size = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
++		if (autoSizes != null) // the space decides, as on Android
++			return;
++		changeTextSize(TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics()));
++	}
++
++	private void changeTextSize(float size) {
++		text_size = size;
 +		paint.setTextSize(text_size);
 +		applyTextSize(text_size);
 +		if (letterSpacing != 0 || lineSpacingExtra != 0)
 +			updateTextStyle();
- 	}
--	public native void setTextSize(float size);
++	}
 +
 +	public void setTextSize(float size) {
 +		setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-+	}
+ 	}
+-	public native void setTextSize(float size);
 +
 +	/** in pixels; views without a label of their own override this */
 +	void applyTextSize(float size) {
@@ -26896,7 +27042,7 @@ index 37d6d95..8d7fec5 100644
  
  	public native final void native_setTextColor(int color);
  	public void setTextColor(int color) {
-@@ -185,33 +234,289 @@ public class TextView extends View {
+@@ -185,33 +259,290 @@ public class TextView extends View {
  			}
  		}
  	}
@@ -27072,7 +27218,7 @@ index 37d6d95..8d7fec5 100644
 +			end = s.indexOf('\n', end + 1);
 +			if (end < 0)
 +				return s;
-+		}
+ 		}
 +		return s.substring(0, end) + (ellipsize != null ? "\u2026" : "");
 +	}
 +
@@ -27140,7 +27286,9 @@ index 37d6d95..8d7fec5 100644
 +	public void setMaxWidth(int maxWidth) {
 +		this.maxWidth = maxWidth;
 +		requestLayout();
-+	}
+ 	}
+-	public void setTypeface(Typeface tf) {}
+-	public void setLineSpacing(float add, float mult) {}
 +
 +	public int getMaxWidth() { return maxWidth; }
 +
@@ -27170,6 +27318,7 @@ index 37d6d95..8d7fec5 100644
 +	@Override
 +	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
 +		widthMeasureSpec = atMost(widthMeasureSpec, maxWidth);
++		chooseTextSize(widthMeasureSpec, atMost(heightMeasureSpec, maxHeight));
 +		super.onMeasure(widthMeasureSpec, atMost(heightMeasureSpec, maxHeight));
 +		if (letterSpacing > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
 +			// Pango leaves the space after the last letter out of the width, but wants it when it breaks lines
@@ -27177,10 +27326,8 @@ index 37d6d95..8d7fec5 100644
 +			if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST)
 +				width = Math.min(width, MeasureSpec.getSize(widthMeasureSpec));
 +			super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), atMost(heightMeasureSpec, maxHeight));
- 		}
- 	}
--	public void setTypeface(Typeface tf) {}
--	public void setLineSpacing(float add, float mult) {}
++		}
++	}
 +
 +	private static int atMost(int measureSpec, int maximum) {
 +		int mode = MeasureSpec.getMode(measureSpec);
@@ -27204,7 +27351,7 @@ index 37d6d95..8d7fec5 100644
  
  	public final ColorStateList getTextColors() { return colors; }
  	public static ColorStateList getTextColors(Context context, TypedArray attrs) { return new ColorStateList(new int[][] {new int[0]}, new int[1]); }
-@@ -235,33 +540,50 @@ public class TextView extends View {
+@@ -235,33 +566,50 @@ public class TextView extends View {
  		onEditorActionListener = l;
  	}
  
@@ -27267,7 +27414,7 @@ index 37d6d95..8d7fec5 100644
  	public void setSelection(int i) {}
  	public void setSelection(int i, int j) {}
  
-@@ -273,18 +595,53 @@ public class TextView extends View {
+@@ -273,18 +621,53 @@ public class TextView extends View {
  		return 0;
  	}
  
@@ -27328,7 +27475,7 @@ index 37d6d95..8d7fec5 100644
  
  	public int getGravity() {
  		return gravity;
-@@ -297,7 +654,16 @@ public class TextView extends View {
+@@ -297,7 +680,16 @@ public class TextView extends View {
  		return text;
  	};
  
@@ -27346,7 +27493,7 @@ index 37d6d95..8d7fec5 100644
  
  	protected native void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom);
  
-@@ -308,15 +674,15 @@ public class TextView extends View {
+@@ -308,15 +700,15 @@ public class TextView extends View {
  	private Drawable drawableBottom = null;
  
  	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
@@ -27366,7 +27513,7 @@ index 37d6d95..8d7fec5 100644
  	}
  
  	public void setAllCaps(boolean allCaps) {
-@@ -338,12 +704,13 @@ public class TextView extends View {
+@@ -338,12 +730,13 @@ public class TextView extends View {
  
  	public int getInputType() { return 0; }
  
@@ -27383,7 +27530,7 @@ index 37d6d95..8d7fec5 100644
  	public void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
  		setCompoundDrawables(start, top, end, bottom);
  	}
-@@ -360,12 +727,9 @@ public class TextView extends View {
+@@ -360,12 +753,9 @@ public class TextView extends View {
  		return new BaseMovementMethod();
  	}
  
@@ -27398,7 +27545,7 @@ index 37d6d95..8d7fec5 100644
  
  	public void setHorizontallyScrolling(boolean whether) {}
  	public boolean getHorizontallyScrolling() {
-@@ -391,37 +755,47 @@ public class TextView extends View {
+@@ -391,37 +781,47 @@ public class TextView extends View {
  		return curTextColor;
  	}
  
@@ -27458,7 +27605,7 @@ index 37d6d95..8d7fec5 100644
  
  	public int length() {
  		return getText().length();
-@@ -433,8 +807,6 @@ public class TextView extends View {
+@@ -433,8 +833,6 @@ public class TextView extends View {
  		return new SpannableStringBuilder(getText());
  	}
  
@@ -27467,40 +27614,128 @@ index 37d6d95..8d7fec5 100644
  	public void nullLayouts() {}
  
  	public void setLinkTextColor(int color) {}
-@@ -445,32 +817,8 @@ public class TextView extends View {
+@@ -445,40 +843,100 @@ public class TextView extends View {
  
  	public void setRawInputType(int type) {}
  
 -	public TextUtils.TruncateAt getEllipsize() { return null; }
--
++	public void setSelectAllOnFocus(boolean selectAllOnFocus) {}
+ 
 -	public void setLines(int lines) {}
--
++	public boolean isAllCaps() { return false; }
+ 
 -	public int getMinLines() {
 -		return -1;
--	}
--
++	public static final int AUTO_SIZE_TEXT_TYPE_NONE = 0;
++	public static final int AUTO_SIZE_TEXT_TYPE_UNIFORM = 1;
++
++	private float[] autoSizes; // the sizes to choose from in pixels, smallest first; null when the text keeps its size
++	private int autoSizeStep = -1;
++	private boolean evenDigits;
++
++	private void setAutoSize(float min, float max, float step) {
++		if (min <= 0 || max <= min || step <= 0)
++			throw new IllegalArgumentException("auto-size from " + min + " to " + max + " px in steps of " + step);
++		autoSizes = new float[(int)Math.floor((max - min) / step) + 1];
++		for (int i = 0; i < autoSizes.length; i++)
++			autoSizes[i] = min + i * step;
++		autoSizeStep = Math.round(step);
++		requestLayout();
+ 	}
+ 
 -	public void setMinLines(int lines) {}
 -
- 	public void setSelectAllOnFocus(boolean selectAllOnFocus) {}
+-	public void setSelectAllOnFocus(boolean selectAllOnFocus) {}
++	public void setAutoSizeTextTypeWithDefaults(int type) {
++		float sp = getResources().getDisplayMetrics().scaledDensity;
++		if (type == AUTO_SIZE_TEXT_TYPE_UNIFORM)
++			setAutoSize(12 * sp, 112 * sp, 1);
++		else
++			autoSizes = null;
++	}
  
 -	public int getCompoundDrawablePadding() { return 0; }
--
++	public void setAutoSizeTextTypeUniformWithConfiguration(int min, int max, int step, int unit) {
++		android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
++		setAutoSize(TypedValue.applyDimension(unit, min, metrics), TypedValue.applyDimension(unit, max, metrics), TypedValue.applyDimension(unit, step, metrics));
++	}
+ 
 -	public int getPaintFlags() { return 0; }
--
++	public void setAutoSizeTextTypeUniformWithPresetSizes(int[] presetSizes, int unit) {
++		float[] sizes = new float[presetSizes.length];
++		int count = 0;
++		for (int size : presetSizes) {
++			if (size > 0)
++				sizes[count++] = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
++		}
++		autoSizes = count > 0 ? java.util.Arrays.copyOf(sizes, count) : null;
++		autoSizeStep = -1;
++		if (autoSizes != null)
++			java.util.Arrays.sort(autoSizes);
++		requestLayout();
++	}
+ 
 -	public void setPaintFlags(int flags) {}
--
++	public int getAutoSizeTextType() { return autoSizes != null ? AUTO_SIZE_TEXT_TYPE_UNIFORM : AUTO_SIZE_TEXT_TYPE_NONE; }
++	public int getAutoSizeStepGranularity() { return autoSizeStep; }
++	public int getAutoSizeMinTextSize() { return autoSizes != null ? Math.round(autoSizes[0]) : -1; }
++	public int getAutoSizeMaxTextSize() { return autoSizes != null ? Math.round(autoSizes[autoSizes.length - 1]) : -1; }
+ 
 -	public int getLineHeight() {
 -		return 10; // FIXME
--	}
--
++	public int[] getAutoSizeTextAvailableSizes() {
++		int[] sizes = new int[autoSizes != null ? autoSizes.length : 0];
++		for (int i = 0; i < sizes.length; i++)
++			sizes[i] = Math.round(autoSizes[i]);
++		return sizes;
+ 	}
+ 
 -	public int getMaxHeight() {
 -		return -1;
--	}
--
- 	public boolean isAllCaps() { return false; }
++	/** Takes the largest size whose text fits, or the smallest when none does */
++	private void chooseTextSize(int widthMeasureSpec, int heightMeasureSpec) {
++		if (autoSizes == null || text.length() == 0 || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED)
++			return;
++		int width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
++		int height = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE
++		                                                                               : MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop() - getPaddingBottom();
++		if (width <= 0 || height <= 0)
++			return;
++		// With digits of different widths a clock would change its size every second
++		CharSequence sample = evenDigits ? text.toString().replaceAll("[0-9]", "0") : text;
++		TextPaint measuring = new TextPaint(paint);
++		int low = 0, high = autoSizes.length - 1;
++		while (low < high) {
++			int middle = (low + high + 1) / 2;
++			measuring.setTextSize(autoSizes[middle]);
++			if (textFits(sample, measuring, width, height))
++				low = middle;
++			else
++				high = middle - 1;
++		}
++		if (autoSizes[low] != text_size)
++			changeTextSize(autoSizes[low]);
+ 	}
  
- 	public int getAutoSizeStepGranularity() {
-@@ -495,10 +843,6 @@ public class TextView extends View {
+-	public boolean isAllCaps() { return false; }
+-
+-	public int getAutoSizeStepGranularity() {
+-		return -1;
++	private boolean textFits(CharSequence sample, TextPaint measuring, int width, int height) {
++		if (maxLines == 1) {
++			float needed = Layout.getDesiredWidth(sample, measuring) + sample.length() * letterSpacing * measuring.getTextSize();
++			return Math.ceil(needed) <= width && measuring.getFontMetricsInt(null) <= height;
++		}
++		Layout layout = new StaticLayout(sample, measuring, width, Layout.Alignment.ALIGN_NORMAL, lineSpacingMultiplier, lineSpacingExtra, true);
++		return layout.getLineCount() <= maxLines && layout.getHeight() <= height;
+ 	}
+ 
+-	public void setAutoSizeTextTypeUniformWithPresetSizes(int[] presetSizes, int unit) {}
+-
+ 	public void setCompoundDrawableTintList(ColorStateList tint) {}
+ 
+ 	public int getHyphenationFrequency() {
+@@ -495,10 +953,6 @@ public class TextView extends View {
  		include_padding = includePadding;
  	}
  
@@ -27511,7 +27746,7 @@ index 37d6d95..8d7fec5 100644
  	public TextDirectionHeuristic getTextDirectionHeuristic() {
  		return TextDirectionHeuristics.LTR;
  	}
-@@ -507,9 +851,10 @@ public class TextView extends View {
+@@ -507,9 +961,10 @@ public class TextView extends View {
  		return new Bundle();
  	}
  
@@ -27525,7 +27760,7 @@ index 37d6d95..8d7fec5 100644
  
  	public int getTotalPaddingLeft() { return 0; }
  
-@@ -519,7 +864,9 @@ public class TextView extends View {
+@@ -519,7 +974,9 @@ public class TextView extends View {
  
  	public int getTotalPaddingBottom() { return 0; }
  
@@ -27536,7 +27771,7 @@ index 37d6d95..8d7fec5 100644
  
  	public void setShadowLayer(float radius, float dx, float dy, int color) {}
  
-@@ -537,13 +884,9 @@ public class TextView extends View {
+@@ -537,13 +994,9 @@ public class TextView extends View {
  
  	public int getAutoLinkMask() { return 0; }
  
