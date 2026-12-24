@@ -130,7 +130,7 @@ index d2aa5d0..7973104 100644
  
  	activity_update_current(env);
 diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
-index bc6b0a7..610ee63 100644
+index bc6b0a7..ea9a0be 100644
 --- a/src/api-impl-jni/app/android_app_AlertDialog.c
 +++ b/src/api-impl-jni/app/android_app_AlertDialog.c
 @@ -5,6 +5,9 @@
@@ -159,7 +159,7 @@ index bc6b0a7..610ee63 100644
  }
  
  static void bind_listitem_cb(GtkListItemFactory *factory, GtkListItem *list_item)
-@@ -43,10 +53,32 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+@@ -43,10 +53,44 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
  	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
  	GtkBox *content_area = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 1));
  
@@ -172,7 +172,19 @@ index bc6b0a7..610ee63 100644
 +	gtk_widget_set_margin_end(title, DIALOG_MARGIN);
 +	gtk_widget_set_margin_top(title, DIALOG_MARGIN);
 +	gtk_widget_set_visible(title, FALSE); // until there is one
-+	gtk_box_append(content_area, title);
++	gtk_widget_set_hexpand(title, TRUE);
++	GtkWidget *icon = gtk_image_new();
++	gtk_image_set_pixel_size(GTK_IMAGE(icon), 32);
++	gtk_widget_set_valign(icon, GTK_ALIGN_START);
++	gtk_widget_set_margin_start(icon, DIALOG_MARGIN);
++	gtk_widget_set_margin_top(icon, DIALOG_MARGIN);
++	gtk_widget_set_visible(icon, FALSE);
++	GtkWidget *title_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
++	gtk_box_append(GTK_BOX(title_row), icon);
++	gtk_box_append(GTK_BOX(title_row), title);
++	gtk_box_append(content_area, title_row);
++	g_object_set_data_full(G_OBJECT(dialog), "icon", g_object_ref(icon), g_object_unref);
++	g_object_set_data(G_OBJECT(dialog), "title-row", title_row);
 +	g_object_set_data_full(G_OBJECT(dialog), "title", g_object_ref(title), g_object_unref);
 +
  	GtkLabel *label = GTK_LABEL(gtk_label_new(NULL));
@@ -193,7 +205,7 @@ index bc6b0a7..610ee63 100644
  	g_object_set_data_full(G_OBJECT(dialog), "label", g_object_ref(label), g_object_unref);
  
  	GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
-@@ -55,22 +87,48 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+@@ -55,22 +99,81 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
  	GtkListView *list = GTK_LIST_VIEW(gtk_list_view_new(NULL, factory));
  	gtk_list_view_set_single_click_activate(list, TRUE);
  	g_signal_connect(list, "activate", G_CALLBACK(activate_cb), NULL);
@@ -227,12 +239,45 @@ index bc6b0a7..610ee63 100644
  	gtk_window_set_child(dialog, GTK_WIDGET(content_area));
  }
  
++static void update_title_row(gpointer dialog)
++{
++	GtkWidget *title = g_object_get_data(G_OBJECT(dialog), "title");
++	GtkWidget *icon = g_object_get_data(G_OBJECT(dialog), "icon");
++	bool has_title = !g_object_get_data(G_OBJECT(dialog), "custom-title") && *gtk_label_get_text(GTK_LABEL(title)) != '\0';
++	bool has_icon = has_title && gtk_image_get_paintable(GTK_IMAGE(icon));
++	gtk_widget_set_visible(title, has_title);
++	gtk_widget_set_visible(icon, has_icon);
++	gtk_widget_set_margin_start(title, has_icon ? 12 : DIALOG_MARGIN);
++}
++
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetCustomTitle(JNIEnv *env, jobject this, jlong ptr, jlong widget)
++{
++	GObject *dialog = G_OBJECT(_PTR(ptr));
++	GtkBox *row = g_object_get_data(dialog, "title-row");
++	GtkWidget *old = g_object_get_data(dialog, "custom-title");
++	GtkWidget *new = widget ? gtk_widget_get_parent(GTK_WIDGET(_PTR(widget))) : NULL;
++	if (old)
++		gtk_box_remove(row, old);
++	if (new) {
++		gtk_widget_set_hexpand(new, TRUE);
++		gtk_box_append(row, new);
++	}
++	g_object_set_data(dialog, "custom-title", new);
++	update_title_row(dialog);
++}
++
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetIcon(JNIEnv *env, jobject this, jlong ptr, jlong paintable)
++{
++	gtk_image_set_from_paintable(g_object_get_data(G_OBJECT(_PTR(ptr)), "icon"), _PTR(paintable));
++	update_title_row(_PTR(ptr));
++}
++
 +JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetTitleText(JNIEnv *env, jobject this, jlong ptr, jstring title)
 +{
 +	GtkLabel *label = g_object_get_data(G_OBJECT(_PTR(ptr)), "title");
 +	const char *text = (*env)->GetStringUTFChars(env, title, NULL);
 +	gtk_label_set_text(label, text);
-+	gtk_widget_set_visible(GTK_WIDGET(label), *text != '\0');
++	update_title_row(_PTR(ptr));
 +	(*env)->ReleaseStringUTFChars(env, title, text);
 +}
 +
@@ -247,7 +292,7 @@ index bc6b0a7..610ee63 100644
  	if (message)
  		(*env)->ReleaseStringUTFChars(env, message, nativeMessage);
  }
-@@ -87,8 +145,9 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems(JNIEnv *env,
+@@ -87,8 +190,9 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems(JNIEnv *env,
  		entry->text = _CSTRING((*env)->GetObjectArrayElement(env, items, i));
  		g_list_store_append(store, entry);
  	}
@@ -258,7 +303,7 @@ index bc6b0a7..610ee63 100644
  
  	g_object_set_data(G_OBJECT(list), "this", _REF(this));
  	g_object_set_data(G_OBJECT(list), "on_click", _REF(on_click));
-@@ -98,8 +157,16 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView(JNIEnv *env, j
+@@ -98,8 +202,16 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView(JNIEnv *env, j
  {
  	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
  	GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
@@ -279,7 +324,7 @@ index bc6b0a7..610ee63 100644
 +		gtk_widget_add_css_class(content_area, "ATL-dark");
  }
 diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
-index 3eb505c..acd94cf 100644
+index 3eb505c..8c7917e 100644
 --- a/src/api-impl-jni/app/android_app_Dialog.c
 +++ b/src/api-impl-jni/app/android_app_Dialog.c
 @@ -3,6 +3,7 @@
@@ -337,7 +382,7 @@ index 3eb505c..acd94cf 100644
 +	for (GList *l = dialog_layers; l; l = l->next) {
 +		struct dialog_layer *layer = l->data;
 +		if (gtk_widget_get_visible(layer->layer)) {
-+			call_dialog(layer, "onBackPressed");
++			call_dialog(layer, "backKey");
 +			return true;
 +		}
 +	}
@@ -348,7 +393,7 @@ index 3eb505c..acd94cf 100644
 +{
 +	if (keyval != GDK_KEY_Escape && keyval != GDK_KEY_Back)
 +		return FALSE;
-+	call_dialog(layer, "onBackPressed");
++	call_dialog(layer, "backKey");
 +	return TRUE;
 +}
 +
@@ -663,7 +708,7 @@ index 78d094f..d8946d6 100644
  	snd_pcm_hw_params_alloca(&params);
  	helper_hw_params_init(pcm_handle, params, sampleRateInHz, channelConfig, SND_PCM_FORMAT_S16_LE, &num_channels); // FIXME: a switch?
 diff --git a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
-index 3f1f70f..3710ff9 100644
+index 3f1f70f..1073941 100644
 --- a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
 +++ b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
 @@ -15,6 +15,14 @@ extern "C" {
@@ -696,6 +741,29 @@ index 3f1f70f..3710ff9 100644
  /*
   * Class:     android_app_AlertDialog
   * Method:    nativeSetView
+@@ -39,6 +55,22 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems
+ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView
+   (JNIEnv *, jobject, jlong, jlong);
+ 
++/*
++ * Class:     android_app_AlertDialog
++ * Method:    nativeSetCustomTitle
++ * Signature: (JJ)V
++ */
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetCustomTitle
++  (JNIEnv *, jobject, jlong, jlong);
++
++/*
++ * Class:     android_app_AlertDialog
++ * Method:    nativeSetIcon
++ * Signature: (JJ)V
++ */
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetIcon
++  (JNIEnv *, jobject, jlong, jlong);
++
+ #ifdef __cplusplus
+ }
+ #endif
 diff --git a/src/api-impl-jni/generated_headers/android_app_Dialog.h b/src/api-impl-jni/generated_headers/android_app_Dialog.h
 index 0307627..1cef413 100644
 --- a/src/api-impl-jni/generated_headers/android_app_Dialog.h
@@ -1093,10 +1161,25 @@ index a7c69bc..5e04c51 100644
   * Class:     android_text_Layout
   * Method:    native_get_width
 diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
-index b36097f..7c83e15 100644
+index b36097f..be81d7d 100644
 --- a/src/api-impl-jni/generated_headers/android_view_View.h
 +++ b/src/api-impl-jni/generated_headers/android_view_View.h
-@@ -453,6 +453,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsFocused
+@@ -365,6 +365,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1gtkEventPropagation
+ JNIEXPORT void JNICALL Java_android_view_View_native_1registerTouchEventPropagation
+   (JNIEnv *, jobject, jlong);
+ 
++/*
++ * Class:     android_view_View
++ * Method:    native_listenForKeys
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_native_1listenForKeys
++  (JNIEnv *, jobject, jlong);
++
+ /*
+  * Class:     android_view_View
+  * Method:    nativeRequestFocus
+@@ -453,6 +461,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsFocused
  JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getMatrix
    (JNIEnv *, jobject, jlong, jlong);
  
@@ -1111,10 +1194,18 @@ index b36097f..7c83e15 100644
  /*
   * Class:     android_view_View
   * Method:    nativeIsAttachedToWindow
-@@ -461,6 +469,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getMatrix
+@@ -461,6 +477,30 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getMatrix
  JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow
    (JNIEnv *, jobject, jlong);
  
++/*
++ * Class:     android_view_View
++ * Method:    native_findFocus
++ * Signature: (J)Landroid/view/View;
++ */
++JNIEXPORT jobject JNICALL Java_android_view_View_native_1findFocus
++  (JNIEnv *, jclass, jlong);
++
 +/*
 + * Class:     android_view_View
 + * Method:    native_setClip
@@ -1123,10 +1214,18 @@ index b36097f..7c83e15 100644
 +JNIEXPORT void JNICALL Java_android_view_View_native_1setClip
 +  (JNIEnv *, jobject, jlong, jlong, jint, jint, jint, jint, jfloat);
 +
++/*
++ * Class:     android_view_View
++ * Method:    native_setForeground
++ * Signature: (JJ)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_native_1setForeground
++  (JNIEnv *, jobject, jlong, jlong);
++
  /*
   * Class:     android_view_View
   * Method:    native_keep_screen_on
-@@ -485,6 +501,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect
+@@ -485,6 +525,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect
  JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame
    (JNIEnv *, jobject, jobject);
  
@@ -1503,7 +1602,7 @@ index 6af8412..e197371 100644
  #ifdef __cplusplus
  }
 diff --git a/src/api-impl-jni/generated_headers/android_widget_EditText.h b/src/api-impl-jni/generated_headers/android_widget_EditText.h
-index e712854..a7a0625 100644
+index e712854..838f3f7 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_EditText.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_EditText.h
 @@ -221,6 +221,18 @@ extern "C" {
@@ -1525,7 +1624,7 @@ index e712854..a7a0625 100644
  /*
   * Class:     android_widget_EditText
   * Method:    native_constructor
-@@ -231,36 +243,92 @@ JNIEXPORT jlong JNICALL Java_android_widget_EditText_native_1constructor
+@@ -231,36 +243,100 @@ JNIEXPORT jlong JNICALL Java_android_widget_EditText_native_1constructor
  
  /*
   * Class:     android_widget_EditText
@@ -1568,15 +1667,12 @@ index e712854..a7a0625 100644
 + */
 +JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setHintColor
 +  (JNIEnv *, jobject, jlong, jint);
- 
- /*
-  * Class:     android_widget_EditText
-- * Method:    native_getHint
-- * Signature: (J)Ljava/lang/CharSequence;
++
++/*
++ * Class:     android_widget_EditText
 + * Method:    native_setCursorVisible
 + * Signature: (JZ)V
-  */
--JNIEXPORT jobject JNICALL Java_android_widget_EditText_native_1getHint
++ */
 +JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setCursorVisible
 +  (JNIEnv *, jobject, jlong, jboolean);
 +
@@ -1587,12 +1683,15 @@ index e712854..a7a0625 100644
 + */
 +JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setFontSize
 +  (JNIEnv *, jobject, jlong, jfloat);
-+
-+/*
-+ * Class:     android_widget_EditText
+ 
+ /*
+  * Class:     android_widget_EditText
+- * Method:    native_getHint
+- * Signature: (J)Ljava/lang/CharSequence;
 + * Method:    native_setAlign
 + * Signature: (JFF)V
-+ */
+  */
+-JNIEXPORT jobject JNICALL Java_android_widget_EditText_native_1getHint
 +JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setAlign
 +  (JNIEnv *, jobject, jlong, jfloat, jfloat);
 +
@@ -1627,6 +1726,14 @@ index e712854..a7a0625 100644
 + */
 +JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setError
 +  (JNIEnv *, jobject, jlong, jstring);
++
++/*
++ * Class:     android_widget_EditText
++ * Method:    native_setIcon
++ * Signature: (JZJIII)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setIcon
++  (JNIEnv *, jobject, jlong, jboolean, jlong, jint, jint, jint);
 +
  #ifdef __cplusplus
  }
@@ -4127,7 +4234,7 @@ index 9774694..0111669 100644
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
 diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
-index 9275010..b93b888 100644
+index 9275010..bb2fbbf 100644
 --- a/src/api-impl-jni/views/android_view_View.c
 +++ b/src/api-impl-jni/views/android_view_View.c
 @@ -12,6 +12,8 @@
@@ -4212,15 +4319,37 @@ index 9275010..b93b888 100644
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1setVisibility(JNIEnv *env, jobject this, jlong widget_ptr, jint visibility, jfloat alpha, jboolean sensitive)
-@@ -701,6 +723,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
+@@ -701,6 +723,29 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
  	}
  
  	gtk_widget_size_allocate(widget, &allocation, -1);
 +	atl_widget_queue_draw_to_root(widget);
++}
++
++JNIEXPORT void JNICALL Java_android_view_View_native_1setForeground(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable)
++{
++	wrapper_widget_set_foreground(WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)))), _PTR(paintable));
++}
++
++JNIEXPORT jobject JNICALL Java_android_view_View_native_1findFocus(JNIEnv *env, jclass this, jlong widget_ptr)
++{
++	GtkWidget *wrapper = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
++	GtkRoot *root = wrapper ? gtk_widget_get_root(wrapper) : NULL;
++	GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
++	while (focus && !WRAPPER_IS_WIDGET(focus))
++		focus = gtk_widget_get_parent(focus);
++	if (!focus || !WRAPPER_WIDGET(focus)->jobj || (focus != wrapper && !gtk_widget_is_ancestor(focus, wrapper)))
++		return NULL;
++	return (*env)->NewLocalRef(env, WRAPPER_WIDGET(focus)->jobj);
++}
++
++JNIEXPORT void JNICALL Java_android_view_View_native_1listenForKeys(JNIEnv *env, jobject this, jlong widget_ptr)
++{
++	wrapper_widget_listen_for_keys(WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)))));
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout(JNIEnv *env, jobject this, jlong widget_ptr)
-@@ -718,7 +741,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+@@ -718,7 +763,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(widget));
  	wrapper_widget_set_background(wrapper, NULL);
@@ -4240,7 +4369,7 @@ index 9275010..b93b888 100644
  	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
  
  	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
-@@ -727,7 +762,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+@@ -727,7 +784,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
  
  	GtkCssProvider *css_provider = gtk_css_provider_new();
  
@@ -4249,7 +4378,7 @@ index 9275010..b93b888 100644
  	gtk_css_provider_load_from_string(css_provider, css_string);
  	g_free(css_string);
  
-@@ -745,6 +780,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+@@ -745,6 +802,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
  	GdkPaintable *paintable = GDK_PAINTABLE(_PTR(paintable_ptr));
  	wrapper_widget_set_background(WRAPPER_WIDGET(gtk_widget_get_parent(widget)), paintable);
@@ -4258,7 +4387,7 @@ index 9275010..b93b888 100644
  	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
  
  	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
-@@ -776,6 +813,11 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect(J
+@@ -776,6 +835,11 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect(J
  	if (!window)
  		return false;
  	gtk_native_get_surface_transform(GTK_NATIVE(window), &off_x, &off_y);
@@ -4270,7 +4399,7 @@ index 9275010..b93b888 100644
  	ret = gtk_widget_compute_point(widget, window, &point_in, &point_out);
  	if (!ret)
  		return false;
-@@ -843,8 +885,14 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1drawBackground(JNIEnv *env
+@@ -843,8 +907,14 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1drawBackground(JNIEnv *env
  {
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
  	GdkSnapshot *snapshot = GDK_SNAPSHOT(_PTR(snapshot_ptr));
@@ -4286,7 +4415,7 @@ index 9275010..b93b888 100644
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1drawContent(JNIEnv *env, jobject this, jlong widget_ptr, jlong snapshot_ptr)
-@@ -947,6 +995,31 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeRequestFocus(JNIEnv *env, jo
+@@ -947,6 +1017,31 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeRequestFocus(JNIEnv *env, jo
  		gtk_widget_grab_focus(wrapper);
  }
  
@@ -4318,7 +4447,7 @@ index 9275010..b93b888 100644
  JNIEXPORT jboolean JNICALL Java_android_view_View_nativeHasFocus(JNIEnv *env, jclass class, jlong widget_ptr)
  {
  	GtkWidget *wrapper = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
-@@ -989,6 +1062,12 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow(JNIEn
+@@ -989,6 +1084,12 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow(JNIEn
  JNIEXPORT jobject JNICALL Java_android_view_View_native_1get_1window(JNIEnv *env, jobject this, jlong widget_ptr)
  {
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
@@ -4331,7 +4460,7 @@ index 9275010..b93b888 100644
  	return g_object_get_data(G_OBJECT(gtk_widget_get_root(widget)), "jobject");
  }
  
-@@ -998,7 +1077,11 @@ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame(JNIEn
+@@ -998,7 +1099,11 @@ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame(JNIEn
  {
  	int width;
  	int height;
@@ -4344,7 +4473,7 @@ index 9275010..b93b888 100644
  	_SET_INT_FIELD(rect, "left", 0);
  	_SET_INT_FIELD(rect, "top", 0);
  	_SET_INT_FIELD(rect, "right", width);
-@@ -1017,3 +1100,47 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1registerTouchEventPropagat
+@@ -1017,3 +1122,47 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1registerTouchEventPropagat
  	WRAPPER_WIDGET(wrapper)->custom_dispatch_touch = TRUE;
  	_setOnTouchListener(env, this, wrapper);
  }
@@ -4641,7 +4770,7 @@ index 0000000..64d8fb0
 +
 +#endif
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
-index baa8d00..6385a94 100644
+index baa8d00..62f3ca8 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.c
 +++ b/src/api-impl-jni/widgets/WrapperWidget.c
 @@ -1,3 +1,5 @@
@@ -4650,15 +4779,16 @@ index baa8d00..6385a94 100644
  #include <gtk/gtk.h>
  
  #include "../defines.h"
-@@ -104,6 +106,7 @@ static void wrapper_widget_dispose(GObject *wrapper_widget)
+@@ -104,6 +106,8 @@ static void wrapper_widget_dispose(GObject *wrapper_widget)
  		child = _child;
  	}
  	WrapperWidget *wrapper = WRAPPER_WIDGET(wrapper_widget);
 +	g_clear_pointer(&wrapper->clip, gsk_path_unref);
++	wrapper_widget_set_foreground(wrapper, NULL);
  	if (wrapper->jvm) {
  		JNIEnv *env;
  		(*wrapper->jvm)->GetEnv(wrapper->jvm, (void **)&env, JNI_VERSION_1_6);
-@@ -132,6 +135,9 @@ void wrapper_widget_measure(GtkWidget *widget, GtkOrientation orientation, int f
+@@ -132,6 +136,9 @@ void wrapper_widget_measure(GtkWidget *widget, GtkOrientation orientation, int f
  	}
  }
  
@@ -4668,7 +4798,7 @@ index baa8d00..6385a94 100644
  void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int baseline)
  {
  	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-@@ -174,25 +180,46 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
+@@ -174,25 +181,46 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
  			gtk_widget_size_allocate(wrapper->child, &(GtkAllocation){.x = allocation.x, .y = allocation.y}, baseline);
  	} else {
  		gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
@@ -4719,7 +4849,14 @@ index baa8d00..6385a94 100644
  		if ((*env)->ExceptionCheck(env))
  			(*env)->ExceptionDescribe(env);
  	} else {
-@@ -206,6 +233,11 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+@@ -203,9 +231,18 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 			child = gtk_widget_get_next_sibling(child);
+ 		}
+ 	}
++	if (wrapper->foreground)
++		gdk_paintable_snapshot(wrapper->foreground, snapshot,
++		                       wrapper->real_width > 0 ? wrapper->real_width : gtk_widget_get_width(widget),
++		                       wrapper->real_height > 0 ? wrapper->real_height : gtk_widget_get_height(widget));
  	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
  		gtk_snapshot_pop(snapshot);
  	}
@@ -4731,7 +4868,7 @@ index baa8d00..6385a94 100644
  
  	snapshot_in_progress--;
  }
-@@ -236,6 +268,8 @@ static void wrapper_widget_class_init(WrapperWidgetClass *class)
+@@ -236,6 +273,8 @@ static void wrapper_widget_class_init(WrapperWidgetClass *class)
  
  GtkWidget *wrapper_widget_new(void)
  {
@@ -4740,7 +4877,7 @@ index baa8d00..6385a94 100644
  	return g_object_new(wrapper_widget_get_type(), NULL);
  }
  
-@@ -245,9 +279,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
+@@ -245,9 +284,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
  	parent->child = child;
  }
  
@@ -4759,7 +4896,7 @@ index baa8d00..6385a94 100644
  	g_object_unref(widget);
  	return G_SOURCE_REMOVE;
  }
-@@ -261,7 +303,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
+@@ -261,7 +308,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
  	}
  
  	if (wrapper->child)
@@ -4768,7 +4905,65 @@ index baa8d00..6385a94 100644
  	if (wrapper->have_custom_computeScroll) {
  		atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(wrapper));
  	}
-@@ -454,6 +496,12 @@ static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer
+@@ -434,6 +481,57 @@ static gboolean on_key_released(GtkEventControllerKey *controller, guint keyval,
+ 	return ret;
+ }
+ 
++/* The focus is in this view, not in one of its children */
++static bool has_focus_itself(WrapperWidget *wrapper)
++{
++	GtkRoot *root = gtk_widget_get_root(GTK_WIDGET(wrapper));
++	GtkWidget *focus = root ? gtk_root_get_focus(root) : NULL;
++	while (focus && !WRAPPER_IS_WIDGET(focus))
++		focus = gtk_widget_get_parent(focus);
++	return focus == GTK_WIDGET(wrapper);
++}
++
++static gboolean ask_key_listener(WrapperWidget *wrapper, int action, guint keyval, GdkModifierType state)
++{
++	if (!has_focus_itself(wrapper))
++		return FALSE;
++	JNIEnv *env = get_jni_env();
++	jobject key_event = J_new__KeyEvent(env, (jlong)0, (jlong)0, action, map_key_code(keyval), 0, map_meta_state(state));
++	_SET_INT_FIELD(key_event, "unicodeValue", gdk_keyval_to_unicode(keyval));
++	gboolean ret = J__View__askKeyListener(env, wrapper->jobj, key_event);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		ret = FALSE;
++	}
++	(*env)->DeleteLocalRef(env, key_event);
++	return ret;
++}
++
++static gboolean on_listener_key_pressed(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, WrapperWidget *wrapper)
++{
++	return ask_key_listener(wrapper, ACTION_DOWN, keyval, state);
++}
++
++static void on_listener_key_released(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, WrapperWidget *wrapper)
++{
++	ask_key_listener(wrapper, ACTION_UP, keyval, state);
++}
++
++/* for View.setOnKeyListener() */
++void wrapper_widget_listen_for_keys(WrapperWidget *wrapper)
++{
++	if (g_object_get_data(G_OBJECT(wrapper), "key-listener"))
++		return;
++	GtkEventController *controller = gtk_event_controller_key_new();
++	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE); // a text field would take the key first
++	g_signal_connect(controller, "key-pressed", G_CALLBACK(on_listener_key_pressed), wrapper);
++	g_signal_connect(controller, "key-released", G_CALLBACK(on_listener_key_released), wrapper);
++	gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
++	g_object_set_data(G_OBJECT(wrapper), "key-listener", controller);
++	if (!gtk_widget_get_focusable(wrapper->child) && !g_object_get_data(G_OBJECT(wrapper->child), "edit"))
++		gtk_widget_set_focusable(GTK_WIDGET(wrapper), TRUE);
++}
++
+ GtkWidget *currently_unmapping = NULL;
+ 
+ static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer user_data)
+@@ -454,6 +552,12 @@ static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer
  		currently_unmapping = NULL;
  }
  
@@ -4781,7 +4976,7 @@ index baa8d00..6385a94 100644
  void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj)
  {
  	JavaVM *jvm;
-@@ -498,7 +546,7 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
+@@ -498,7 +602,7 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
  		gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
  		gtk_widget_set_focusable(GTK_WIDGET(wrapper), TRUE);
  	}
@@ -4790,7 +4985,7 @@ index baa8d00..6385a94 100644
  }
  
  void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height)
-@@ -509,6 +557,7 @@ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int hei
+@@ -509,6 +613,7 @@ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int hei
  
  void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintable)
  {
@@ -4798,7 +4993,7 @@ index baa8d00..6385a94 100644
  	if (!paintable) {
  		if (wrapper->background) {
  			gtk_widget_unparent(wrapper->background);
-@@ -518,6 +567,7 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
+@@ -518,11 +623,24 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
  	}
  	if (!wrapper->background) {
  		wrapper->background = gtk_picture_new();
@@ -4806,11 +5001,36 @@ index baa8d00..6385a94 100644
  		gtk_widget_insert_after(wrapper->background, GTK_WIDGET(wrapper), NULL);
  	}
  	gtk_picture_set_paintable(GTK_PICTURE(wrapper->background), paintable);
+ }
+ 
++void wrapper_widget_set_foreground(WrapperWidget *wrapper, GdkPaintable *paintable)
++{
++	if (paintable == wrapper->foreground)
++		return;
++	if (wrapper->foreground)
++		g_signal_handlers_disconnect_by_data(wrapper->foreground, wrapper);
++	g_set_object(&wrapper->foreground, paintable);
++	if (paintable)
++		g_signal_connect_swapped(paintable, "invalidate-contents", G_CALLBACK(gtk_widget_queue_draw), wrapper);
++	gtk_widget_queue_draw(GTK_WIDGET(wrapper));
++}
++
+ static gboolean on_touch_event_consume(GtkEventControllerLegacy *controller, GdkEvent *event)
+ {
+ 	switch (gdk_event_get_event_type(event)) {
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
-index 0599b5d..4e61f24 100644
+index 0599b5d..7c0efd5 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.h
 +++ b/src/api-impl-jni/widgets/WrapperWidget.h
-@@ -24,7 +24,15 @@ struct _WrapperWidget {
+@@ -10,6 +10,7 @@ struct _WrapperWidget {
+ 	GtkWidget parent_instance;
+ 	GtkWidget *child;
+ 	GtkWidget *background;
++	GdkPaintable *foreground;
+ 	JavaVM *jvm;
+ 	jobject jobj;
+ 	jobject canvas;
+@@ -24,7 +25,15 @@ struct _WrapperWidget {
  	int hover_x;
  	int hover_y;
  	bool have_custom_draw_method;
@@ -4826,7 +5046,7 @@ index 0599b5d..4e61f24 100644
  };
  
  struct _WrapperWidgetClass {
-@@ -35,8 +43,10 @@ extern GtkWidget *currently_unmapping;
+@@ -35,10 +44,14 @@ extern GtkWidget *currently_unmapping;
  
  GtkWidget *wrapper_widget_new(void);
  void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child);
@@ -4836,7 +5056,11 @@ index 0599b5d..4e61f24 100644
 +void atl_widget_queue_draw_to_root(GtkWidget *widget);
  void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height);
  void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintable);
++void wrapper_widget_set_foreground(WrapperWidget *wrapper, GdkPaintable *paintable);
++void wrapper_widget_listen_for_keys(WrapperWidget *wrapper);
  void wrapper_widget_consume_touch_events(WrapperWidget *wrapper);
+ void wrapper_widget_register_invalidation_listener(WrapperWidget *wrapper);
+ 
 diff --git a/src/api-impl-jni/widgets/android_view_SurfaceView.c b/src/api-impl-jni/widgets/android_view_SurfaceView.c
 index 11b6564..184a60d 100644
 --- a/src/api-impl-jni/widgets/android_view_SurfaceView.c
@@ -5053,10 +5277,10 @@ index 730db24..e61a223 100644
 +			gtk_widget_set_margin_end(child, margin);
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_EditText.c b/src/api-impl-jni/widgets/android_widget_EditText.c
-index af3cbf4..85fe040 100644
+index af3cbf4..482f6aa 100644
 --- a/src/api-impl-jni/widgets/android_widget_EditText.c
 +++ b/src/api-impl-jni/widgets/android_widget_EditText.c
-@@ -7,65 +7,415 @@
+@@ -7,65 +7,452 @@
  
  #include "../generated_headers/android_widget_EditText.h"
  
@@ -5075,6 +5299,9 @@ index af3cbf4..85fe040 100644
 +	bool focus_when_mapped;
 +	GtkWidget *error_mark;   // at the end of the field while there is an error
 +	GtkWidget *error_bubble; // says what it is while the field has the focus
++	GtkWidget *icons[2];     // at the start and end; the text keeps out of their way
++	int icon_space[2];
++	int icon_height[2];
 +};
 +
 +static struct edit *get_edit(jlong widget_ptr)
@@ -5190,8 +5417,18 @@ index af3cbf4..85fe040 100644
 +	g_idle_add_full(G_PRIORITY_HIGH_IDLE, request_layout, g_object_ref(edit->overlay), g_object_unref);
 +}
 +
++static void make_room_for_icons(struct edit *edit)
++{
++	GtkWidget *text = edit->line ? GTK_WIDGET(edit->line) : edit->scroller;
++	gtk_widget_set_margin_start(text, edit->icon_space[0]);
++	gtk_widget_set_margin_end(text, edit->icon_space[1]);
++	gtk_widget_set_margin_start(edit->hint, edit->icon_space[0]);
++	gtk_widget_set_margin_end(edit->hint, edit->icon_space[1]);
++}
++
 +static void align(struct edit *edit)
 +{
++	make_room_for_icons(edit);
 +	GtkAlign valign = edit->y_align == 0 ? GTK_ALIGN_START : edit->y_align == 1 ? GTK_ALIGN_END : GTK_ALIGN_CENTER;
 +	gtk_widget_set_valign(edit->hint, edit->lines ? GTK_ALIGN_START : valign);
 +	gtk_label_set_xalign(GTK_LABEL(edit->hint), edit->x_align);
@@ -5464,6 +5701,30 @@ index af3cbf4..85fe040 100644
 +static void unparent_bubble(GtkWidget *overlay, GtkWidget *bubble)
 +{
 +	gtk_widget_unparent(bubble);
++}
++
++JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setIcon(JNIEnv *env, jobject this, jlong widget_ptr, jboolean end, jlong paintable, jint width, jint height, jint padding)
++{
++	struct edit *edit = get_edit(widget_ptr);
++	GtkWidget *icon = edit->icons[end];
++	if (!icon) {
++		if (!paintable)
++			return;
++		icon = edit->icons[end] = gtk_picture_new();
++		gtk_widget_set_halign(icon, end ? GTK_ALIGN_END : GTK_ALIGN_START);
++		gtk_widget_set_valign(icon, GTK_ALIGN_CENTER);
++		gtk_widget_set_can_target(icon, FALSE); // a touch is for the field, which looks where it was
++		gtk_overlay_add_overlay(GTK_OVERLAY(edit->overlay), icon);
++	}
++	gtk_picture_set_paintable(GTK_PICTURE(icon), _PTR(paintable));
++	gtk_widget_set_size_request(icon, MAX(width, -1), MAX(height, -1));
++	gtk_widget_set_visible(icon, paintable != 0);
++	edit->icon_space[end] = paintable ? MAX(width, 0) + MAX(padding, 0) : 0;
++	edit->icon_height[end] = paintable ? height : 0;
++	int highest = MAX(edit->icon_height[0], edit->icon_height[1]); // the field is at least that high. A GtkPicture would ask for more
++	gtk_widget_set_size_request(edit->overlay, -1, highest > 0 ? highest : -1);
++	make_room_for_icons(edit);
++	atl_safe_gtk_widget_queue_resize(edit->overlay);
 +}
 +
 +JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setError(JNIEnv *env, jobject this, jlong widget_ptr, jstring text_jstr)
@@ -6776,7 +7037,7 @@ index b7a9485..6e264a2 100644
 +	}
 +}
 diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
-index 9c7d4b8..7100a51 100644
+index 9c7d4b8..7790e34 100644
 --- a/src/api-impl/android/app/Activity.java
 +++ b/src/api-impl/android/app/Activity.java
 @@ -11,6 +11,7 @@ import android.content.SharedPreferences;
@@ -6832,7 +7093,39 @@ index 9c7d4b8..7100a51 100644
  		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
  			callback.onActivityPostCreated(this, null);
  	}
-@@ -714,8 +730,17 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -669,7 +685,16 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	}
+ 
+ 	public View getCurrentFocus() {
+-		return null;
++		return window != null ? window.getCurrentFocus() : null;
++	}
++
++	public void addContentView(View view, ViewGroup.LayoutParams params) {
++		window.addContentView(view, params);
++		onContentChanged();
++	}
++
++	public void finishAndRemoveTask() {
++		finish();
+ 	}
+ 
+ 	public void setProgressBarIndeterminateVisibility(boolean indeterminate) {}
+@@ -683,11 +708,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		return System.identityHashCode(this.getApplicationContext());
+ 	}
+ 
+-	boolean moveTaskToBack(boolean nonroot) {
++	public boolean moveTaskToBack(boolean nonroot) {
+ 		return true;
+ 	}
+ 
+-	void setFinishOnTouchOutside(boolean finish) {
++	public void setFinishOnTouchOutside(boolean finish) {
+ 	}
+ 
+ 	public void closeOptionsMenu() {
+@@ -714,8 +739,17 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		return true;
  	}
  
@@ -6921,28 +7214,31 @@ index 4fe0d85..0881c3c 100644
 +	public static boolean isRunningInUserTestHarness() { return false; }
  }
 diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
-index 83dedb6..513a8e5 100644
+index 83dedb6..853292a 100644
 --- a/src/api-impl/android/app/AlertDialog.java
 +++ b/src/api-impl/android/app/AlertDialog.java
-@@ -2,8 +2,17 @@ package android.app;
- 
+@@ -3,8 +3,20 @@ package android.app;
  import android.atl.ATLLoadedApp;
  import android.content.Context;
-+import android.util.TypedValue;
  import android.content.DialogInterface;
- import android.view.View;
-+import android.widget.ScrollView;
-+import android.widget.RadioButton;
-+import android.widget.ListAdapter;
-+import android.widget.LinearLayout;
-+import android.widget.CompoundButton;
-+import android.widget.CheckBox;
-+import android.view.ViewGroup;
++import android.graphics.drawable.Drawable;
++import android.util.TypedValue;
 +import android.view.Gravity;
++import android.view.LayoutInflater;
+ import android.view.View;
++import android.view.ViewGroup;
  import android.widget.Button;
++import android.widget.CheckBox;
++import android.widget.CompoundButton;
++import android.widget.FrameLayout;
++import android.widget.LinearLayout;
++import android.widget.ListAdapter;
++import android.widget.RadioButton;
++import android.widget.ScrollView;
  
  public class AlertDialog extends Dialog implements DialogInterface {
-@@ -12,8 +21,10 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 
+@@ -12,8 +24,10 @@ public class AlertDialog extends Dialog implements DialogInterface {
  	private View view;
  
  	private native void nativeConstruct(long ptr, long button_positive, long button_negative, long button_neutral);
@@ -6953,7 +7249,7 @@ index 83dedb6..513a8e5 100644
  	private native void nativeSetView(long ptr, long widget);
  
  	public AlertDialog(Context context) {
-@@ -28,9 +39,31 @@ public class AlertDialog extends Dialog implements DialogInterface {
+@@ -28,9 +42,66 @@ public class AlertDialog extends Dialog implements DialogInterface {
  		buttons[0].setVisibility(View.GONE);
  		buttons[1].setVisibility(View.GONE);
  		buttons[2].setVisibility(View.GONE);
@@ -6982,10 +7278,54 @@ index 83dedb6..513a8e5 100644
 +		setTitle(getContext().getText(titleId));
 +	}
 +
++	private native void nativeSetCustomTitle(long ptr, long widget);
++	private View customTitle;
++
++	/** in place of the title and the icon */
++	public void setCustomTitle(View view) {
++		customTitle = view;
++		nativeSetCustomTitle(nativePtr, view != null ? view.widget : 0);
++	}
++
++	public void setView(View view, int left, int top, int right, int bottom) {
++		FrameLayout frame = new FrameLayout(getContext());
++		frame.setPadding(left, top, right, bottom);
++		frame.addView(view);
++		setView(frame);
++	}
++
++	private Drawable icon; // keeps it alive while the native side shows it
++	private native void nativeSetIcon(long ptr, long paintable);
++
++	/** beside the title; without a title there is none, like on Android */
++	public void setIcon(Drawable icon) {
++		this.icon = icon;
++		nativeSetIcon(nativePtr, icon != null ? icon.paintable : 0);
++	}
++
++	public void setIcon(int resId) {
++		setIcon(resId != 0 ? getContext().getDrawable(resId) : null);
++	}
++
++	public void setIconAttribute(int attr) {
++		TypedValue value = new TypedValue();
++		if (getContext().getTheme().resolveAttribute(attr, value, true))
++			setIcon(value.resourceId);
++	}
++
  	public void setMessage(CharSequence message) {
  		System.out.println("AlertDialog setMessage called with: '" + message + "'");
  		nativeSetMessage(nativePtr, message != null ? String.valueOf(message) : null);
-@@ -49,6 +82,11 @@ public class AlertDialog extends Dialog implements DialogInterface {
+@@ -42,13 +113,19 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 		button.setOnClickListener(new View.OnClickListener() {
+ 			@Override
+ 			public void onClick(View v) {
+-				listener.onClick(AlertDialog.this, whichButton);
++				if (listener != null) // without one, the button only closes the dialog
++					listener.onClick(AlertDialog.this, whichButton);
+ 				dismiss();
+ 			}
+ 		});
  		button.setVisibility(text == null ? View.GONE : View.VISIBLE);
  	}
  
@@ -6997,7 +7337,7 @@ index 83dedb6..513a8e5 100644
  	public Button getButton(int whichButton) {
  		// BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2, BUTTON_NEUTRAL = -3
  		return buttons[-1 - whichButton];
-@@ -102,6 +140,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+@@ -102,10 +179,27 @@ public class AlertDialog extends Dialog implements DialogInterface {
  		}
  
  		public AlertDialog.Builder setCancelable(boolean cancelable) {
@@ -7005,7 +7345,52 @@ index 83dedb6..513a8e5 100644
  			return this;
  		}
  
-@@ -147,7 +186,87 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 		public AlertDialog.Builder setIcon(int iconId) {
++			dialog.setIcon(iconId);
++			return this;
++		}
++
++		public AlertDialog.Builder setIcon(Drawable icon) {
++			dialog.setIcon(icon);
++			return this;
++		}
++
++		public AlertDialog.Builder setIconAttribute(int attr) {
++			dialog.setIconAttribute(attr);
++			return this;
++		}
++
++		public AlertDialog.Builder setOnKeyListener(DialogInterface.OnKeyListener listener) {
++			dialog.setOnKeyListener(listener);
+ 			return this;
+ 		}
+ 
+@@ -129,6 +223,24 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 			return setMessage(dialog.getContext().getText(message));
+ 		}
+ 
++		public Context getContext() {
++			return dialog.getContext();
++		}
++
++		public AlertDialog.Builder setCustomTitle(View view) {
++			dialog.setCustomTitle(view);
++			return this;
++		}
++
++		public AlertDialog.Builder setOnDismissListener(DialogInterface.OnDismissListener listener) {
++			dialog.setOnDismissListener(listener);
++			return this;
++		}
++
++		public AlertDialog.Builder setView(int layoutId) {
++			return setView(LayoutInflater.from(dialog.getContext()).inflate(layoutId, null));
++		}
++
+ 		public AlertDialog.Builder setView(View view) {
+ 			dialog.setView(view);
+ 			return this;
+@@ -147,7 +259,87 @@ public class AlertDialog extends Dialog implements DialogInterface {
  			return setItems(dialog.getContext().getResources().getTextArray(itemsId), listener);
  		}
  
@@ -7208,7 +7593,7 @@ index ee1870f..1c39248 100644
  	}
  
 diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
-index 507b9c0..1c973f1 100644
+index 507b9c0..41fd0b6 100644
 --- a/src/api-impl/android/app/Dialog.java
 +++ b/src/api-impl/android/app/Dialog.java
 @@ -3,6 +3,7 @@ package android.app;
@@ -7219,16 +7604,17 @@ index 507b9c0..1c973f1 100644
  import android.content.DialogInterface;
  import android.content.res.TypedArray;
  import android.graphics.Rect;
-@@ -10,6 +11,8 @@ import android.os.Bundle;
+@@ -10,6 +11,9 @@ import android.os.Bundle;
  import android.os.Handler;
  import android.os.Looper;
  import android.os.Message;
 +import android.util.TypedValue;
 +import android.view.ContextThemeWrapper;
++import android.view.KeyEvent;
  import android.view.LayoutInflater;
  import android.view.Menu;
  import android.view.MenuItem;
-@@ -26,6 +29,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -26,6 +30,7 @@ public class Dialog implements Window.Callback, DialogInterface {
  	private native void nativeSetTitle(long ptr, String title);
  	private native void nativeSetContentView(long ptr, long widget);
  	private native void nativeShow(long ptr);
@@ -7236,7 +7622,7 @@ index 507b9c0..1c973f1 100644
  	private native void nativeClose(long ptr);
  	private native boolean nativeIsShowing(long ptr);
  	private native void nativeSetCanceledOnTouchOutside(long ptr, boolean cancel);
-@@ -34,13 +38,36 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -34,13 +39,36 @@ public class Dialog implements Window.Callback, DialogInterface {
  	private Window window;
  	private OnDismissListener onDismissListener;
  	private OnShowListener onShowListener;
@@ -7274,7 +7660,7 @@ index 507b9c0..1c973f1 100644
  	}
  
  	public Dialog(Context context) {
-@@ -69,7 +96,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -69,18 +97,47 @@ public class Dialog implements Window.Callback, DialogInterface {
  	}
  
  	public void setTitle(CharSequence title) {
@@ -7283,9 +7669,31 @@ index 507b9c0..1c973f1 100644
  	}
  
  	public void setTitle(int titleId) {
-@@ -78,9 +105,18 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		nativeSetTitle(nativePtr, context.getString(titleId));
+ 	}
  
- 	public void setOwnerActivity(Activity activity) {}
+-	public void setOwnerActivity(Activity activity) {}
++	private Activity ownerActivity;
++
++	public final void setOwnerActivity(Activity activity) {
++		ownerActivity = activity;
++	}
++
++	public final Activity getOwnerActivity() {
++		return ownerActivity;
++	}
++
++	public LayoutInflater getLayoutInflater() {
++		return LayoutInflater.from(context);
++	}
++
++	public void addContentView(View view, ViewGroup.LayoutParams lp) {
++		getWindow().addContentView(view, lp);
++	}
++
++	public View getCurrentFocus() {
++		return getWindow().getCurrentFocus();
++	}
  
 -	public void setCancelable(boolean cancelable) {}
 +	public void setCancelable(boolean cancelable) {
@@ -7304,7 +7712,7 @@ index 507b9c0..1c973f1 100644
  
  	public void setOnDismissListener(OnDismissListener onDismissListener) {
  		this.onDismissListener = onDismissListener;
-@@ -90,40 +126,29 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -90,40 +147,34 @@ public class Dialog implements Window.Callback, DialogInterface {
  		return window.findViewById(id);
  	}
  
@@ -7317,6 +7725,14 @@ index 507b9c0..1c973f1 100644
 +	}
 +
 +	private boolean created = false;
++
++	/** makes the content without showing it yet */
++	public void create() {
++		if (!created) { // once, however often it is shown
++			created = true;
++			onCreate(null);
++		}
++	}
 +
  	public void show() {
  		System.out.println("showing the Dialog " + this);
@@ -7339,10 +7755,7 @@ index 507b9c0..1c973f1 100644
 -						windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMajor, 1, 1, 1);
 -					else
 -						windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMinor, 1, 1, 1);
-+				if (!created) { // once, however often it is shown
-+					created = true;
-+					onCreate(null);
- 				}
+-				}
 -				a.recycle();
 -
 -				LayoutParams lp = getWindow().getAttributes();
@@ -7355,6 +7768,7 @@ index 507b9c0..1c973f1 100644
 -				getWindow().getDecorView().internalSetDefaultMeasureSpec(widthMeasureSpec, heightMeasureSpec);
 -
 -				nativeShow(nativePtr);
++				create();
 +				atlShowing.remove(Dialog.this);
 +				atlShowing.add(Dialog.this);
 +				if (!updateLayout(true))
@@ -7362,7 +7776,7 @@ index 507b9c0..1c973f1 100644
  				if (onShowListener != null)
  					onShowListener.onShow(Dialog.this);
  			}
-@@ -135,6 +160,46 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -135,6 +186,46 @@ public class Dialog implements Window.Callback, DialogInterface {
  		}
  	}
  
@@ -7409,7 +7823,7 @@ index 507b9c0..1c973f1 100644
  	public boolean isShowing() {
  		return nativeIsShowing(nativePtr);
  	}
-@@ -149,6 +214,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -149,6 +240,7 @@ public class Dialog implements Window.Callback, DialogInterface {
  		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
  			@Override
  			public void run() {
@@ -7417,7 +7831,7 @@ index 507b9c0..1c973f1 100644
  				nativeClose(nativePtr);
  				if (onDismissListener != null)
  					onDismissListener.onDismiss(Dialog.this);
-@@ -161,6 +227,9 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -161,6 +253,9 @@ public class Dialog implements Window.Callback, DialogInterface {
  	}
  
  	public void setCanceledOnTouchOutside(boolean cancel) {
@@ -7427,7 +7841,7 @@ index 507b9c0..1c973f1 100644
  		nativeSetCanceledOnTouchOutside(nativePtr, cancel);
  	}
  
-@@ -211,11 +280,14 @@ public class Dialog implements Window.Callback, DialogInterface {
+@@ -211,11 +306,14 @@ public class Dialog implements Window.Callback, DialogInterface {
  
  	public void hide() {
  		System.out.println("hiding the Dialog " + this);
@@ -7442,6 +7856,30 @@ index 507b9c0..1c973f1 100644
  		dismiss();
  	}
  
+@@ -231,9 +329,20 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		return false;
+ 	}
+ 
+-	public void setOnKeyListener(OnKeyListener onKeyListener) {}
++	private OnKeyListener onKeyListener;
+ 
+-	public View getCurrentFocus() {
+-		return null;
++	public void setOnKeyListener(OnKeyListener onKeyListener) {
++		this.onKeyListener = onKeyListener;
++	}
++
++	/** Called for the Back button or key: a listener may take it, often to keep the dialog open */
++	private void backKey() {
++		boolean taken = false;
++		if (onKeyListener != null) {
++			taken = onKeyListener.onKey(this, KeyEvent.KEYCODE_BACK, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
++			taken |= onKeyListener.onKey(this, KeyEvent.KEYCODE_BACK, new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
++		}
++		if (!taken)
++			onBackPressed();
+ 	}
+ }
 diff --git a/src/api-impl/android/app/Fragment.java b/src/api-impl/android/app/Fragment.java
 index 05b1e0b..d56f5f6 100644
 --- a/src/api-impl/android/app/Fragment.java
@@ -8032,10 +8470,10 @@ index 88fed48..e8865e9 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/DialogInterface.java b/src/api-impl/android/content/DialogInterface.java
-index df33dbd..ae5c36d 100644
+index df33dbd..3bc8d40 100644
 --- a/src/api-impl/android/content/DialogInterface.java
 +++ b/src/api-impl/android/content/DialogInterface.java
-@@ -26,8 +26,10 @@ public interface DialogInterface {
+@@ -26,9 +26,12 @@ public interface DialogInterface {
  		void onShow(DialogInterface dialog);
  	}
  	public interface OnCancelListener {
@@ -8045,7 +8483,9 @@ index df33dbd..ae5c36d 100644
 +		void onClick(DialogInterface dialog, int which, boolean isChecked);
  	}
  	public interface OnKeyListener {
++		boolean onKey(DialogInterface dialog, int keyCode, android.view.KeyEvent event);
  	}
+ }
 diff --git a/src/api-impl/android/content/IntentFilter.java b/src/api-impl/android/content/IntentFilter.java
 index ebe639d..3e684dd 100644
 --- a/src/api-impl/android/content/IntentFilter.java
@@ -8099,10 +8539,24 @@ index 257bef6..0c7aa1a 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
-index 0f7091f..fdd264e 100644
+index 0f7091f..ea8cc88 100644
 --- a/src/api-impl/android/content/res/Resources.java
 +++ b/src/api-impl/android/content/res/Resources.java
-@@ -1263,6 +1263,7 @@ public class Resources {
+@@ -1004,6 +1004,13 @@ public class Resources {
+ 		return loadXmlResourceParser(id, "anim");
+ 	}
+ 
++	public android.graphics.Typeface getFont(int id) throws NotFoundException {
++		android.graphics.Typeface typeface = android.graphics.Typeface.atl_load(this, id);
++		if (typeface == null)
++			throw new NotFoundException("Font resource ID #0x" + Integer.toHexString(id));
++		return typeface;
++	}
++
+ 	/**
+ 	 * Return an XmlResourceParser through which you can read a generic XML
+ 	 * resource for the given resource ID.
+@@ -1263,6 +1270,7 @@ public class Resources {
  			}
  
  			mAssets.applyThemeStyle(theme, resid, force);
@@ -8110,7 +8564,7 @@ index 0f7091f..fdd264e 100644
  		}
  
  		/**
-@@ -1276,6 +1277,7 @@ public class Resources {
+@@ -1276,6 +1284,7 @@ public class Resources {
  		 */
  		public void setTo(Theme other) {
  			getAssets().copyTheme(this.theme, other.theme);
@@ -8118,7 +8572,7 @@ index 0f7091f..fdd264e 100644
  		}
  
  		/**
-@@ -1558,6 +1560,7 @@ public class Resources {
+@@ -1558,6 +1567,7 @@ public class Resources {
  			mResId = other.mResId == null ? null : other.mResId.clone();
  			mForce = other.mForce == null ? null : other.mForce.clone();
  			mCount = other.mCount;
@@ -8126,7 +8580,7 @@ index 0f7091f..fdd264e 100644
  		}
  
  		@Override
-@@ -2197,6 +2200,20 @@ public class Resources {
+@@ -2197,6 +2207,20 @@ public class Resources {
  
  				} else {
  					Trace.traceBegin(Trace.TRACE_TAG_RESOURCES, file);
@@ -8147,7 +8601,7 @@ index 0f7091f..fdd264e 100644
  					try {
  						InputStream is = mAssets.openNonAsset(
  						    value.assetCookie, file, AssetManager.ACCESS_STREAMING);
-@@ -2220,7 +2237,8 @@ public class Resources {
+@@ -2220,7 +2244,8 @@ public class Resources {
  		if (dr != null) {
  			dr.setChangingConfigurations(value.changingConfigurations);
  			Drawable.ConstantState cs = dr.getConstantState();
@@ -8254,6 +8708,50 @@ index 2e67a5b..1d21d70 100644
  				int oldSaveCount = gsk_canvas.getSaveCount();
  				gsk_canvas.restoreToCount(1);
  				bitmap.eraseColor(0);
+diff --git a/src/api-impl/android/graphics/FontFamily.java b/src/api-impl/android/graphics/FontFamily.java
+index f992d6f..48e6658 100644
+--- a/src/api-impl/android/graphics/FontFamily.java
++++ b/src/api-impl/android/graphics/FontFamily.java
+@@ -3,20 +3,32 @@ package android.graphics;
+ import android.content.res.AssetManager;
+ import android.graphics.fonts.FontVariationAxis;
+ import java.nio.ByteBuffer;
++import java.util.ArrayList;
++import java.util.List;
+ 
++/** Hidden on Android, but androidx uses it on versions before 10 */
+ public class FontFamily {
++	final List<Typeface> faces = new ArrayList<>();
+ 
+-	public void addFontWeightStyle(String dummy, int dummy2, boolean dummy3) {}
++	private boolean add(Typeface face, int weight, int italic) {
++		if (face != null)
++			faces.add(face.atl_as(weight, italic));
++		return face != null;
++	}
++
++	public void addFontWeightStyle(String path, int weight, boolean italic) {
++		add(Typeface.atl_load(new java.io.File(path)), weight, italic ? 1 : 0);
++	}
+ 
+-	public boolean addFontFromAssetManager(AssetManager dummy, String dummy2, int dummy3, boolean dummy4, int dummy5, int dummy6, int dummy7, FontVariationAxis[] dummy8) {
+-		return true;
++	public boolean addFontFromAssetManager(AssetManager mgr, String path, int cookie, boolean isAsset, int ttcIndex, int weight, int italic, FontVariationAxis[] axes) {
++		return add(Typeface.atl_load(mgr, path, !isAsset), weight, italic);
+ 	}
+ 
+-	public boolean addFontFromBuffer(ByteBuffer dummy, int dummy2, FontVariationAxis[] dummy3, int dummy4, int dummy5) {
+-		return true;
++	public boolean addFontFromBuffer(ByteBuffer font, int ttcIndex, FontVariationAxis[] axes, int weight, int italic) {
++		return add(Typeface.atl_load(font), weight, italic);
+ 	}
+ 
+-	public boolean freeze() { return true; }
++	public boolean freeze() { return !faces.isEmpty(); }
+ 
+-	public void abortCreation() {}
++	public void abortCreation() { faces.clear(); }
+ }
 diff --git a/src/api-impl/android/graphics/LinearGradient.java b/src/api-impl/android/graphics/LinearGradient.java
 index ae614a9..0975ab4 100644
 --- a/src/api-impl/android/graphics/LinearGradient.java
@@ -8811,23 +9309,34 @@ index 62b6d77..f4f8282 100644
 -	private static native long nativeCreate2(float x, float y, int color0, int color1);
  }
 diff --git a/src/api-impl/android/graphics/Typeface.java b/src/api-impl/android/graphics/Typeface.java
-index 462f767..f0b6bbb 100644
+index 462f767..f84ef2b 100644
 --- a/src/api-impl/android/graphics/Typeface.java
 +++ b/src/api-impl/android/graphics/Typeface.java
-@@ -2,6 +2,12 @@ package android.graphics;
+@@ -1,7 +1,23 @@
+ package android.graphics;
  
  import android.content.res.AssetManager;
++import android.content.res.Resources;
++import android.content.res.XmlResourceParser;
++import android.graphics.fonts.FontStyle;
++import android.util.TypedValue;
  import java.io.File;
++import java.io.FileOutputStream;
 +import java.io.IOException;
 +import java.io.InputStream;
++import java.nio.ByteBuffer;
 +import java.nio.file.Files;
 +import java.nio.file.StandardCopyOption;
++import java.util.ArrayList;
 +import java.util.HashMap;
++import java.util.List;
 +import java.util.Map;
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
  
  public class Typeface {
  
-@@ -14,19 +20,19 @@ public class Typeface {
+@@ -14,19 +30,19 @@ public class Typeface {
  	 * bold, depending on what fonts are installed. Call getStyle() to know
  	 * for sure.
  	 */
@@ -8851,13 +9360,14 @@ index 462f767..f0b6bbb 100644
  
  	// Style
  	public static final int NORMAL = 0;
-@@ -36,33 +42,135 @@ public class Typeface {
+@@ -36,33 +52,246 @@ public class Typeface {
  
  	public long native_instance = 0; // directly accessed by androidx
  
 +	private int weight = 400;
 +	private boolean italic;
 +	private String family; // null for the default font
++	private Typeface[] faces; // the fonts to choose from when this is a family of several files
 +
 +	private static final Map<String, Typeface> loaded = new HashMap<>(); // by file
 +
@@ -8908,6 +9418,114 @@ index 462f767..f0b6bbb 100644
 +			}
 +			return typeface;
 +		}
++	}
++
++	// for android.graphics.fonts; all give null when there is no usable font
++
++	public static Typeface atl_load(File file) {
++		return load(file.getPath());
++	}
++
++	public static Typeface atl_load(AssetManager mgr, String path, boolean nonAsset) {
++		return load(mgr, path, nonAsset);
++	}
++
++	public static Typeface atl_load(ByteBuffer buffer) {
++		try {
++			File file = File.createTempFile("font", null);
++			file.deleteOnExit();
++			try (FileOutputStream out = new FileOutputStream(file)) {
++				out.getChannel().write(buffer.duplicate());
++			}
++			return load(file.getPath());
++		} catch (IOException e) {
++			return null;
++		}
++	}
++
++	/** @param id of a font file, or of an XML file that lists several */
++	public static Typeface atl_load(Resources resources, int id) {
++		TypedValue value = new TypedValue();
++		resources.getValue(id, value, true);
++		if (value.string == null)
++			return null;
++		String path = value.string.toString();
++		if (!path.startsWith("res/"))
++			return create(path, NORMAL); // the name of a system font
++		if (!path.endsWith(".xml"))
++			return load(resources.getAssets(), path, true);
++		String key = "apk:" + path;
++		synchronized (loaded) {
++			Typeface typeface = loaded.get(key);
++			if (typeface == null) {
++				typeface = loadXml(resources, id);
++				if (typeface != null)
++					loaded.put(key, typeface);
++			}
++			return typeface;
++		}
++	}
++
++	private static Typeface loadXml(Resources resources, int id) {
++		List<Typeface> faces = new ArrayList<>();
++		try (XmlResourceParser xml = resources.getXml(id)) {
++			for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
++				if (event != XmlPullParser.START_TAG || !xml.getName().equals("font"))
++					continue;
++				int file = 0, weight = -1, italic = -1;
++				for (int i = 0; i < xml.getAttributeCount(); i++) { // from Android's namespace or the app's own
++					switch (xml.getAttributeName(i)) {
++						case "font":
++							file = xml.getAttributeResourceValue(i, 0);
++							break;
++						case "fontWeight":
++							weight = xml.getAttributeIntValue(i, -1);
++							break;
++						case "fontStyle":
++							italic = xml.getAttributeIntValue(i, -1);
++							break;
++					}
++				}
++				Typeface face = file != 0 ? atl_load(resources, file) : null;
++				if (face != null)
++					faces.add(face.atl_as(weight, italic));
++			}
++		} catch (XmlPullParserException | IOException e) {
++			return null;
++		}
++		return atl_fromFaces(faces, 400, false); // null for one that a font provider should download
++	}
++
++	/** This font standing for another weight or slant; -1 keeps its own */
++	public Typeface atl_as(int weight, int italic) {
++		Typeface typeface = styled(family, this.weight, this.italic);
++		typeface.standsForWeight = weight > 0 ? weight : this.weight;
++		typeface.standsForItalic = italic >= 0 ? italic == 1 : this.italic;
++		return typeface;
++	}
++
++	private int standsForWeight;
++	private boolean standsForItalic;
++
++	public static Typeface atl_fromFaces(List<Typeface> faces, int weight, boolean italic) {
++		return faces.isEmpty() ? null : choose(faces.toArray(new Typeface[0]), weight, italic);
++	}
++
++	/** The closest font, made bold or slanted if there is none that is */
++	private static Typeface choose(Typeface[] faces, int weight, boolean italic) {
++		Typeface best = null;
++		int bestDistance = Integer.MAX_VALUE;
++		for (Typeface face : faces) {
++			int distance = Math.abs(face.standsForWeight - weight) + (face.standsForItalic != italic ? 1000 : 0);
++			if (distance < bestDistance) {
++				best = face;
++				bestDistance = distance;
++			}
++		}
++		boolean embolden = weight >= 600 && best.standsForWeight < 600;
++		Typeface typeface = styled(best.family, embolden ? weight : best.weight, best.italic || italic);
++		typeface.faces = faces;
++		return typeface;
 +	}
 +
 +	/** null for the default font */
@@ -8968,12 +9586,14 @@ index 462f767..f0b6bbb 100644
 -		return typeface != null ? typeface : DEFAULT;
 +		if (typeface != null && typeface.getStyle() == style)
 +			return typeface;
-+		return styled(typeface != null ? typeface.family : null, (style & BOLD) != 0 ? 700 : 400, (style & ITALIC) != 0);
++		return create(typeface, (style & BOLD) != 0 ? 700 : 400, (style & ITALIC) != 0);
  	}
  
 -	public static Typeface create(Typeface typeface, int style, boolean italic) {
 -		return typeface != null ? typeface : DEFAULT;
 +	public static Typeface create(Typeface typeface, int weight, boolean italic) {
++		if (typeface != null && typeface.faces != null)
++			return choose(typeface.faces, weight, italic);
 +		return styled(typeface != null ? typeface.family : null, weight, italic);
  	}
  
@@ -8996,7 +9616,45 @@ index 462f767..f0b6bbb 100644
  	}
  
  	public static Typeface defaultFromStyle(int style) {
-@@ -78,14 +186,43 @@ public class Typeface {
+@@ -70,22 +299,78 @@ public class Typeface {
+ 	}
+ 
+ 	public static Typeface createFromFamiliesWithDefault(FontFamily[] families) {
+-		return DEFAULT;
++		return createFromFamiliesWithDefault(families, -1, -1);
+ 	}
+ 
+-	public static Typeface createFromFamiliesWithDefault(FontFamily[] families, int dummy1, int dummy2) {
+-		return createFromFamiliesWithDefault(families);
++	public static Typeface createFromFamiliesWithDefault(FontFamily[] families, int weight, int italic) {
++		Typeface typeface = families.length > 0 ? atl_fromFaces(families[0].faces, weight > 0 ? weight : 400, italic == 1) : null;
++		return typeface != null ? typeface : DEFAULT;
++	}
++
++	public static final class CustomFallbackBuilder {
++		private final List<Typeface> faces = new ArrayList<>();
++		private FontStyle style = new FontStyle();
++
++		public CustomFallbackBuilder(android.graphics.fonts.FontFamily family) {
++			for (int i = 0; i < family.getSize(); i++)
++				faces.add(family.getFont(i).atl_getFace());
++		}
++
++		public static int getMaxCustomFallbackCount() { return 64; }
++
++		/** for the characters that the first one lacks; those come from the system's fonts here */
++		public CustomFallbackBuilder addCustomFallback(android.graphics.fonts.FontFamily family) { return this; }
++
++		public CustomFallbackBuilder setSystemFallback(String name) { return this; }
++
++		public CustomFallbackBuilder setStyle(FontStyle style) {
++			this.style = style;
++			return this;
++		}
++
++		public Typeface build() {
++			return atl_fromFaces(faces, style.getWeight(), style.getSlant() == FontStyle.FONT_SLANT_ITALIC);
++		}
  	}
  
  	public static class Builder {
@@ -10667,6 +11325,140 @@ index 41b75fd..6e0fbac 100644
  		}
  
  		final ColorStateList tint = a.getColorStateList(R.styleable.VectorDrawable_tint);
+diff --git a/src/api-impl/android/graphics/fonts/Font.java b/src/api-impl/android/graphics/fonts/Font.java
+new file mode 100644
+index 0000000..3073b8b
+--- /dev/null
++++ b/src/api-impl/android/graphics/fonts/Font.java
+@@ -0,0 +1,71 @@
++package android.graphics.fonts;
++
++import android.content.res.AssetManager;
++import android.content.res.Resources;
++import android.graphics.Typeface;
++import java.io.File;
++import java.io.IOException;
++import java.nio.ByteBuffer;
++
++/** One font file, with the weight and slant it stands for in a family */
++public final class Font {
++	private final Typeface face;
++
++	private Font(Typeface face) {
++		this.face = face;
++	}
++
++	public Typeface atl_getFace() {
++		return face;
++	}
++
++	public FontStyle getStyle() {
++		return new FontStyle(face.getWeight(), face.isItalic() ? FontStyle.FONT_SLANT_ITALIC : FontStyle.FONT_SLANT_UPRIGHT);
++	}
++
++	public int getTtcIndex() { return 0; }
++
++	public static final class Builder {
++		private final Typeface face; // null when the file holds no usable font
++		private int weight = -1;
++		private int slant = -1;
++
++		public Builder(File file) {
++			face = Typeface.atl_load(file);
++		}
++
++		public Builder(AssetManager assets, String path) {
++			face = Typeface.atl_load(assets, path, false);
++		}
++
++		public Builder(Resources resources, int id) {
++			face = Typeface.atl_load(resources, id);
++		}
++
++		public Builder(ByteBuffer buffer) {
++			face = Typeface.atl_load(buffer);
++		}
++
++		public Builder setWeight(int weight) {
++			this.weight = weight;
++			return this;
++		}
++
++		public Builder setSlant(int slant) {
++			this.slant = slant;
++			return this;
++		}
++
++		public Builder setTtcIndex(int index) { return this; }
++
++		public Builder setFontVariationSettings(String settings) { return this; }
++
++		public Builder setFontVariationSettings(FontVariationAxis[] axes) { return this; }
++
++		public Font build() throws IOException {
++			if (face == null)
++				throw new IOException("Failed to read font contents"); // like Android
++			return new Font(face.atl_as(weight, slant));
++		}
++	}
++}
+diff --git a/src/api-impl/android/graphics/fonts/FontFamily.java b/src/api-impl/android/graphics/fonts/FontFamily.java
+new file mode 100644
+index 0000000..90105e4
+--- /dev/null
++++ b/src/api-impl/android/graphics/fonts/FontFamily.java
+@@ -0,0 +1,38 @@
++package android.graphics.fonts;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** The same font in several weights and slants */
++public final class FontFamily {
++	private final List<Font> fonts;
++
++	private FontFamily(List<Font> fonts) {
++		this.fonts = fonts;
++	}
++
++	public Font getFont(int index) {
++		return fonts.get(index);
++	}
++
++	public int getSize() {
++		return fonts.size();
++	}
++
++	public static final class Builder {
++		private final List<Font> fonts = new ArrayList<>();
++
++		public Builder(Font font) {
++			fonts.add(font);
++		}
++
++		public Builder addFont(Font font) {
++			fonts.add(font);
++			return this;
++		}
++
++		public FontFamily build() {
++			return new FontFamily(new ArrayList<>(fonts));
++		}
++	}
++}
+diff --git a/src/api-impl/android/graphics/fonts/FontStyle.java b/src/api-impl/android/graphics/fonts/FontStyle.java
+index f372da6..9412381 100644
+--- a/src/api-impl/android/graphics/fonts/FontStyle.java
++++ b/src/api-impl/android/graphics/fonts/FontStyle.java
+@@ -19,7 +19,7 @@ public class FontStyle {
+ 	private int slant;
+ 	private int weight;
+ 	public FontStyle() {
+-		this(FONT_WEIGHT_MEDIUM, FONT_SLANT_UPRIGHT);
++		this(FONT_WEIGHT_NORMAL, FONT_SLANT_UPRIGHT);
+ 	}
+ 
+ 	public FontStyle(int weight, int slant) {
 diff --git a/src/api-impl/android/hardware/SensorEventListener2.java b/src/api-impl/android/hardware/SensorEventListener2.java
 new file mode 100644
 index 0000000..bd7ba24
@@ -13018,7 +13810,7 @@ index 1aa81d3..6dc70ee 100644
  
  			group.addView(view);
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..fc0939b 100644
+index 1c32191..2eb38e8 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
 @@ -44,6 +44,7 @@ import android.view.autofill.AutofillId;
@@ -13068,7 +13860,19 @@ index 1c32191..fc0939b 100644
  		if (a.hasValue(com.android.internal.R.styleable.View_background)) {
  			try {
  				Drawable background = a.getDrawable(com.android.internal.R.styleable.View_background);
-@@ -1080,7 +1086,7 @@ public class View implements Drawable.Callback {
+@@ -1075,12 +1081,19 @@ public class View implements Drawable.Callback {
+ 				e.printStackTrace();
+ 			}
+ 		}
++		if (a.hasValue(com.android.internal.R.styleable.View_foreground)) {
++			try {
++				setForeground(a.getDrawable(com.android.internal.R.styleable.View_foreground));
++			} catch (Exception e) {
++				e.printStackTrace();
++			}
++		}
+ 		if (a.hasValue(com.android.internal.R.styleable.View_focusable)) {
+ 			atl_focusable = a.getBoolean(com.android.internal.R.styleable.View_focusable, true);
  		}
  		if (a.hasValue(com.android.internal.R.styleable.View_visibility)) {
  			visibility = VISIBILITY_FLAGS[a.getInt(com.android.internal.R.styleable.View_visibility, 0)];
@@ -13077,7 +13881,7 @@ index 1c32191..fc0939b 100644
  		}
  		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
  			clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, true);
-@@ -1110,16 +1116,16 @@ public class View implements Drawable.Callback {
+@@ -1110,16 +1123,16 @@ public class View implements Drawable.Callback {
  				paddingTop = paddingVertical;
  				paddingBottom = paddingVertical;
  			} else {
@@ -13098,7 +13902,7 @@ index 1c32191..fc0939b 100644
  
  				if (paddingStart >= 0)
  					paddingLeft = paddingStart;
-@@ -1148,6 +1154,38 @@ public class View implements Drawable.Callback {
+@@ -1148,6 +1161,38 @@ public class View implements Drawable.Callback {
  			setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, resId));
  		}
  		duplicateParentState = a.getBoolean(com.android.internal.R.styleable.View_duplicateParentState, false);
@@ -13137,7 +13941,7 @@ index 1c32191..fc0939b 100644
  		a.recycle();
  	}
  
-@@ -1354,7 +1392,7 @@ public class View implements Drawable.Callback {
+@@ -1354,7 +1399,7 @@ public class View implements Drawable.Callback {
  	protected native void nativeSetOnClickListener(long widget);
  
  	private OnScrollChangeListener on_scroll_change_listener = null;
@@ -13146,7 +13950,29 @@ index 1c32191..fc0939b 100644
  
  	public /*native*/ void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) {}
  	public final int getWidth() {
-@@ -1442,8 +1480,19 @@ public class View implements Drawable.Callback {
+@@ -1400,7 +1445,20 @@ public class View implements Drawable.Callback {
+ 		this.id = id;
+ 	}
+ 
+-	public void setOnKeyListener(OnKeyListener l) {}
++	private OnKeyListener onKeyListener;
++	private native void native_listenForKeys(long widget);
++
++	public void setOnKeyListener(OnKeyListener l) {
++		if (l != null && onKeyListener == null)
++			native_listenForKeys(widget);
++		onKeyListener = l;
++	}
++
++	/** Hears of a key before the view itself does, if the view has the focus */
++	@Export
++	private boolean askKeyListener(KeyEvent event) {
++		return onKeyListener != null && atl_enabled && onKeyListener.onKey(this, event.getKeyCode(), event);
++	}
+ 
+ 	public void setFocusable(boolean focusable) {
+ 		atl_focusable = focusable;
+@@ -1442,8 +1500,19 @@ public class View implements Drawable.Callback {
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		if (haveCustomMeasure) // calling native_measure here would create infinite loop
  			setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
@@ -13167,7 +13993,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	/* Copyright (C) 2006 The Android Open Source Project */
-@@ -1542,7 +1591,8 @@ public class View implements Drawable.Callback {
+@@ -1542,7 +1611,8 @@ public class View implements Drawable.Callback {
  				window.view_tree_observer = new ViewTreeObserver(window);
  			return window.view_tree_observer;
  		} else {
@@ -13177,7 +14003,7 @@ index 1c32191..fc0939b 100644
  			return floating_observer;
  		}
  	}
-@@ -1550,7 +1600,10 @@ public class View implements Drawable.Callback {
+@@ -1550,7 +1620,10 @@ public class View implements Drawable.Callback {
  	protected void onFinishInflate() {}
  
  	public void invalidateDrawable(Drawable drawable) {
@@ -13189,7 +14015,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	public void scheduleDrawable(Drawable drawable, Runnable runnable, long time) {
-@@ -1564,12 +1617,15 @@ public class View implements Drawable.Callback {
+@@ -1564,12 +1637,15 @@ public class View implements Drawable.Callback {
  	public void unscheduleDrawable(Drawable drawable) {}
  
  	public void invalidate(Rect dirty) {
@@ -13207,7 +14033,7 @@ index 1c32191..fc0939b 100644
  		propagateInvalidation();
  		nativeInvalidate(widget);
  	}
-@@ -1584,8 +1640,7 @@ public class View implements Drawable.Callback {
+@@ -1584,8 +1660,7 @@ public class View implements Drawable.Callback {
  
  	protected native void native_setBackgroundColor(long widget, int color);
  	public void setBackgroundColor(int color) {
@@ -13217,7 +14043,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
-@@ -1604,7 +1659,7 @@ public class View implements Drawable.Callback {
+@@ -1604,7 +1679,7 @@ public class View implements Drawable.Callback {
  			((ViewGroup)parent).requestLayout();
  		}
  		this.visibility = visibility;
@@ -13226,7 +14052,7 @@ index 1c32191..fc0939b 100644
  		dispatchVisibilityChanged(this, visibility);
  	}
  
-@@ -1624,7 +1679,28 @@ public class View implements Drawable.Callback {
+@@ -1624,7 +1699,28 @@ public class View implements Drawable.Callback {
  	public void getHitRect(Rect outRect) {
  		outRect.set(left, top, right, bottom);
  	}
@@ -13256,7 +14082,7 @@ index 1c32191..fc0939b 100644
  
  	@Export
  	public final int getScrollX() {
-@@ -1637,16 +1713,38 @@ public class View implements Drawable.Callback {
+@@ -1637,16 +1733,38 @@ public class View implements Drawable.Callback {
  	}
  
  	public void scrollTo(int x, int y) {
@@ -13298,7 +14124,7 @@ index 1c32191..fc0939b 100644
  
  	public void getLocationOnScreen(int[] location) {
  		Rect rect = new Rect();
-@@ -1752,7 +1850,7 @@ public class View implements Drawable.Callback {
+@@ -1752,7 +1870,7 @@ public class View implements Drawable.Callback {
  		if (atl_enabled == enabled)
  			return;
  		atl_enabled = enabled;
@@ -13307,7 +14133,7 @@ index 1c32191..fc0939b 100644
  		refreshDrawableState();
  	}
  
-@@ -1895,6 +1993,12 @@ public class View implements Drawable.Callback {
+@@ -1895,6 +2013,12 @@ public class View implements Drawable.Callback {
  			onSizeChanged(width, height, oldWidth, oldHeight);
  		bottom = top + height;
  		right = left + width;
@@ -13320,7 +14146,7 @@ index 1c32191..fc0939b 100644
  		if (this instanceof ViewGroup) {
  			for (View child : ((ViewGroup)this).children)
  				child.layouted = false;
-@@ -1946,16 +2050,30 @@ public class View implements Drawable.Callback {
+@@ -1946,16 +2070,30 @@ public class View implements Drawable.Callback {
  
  	public void setBackgroundDrawable(Drawable backgroundDrawable) {
  		this.background = backgroundDrawable;
@@ -13353,7 +14179,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	public int getOverScrollMode() { return 0; }
-@@ -2085,9 +2203,12 @@ public class View implements Drawable.Callback {
+@@ -2085,9 +2223,12 @@ public class View implements Drawable.Callback {
  		}
  	}
  
@@ -13368,7 +14194,7 @@ index 1c32191..fc0939b 100644
  
  	public boolean isEnabled() { return atl_enabled; }
  	private static native boolean nativeHasFocus(long widget);
-@@ -2102,7 +2223,35 @@ public class View implements Drawable.Callback {
+@@ -2102,7 +2243,35 @@ public class View implements Drawable.Callback {
  		return nativeIsFocused(widget);
  	}
  
@@ -13405,7 +14231,7 @@ index 1c32191..fc0939b 100644
  
  	private ViewPropertyAnimator viewPropertyAnimator;
  	public ViewPropertyAnimator animate() {
-@@ -2140,8 +2289,8 @@ public class View implements Drawable.Callback {
+@@ -2140,8 +2309,8 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setAlpha(float alpha) {
@@ -13415,7 +14241,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	@Export
-@@ -2220,7 +2369,25 @@ public class View implements Drawable.Callback {
+@@ -2220,7 +2389,25 @@ public class View implements Drawable.Callback {
  
  	public void jumpDrawablesToCurrentState() {}
  
@@ -13442,7 +14268,7 @@ index 1c32191..fc0939b 100644
  
  	public boolean hasWindowFocus() { return true; }
  
-@@ -2237,9 +2404,8 @@ public class View implements Drawable.Callback {
+@@ -2237,9 +2424,8 @@ public class View implements Drawable.Callback {
  	public void startAnimation(Animation animation) {
  		if (animation == null)
  			return;
@@ -13454,7 +14280,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	public void getDrawingRect(Rect rect) {
-@@ -2303,7 +2469,9 @@ public class View implements Drawable.Callback {
+@@ -2303,7 +2489,9 @@ public class View implements Drawable.Callback {
  		postInvalidate();
  	}
  
@@ -13465,7 +14291,18 @@ index 1c32191..fc0939b 100644
  
  	private native boolean nativeIsAttachedToWindow(long widget);
  	public boolean isAttachedToWindow() {
-@@ -2333,7 +2501,34 @@ public class View implements Drawable.Callback {
+@@ -2326,14 +2514,44 @@ public class View implements Drawable.Callback {
+ 
+ 	public float getAlpha() { return alpha; }
+ 
+-	public View findFocus() { return this; }
++	private static native View native_findFocus(long widget);
++
++	/** the view that has the focus: this one, one inside, or null */
++	public View findFocus() { return native_findFocus(widget); }
+ 
+ 	public int getMinimumHeight() { return minHeight; }
+ 	public int getMinimumWidth() { return minWidth; }
  
  	public boolean isNestedScrollingEnabled() { return false; }
  
@@ -13501,7 +14338,7 @@ index 1c32191..fc0939b 100644
  
  	public boolean hasTransientState() { return false; }
  
-@@ -2341,8 +2536,11 @@ public class View implements Drawable.Callback {
+@@ -2341,8 +2559,11 @@ public class View implements Drawable.Callback {
  		cancelLongPress();
  	}
  
@@ -13515,7 +14352,28 @@ index 1c32191..fc0939b 100644
  
  	public void setStateListAnimator(StateListAnimator stateListAnimator) {
  		if (stateListAnimator != null && stateListAnimator.enabledAnimator != null) {
-@@ -2383,7 +2581,12 @@ public class View implements Drawable.Callback {
+@@ -2377,13 +2598,32 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean isPaddingRelative() { return false; }
+ 
+-	public void setForeground(Drawable foreground) {}
++	private Drawable foreground;
++	private native void native_setForeground(long widget, long paintable);
++
++	/** drawn over the view and its children */
++	public void setForeground(Drawable foreground) {
++		if (this.foreground != null)
++			this.foreground.setCallback(null);
++		this.foreground = foreground;
++		if (foreground != null) {
++			foreground.setCallback(this);
++			if (foreground.isStateful())
++				foreground.setState(getDrawableState());
++		}
++		native_setForeground(widget, foreground != null ? foreground.paintable : 0);
++	}
+ 
+ 	public int getForegroundGravity() { return mForegroundGravity; }
  
  	public void setForegroundGravity(int gravity) { mForegroundGravity = gravity; }
  
@@ -13529,7 +14387,7 @@ index 1c32191..fc0939b 100644
  
  	public boolean isInTouchMode() { return false; }
  
-@@ -2435,7 +2638,28 @@ public class View implements Drawable.Callback {
+@@ -2435,7 +2675,32 @@ public class View implements Drawable.Callback {
  
  	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
  
@@ -13549,7 +14407,11 @@ index 1c32191..fc0939b 100644
 +
 +	/** The drawable is drawn by another paintable now, or its color was handed to GTK */
 +	public void atl_onPaintableChanged(Drawable drawable) {
-+		if (drawable != background || drawable == null)
++		if (drawable == null)
++			return;
++		if (drawable == foreground)
++			native_setForeground(widget, drawable.paintable);
++		if (drawable != background)
 +			return;
 +		if (drawable instanceof ColorDrawable)
 +			native_setBackgroundColor(widget, ((ColorDrawable)drawable).getColor());
@@ -13559,7 +14421,7 @@ index 1c32191..fc0939b 100644
  
  	protected int computeHorizontalScrollRange() {
  		return getWidth();
-@@ -2455,7 +2679,6 @@ public class View implements Drawable.Callback {
+@@ -2455,7 +2720,6 @@ public class View implements Drawable.Callback {
  
  	public void setAccessibilityLiveRegion(int mode) {}
  
@@ -13567,7 +14429,7 @@ index 1c32191..fc0939b 100644
  
  	public int getMeasuredWidthAndState() {
  		return measuredWidth;
-@@ -2491,7 +2714,11 @@ public class View implements Drawable.Callback {
+@@ -2491,7 +2755,11 @@ public class View implements Drawable.Callback {
  		return onTouchEvent(event);
  	}
  
@@ -13580,7 +14442,7 @@ index 1c32191..fc0939b 100644
  
  	protected native boolean native_getGlobalVisibleRect(long widget, Rect visibleRect);
  
-@@ -2503,7 +2730,10 @@ public class View implements Drawable.Callback {
+@@ -2503,7 +2771,10 @@ public class View implements Drawable.Callback {
  
  	public boolean hasOnClickListeners() { return false; }
  
@@ -13591,7 +14453,7 @@ index 1c32191..fc0939b 100644
  		String[] classesToRemove = {"ATL-text-align-left", "ATL-text-align-center", "ATL-text-align-right"};
  		native_removeClasses(widget, classesToRemove);
  
-@@ -2530,24 +2760,68 @@ public class View implements Drawable.Callback {
+@@ -2530,24 +2801,68 @@ public class View implements Drawable.Callback {
  
  	public native void getWindowVisibleDisplayFrame(Rect rect);
  
@@ -13673,7 +14535,7 @@ index 1c32191..fc0939b 100644
  
  	public float getTranslationZ() { return 0.f; }
  
-@@ -2561,10 +2835,6 @@ public class View implements Drawable.Callback {
+@@ -2561,10 +2876,6 @@ public class View implements Drawable.Callback {
  
  	public void setLayoutDirection(int layoutDirection) {}
  
@@ -13684,7 +14546,16 @@ index 1c32191..fc0939b 100644
  	public String getTransitionName() { return null; }
  
  	public WindowId getWindowId() { return null; }
-@@ -2591,7 +2861,7 @@ public class View implements Drawable.Callback {
+@@ -2575,7 +2886,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setTextDirection(int textDirection) {}
+ 
+-	public Drawable getForeground() { return null; }
++	public Drawable getForeground() { return foreground; }
+ 
+ 	public void setScrollbarFadingEnabled(boolean fadeEnabled) {}
+ 
+@@ -2591,7 +2902,7 @@ public class View implements Drawable.Callback {
  
  	public void setTransitionName(String transitionName) {}
  
@@ -13693,7 +14564,7 @@ index 1c32191..fc0939b 100644
  
  	public ViewOverlay getOverlay() {
  		return new ViewOverlay();
-@@ -2602,7 +2872,7 @@ public class View implements Drawable.Callback {
+@@ -2602,7 +2913,7 @@ public class View implements Drawable.Callback {
  		pendingLongClick = null;
  	}
  
@@ -13702,7 +14573,7 @@ index 1c32191..fc0939b 100644
  
  	public View findViewWithTag(Object tag) {
  		if (Objects.equals(tag, this.tag))
-@@ -2633,7 +2903,6 @@ public class View implements Drawable.Callback {
+@@ -2633,7 +2944,6 @@ public class View implements Drawable.Callback {
  
  	public void setClipBounds(Rect clipBounds) {}
  
@@ -13710,7 +14581,7 @@ index 1c32191..fc0939b 100644
  
  	public void setLeft(int left) {
  		layout(left, top, right, bottom);
-@@ -2683,6 +2952,11 @@ public class View implements Drawable.Callback {
+@@ -2683,6 +2993,11 @@ public class View implements Drawable.Callback {
  
  	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
  
@@ -13722,7 +14593,7 @@ index 1c32191..fc0939b 100644
  	public final View requireViewById(int id) {
  		View view = findViewById(id);
  		if (view == null)
-@@ -2695,7 +2969,19 @@ public class View implements Drawable.Callback {
+@@ -2695,7 +3010,19 @@ public class View implements Drawable.Callback {
  
  	public void onWindowFocusChanged(boolean hasFocus) {}
  
@@ -13743,7 +14614,7 @@ index 1c32191..fc0939b 100644
  
  	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
  
-@@ -2728,7 +3014,11 @@ public class View implements Drawable.Callback {
+@@ -2728,7 +3055,11 @@ public class View implements Drawable.Callback {
  
  	public boolean isDuplicateParentStateEnabled() { return duplicateParentState; }
  
@@ -13756,7 +14627,7 @@ index 1c32191..fc0939b 100644
  
  	public void setNextFocusLeftId(int id) {}
  
-@@ -2765,10 +3055,10 @@ public class View implements Drawable.Callback {
+@@ -2765,10 +3096,10 @@ public class View implements Drawable.Callback {
  	public AccessibilityDelegate getAccessibilityDelegate() { return null; }
  
  	public void setScrollX(int value) {
@@ -13769,7 +14640,7 @@ index 1c32191..fc0939b 100644
  	}
  
  	@Export
-@@ -2884,7 +3174,7 @@ public class View implements Drawable.Callback {
+@@ -2884,7 +3215,7 @@ public class View implements Drawable.Callback {
  
  	public float getCameraDistance() { return 0; }
  
@@ -13778,15 +14649,18 @@ index 1c32191..fc0939b 100644
  
  	public int getTextDirection() { return 0; /* TEXT_DIRECTION_INHERIT */ }
  
-@@ -2900,6 +3190,8 @@ public class View implements Drawable.Callback {
+@@ -2900,7 +3231,11 @@ public class View implements Drawable.Callback {
  		final Drawable bg = background;
  		if (bg != null && bg.isStateful()) {
  			changed |= bg.setState(state);
 +			if (changed && bg instanceof ColorDrawable)
 +				atl_onPaintableChanged(bg);
  		}
++		if (foreground != null && foreground.isStateful())
++			changed |= foreground.setState(state);
  
  		if (changed) {
+ 			invalidate();
 diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
 index db88ba3..c1641ef 100644
 --- a/src/api-impl/android/view/ViewConfiguration.java
@@ -13921,7 +14795,7 @@ index 2a9873f..9348244 100644
 +	public abstract void getOutline(View view, Outline outline);
  }
 diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
-index 7012eab..1e0c57c 100644
+index 7012eab..f911dd6 100644
 --- a/src/api-impl/android/view/Window.java
 +++ b/src/api-impl/android/view/Window.java
 @@ -55,7 +55,10 @@ public class Window {
@@ -13936,7 +14810,27 @@ index 7012eab..1e0c57c 100644
  
  	public final Callback getCallback() {
  		return this.callback;
-@@ -128,6 +131,17 @@ public class Window {
+@@ -75,6 +78,19 @@ public class Window {
+ 		decorView.addView(view);
+ 	}
+ 
++	/** beside what is there already */
++	public void addContentView(View view, ViewGroup.LayoutParams params) {
++		decorView.addView(view, params);
++	}
++
++	public LayoutInflater getLayoutInflater() {
++		return LayoutInflater.from(context);
++	}
++
++	public View getCurrentFocus() {
++		return decorView.findFocus();
++	}
++
+ 	public View getDecorView() {
+ 		return decorView;
+ 	}
+@@ -128,6 +144,17 @@ public class Window {
  		params.width = width;
  		params.height = height;
  		set_layout(native_window, width, height);
@@ -13954,7 +14848,7 @@ index 7012eab..1e0c57c 100644
  	}
  
  	public WindowManager getWindowManager() {
-@@ -180,7 +194,10 @@ public class Window {
+@@ -180,7 +207,10 @@ public class Window {
  
  	public void setEnterTransition(Transition transition) {}
  
@@ -13966,7 +14860,7 @@ index 7012eab..1e0c57c 100644
  
  	public void setDecorFitsSystemWindows(boolean fits) {}
  
-@@ -200,7 +217,10 @@ public class Window {
+@@ -200,7 +230,10 @@ public class Window {
  
  	public void setWindowAnimations(int resId) {}
  
@@ -14511,7 +15405,7 @@ index faf8d01..0564dd4 100644
 +	public float getAlpha() { return mAlpha; }
  }
 diff --git a/src/api-impl/android/widget/AbsSeekBar.java b/src/api-impl/android/widget/AbsSeekBar.java
-index 6adc9a5..453fdee 100644
+index 6adc9a5..24f2012 100644
 --- a/src/api-impl/android/widget/AbsSeekBar.java
 +++ b/src/api-impl/android/widget/AbsSeekBar.java
 @@ -2,10 +2,20 @@ package android.widget;
@@ -14570,7 +15464,7 @@ index 6adc9a5..453fdee 100644
 +		int width = Math.max(thumb.getIntrinsicWidth(), 0);
 +		int height = Math.max(thumb.getIntrinsicHeight(), 0);
 +		int room = getWidth() - getPaddingLeft() - getPaddingRight() - width + 2 * thumbOffset;
-+		int left = getPaddingLeft() - thumbOffset + (max > 0 ? (int)((long)room * progress / max) : 0);
++		int left = getPaddingLeft() - thumbOffset + (max > min ? (int)((long)room * (progress - min) / (max - min)) : 0);
 +		int top = getPaddingTop() + (getHeight() - getPaddingTop() - getPaddingBottom() - height) / 2;
 +		thumb.setBounds(left, top, left + width, top + height);
 +		thumb.draw(canvas);
@@ -14579,7 +15473,7 @@ index 6adc9a5..453fdee 100644
 +	private void track(float x) {
 +		int room = getWidth() - getPaddingLeft() - getPaddingRight();
 +		float part = room > 0 ? Math.max(0, Math.min((x - getPaddingLeft()) / room, 1)) : 0;
-+		int value = Math.round(part * max);
++		int value = min + Math.round(part * (max - min));
 +		if (value != progress) {
 +			progress = value;
 +			invalidate();
@@ -15162,10 +16056,10 @@ index 63f22ec..9e7f2e4 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
-index 9419792..0e35058 100644
+index 9419792..33a4c27 100644
 --- a/src/api-impl/android/widget/EditText.java
 +++ b/src/api-impl/android/widget/EditText.java
-@@ -1,64 +1,364 @@
+@@ -1,64 +1,401 @@
  package android.widget;
  
 +import android.atl.annotation.Export;
@@ -15353,20 +16247,17 @@ index 9419792..0e35058 100644
  	public Editable getEditableText() {
 -		return new SpannableStringBuilder(native_getText(widget));
 +		return content();
- 	}
- 
- 	@Override
--	public void setText(CharSequence text) {
--		native_setText(widget, text == null ? "" : text.toString());
++	}
++
++	@Override
 +	public void setText(CharSequence text, BufferType type) {
 +		if (text == null)
 +			text = "";
 +		content().replace(0, content().length(), text, 0, text.length());
 +		setSelection(0);
- 	}
++	}
 +
- 	@Override
--	public void setTextSize(float size) {}
++	@Override
 +	public void append(CharSequence text, int start, int end) {
 +		content().append(text, start, end);
 +	}
@@ -15442,21 +16333,25 @@ index 9419792..0e35058 100644
 +		else if (was)
 +			setTransformationMethod(null);
 +		updateMode();
-+	}
-+
-+	@Override
+ 	}
+ 
+ 	@Override
+-	public void setText(CharSequence text) {
+-		native_setText(widget, text == null ? "" : text.toString());
 +	public void setRawInputType(int type) {
 +		inputType = type;
 +		inputTypeSet = true;
 +		updateMode();
-+	}
+ 	}
 +
-+	@Override
+ 	@Override
+-	public void setTextSize(float size) {}
 +	public int getInputType() {
 +		return inputTypeSet ? inputType : isMultiLine() ? TYPE_CLASS_TEXT | TYPE_TEXT_FLAG_MULTI_LINE : TYPE_CLASS_TEXT;
 +	}
-+
-+	@Override
+ 
+ 	@Override
+-	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
 +	public void setCursorVisible(boolean visible) {
 +		native_setCursorVisible(widget, visible);
 +	}
@@ -15469,13 +16364,50 @@ index 9419792..0e35058 100644
 +		native_setAlign(widget, horizontal == Gravity.CENTER_HORIZONTAL ? 0.5f : horizontal == Gravity.RIGHT ? 1 : 0,
 +		                vertical == Gravity.CENTER_VERTICAL ? 0.5f : vertical == Gravity.BOTTOM ? 1 : 0);
 +	}
++
++	private native void native_setIcon(long widget, boolean end, long paintable, int width, int height, int padding);
  
- 	@Override
- 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
- 
++	private void setIcon(boolean end, Drawable icon) {
++		if (icon == null)
++			native_setIcon(widget, end, 0, 0, 0, 0);
++		else
++			native_setIcon(widget, end, icon.paintable, iconWidth(icon), icon.getBounds().isEmpty() ? icon.getIntrinsicHeight() : icon.getBounds().height(), getCompoundDrawablePadding());
++	}
++
++	private static int iconWidth(Drawable icon) {
++		return icon.getBounds().isEmpty() ? icon.getIntrinsicWidth() : icon.getBounds().width();
++	}
++
++	/** those at the sides; the ones above and below a field are not shown */
  	@Override
 -	public void setHint(CharSequence s) {
 -		native_setHint(widget, s == null ? "" : s.toString());
++	protected void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom) {
++		Drawable[] icons = getCompoundDrawables();
++		setIcon(false, icons[0]);
++		setIcon(true, icons[2]);
++	}
++
++	@Override
++	public void setCompoundDrawablePadding(int pad) {
++		super.setCompoundDrawablePadding(pad);
++		Drawable[] icons = getCompoundDrawables();
++		setIcon(false, icons[0]);
++		setIcon(true, icons[2]);
++	}
++
++	private int iconSpace(Drawable icon) {
++		return icon != null ? Math.max(iconWidth(icon), 0) + getCompoundDrawablePadding() : 0;
++	}
++
++	/* apps compare a touch with these to know that an icon was tapped */
++	@Override
++	public int getCompoundPaddingLeft() { return getPaddingLeft() + iconSpace(getCompoundDrawables()[0]); }
++
++	@Override
++	public int getCompoundPaddingRight() { return getPaddingRight() + iconSpace(getCompoundDrawables()[2]); }
++
++	@Override
 +	public void setError(CharSequence error) {
 +		super.setError(error);
 +		native_setError(widget, error != null ? error.toString() : null);
@@ -15683,18 +16615,20 @@ index 6156f4d..a68ad94 100644
 -	protected void native_setScaleType(long widget, int scale_type) {}
  }
 diff --git a/src/api-impl/android/widget/ImageView.java b/src/api-impl/android/widget/ImageView.java
-index bbe54fa..1ab2aea 100644
+index bbe54fa..8de583a 100644
 --- a/src/api-impl/android/widget/ImageView.java
 +++ b/src/api-impl/android/widget/ImageView.java
-@@ -9,6 +9,7 @@ import android.graphics.ColorFilter;
+@@ -9,7 +9,9 @@ import android.graphics.ColorFilter;
  import android.graphics.Matrix;
  import android.graphics.PorterDuff;
  import android.graphics.PorterDuffColorFilter;
 +import android.graphics.drawable.BitmapDrawable;
  import android.graphics.drawable.Drawable;
++import android.net.Uri;
  import android.util.AttributeSet;
  import android.view.View;
-@@ -19,6 +20,8 @@ public class ImageView extends View {
+ 
+@@ -19,6 +21,8 @@ public class ImageView extends View {
  	private ScaleType scaleType = ScaleType.FIT_CENTER;
  	private Drawable drawable = null;
  	private ColorFilter colorFilter = null;
@@ -15703,7 +16637,7 @@ index bbe54fa..1ab2aea 100644
  
  	public ImageView(Context context) {
  		this(context, null);
-@@ -38,15 +41,14 @@ public class ImageView extends View {
+@@ -38,15 +42,16 @@ public class ImageView extends View {
  		haveCustomMeasure = false;
  		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ImageView, defStyleAttr, defStyleRes);
  		if (a.hasValue(com.android.internal.R.styleable.ImageView_tint))
@@ -15722,12 +16656,14 @@ index bbe54fa..1ab2aea 100644
 +		Drawable src = a.getDrawable(com.android.internal.R.styleable.ImageView_src);
 +		if (src != null)
 +			setImageDrawable(src);
++		setMaxWidth(a.getDimensionPixelSize(com.android.internal.R.styleable.ImageView_maxWidth, Integer.MAX_VALUE));
++		setMaxHeight(a.getDimensionPixelSize(com.android.internal.R.styleable.ImageView_maxHeight, Integer.MAX_VALUE));
 +		if (a.getBoolean(com.android.internal.R.styleable.ImageView_adjustViewBounds, false))
 +			setAdjustViewBounds(true);
  		if (a.hasValue(com.android.internal.R.styleable.ImageView_scaleType))
  			setScaleType(scaletype_from_int[a.getInt(com.android.internal.R.styleable.ImageView_scaleType, 3 /*CENTER*/)]);
  		a.recycle();
-@@ -58,9 +60,21 @@ public class ImageView extends View {
+@@ -58,9 +63,21 @@ public class ImageView extends View {
  			return;
  		}
  		bitmap = BitmapFactory.decodeResource(this.getResources(), resid);
@@ -15751,7 +16687,7 @@ index bbe54fa..1ab2aea 100644
  
  	public void setScaleType(ScaleType scaleType) {
  		this.scaleType = scaleType;
-@@ -88,9 +102,18 @@ public class ImageView extends View {
+@@ -88,9 +105,18 @@ public class ImageView extends View {
  	}
  
  	public void setImageDrawable(Drawable drawable) {
@@ -15772,7 +16708,7 @@ index bbe54fa..1ab2aea 100644
  		}
  		if (this.drawable != null) {
  			this.drawable.setCallback(null);
-@@ -105,10 +128,14 @@ public class ImageView extends View {
+@@ -105,10 +131,14 @@ public class ImageView extends View {
  		native_setDrawable(widget, drawable != null ? drawable.paintable : 0);
  	}
  
@@ -15789,7 +16725,7 @@ index bbe54fa..1ab2aea 100644
  	}
  
  	/**
-@@ -180,17 +207,39 @@ public class ImageView extends View {
+@@ -180,50 +210,134 @@ public class ImageView extends View {
  		ScaleType.CENTER_INSIDE,
  	};
  
@@ -15833,9 +16769,58 @@ index bbe54fa..1ab2aea 100644
 +	}
 +	public int getImageAlpha() { return imageAlpha; }
  
- 	public void setMaxWidth(int width) {}
+-	public void setMaxWidth(int width) {}
++	private int maxWidth = Integer.MAX_VALUE;
++	private int maxHeight = Integer.MAX_VALUE;
  
-@@ -199,31 +248,47 @@ public class ImageView extends View {
+-	public void setMaxHeight(int height) {}
++	public void setMaxWidth(int width) {
++		maxWidth = width;
++		requestLayout();
++	}
++
++	public void setMaxHeight(int height) {
++		maxHeight = height;
++		requestLayout();
++	}
++
++	public int getMaxWidth() { return maxWidth; }
++
++	public int getMaxHeight() { return maxHeight; }
++
++	private static int limit(int spec, int max) {
++		if (MeasureSpec.getMode(spec) == MeasureSpec.EXACTLY || (MeasureSpec.getMode(spec) == MeasureSpec.AT_MOST && MeasureSpec.getSize(spec) <= max))
++			return spec;
++		return max == Integer.MAX_VALUE ? spec : MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST);
++	}
++
++	@Override
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		super.onMeasure(limit(widthMeasureSpec, maxWidth), limit(heightMeasureSpec, maxHeight));
++	}
++
++	public void setImageLevel(int level) {
++		if (drawable != null && drawable.setLevel(level))
++			invalidate();
++	}
++
++	public void setAlpha(int alpha) {
++		setImageAlpha(alpha);
++	}
++
++	public void setImageURI(Uri uri) {
++		if (uri == null) {
++			setImageDrawable(null);
++			return;
++		}
++		try (java.io.InputStream in = getContext().getContentResolver().openInputStream(uri)) {
++			setImageBitmap(BitmapFactory.decodeStream(in));
++		} catch (java.io.IOException e) {
++			android.util.Log.w("ImageView", "resolveUri failed on bad bitmap uri: " + uri); // like Android
++			setImageDrawable(null);
++		}
++	}
+ 
  	public void setImageState(int[] state, boolean merge) {}
  
  	public ColorStateList getImageTintList() {
@@ -16763,10 +17748,33 @@ index c7d122e..6915231 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/PopupWindow.java b/src/api-impl/android/widget/PopupWindow.java
-index b510ebd..63eb80e 100644
+index b510ebd..35f4d61 100644
 --- a/src/api-impl/android/widget/PopupWindow.java
 +++ b/src/api-impl/android/widget/PopupWindow.java
-@@ -37,6 +37,9 @@ public class PopupWindow {
+@@ -25,6 +25,22 @@ public class PopupWindow {
+ 		popover = native_constructor();
+ 	}
+ 
++	public PopupWindow(Context context, AttributeSet attrs) {
++		this(context, attrs, 0, 0);
++	}
++
++	public PopupWindow(Context context, AttributeSet attrs, int defStyleAttr) {
++		this(context, attrs, defStyleAttr, 0);
++	}
++
++	public PopupWindow(View contentView) {
++		this(contentView, 0, 0);
++	}
++
++	public PopupWindow(int width, int height) {
++		this(null, width, height);
++	}
++
+ 	public PopupWindow(View contentView, int width, int height, boolean focusable) {
+ 		popover = native_constructor();
+ 		setContentView(contentView);
+@@ -37,6 +53,9 @@ public class PopupWindow {
  		this(contentView, width, height, true);
  	}
  
@@ -16776,7 +17784,18 @@ index b510ebd..63eb80e 100644
  	private View contentView;
  	private Drawable background;
  	private long popover; // native pointer to GtkPopover
-@@ -81,15 +84,28 @@ public class PopupWindow {
+@@ -74,6 +93,10 @@ public class PopupWindow {
+ 		setTouchModal(focusable || touchModal);
+ 	}
+ 
++	public boolean isFocusable() {
++		return focusable;
++	}
++
+ 	public Drawable getBackground() {
+ 		return background;
+ 	}
+@@ -81,15 +104,28 @@ public class PopupWindow {
  	public void setContentView(View view) {
  		contentView = view;
  		if (contentView != null) {
@@ -16792,8 +17811,7 @@ index b510ebd..63eb80e 100644
 +	public int getMaxAvailableHeight(View anchor) {
 +		return getMaxAvailableHeight(anchor, 0);
 +	}
- 
--	public int getMaxAvailableHeight(View anchor, int yOffset, boolean ignoreKeyboard) { return 500; }
++
 +	/** the room below the anchor or above it, whichever is more */
 +	public int getMaxAvailableHeight(View anchor, int yOffset) {
 +		int[] location = new int[2];
@@ -16801,14 +17819,15 @@ index b510ebd..63eb80e 100644
 +		int screen = anchor.getResources().getDisplayMetrics().heightPixels;
 +		return Math.max(1, Math.max(screen - location[1] - anchor.getHeight() - yOffset, location[1] + yOffset));
 +	}
-+
+ 
+-	public int getMaxAvailableHeight(View anchor, int yOffset, boolean ignoreKeyboard) { return 500; }
 +	public int getMaxAvailableHeight(View anchor, int yOffset, boolean ignoreKeyboard) {
 +		return getMaxAvailableHeight(anchor, yOffset);
 +	}
  
  	public void setOutsideTouchable(boolean touchable) {
  		native_setOutsideTouchable(popover, touchable);
-@@ -98,7 +114,8 @@ public class PopupWindow {
+@@ -98,7 +134,8 @@ public class PopupWindow {
  	public void setTouchInterceptor(View.OnTouchListener listener) {}
  
  	public void showAsDropDown(View anchor, int xoff, int yoff, int gravity) {
@@ -16818,7 +17837,7 @@ index b510ebd..63eb80e 100644
  	}
  
  	public View getContentView() {
-@@ -114,7 +131,7 @@ public class PopupWindow {
+@@ -114,7 +151,7 @@ public class PopupWindow {
  			Log.e("PopupWindow", "anchor is not attached to window");
  			return;
  		}
@@ -16827,7 +17846,7 @@ index b510ebd..63eb80e 100644
  	}
  
  	public void showAsDropDown(View anchor) {
-@@ -123,6 +140,7 @@ public class PopupWindow {
+@@ -123,6 +160,7 @@ public class PopupWindow {
  
  	public void showAtLocation(View parent, int gravity, int x, int y) {
  		native_showAsDropDown(popover, parent.widget, x, y, gravity);
@@ -16835,17 +17854,31 @@ index b510ebd..63eb80e 100644
  	}
  
  	public void dismiss() {
-@@ -139,7 +157,8 @@ public class PopupWindow {
+@@ -139,9 +177,22 @@ public class PopupWindow {
  	public void setElevation(float elevation) {}
  
  	public void update(View anchor, int xoff, int yoff, int width, int height) {
 -		native_update(popover, anchor.widget, xoff, yoff, width, height);
 +		native_update(popover, anchor.widget, xoff, yoff + anchor.getHeight(), width, height);
 +		shown();
++	}
++
++	public void update(View anchor, int width, int height) {
++		update(anchor, 0, 0, width, height);
++	}
++
++	public void update(int width, int height) {
++		setWidth(width);
++		setHeight(height);
  	}
  
++	/** the setters work at once here */
++	public void update() {}
++
  	public void setWindowLayoutType(int type) {}
-@@ -192,6 +211,7 @@ public class PopupWindow {
+ 
+ 	public void setIsClippedToScreen(boolean isClippedToScreen) {}
+@@ -192,6 +243,7 @@ public class PopupWindow {
  
  	@Export
  	private void performDismiss() {
@@ -16853,7 +17886,7 @@ index b510ebd..63eb80e 100644
  		if (onDismissListener != null)
  			onDismissListener.onDismiss();
  	}
-@@ -207,6 +227,11 @@ public class PopupWindow {
+@@ -207,6 +259,11 @@ public class PopupWindow {
  
  	protected native long native_constructor();
  	protected native void native_setContentView(long widget, long contentView);
@@ -16866,10 +17899,10 @@ index b510ebd..63eb80e 100644
  	protected native boolean native_isShowing(long widget);
  	protected native void native_setTouchable(long widget, boolean touchable);
 diff --git a/src/api-impl/android/widget/ProgressBar.java b/src/api-impl/android/widget/ProgressBar.java
-index a7199e6..c84091a 100644
+index a7199e6..f3b417c 100644
 --- a/src/api-impl/android/widget/ProgressBar.java
 +++ b/src/api-impl/android/widget/ProgressBar.java
-@@ -4,61 +4,169 @@ import android.content.Context;
+@@ -4,61 +4,171 @@ import android.content.Context;
  import android.content.res.ColorStateList;
  import android.content.res.TypedArray;
  import android.graphics.Canvas;
@@ -16887,6 +17920,7 @@ index a7199e6..c84091a 100644
 +/** Drawn with the theme's drawables. "Busy" is drawn here: the theme's are animated vectors, which don't move in ATL. */
  public class ProgressBar extends View {
  
++	protected int min = 0;
  	protected int max = 100;
  	protected int progress = 0;
 -	private boolean indeterminate = false;
@@ -16947,6 +17981,7 @@ index a7199e6..c84091a 100644
 +		maxWidth = a.getDimensionPixelSize(R.styleable.ProgressBar_maxWidth, (int)(48 * density));
 +		minHeight = a.getDimensionPixelSize(R.styleable.ProgressBar_minHeight, (int)(24 * density));
 +		maxHeight = a.getDimensionPixelSize(R.styleable.ProgressBar_maxHeight, (int)(48 * density));
++		min = a.getInt(R.styleable.ProgressBar_min, min);
 +		max = a.getInt(R.styleable.ProgressBar_max, max);
 +		progress = a.getInt(R.styleable.ProgressBar_progress, progress);
 +		secondaryProgress = a.getInt(R.styleable.ProgressBar_secondaryProgress, secondaryProgress);
@@ -16999,7 +18034,7 @@ index a7199e6..c84091a 100644
 +	private void setDrawableLevel(int id, int progress) {
 +		Drawable drawable = layer(id);
 +		if (drawable != null)
-+			drawable.setLevel(max > 0 ? (int)(10000L * progress / max) : 0);
++			drawable.setLevel(max > min ? (int)(10000L * (progress - min) / (max - min)) : 0);
 +	}
 +
 +	@Override
@@ -17070,7 +18105,7 @@ index a7199e6..c84091a 100644
  	}
  
  	public Drawable getProgressDrawable() {
-@@ -69,9 +177,34 @@ public class ProgressBar extends View {
+@@ -69,9 +179,45 @@ public class ProgressBar extends View {
  		return indeterminateDrawable;
  	}
  
@@ -17100,14 +18135,25 @@ index a7199e6..c84091a 100644
  	public void setMax(int max) {
 -		this.max = max;
 -		native_setProgress(widget, progress / (float)max);
-+		this.max = Math.max(0, max);
++		this.max = Math.max(min, max);
 +		if (progress > this.max)
 +			setProgress(this.max);
 +		redraw();
++	}
++
++	public void setMin(int min) {
++		this.min = Math.min(min, max);
++		if (progress < this.min)
++			setProgress(this.min);
++		redraw();
++	}
++
++	public int getMin() {
++		return min;
  	}
  
  	public int getMax() {
-@@ -79,45 +212,52 @@ public class ProgressBar extends View {
+@@ -79,45 +225,63 @@ public class ProgressBar extends View {
  	}
  
  	public void setProgress(int progress) {
@@ -17115,7 +18161,7 @@ index a7199e6..c84091a 100644
 -			progress = max;
 -		else if (progress < 0)
 -			progress = 0;
-+		progress = Math.max(0, Math.min(progress, max));
++		progress = Math.max(min, Math.min(progress, max));
 +		if (this.progress == progress)
 +			return;
  		this.progress = progress;
@@ -17140,7 +18186,7 @@ index a7199e6..c84091a 100644
 -	public void setIndeterminateDrawable(Drawable indeterminateDrawable) {
 -		this.indeterminateDrawable = indeterminateDrawable;
 +	public void setSecondaryProgress(int secondaryProgress) {
-+		this.secondaryProgress = Math.max(0, Math.min(secondaryProgress, max));
++		this.secondaryProgress = Math.max(min, Math.min(secondaryProgress, max));
 +		redraw();
  	}
  
@@ -17171,6 +18217,17 @@ index a7199e6..c84091a 100644
  	public void setIndeterminateTintMode(PorterDuff.Mode tintMode) {}
  
 -	public void setProgressTintList(ColorStateList tint) {}
++	public void setProgressBackgroundTintList(ColorStateList tint) {
++		Drawable layer = layer(android.R.id.background);
++		if (layer != null)
++			layer.setTintList(tint);
++		redraw();
++	}
++
++	public void incrementSecondaryProgressBy(int diff) {
++		setSecondaryProgress(secondaryProgress + diff);
++	}
++
 +	public void setProgressTintList(ColorStateList tint) {
 +		Drawable layer = layer(android.R.id.progress);
 +		if (layer != null)
@@ -18083,7 +19140,7 @@ index 11492b8..9807d7f 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
-index 37d6d95..5985dea 100644
+index 37d6d95..8d7fec5 100644
 --- a/src/api-impl/android/widget/TextView.java
 +++ b/src/api-impl/android/widget/TextView.java
 @@ -5,6 +5,7 @@ import android.atl.annotation.Export;
@@ -18227,7 +19284,8 @@ index 37d6d95..5985dea 100644
 +		applyTextSize(text_size);
 +		if (letterSpacing != 0 || lineSpacingExtra != 0)
 +			updateTextStyle();
-+	}
+ 	}
+-	public native void setTextSize(float size);
 +
 +	public void setTextSize(float size) {
 +		setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
@@ -18236,20 +19294,20 @@ index 37d6d95..5985dea 100644
 +	/** in pixels; views without a label of their own override this */
 +	void applyTextSize(float size) {
 +		native_setTextSize(size);
- 	}
--	public native void setTextSize(float size);
++	}
 +
 +	private native final void native_setTextSize(float size);
  
  	public native final void native_setTextColor(int color);
  	public void setTextColor(int color) {
-@@ -185,33 +234,286 @@ public class TextView extends View {
+@@ -185,33 +234,289 @@ public class TextView extends View {
  			}
  		}
  	}
 +	/** What a style says about the font; the parts only make sense together */
 +	private class FontChoice {
 +		private String family;
++		private int fontId; // of a font in the app
 +		private int kind; // sans, serif or monospace
 +		private int style = -1;
 +		private int weight = -1;
@@ -18260,16 +19318,18 @@ index 37d6d95..5985dea 100644
 +				family = null;
 +			}
 +			TypedValue value = a.peekValue(familyIndex);
-+			if (value != null && value.type == TypedValue.TYPE_STRING)
++			if (value != null && value.type == TypedValue.TYPE_STRING) {
 +				family = value.string.toString();
++				fontId = value.resourceId;
++			}
 +			style = a.getInt(styleIndex, style);
 +			weight = a.getInt(weightIndex, weight);
 +		}
 +
 +		void apply() {
 +			Typeface typeface = null;
-+			if (family != null && family.startsWith("res/")) // TODO: font families in XML
-+				typeface = family.endsWith(".xml") ? null : Typeface.createFromResourcePath(getResources().getAssets(), family);
++			if (family != null && family.startsWith("res/"))
++				typeface = fontId != 0 ? Typeface.atl_load(getResources(), fontId) : Typeface.createFromResourcePath(getResources().getAssets(), family);
 +			else if (family != null)
 +				typeface = Typeface.create(family, 0);
 +			else if (kind > 0)
@@ -18548,7 +19608,7 @@ index 37d6d95..5985dea 100644
  
  	public final ColorStateList getTextColors() { return colors; }
  	public static ColorStateList getTextColors(Context context, TypedArray attrs) { return new ColorStateList(new int[][] {new int[0]}, new int[1]); }
-@@ -235,33 +537,50 @@ public class TextView extends View {
+@@ -235,33 +540,50 @@ public class TextView extends View {
  		onEditorActionListener = l;
  	}
  
@@ -18611,7 +19671,7 @@ index 37d6d95..5985dea 100644
  	public void setSelection(int i) {}
  	public void setSelection(int i, int j) {}
  
-@@ -273,18 +592,53 @@ public class TextView extends View {
+@@ -273,18 +595,53 @@ public class TextView extends View {
  		return 0;
  	}
  
@@ -18672,7 +19732,7 @@ index 37d6d95..5985dea 100644
  
  	public int getGravity() {
  		return gravity;
-@@ -297,7 +651,16 @@ public class TextView extends View {
+@@ -297,7 +654,16 @@ public class TextView extends View {
  		return text;
  	};
  
@@ -18690,7 +19750,27 @@ index 37d6d95..5985dea 100644
  
  	protected native void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom);
  
-@@ -338,12 +701,13 @@ public class TextView extends View {
+@@ -308,15 +674,15 @@ public class TextView extends View {
+ 	private Drawable drawableBottom = null;
+ 
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
++		drawableLeft = left;
++		drawableTop = top;
++		drawableRight = right;
++		drawableBottom = bottom;
+ 		native_setCompoundDrawables(widget,
+ 		                            left != null ? left.paintable : 0,
+ 		                            top != null ? top.paintable : 0,
+ 		                            right != null ? right.paintable : 0,
+ 		                            bottom != null ? bottom.paintable : 0);
+-		drawableLeft = left;
+-		drawableTop = top;
+-		drawableRight = right;
+-		drawableBottom = bottom;
+ 	}
+ 
+ 	public void setAllCaps(boolean allCaps) {
+@@ -338,12 +704,13 @@ public class TextView extends View {
  
  	public int getInputType() { return 0; }
  
@@ -18707,19 +19787,22 @@ index 37d6d95..5985dea 100644
  	public void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
  		setCompoundDrawables(start, top, end, bottom);
  	}
-@@ -362,11 +726,6 @@ public class TextView extends View {
+@@ -360,12 +727,9 @@ public class TextView extends View {
+ 		return new BaseMovementMethod();
+ 	}
  
- 	public CharSequence getHint() { return "HINT"; }
+-	public CharSequence getHint() { return "HINT"; }
++	private CharSequence hint; // TODO: only EditText shows it
  
 -	public int getMinHeight() { return 0; }
 -	public int getMinWidth() { return 0; }
 -	public void setMinHeight(int minHeight) {}
 -	public void setMaxHeight(int maxHeight) {}
--
++	public CharSequence getHint() { return hint; }
+ 
  	public void setHorizontallyScrolling(boolean whether) {}
  	public boolean getHorizontallyScrolling() {
- 		return false;
-@@ -391,8 +750,6 @@ public class TextView extends View {
+@@ -391,37 +755,47 @@ public class TextView extends View {
  		return curTextColor;
  	}
  
@@ -18728,7 +19811,12 @@ index 37d6d95..5985dea 100644
  	public int getCompoundPaddingLeft() { return 0; }
  
  	public int getCompoundPaddingRight() { return 0; }
-@@ -401,27 +758,35 @@ public class TextView extends View {
+ 
++	public int getCompoundPaddingStart() { return getCompoundPaddingLeft(); }
++
++	public int getCompoundPaddingEnd() { return getCompoundPaddingRight(); }
++
+ 	public void setHint(int resId) {
  		setHint(getContext().getResources().getText(resId));
  	}
  
@@ -18752,19 +19840,20 @@ index 37d6d95..5985dea 100644
  	public boolean isTextSelectable() { return true; }
  
 -	public void setCompoundDrawablesWithIntrinsicBounds(int left, int top, int right, int bottom) {}
+-
+-	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
 +	public void setCompoundDrawablesWithIntrinsicBounds(int left, int top, int right, int bottom) {
 +		setCompoundDrawables(drawableOrNull(left), drawableOrNull(top), drawableOrNull(right), drawableOrNull(bottom));
 +	}
  
--	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
+-	public void setHint(CharSequence s) {}
 +	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {
 +		setCompoundDrawables(left, top, right, bottom);
 +	}
  
- 	public void setHint(CharSequence s) {}
- 
 -	public Drawable[] getCompoundDrawablesRelative() { return new Drawable[4]; }
--
++	public void setHint(CharSequence hint) { this.hint = hint; }
+ 
 -	public Drawable[] getCompoundDrawables() { return new Drawable[4]; }
 +	public Drawable[] getCompoundDrawablesRelative() { return getCompoundDrawables(); }
  
@@ -18773,7 +19862,7 @@ index 37d6d95..5985dea 100644
  
  	public int length() {
  		return getText().length();
-@@ -433,8 +798,6 @@ public class TextView extends View {
+@@ -433,8 +807,6 @@ public class TextView extends View {
  		return new SpannableStringBuilder(getText());
  	}
  
@@ -18782,7 +19871,7 @@ index 37d6d95..5985dea 100644
  	public void nullLayouts() {}
  
  	public void setLinkTextColor(int color) {}
-@@ -445,32 +808,8 @@ public class TextView extends View {
+@@ -445,32 +817,8 @@ public class TextView extends View {
  
  	public void setRawInputType(int type) {}
  
@@ -18815,7 +19904,7 @@ index 37d6d95..5985dea 100644
  	public boolean isAllCaps() { return false; }
  
  	public int getAutoSizeStepGranularity() {
-@@ -495,10 +834,6 @@ public class TextView extends View {
+@@ -495,10 +843,6 @@ public class TextView extends View {
  		include_padding = includePadding;
  	}
  
@@ -18826,7 +19915,7 @@ index 37d6d95..5985dea 100644
  	public TextDirectionHeuristic getTextDirectionHeuristic() {
  		return TextDirectionHeuristics.LTR;
  	}
-@@ -507,9 +842,10 @@ public class TextView extends View {
+@@ -507,9 +851,10 @@ public class TextView extends View {
  		return new Bundle();
  	}
  
@@ -18840,7 +19929,7 @@ index 37d6d95..5985dea 100644
  
  	public int getTotalPaddingLeft() { return 0; }
  
-@@ -519,7 +855,9 @@ public class TextView extends View {
+@@ -519,7 +864,9 @@ public class TextView extends View {
  
  	public int getTotalPaddingBottom() { return 0; }
  
@@ -18851,7 +19940,7 @@ index 37d6d95..5985dea 100644
  
  	public void setShadowLayer(float radius, float dx, float dy, int color) {}
  
-@@ -537,13 +875,9 @@ public class TextView extends View {
+@@ -537,13 +884,9 @@ public class TextView extends View {
  
  	public int getAutoLinkMask() { return 0; }
  
@@ -18987,7 +20076,7 @@ index b84b728..b702042 100644
 +	public int getDuration() { return duration; }
  }
 diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
-index a281dca..ad673fa 100644
+index a281dca..2408a45 100644
 --- a/src/api-impl/meson.build
 +++ b/src/api-impl/meson.build
 @@ -12,7 +12,9 @@ srcs = [
@@ -19038,7 +20127,16 @@ index a281dca..ad673fa 100644
  	'android/graphics/drawable/ShapeDrawable.java',
  	'android/graphics/drawable/StateListDrawable.java',
  	'android/graphics/drawable/TransitionDrawable.java',
-@@ -326,6 +335,7 @@ srcs = [
+@@ -318,6 +327,8 @@ srcs = [
+ 	'android/graphics/drawable/shapes/RectShape.java',
+ 	'android/graphics/drawable/shapes/RoundRectShape.java',
+ 	'android/graphics/drawable/shapes/Shape.java',
++	'android/graphics/fonts/Font.java',
++	'android/graphics/fonts/FontFamily.java',
+ 	'android/graphics/fonts/FontStyle.java',
+ 	'android/graphics/fonts/FontVariationAxis.java',
+ 	'android/hardware/Camera.java',
+@@ -326,6 +337,7 @@ srcs = [
  	'android/hardware/Sensor.java',
  	'android/hardware/SensorEvent.java',
  	'android/hardware/SensorEventListener.java',
@@ -19046,7 +20144,7 @@ index a281dca..ad673fa 100644
  	'android/hardware/SensorManager.java',
  	'android/hardware/camera2/CameraAccessException.java',
  	'android/hardware/camera2/CameraManager.java',
-@@ -367,6 +377,8 @@ srcs = [
+@@ -367,6 +379,8 @@ srcs = [
  	'android/media/MediaRecorder.java',
  	'android/media/MediaRouter.java',
  	'android/media/MediaScannerConnection.java',
@@ -19055,7 +20153,7 @@ index a281dca..ad673fa 100644
  	'android/media/Ringtone.java',
  	'android/media/RingtoneManager.java',
  	'android/media/SoundPool.java',
-@@ -456,6 +468,7 @@ srcs = [
+@@ -456,6 +470,7 @@ srcs = [
  	'android/os/ServiceManager.java',
  	'android/os/StatFs.java',
  	'android/os/StrictMode.java',
@@ -19063,7 +20161,7 @@ index a281dca..ad673fa 100644
  	'android/os/SystemClock.java',
  	'android/os/SystemProperties.java',
  	'android/os/Trace.java',
-@@ -613,6 +626,7 @@ srcs = [
+@@ -613,6 +628,7 @@ srcs = [
  	'android/util/PrefixPrinter.java',
  	'android/util/Printer.java',
  	'android/util/Property.java',
