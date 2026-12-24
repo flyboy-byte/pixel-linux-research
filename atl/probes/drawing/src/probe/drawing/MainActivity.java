@@ -16,7 +16,22 @@ public class MainActivity extends Activity {
 	@Override
 	protected void onCreate(Bundle state) {
 		super.onCreate(state);
-		setContentView(new Cells(this));
+		android.widget.FrameLayout all = new android.widget.FrameLayout(this);
+		all.addView(new Cells(this));
+		// two views at the bottom: 100% and 50%
+		Bitmap picture = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888);
+		new Canvas(picture).drawColor(BLUE);
+		for (int i = 0; i < 2; i++) {
+			android.widget.ImageView image = new android.widget.ImageView(this);
+			image.setImageBitmap(picture);
+			if (i == 1)
+				image.setImageAlpha(128);
+			android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(80, 80);
+			params.leftMargin = 10 + 130 * i;
+			params.topMargin = 700;
+			all.addView(image, params);
+		}
+		setContentView(all);
 		Paint p = new Paint();
 		p.setTextSize(20);
 		for (String s : new String[] {"iiiiiiiiii", "WWWWWWWWWW", "Hello world", "a b ", ""}) {
@@ -143,6 +158,21 @@ public class MainActivity extends Activity {
 			p = new Paint();
 			p.setTextSize(22);
 			c.drawText("Left", 0, 40, p);
+			cell("picture: full, 50%");
+			Bitmap picture = Bitmap.createBitmap(40, 80, Bitmap.Config.ARGB_8888);
+			new Canvas(picture).drawColor(RED);
+			c.drawBitmap(picture, 0, 0, null);
+			p = new Paint();
+			p.setAlpha(128);
+			c.drawBitmap(picture, 50, 0, p);
+			cell("drawable: 50%, 0%");
+			BitmapDrawable half = new BitmapDrawable(getResources(), picture);
+			half.setAlpha(128);
+			half.setBounds(0, 0, 40, 80);
+			half.draw(c);
+			half.setAlpha(0);
+			half.setBounds(50, 0, 90, 80);
+			half.draw(c);
 			c.restoreToCount(1);
 		}
 	}

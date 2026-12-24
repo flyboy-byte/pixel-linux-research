@@ -80,6 +80,19 @@ public class MainActivity extends Activity {
 		shown.setText("secret");
 		shown.setTransformationMethod(null);
 		check("hidden", secret.getTransformationMethod() instanceof PasswordTransformationMethod, true);
+		check("no error yet", String.valueOf(secret.getError()), "null");
+		secret.setError("Wrong password");
+		check("error", String.valueOf(secret.getError()), "Wrong password");
+		five.setError("Too long");
+		five.setError(null); // no mark may stay
+		Button button = new Button(this);
+		button.setText("Focus me");
+		button.setFocusable(true);
+		button.setFocusableInTouchMode(true);
+		button.setOnFocusChangeListener((v, on) -> System.out.println("HEARD button focus " + on));
+		all.addView(button);
+		button.postDelayed(() -> button.requestFocus(), 3000);
+		button.postDelayed(() -> secret.requestFocus(), 5000);
 		ScrollView scroll = new ScrollView(this);
 		scroll.addView(all);
 		setContentView(scroll);
