@@ -32,6 +32,166 @@ index c68eead..af35a60 100644
                                          ],
                                          link_args: [
                                          	'-rdynamic'
+diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
+index bc6b0a7..759d9c6 100644
+--- a/src/api-impl-jni/app/android_app_AlertDialog.c
++++ b/src/api-impl-jni/app/android_app_AlertDialog.c
+@@ -5,6 +5,9 @@
+ #include "../util.h"
+ #include "../generated_headers/android_app_AlertDialog.h"
+ 
++/* around the message, the list entries and the buttons */
++#define DIALOG_MARGIN 20
++
+ struct _ListEntry {
+ 	GObject parent;
+ 	const char *text;
+@@ -16,7 +19,14 @@ G_DEFINE_TYPE(ListEntry, list_entry, G_TYPE_OBJECT)
+ 
+ static void setup_listitem_cb(GtkListItemFactory *factory, GtkListItem *list_item)
+ {
+-	gtk_list_item_set_child(list_item, gtk_label_new(""));
++	GtkWidget *label = gtk_label_new("");
++	gtk_label_set_xalign(GTK_LABEL(label), 0.f);
++	gtk_label_set_wrap(GTK_LABEL(label), TRUE);
++	gtk_widget_set_margin_start(label, DIALOG_MARGIN);
++	gtk_widget_set_margin_end(label, DIALOG_MARGIN);
++	gtk_widget_set_margin_top(label, DIALOG_MARGIN / 2);
++	gtk_widget_set_margin_bottom(label, DIALOG_MARGIN / 2);
++	gtk_list_item_set_child(list_item, label);
+ }
+ 
+ static void bind_listitem_cb(GtkListItemFactory *factory, GtkListItem *list_item)
+@@ -43,9 +53,26 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+ 	GtkBox *content_area = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 1));
+ 
++	/* in the dialog itself: not every desktop shows the title of a window */
++	GtkWidget *title = gtk_label_new(NULL);
++	gtk_widget_add_css_class(title, "title-3");
++	gtk_label_set_wrap(GTK_LABEL(title), TRUE);
++	gtk_label_set_xalign(GTK_LABEL(title), 0.f);
++	gtk_widget_set_margin_start(title, DIALOG_MARGIN);
++	gtk_widget_set_margin_end(title, DIALOG_MARGIN);
++	gtk_widget_set_margin_top(title, DIALOG_MARGIN);
++	gtk_widget_set_visible(title, FALSE); // until there is one
++	gtk_box_append(content_area, title);
++	g_object_set_data_full(G_OBJECT(dialog), "title", g_object_ref(title), g_object_unref);
++
+ 	GtkLabel *label = GTK_LABEL(gtk_label_new(NULL));
+ 	gtk_label_set_wrap(label, TRUE);
+ 	gtk_label_set_max_width_chars(label, 50);
++	gtk_label_set_xalign(label, 0.f);
++	gtk_widget_set_margin_start(GTK_WIDGET(label), DIALOG_MARGIN);
++	gtk_widget_set_margin_end(GTK_WIDGET(label), DIALOG_MARGIN);
++	gtk_widget_set_margin_top(GTK_WIDGET(label), DIALOG_MARGIN);
++	gtk_widget_set_visible(GTK_WIDGET(label), FALSE); // until there is a message
+ 	gtk_box_append(content_area, GTK_WIDGET(label));
+ 	g_object_set_data_full(G_OBJECT(dialog), "label", g_object_ref(label), g_object_unref);
+ 
+@@ -58,19 +85,37 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+ 	gtk_box_append(content_area, GTK_WIDGET(list));
+ 	g_object_set_data_full(G_OBJECT(dialog), "list", g_object_ref(list), g_object_unref);
+ 
+-	gtk_box_append(content_area, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_positive_ptr))));
+-	gtk_box_append(content_area, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_negative_ptr))));
+-	gtk_box_append(content_area, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_neutral_ptr))));
++	/* like Android: in a row on the right, the positive button last */
++	GtkBox *button_bar = GTK_BOX(gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8));
++	gtk_widget_set_halign(GTK_WIDGET(button_bar), GTK_ALIGN_END);
++	gtk_widget_set_margin_start(GTK_WIDGET(button_bar), DIALOG_MARGIN);
++	gtk_widget_set_margin_end(GTK_WIDGET(button_bar), DIALOG_MARGIN);
++	gtk_widget_set_margin_top(GTK_WIDGET(button_bar), DIALOG_MARGIN / 2);
++	gtk_widget_set_margin_bottom(GTK_WIDGET(button_bar), DIALOG_MARGIN / 2);
++	gtk_box_append(button_bar, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_neutral_ptr))));
++	gtk_box_append(button_bar, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_negative_ptr))));
++	gtk_box_append(button_bar, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_positive_ptr))));
++	gtk_box_append(content_area, GTK_WIDGET(button_bar));
+ 
+ 	gtk_window_set_child(dialog, GTK_WIDGET(content_area));
+ }
+ 
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetTitleText(JNIEnv *env, jobject this, jlong ptr, jstring title)
++{
++	GtkLabel *label = g_object_get_data(G_OBJECT(_PTR(ptr)), "title");
++	const char *text = (*env)->GetStringUTFChars(env, title, NULL);
++	gtk_label_set_text(label, text);
++	gtk_widget_set_visible(GTK_WIDGET(label), *text != '\0');
++	(*env)->ReleaseStringUTFChars(env, title, text);
++}
++
+ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetMessage(JNIEnv *env, jobject this, jlong ptr, jstring message)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+ 	GtkLabel *label = g_object_get_data(G_OBJECT(dialog), "label");
+ 	const char *nativeMessage = message ? (*env)->GetStringUTFChars(env, message, NULL) : NULL;
+-	gtk_label_set_text(label, nativeMessage);
++	gtk_label_set_text(label, nativeMessage ?: "");
++	gtk_widget_set_visible(GTK_WIDGET(label), nativeMessage != NULL);
+ 	if (message)
+ 		(*env)->ReleaseStringUTFChars(env, message, nativeMessage);
+ }
+diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
+index 3eb505c..237e119 100644
+--- a/src/api-impl-jni/app/android_app_Dialog.c
++++ b/src/api-impl-jni/app/android_app_Dialog.c
+@@ -77,23 +77,54 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetContentView(JNIEnv *env,
+ 	gtk_window_set_child(dialog, gtk_widget_get_parent(widget));
+ }
+ 
++/* Wayland ignores a window's parent when that has not drawn anything yet. An app may show a dialog before its own
++ * window is that far; the compositor would then not know that they belong together, and a tiling one would put them
++ * side by side. So such a dialog waits for the first frame of the main window. */
++static bool main_window_has_drawn(void)
++{
++	return gtk_widget_get_mapped(GTK_WIDGET(window)) && gdk_frame_clock_get_frame_counter(gtk_widget_get_frame_clock(GTK_WIDGET(window))) > 0;
++}
++
++static void cancel_pending_show(GtkWindow *dialog)
++{
++	guint tick = GPOINTER_TO_UINT(g_object_steal_data(G_OBJECT(dialog), "pending-show"));
++	if (tick)
++		gtk_widget_remove_tick_callback(GTK_WIDGET(window), tick);
++}
++
++static gboolean show_when_drawn(GtkWidget *main_window, GdkFrameClock *clock, gpointer dialog)
++{
++	if (!main_window_has_drawn())
++		return G_SOURCE_CONTINUE;
++	g_object_steal_data(G_OBJECT(dialog), "pending-show");
++	gtk_window_present(GTK_WINDOW(dialog));
++	return G_SOURCE_REMOVE;
++}
++
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeShow(JNIEnv *env, jobject this, jlong ptr)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+-	gtk_window_present(dialog);
++	cancel_pending_show(dialog);
++	if (main_window_has_drawn()) {
++		gtk_window_present(dialog);
++	} else {
++		guint tick = gtk_widget_add_tick_callback(GTK_WIDGET(window), show_when_drawn, g_object_ref(dialog), g_object_unref);
++		g_object_set_data(G_OBJECT(dialog), "pending-show", GUINT_TO_POINTER(tick));
++	}
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeClose(JNIEnv *env, jobject this, jlong ptr)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+ 	remove_touch_outside(dialog);
++	cancel_pending_show(dialog);
+ 	gtk_window_close(dialog);
+ }
+ 
+ JNIEXPORT jboolean JNICALL Java_android_app_Dialog_nativeIsShowing(JNIEnv *env, jobject this, jlong ptr)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+-	return gtk_widget_is_visible(GTK_WIDGET(dialog));
++	return gtk_widget_is_visible(GTK_WIDGET(dialog)) || g_object_get_data(G_OBJECT(dialog), "pending-show");
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetCanceledOnTouchOutside(JNIEnv *env, jobject this, jlong ptr, jboolean cancel)
 diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
 index 78d094f..d8946d6 100644
 --- a/src/api-impl-jni/audio/android_media_AudioTrack.c
@@ -61,6 +221,25 @@ index 78d094f..d8946d6 100644
  
  	snd_pcm_hw_params_alloca(&params);
  	helper_hw_params_init(pcm_handle, params, sampleRateInHz, channelConfig, SND_PCM_FORMAT_S16_LE, &num_channels); // FIXME: a switch?
+diff --git a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
+index 3f1f70f..5aa53eb 100644
+--- a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
++++ b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
+@@ -15,6 +15,14 @@ extern "C" {
+ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct
+   (JNIEnv *, jobject, jlong, jlong, jlong, jlong);
+ 
++/*
++ * Class:     android_app_AlertDialog
++ * Method:    nativeSetTitleText
++ * Signature: (JLjava/lang/String;)V
++ */
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetTitleText
++  (JNIEnv *, jobject, jlong, jstring);
++
+ /*
+  * Class:     android_app_AlertDialog
+  * Method:    nativeSetMessage
 diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
 index 68f2d0e..0c182e6 100644
 --- a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
@@ -1302,6 +1481,18 @@ index 11b6564..184a60d 100644
  	if (surface_view_widget->texture)
  		g_object_unref(surface_view_widget->texture);
  	surface_view_widget->texture = texture;
+diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
+index 07c7605..ee4bd32 100644
+--- a/src/api-impl-jni/widgets/android_widget_Button.c
++++ b/src/api-impl-jni/widgets/android_widget_Button.c
+@@ -22,6 +22,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_Button_native_1constructor(JNIEnv *e
+ 	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+ 	GtkWidget *button = gtk_button_new();
+ 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
++	gtk_widget_set_halign(box, GTK_ALIGN_CENTER); // the text of a wide button is in its middle
+ 	gtk_button_set_child(GTK_BUTTON(button), box);
+ 	gtk_box_append(GTK_BOX(box), gtk_label_new(text));
+ 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), button);
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
 index e59b652..4b9b8ae 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
@@ -1842,6 +2033,55 @@ index 4fe0d85..0881c3c 100644
 +	public static boolean isRunningInTestHarness() { return false; }
 +	public static boolean isRunningInUserTestHarness() { return false; }
  }
+diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
+index 83dedb6..d211390 100644
+--- a/src/api-impl/android/app/AlertDialog.java
++++ b/src/api-impl/android/app/AlertDialog.java
+@@ -12,6 +12,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 	private View view;
+ 
+ 	private native void nativeConstruct(long ptr, long button_positive, long button_negative, long button_neutral);
++	private native void nativeSetTitleText(long ptr, String title);
+ 	private native void nativeSetMessage(long ptr, String message);
+ 	private native void nativeSetItems(long ptr, String[] items, DialogInterface.OnClickListener listener);
+ 	private native void nativeSetView(long ptr, long widget);
+@@ -28,9 +29,23 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 		buttons[0].setVisibility(View.GONE);
+ 		buttons[1].setVisibility(View.GONE);
+ 		buttons[2].setVisibility(View.GONE);
++		float density = context.getResources().getDisplayMetrics().density;
++		for (Button button : buttons) // big enough for a finger
++			button.setPadding((int)(16 * density), (int)(10 * density), (int)(16 * density), (int)(10 * density));
+ 		nativeConstruct(nativePtr, buttons[0].widget, buttons[1].widget, buttons[2].widget);
+ 	}
+ 
++	@Override
++	public void setTitle(CharSequence title) {
++		super.setTitle(title);
++		nativeSetTitleText(nativePtr, title != null ? title.toString() : "");
++	}
++
++	@Override
++	public void setTitle(int titleId) {
++		setTitle(getContext().getText(titleId));
++	}
++
+ 	public void setMessage(CharSequence message) {
+ 		System.out.println("AlertDialog setMessage called with: '" + message + "'");
+ 		nativeSetMessage(nativePtr, message != null ? String.valueOf(message) : null);
+diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
+index 507b9c0..e41a562 100644
+--- a/src/api-impl/android/app/Dialog.java
++++ b/src/api-impl/android/app/Dialog.java
+@@ -69,7 +69,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 	}
+ 
+ 	public void setTitle(CharSequence title) {
+-		nativeSetTitle(nativePtr, String.valueOf(title));
++		nativeSetTitle(nativePtr, title != null ? title.toString() : "");
+ 	}
+ 
+ 	public void setTitle(int titleId) {
 diff --git a/src/api-impl/android/app/Fragment.java b/src/api-impl/android/app/Fragment.java
 index 05b1e0b..d56f5f6 100644
 --- a/src/api-impl/android/app/Fragment.java

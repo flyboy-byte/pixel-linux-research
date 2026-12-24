@@ -122,7 +122,7 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - **Correction:** the three YouTube checks in that run were *not* in Android 10 mode. They set their own options, which replaced the new default. The other eight were. `atl/baseline.sh` now passes `--sdk-int=29` to YouTube too.
 - The on-screen version (`atl-open`) uses that build. NewPipe opens in its own window with its live list and real thumbnails, which were missing before.
 
-### Nine drawing faults fixed (2026-12-24, x86_64 laptop only so far)
+### Eleven drawing faults fixed (2026-12-24, x86_64 laptop only so far)
 YouTube's video page had no title, no button labels, cut-off icons and a cut-off like counter. Each had its own cause in ATL, and none is special to YouTube:
 
 | What was seen | Cause | Fix |
@@ -134,6 +134,8 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | The thumbs-up icon (a Lottie animation) shows only a corner | `PathMeasure` was empty, so everything that moves along a path sat at 0,0 | measure with GSK, contour by contour |
 | DragTree's buttons show boxes with numbers instead of icons, and its bold text is thin | `Typeface` answered every request for a font file with the default font | load the file with fontconfig and give its family to `Paint` (plain `TextView`s still ignore it) |
 | YouTube's search text and filter buttons sit at the top of their boxes; DragTree's STAGE label is not centred | `TextView` ignored gravity and text alignment | pass both to the label |
+| A dialog shown at start opens beside the app and takes part of its width | Wayland ignores a window's parent until that has drawn something; the dialog was sent first | such a dialog waits for the app's first frame |
+| Dialogs have no margins, list-like buttons and no title on desktops without title bars | ATL's `AlertDialog` was bare | margins, the title inside, a button row at the right |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
@@ -149,7 +151,7 @@ The cause is in ART's copy of wolfssljni (`external/wolfssljni`), read in the so
 
 The fix (`atl/patches/art-wolfssl-sessions.patch`, built by `atl/rebuild-wolfssl.sh`): copy a session when saving and again when resuming, give each connection its own object, lock the getters. wolfSSL's own project also copies sessions now; ATL carries an older version. Not on the phone yet, not sent to ATL.
 
-Left: the download arrows in the search list are a placeholder picture, and NewPipe's start-up notice opens beside the app. ATL's newest source (`2db8158`) still has the matrix, drawing order, label size and path faults.
+Left: the download arrows in the search list are a placeholder picture; ATL's newest source (`2db8158`) still has the matrix, drawing order, label size and path faults.
 
 **On the phone (2026-12-24, all but the font files):** 10 of 11 in one run with two apps at a time; YouTube's video had not opened, and passed when run alone (moving picture, sound). NewPipe and DragTree, opened on the phone's own screen, draw at the right size with NewPipe's icons right.
 
