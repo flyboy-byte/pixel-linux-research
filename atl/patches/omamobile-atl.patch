@@ -17993,6 +17993,73 @@ index 900d912..c6a8800 100644
 +void ATrace_beginSection(const char *section_name) {}
 +void ATrace_endSection(void) {}
 +void ATrace_setCounter(const char *counter_name, int64_t counter_value) {}
+diff --git a/src/main-executable/back_button.c b/src/main-executable/back_button.c
+index 2e69f0e..ddcde9c 100644
+--- a/src/main-executable/back_button.c
++++ b/src/main-executable/back_button.c
+@@ -18,3 +18,53 @@ void back_button_set_sensitive(bool sensitive)
+ {
+ 	gtk_widget_set_sensitive(GTK_WIDGET(back_button), sensitive);
+ }
++
++/* Going back without a title bar, as on Android: swipe in from the left or right edge, or press the Back key. */
++#define BACK_EDGE  24 // how close to the edge the swipe has to start
++#define BACK_SWIPE 48 // how far in it has to go
++
++static void on_swipe_begin(GtkGestureDrag *gesture, double x, double y, GtkWidget *window)
++{
++	if (x > BACK_EDGE && x < gtk_widget_get_width(window) - BACK_EDGE)
++		gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_DENIED);
++}
++
++static void on_swipe_update(GtkGestureDrag *gesture, double dx, double dy, GtkWidget *window)
++{
++	double x, y;
++
++	gtk_gesture_drag_get_start_point(gesture, &x, &y);
++	if (x > BACK_EDGE)
++		dx = -dx;
++	if (ABS(dy) > BACK_SWIPE && ABS(dy) > dx) { // a scroll that happens to start at the edge
++		gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_DENIED);
++	} else if (dx > BACK_SWIPE) {
++		// claimed, so that nothing under the finger gets a click, then ended, so that it goes back only once
++		gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++		gtk_event_controller_reset(GTK_EVENT_CONTROLLER(gesture));
++		current_activity_back_pressed();
++	}
++}
++
++static gboolean on_back_key(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, gpointer data)
++{
++	if (keyval != GDK_KEY_Back)
++		return FALSE;
++	current_activity_back_pressed();
++	return TRUE;
++}
++
++void back_gestures_add(GtkWidget *window)
++{
++	GtkGesture *swipe = gtk_gesture_drag_new();
++	// a mouse has the title bar's button; tests can only make mouse events
++	gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(swipe), !getenv("ATL_DEBUG_MOUSE_BACK_SWIPE"));
++	gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(swipe), GTK_PHASE_CAPTURE);
++	g_signal_connect(swipe, "drag-begin", G_CALLBACK(on_swipe_begin), window);
++	g_signal_connect(swipe, "drag-update", G_CALLBACK(on_swipe_update), window);
++	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(swipe));
++
++	GtkEventController *key = gtk_event_controller_key_new();
++	g_signal_connect(key, "key-pressed", G_CALLBACK(on_back_key), NULL);
++	gtk_widget_add_controller(window, key);
++}
+diff --git a/src/main-executable/back_button.h b/src/main-executable/back_button.h
+index 59d75f1..41fb244 100644
+--- a/src/main-executable/back_button.h
++++ b/src/main-executable/back_button.h
+@@ -2,3 +2,4 @@
+ 
+ GtkWidget *back_button_new();
+ void back_button_set_sensitive(bool sensitive);
++void back_gestures_add(GtkWidget *window);
 diff --git a/src/main-executable/css/default-stylesheet.css b/src/main-executable/css/default-stylesheet.css
 index c1a5d29..718ecc1 100644
 --- a/src/main-executable/css/default-stylesheet.css
@@ -18079,7 +18146,7 @@ index c1a5d29..718ecc1 100644
 +	color: inherit;
 +}
 diff --git a/src/main-executable/main.c b/src/main-executable/main.c
-index f88cbd5..c4fc9c7 100644
+index f88cbd5..8a040fa 100644
 --- a/src/main-executable/main.c
 +++ b/src/main-executable/main.c
 @@ -473,7 +473,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
@@ -18094,3 +18161,11 @@ index f88cbd5..c4fc9c7 100644
  
  	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
  	gboolean decorated;
+@@ -684,6 +687,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 
+ 	gtk_header_bar_pack_start(GTK_HEADER_BAR(header_bar), back_button);
+ 	gtk_window_set_titlebar(GTK_WINDOW(window), header_bar);
++	back_gestures_add(window);
+ 	GtkDropTarget *drop_target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
+ 	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
+ 	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));

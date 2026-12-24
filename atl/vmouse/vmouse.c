@@ -1,4 +1,4 @@
-// A virtual mouse that stays connected. Reads "x y" lines, clicks there. Screen size: argv[1] argv[2].
+// A virtual mouse that stays connected. Reads "x y" lines, clicks there; "x y x2 y2" drags. Screen size: argv[1] argv[2].
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,7 +26,10 @@ int main(int argc, char **argv)
 	if (!mgr) return 2;
 	struct zwlr_virtual_pointer_v1 *p = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(mgr, seat);
 	wl_display_roundtrip(dpy);
-	while (scanf("%d %d", &x, &y) == 2) {
+	char line[100];
+	while (fgets(line, sizeof line, stdin)) {
+		int x2, y2, n = sscanf(line, "%d %d %d %d", &x, &y, &x2, &y2);
+		if (n < 2) continue;
 		for (int i = 0; i < 2; i++) { // two moves, so that the window under the pointer has been entered
 			zwlr_virtual_pointer_v1_motion_absolute(p, now(), x + i, y, w, h);
 			zwlr_virtual_pointer_v1_frame(p); wl_display_roundtrip(dpy); usleep(80000);
@@ -34,6 +37,10 @@ int main(int argc, char **argv)
 		for (int down = 1; down >= 0; down--) {
 			zwlr_virtual_pointer_v1_button(p, now(), 0x110, down);
 			zwlr_virtual_pointer_v1_frame(p); wl_display_roundtrip(dpy); usleep(80000);
+			for (int i = 1; down && n == 4 && i <= 15; i++) {
+				zwlr_virtual_pointer_v1_motion_absolute(p, now(), x + (x2 - x) * i / 15, y + (y2 - y) * i / 15, w, h);
+				zwlr_virtual_pointer_v1_frame(p); wl_display_roundtrip(dpy); usleep(16000);
+			}
 		}
 	}
 	return 0;

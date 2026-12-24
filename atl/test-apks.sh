@@ -2,6 +2,7 @@
 # Runs APKs under ATL on an off-screen display and records the outcome. Usage: test-apks.sh OUTDIR file.apk...
 #   env: NET=bridge for internet (default none), SECS=20 before the screenshot, JOBS=3 at a time, IMAGE=atl-test
 #        TAPS="x,y,wait t:some_text,,wait k:Return,,wait" clicks, types or presses a key after the first screenshot,
+#        m:x:y:x2:y2,,wait drags with the mouse,
 #        with a picture after each (screen is 540x1100). v:some_text,MAX,wait waits up to MAX s for exactly that text,
 #        then clicks it (seen texts: OUTDIR/*/labels; d:,,2 logs the whole view tree; ATL counts the 20 px window shadow in positions, so that is taken off). s:BYTES,,MAX waits until the picture is that big: a drawn screen
 #        KEEP_DATA=1 keeps the app's data folder
@@ -17,8 +18,8 @@ one() {
   # GMS=microg.apk: install it as Play Services for this run
   [[ -n ${GMS:-} ]] && { mkdir -p "$d/data/_installed_apks_"; cp "$GMS" "$d/data/_installed_apks_/com.google.android.gms.apk"; mkdir -p "$d/data/com.google.android.gms_/lib"; unzip -qoj "$GMS" "lib/$ABI/*" -d "$d/data/com.google.android.gms_/lib"; chmod -R a+rwX "$d/data"; }
   docker run --rm --init --network ${NET:-none} --memory 2g $CPULIMIT --device /dev/dri --group-add "$RGID" \
-    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS---sdk-int=29}" -e N="$n" \
-    -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
+    -e XDG_RUNTIME_DIR=/home/b/run -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DISABLE_WINDOW_DECORATIONS -e ATL_DEBUG_MOUSE_BACK_SWIPE -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS---sdk-int=29}" -e N="$n" \
+    -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" ${FONTS:+-v "$FONTS:/home/b/.local/share/fonts:ro"} -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
     bash -c 'mkdir -p -m 700 $XDG_RUNTIME_DIR; echo "output HEADLESS-1 resolution ${SCREEN:-540x1100}
 default_border none" > /tmp/c
       sway -c /tmp/c >/out/sway.log 2>&1 & sleep 2
@@ -33,7 +34,7 @@ default_border none" > /tmp/c
       for ((i=0;i<SECS;i++)); do kill -0 $p 2>/dev/null || break; grep -aqE "JNI DETECTED ERROR|Runtime aborting|ABORTING" /out/log && { sleep 2; kill -9 $p; break; }; sleep 1; done
       if kill -0 $p 2>/dev/null; then grim /out/shot.png; echo up >/out/state
         k=0; for t in $TAPS; do IFS=, read -r x y w <<<"$t"; k=$((k+1)); case $x in v:*) x=${x#v:}; x=${x//_/ }; hit=; for ((j=0;j<${y:-25}*2;j++)); do hit=$(awk -v t="$x" "{l=\$0; sub(/^[^ ]+ [^ ]+ /,\"\",l); if (l==t) {print \$1-20, \$2-20; exit}}" /out/labels 2>/dev/null); [ -n "$hit" ] && break; sleep 0.5; done
-          [ -n "$hit" ] || { grim /out/tap$k.png; echo "text \"$x\" never appeared" >/out/state; break; }; sleep 0.5; echo "$hit" >&3;; s:*) for ((j=0;j<${w:-20}*2;j++)); do grim /out/tap$k.png; [ $(stat -c %s /out/tap$k.png) -ge ${x#s:} ] && break; sleep 0.5; done; w=1;; d:*) touch /out/labels.dump;; t:*) x=${x#t:}; wtype -s 300 -d 60 "${x//_/ }";; k:*) wtype -s 300 -k "${x#k:}";; *) echo "$x $y" >&3;; esac; sleep ${w:-2}; grim /out/tap$k.png; kill -0 $p 2>/dev/null || { echo "stopped after tap $k" >/out/state; break; }; done; else wait $p; echo "exit $? at ${i}s" >/out/state; fi
+          [ -n "$hit" ] || { grim /out/tap$k.png; echo "text \"$x\" never appeared" >/out/state; break; }; sleep 0.5; echo "$hit" >&3;; s:*) for ((j=0;j<${w:-20}*2;j++)); do grim /out/tap$k.png; [ $(stat -c %s /out/tap$k.png) -ge ${x#s:} ] && break; sleep 0.5; done; w=1;; d:*) touch /out/labels.dump;; m:*) x=${x#m:}; echo "${x//:/ }" >&3;; t:*) x=${x#t:}; wtype -s 300 -d 60 "${x//_/ }";; k:*) wtype -s 300 -k "${x#k:}";; *) echo "$x $y" >&3;; esac; sleep ${w:-2}; grim /out/tap$k.png; kill -0 $p 2>/dev/null || { echo "stopped after tap $k" >/out/state; break; }; done; else wait $p; echo "exit $? at ${i}s" >/out/state; fi
       # a crashed app can hang instead of exiting
       grep -aqE "JNI DETECTED ERROR|Runtime aborting|Fatal signal" /out/log && echo "crashed ($(cat /out/state))" >/out/state' >/dev/null 2>&1
   [[ -n ${KEEP_DATA:-} ]] || rm -rf "$d/data" # 240 MB a run with microG

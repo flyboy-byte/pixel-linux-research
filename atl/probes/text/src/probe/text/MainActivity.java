@@ -32,7 +32,9 @@ public class MainActivity extends Activity {
 		list = new LinearLayout(this);
 		list.setOrientation(LinearLayout.VERTICAL);
 		list.setBackgroundColor(Color.WHITE);
+		paints();
 		line("plain");
+		line("scripts: \u0e44\u0e17\u0e22 \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u05e2\u05d1\u05e8\u05d9\u05ea \u0939\u093f\u0928\u094d\u0926\u0940 \u65e5\u672c\u8a9e \ud55c\uad6d\uc5b4");
 		line("DEFAULT_BOLD").setTypeface(Typeface.DEFAULT_BOLD);
 		line("bold italic").setTypeface(null, Typeface.BOLD_ITALIC);
 		line("monospace iiWW").setTypeface(Typeface.MONOSPACE);
@@ -115,5 +117,21 @@ public class MainActivity extends Activity {
 		}
 		list.addView(icons);
 		setContentView(list);
+	}
+
+	static long rss() throws Exception {
+		try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/statm"))) { return Long.parseLong(r.readLine().split(" ")[1]) / 256; }
+	}
+	// paints that Java has dropped must be freed: prints the growth of the process after each of 4 rounds of 200000
+	static void paints() {
+		new Thread(() -> { try {
+			long start = rss();
+			for (int round = 1; round <= 4; round++) {
+				for (int i = 0; i < 200000; i++) new android.graphics.Paint().setTextSize(i % 50);
+				System.gc(); System.runFinalization(); Thread.sleep(4000);
+				System.out.println("HEARD paints round " + round + ": +" + (rss() - start) + " MB");
+			}
+			System.out.println("HEARD broken picture: " + android.graphics.BitmapFactory.decodeStream(new java.io.ByteArrayInputStream(new byte[]{1, 2, 3, 4})));
+		} catch (Exception e) { System.out.println("HEARD " + e); } }).start();
 	}
 }

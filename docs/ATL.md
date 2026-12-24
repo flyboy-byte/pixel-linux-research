@@ -37,7 +37,7 @@ DragTree in an ordinary window on Omamobile's desktop, opened as the normal user
 
 | Works | Not yet |
 |---|---|
-| Full-width window; opens in about 2 s, 22 s the first time | Title bar takes 46 px of a small screen, so the STAGE button needs a swipe |
+| Full-width window; opens in about 2 s, 22 s the first time | ~~Title bar takes 46 px of a small screen, so the STAGE button needs a swipe~~ no title bar any more (2026-12-24, laptop only so far) |
 | Touch and swipe, sent by a virtual touchscreen (`atl/phone/finger.py`): STAGE, countdown, green light | a person's finger, a real launch with the motion sensor |
 | Two-player button opens its page | sound, the on-screen keyboard, sleep and wake, NewPipe and YouTube on this screen |
 
@@ -194,6 +194,8 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | `onCreate()` of a dialog runs each time it is shown | called from `show()` | once |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
+| The title bar takes 46 px on a phone, and holds the only Back button | ATL has a switch to hide the bar, but then nothing goes back | swipe in from the left or right edge, or press the Back key; `atl-open` hides the bar (`ATL_NO_BAR=0` keeps it). Checked with a dialog: each goes back once, a swipe in the middle does nothing. By a mouse; a finger still to try |
+| Boxes instead of Thai, Hindi, Japanese, Korean | the sandbox has only DejaVu and emoji | `atl-open` shows it the system's own fonts, read-only; `FONTS=/usr/share/fonts` does the same for the laptop tests. All six scripts of `atl/probes/text` draw |
 
 Result: **11 of 11 on the laptop, all in Android 10 mode**, one run, pictures looked at. The font and the digits hid each other: with the font fixed, DragTree's "5.000s" was cut until digits were measured properly, and the checks did not notice. Look at the pictures, not only at PASS.
 ### NewPipe quit at start 1 time in 6: secure connections (fixed 2026-12-24)
