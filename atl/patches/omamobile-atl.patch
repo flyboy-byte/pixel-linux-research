@@ -807,6 +807,52 @@ index e7c6aac..c07db50 100644
 +	(*env)->ReleaseStringUTFChars(env, path_jstr, path);
 +	return ((jlong)width << 32) | (uint32_t)height;
  }
+diff --git a/src/api-impl-jni/content/android_content_Context.c b/src/api-impl-jni/content/android_content_Context.c
+index 8fa402c..a601413 100644
+--- a/src/api-impl-jni/content/android_content_Context.c
++++ b/src/api-impl-jni/content/android_content_Context.c
+@@ -29,6 +29,14 @@ static void monitor_changed_cb(GdkSurface *surface, GdkMonitor *monitor, jobject
+ 
+ 	_SET_INT_FIELD(configuration, "screenWidthDp", geometry.width);
+ 	_SET_INT_FIELD(configuration, "screenHeightDp", geometry.height);
++	// by the window, as in Android's split screen: a phone-shaped window on a wide screen is portrait
++	int width = _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_width");
++	int height = _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_height");
++	if (width <= 0 || height <= 0) {
++		width = geometry.width;
++		height = geometry.height;
++	}
++	_SET_INT_FIELD(configuration, "orientation", width > height ? /*ORIENTATION_LANDSCAPE*/ 2 : /*ORIENTATION_PORTRAIT*/ 1);
+ 	if (geometry.width >= 800 && geometry.height >= 800)
+ 		_SET_INT_FIELD(configuration, "screenLayout", /*SCREENLAYOUT_SIZE_LARGE*/ 0x03);
+ 	else
+diff --git a/src/api-impl-jni/defines.h b/src/api-impl-jni/defines.h
+index 4abfa32..d011cf5 100644
+--- a/src/api-impl-jni/defines.h
++++ b/src/api-impl-jni/defines.h
+@@ -39,6 +39,7 @@
+ #define _GET_BOOL_FIELD(object, field)                    ((*env)->GetBooleanField(env, object, _FIELD_ID(_CLASS(object), field, "Z")))
+ #define _GET_FLOAT_FIELD(object, field)                   ((*env)->GetFloatField(env, object, _FIELD_ID(_CLASS(object), field, "F")))
+ #define _SET_FLOAT_FIELD(object, field, value)            ((*env)->SetFloatField(env, object, _FIELD_ID(_CLASS(object), field, "F"), value))
++#define _GET_STATIC_INT_FIELD(class, field) ((*env)->GetStaticIntField(env, class, _STATIC_FIELD_ID(class, field, "I")))
+ #define _SET_STATIC_INT_FIELD(class, field, value)        ((*env)->SetStaticIntField(env, class, _STATIC_FIELD_ID(class, field, "I"), value))
+ #define _SET_STATIC_BOOL_FIELD(class, field, value)       ((*env)->SetStaticBooleanField(env, class, _STATIC_FIELD_ID(class, field, "Z"), value))
+ #define _SET_STATIC_OBJ_FIELD(class, field, type, value)  ((*env)->SetStaticObjectField(env, class, _STATIC_FIELD_ID(class, field, type), value))
+diff --git a/src/api-impl-jni/generated_headers/android_app_Activity.h b/src/api-impl-jni/generated_headers/android_app_Activity.h
+index 6c87454..0bb01f8 100644
+--- a/src/api-impl-jni/generated_headers/android_app_Activity.h
++++ b/src/api-impl-jni/generated_headers/android_app_Activity.h
+@@ -7,6 +7,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_app_Activity_BIND_AUTO_CREATE
++#define android_app_Activity_BIND_AUTO_CREATE 1L
++#undef android_app_Activity_MODE_APPEND
++#define android_app_Activity_MODE_APPEND 32768L
+ #undef android_app_Activity_MODE_PRIVATE
+ #define android_app_Activity_MODE_PRIVATE 0L
+ #undef android_app_Activity_CONTEXT_INCLUDE_CODE
 diff --git a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
 index 3f1f70f..1073941 100644
 --- a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
@@ -883,6 +929,21 @@ index 0307627..1cef413 100644
  /*
   * Class:     android_app_Dialog
   * Method:    nativeClose
+diff --git a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h b/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
+index 9844e48..0091889 100644
+--- a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
++++ b/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
+@@ -7,6 +7,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_app_NativeActivity_BIND_AUTO_CREATE
++#define android_app_NativeActivity_BIND_AUTO_CREATE 1L
++#undef android_app_NativeActivity_MODE_APPEND
++#define android_app_NativeActivity_MODE_APPEND 32768L
+ #undef android_app_NativeActivity_MODE_PRIVATE
+ #define android_app_NativeActivity_MODE_PRIVATE 0L
+ #undef android_app_NativeActivity_CONTEXT_INCLUDE_CODE
 diff --git a/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h b/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
 index a195058..f5b8673 100644
 --- a/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
@@ -1005,6 +1066,21 @@ index 003ca9f..00defe1 100644
  /*
   * Class:     android_atl_GskCanvas
   * Method:    native_pop
+diff --git a/src/api-impl-jni/generated_headers/android_content_Context.h b/src/api-impl-jni/generated_headers/android_content_Context.h
+index ef20117..ed2c3b9 100644
+--- a/src/api-impl-jni/generated_headers/android_content_Context.h
++++ b/src/api-impl-jni/generated_headers/android_content_Context.h
+@@ -7,6 +7,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_content_Context_BIND_AUTO_CREATE
++#define android_content_Context_BIND_AUTO_CREATE 1L
++#undef android_content_Context_MODE_APPEND
++#define android_content_Context_MODE_APPEND 32768L
+ #undef android_content_Context_MODE_PRIVATE
+ #define android_content_Context_MODE_PRIVATE 0L
+ #undef android_content_Context_CONTEXT_INCLUDE_CODE
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 index 5c4623b..03177a0 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
@@ -1469,7 +1545,7 @@ index 44bbb9a..67da54c 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
-index b36097f..2a41433 100644
+index b36097f..de15fd6 100644
 --- a/src/api-impl-jni/generated_headers/android_view_View.h
 +++ b/src/api-impl-jni/generated_headers/android_view_View.h
 @@ -365,6 +365,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1gtkEventPropagation
@@ -1502,7 +1578,7 @@ index b36097f..2a41433 100644
  /*
   * Class:     android_view_View
   * Method:    nativeIsAttachedToWindow
-@@ -461,6 +477,30 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getMatrix
+@@ -461,6 +477,38 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getMatrix
  JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow
    (JNIEnv *, jobject, jlong);
  
@@ -1524,6 +1600,14 @@ index b36097f..2a41433 100644
 +
 +/*
 + * Class:     android_view_View
++ * Method:    native_setUnclipped
++ * Signature: (JZ)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_native_1setUnclipped
++  (JNIEnv *, jobject, jlong, jboolean);
++
++/*
++ * Class:     android_view_View
 + * Method:    native_setForeground
 + * Signature: (JJ)V
 + */
@@ -1533,7 +1617,7 @@ index b36097f..2a41433 100644
  /*
   * Class:     android_view_View
   * Method:    native_keep_screen_on
-@@ -472,10 +512,10 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1keep_1screen_1on
+@@ -472,10 +520,10 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1keep_1screen_1on
  /*
   * Class:     android_view_View
   * Method:    native_getGlobalVisibleRect
@@ -1546,7 +1630,7 @@ index b36097f..2a41433 100644
  
  /*
   * Class:     android_view_View
-@@ -485,6 +525,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect
+@@ -485,6 +533,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect
  JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame
    (JNIEnv *, jobject, jobject);
  
@@ -5145,7 +5229,7 @@ index 9774694..0111669 100644
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
 diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
-index 9275010..b7035f6 100644
+index 9275010..486556e 100644
 --- a/src/api-impl-jni/views/android_view_View.c
 +++ b/src/api-impl-jni/views/android_view_View.c
 @@ -12,6 +12,8 @@
@@ -5157,7 +5241,32 @@ index 9275010..b7035f6 100644
  #define JAVA_ENUM_CLASS android_view_MotionEvent
  enum {
  	JAVA_ENUM(ACTION_DOWN),
-@@ -174,7 +176,8 @@ static void transform_coords_to_widget_relative(GtkWidget *widget, double *x, do
+@@ -78,6 +80,8 @@ static void java_widget_class_init(JavaWidgetClass *class)
+ }
+ G_DEFINE_TYPE(JavaWidget, java_widget, GTK_TYPE_WIDGET)
+ 
++static guint current_gesture; // counts every ACTION_DOWN that reaches the window
++
+ bool view_dispatch_motionevent(JNIEnv *env, WrapperWidget *wrapper, GtkPropagationPhase phase, jobject motion_event, gpointer event, int action)
+ {
+ 	int ret;
+@@ -114,8 +118,15 @@ bool view_dispatch_motionevent(JNIEnv *env, WrapperWidget *wrapper, GtkPropagati
+ 			cancel_triggerer = wrapper;
+ 		}
+ 		ret = false;
++	} else if (action != ACTION_DOWN && wrapper->taken_gesture != current_gesture && !wrapper->intercepting_touch) {
++		// As on Android, a view that did not take the start of a gesture hears no more of it. The start may also
++		// have gone through ViewGroup.dispatchTouchEvent(), which then passes on the rest too.
++		ret = false;
+ 	} else {
+ 		ret = J__View__onTouchEventInternal(env, this, motion_event);
++		// GTK's own buttons and text fields take their clicks without telling Java
++		if (action == ACTION_DOWN)
++			wrapper->taken_gesture = (ret || GTK_IS_BUTTON(wrapper->child) || GTK_IS_EDITABLE(wrapper->child) || gtk_widget_has_css_class(wrapper->child, "ATL-edit-text")) ? current_gesture : 0;
+ 	}
+ 
+ 	if ((*env)->ExceptionCheck(env))
+@@ -174,7 +185,8 @@ static void transform_coords_to_widget_relative(GtkWidget *widget, double *x, do
  	GtkWidget *window = GTK_WIDGET(gtk_widget_get_native(widget));
  	gtk_native_get_surface_transform(GTK_NATIVE(window), &off_x, &off_y);
  	ret = gtk_widget_compute_point(window, widget, &GRAPHENE_POINT_INIT(*x - off_x, *y - off_y), &p);
@@ -5167,7 +5276,7 @@ index 9275010..b7035f6 100644
  
  	*x = p.x;
  	*y = p.y;
-@@ -193,6 +196,8 @@ void remove_pointer_fast(GPtrArray *pointer_indices, struct pointer *pointer)
+@@ -193,6 +205,8 @@ void remove_pointer_fast(GPtrArray *pointer_indices, struct pointer *pointer)
  }
  
  static bool action_up_already_handled = false;
@@ -5176,7 +5285,7 @@ index 9275010..b7035f6 100644
  
  // TODO: find a way to reconcile this with libandroid/input.c?
  static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, GdkEvent *event, gpointer user_data)
-@@ -202,7 +207,9 @@ static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, Gdk
+@@ -202,7 +216,9 @@ static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, Gdk
  
  	if ((gdk_event_get_event_type(event) == GDK_TOUCH_END || gdk_event_get_event_type(event) == GDK_BUTTON_RELEASE) && action_up_already_handled) {
  		action_up_already_handled = false;
@@ -5187,7 +5296,7 @@ index 9275010..b7035f6 100644
  	}
  
  	uintptr_t id = (uintptr_t)gdk_event_get_event_sequence(event);
-@@ -213,6 +220,13 @@ static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, Gdk
+@@ -213,6 +229,15 @@ static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, Gdk
  	if (id == 0)
  		id = 1;
  
@@ -5195,13 +5304,15 @@ index 9275010..b7035f6 100644
 +	if (gdk_event_get_event_type(event) == GDK_BUTTON_PRESS || gdk_event_get_event_type(event) == GDK_TOUCH_BEGIN) {
 +		if (pointers[id].id && down_times[id] != gdk_event_get_time(event))
 +			remove_pointer_fast(pointer_indices, &pointers[id]);
++		if (pointer_indices->len == 0)
++			current_gesture++;
 +		down_times[id] = gdk_event_get_time(event);
 +	}
 +
  	int pointer_index;
  
  	if (pointers[id].id) {
-@@ -309,6 +323,7 @@ static void on_click(GtkGestureClick *gesture, int n_press, double x, double y,
+@@ -309,6 +334,7 @@ static void on_click(GtkGestureClick *gesture, int n_press, double x, double y,
  	GtkWidget *widget = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(gesture));
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(widget));
  
@@ -5209,7 +5320,7 @@ index 9275010..b7035f6 100644
  	jboolean handled = J__View__performClick(env, wrapper->jobj);
  
  	if ((*env)->ExceptionCheck(env))
-@@ -320,6 +335,7 @@ static void on_click(GtkGestureClick *gesture, int n_press, double x, double y,
+@@ -320,6 +346,7 @@ static void on_click(GtkGestureClick *gesture, int n_press, double x, double y,
  		GdkEvent *event = gtk_gesture_get_last_event(GTK_GESTURE(gesture), gtk_gesture_get_last_updated_sequence(GTK_GESTURE(gesture)));
  		if (!event) {
  			action_up_already_handled = true;
@@ -5217,7 +5328,7 @@ index 9275010..b7035f6 100644
  		}
  	}
  }
-@@ -440,10 +456,11 @@ void _setOnTouchListener(JNIEnv *env, jobject this, GtkWidget *widget)
+@@ -440,11 +467,23 @@ void _setOnTouchListener(JNIEnv *env, jobject this, GtkWidget *widget)
  		g_object_set_data(G_OBJECT(widget), "on_intercept_touch_listener", controller);
  	}
  
@@ -5228,10 +5339,23 @@ index 9275010..b7035f6 100644
  		gtk_widget_size_allocate(GTK_WIDGET(wrapper), &(GtkAllocation){.x = 0, .y = 0, .width = wrapper->real_width, .height = wrapper->real_height}, 0);
  
 -	wrapper->needs_allocation = true;
- 	gtk_widget_set_overflow(GTK_WIDGET(wrapper), GTK_OVERFLOW_HIDDEN);
+-	gtk_widget_set_overflow(GTK_WIDGET(wrapper), GTK_OVERFLOW_HIDDEN);
++	gtk_widget_set_overflow(GTK_WIDGET(wrapper), wrapper->unclipped ? GTK_OVERFLOW_VISIBLE : GTK_OVERFLOW_HIDDEN);
++}
++
++JNIEXPORT void JNICALL Java_android_view_View_native_1setUnclipped(JNIEnv *env, jobject this, jlong widget_ptr, jboolean unclipped)
++{
++	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
++	if (wrapper->unclipped == unclipped)
++		return;
++	wrapper->unclipped = unclipped;
++	if (wrapper->have_custom_draw_method)
++		gtk_widget_set_overflow(GTK_WIDGET(wrapper), unclipped ? GTK_OVERFLOW_VISIBLE : GTK_OVERFLOW_HIDDEN);
++	atl_widget_queue_draw_to_root(GTK_WIDGET(wrapper));
  }
  
-@@ -558,6 +575,12 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding(JNIEnv *env, jo
+ JNIEXPORT void JNICALL Java_android_view_View_nativeSetOnTouchListener(JNIEnv *env, jobject this, jlong widget_ptr)
+@@ -558,6 +597,12 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding(JNIEnv *env, jo
  		return;
  	}
  
@@ -5244,7 +5368,7 @@ index 9275010..b7035f6 100644
  	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
  	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "padding_style_provider");
  	if (old_provider)
-@@ -569,7 +592,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding(JNIEnv *env, jo
+@@ -569,7 +614,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding(JNIEnv *env, jo
  	g_free(css_string);
  
  	gtk_style_context_add_provider(style_context, GTK_STYLE_PROVIDER(css_provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -5254,7 +5378,7 @@ index 9275010..b7035f6 100644
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1setVisibility(JNIEnv *env, jobject this, jlong widget_ptr, jint visibility, jfloat alpha, jboolean sensitive)
-@@ -677,10 +701,6 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
+@@ -677,10 +723,6 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
  {
  	GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
  
@@ -5265,7 +5389,7 @@ index 9275010..b7035f6 100644
  	int width = r - l;
  	int height = b - t;
  	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-@@ -690,17 +710,35 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
+@@ -690,17 +732,35 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
  		if (!wrapper->needs_allocation)
  			gtk_widget_queue_allocate(widget);
  	}
@@ -5285,8 +5409,7 @@ index 9275010..b7035f6 100644
 +		gtk_widget_size_allocate(widget, &(GtkAllocation){.x = l + wrapper->translation_x, .y = t + wrapper->translation_y, .width = wrapper->needs_allocation ? width : 0, .height = wrapper->needs_allocation ? height : 0}, -1);
 +	atl_widget_queue_draw_to_root(widget);
 +}
- 
--	gtk_widget_size_allocate(widget, &allocation, -1);
++
 +JNIEXPORT void JNICALL Java_android_view_View_native_1setForeground(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable)
 +{
 +	wrapper_widget_set_foreground(WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)))), _PTR(paintable));
@@ -5303,14 +5426,15 @@ index 9275010..b7035f6 100644
 +		return NULL;
 +	return (*env)->NewLocalRef(env, WRAPPER_WIDGET(focus)->jobj);
 +}
-+
+ 
+-	gtk_widget_size_allocate(widget, &allocation, -1);
 +JNIEXPORT void JNICALL Java_android_view_View_native_1listenForKeys(JNIEnv *env, jobject this, jlong widget_ptr)
 +{
 +	wrapper_widget_listen_for_keys(WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)))));
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1requestLayout(JNIEnv *env, jobject this, jlong widget_ptr)
-@@ -718,7 +756,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+@@ -718,7 +778,19 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(widget));
  	wrapper_widget_set_background(wrapper, NULL);
@@ -5330,7 +5454,7 @@ index 9275010..b7035f6 100644
  	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
  
  	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
-@@ -727,7 +777,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+@@ -727,7 +799,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
  
  	GtkCssProvider *css_provider = gtk_css_provider_new();
  
@@ -5339,7 +5463,7 @@ index 9275010..b7035f6 100644
  	gtk_css_provider_load_from_string(css_provider, css_string);
  	g_free(css_string);
  
-@@ -745,6 +795,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+@@ -745,6 +817,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
  	GdkPaintable *paintable = GDK_PAINTABLE(_PTR(paintable_ptr));
  	wrapper_widget_set_background(WRAPPER_WIDGET(gtk_widget_get_parent(widget)), paintable);
@@ -5348,7 +5472,7 @@ index 9275010..b7035f6 100644
  	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
  
  	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
-@@ -764,29 +816,36 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+@@ -764,29 +838,36 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
  }
  #pragma GCC diagnostic pop
  
@@ -5400,7 +5524,7 @@ index 9275010..b7035f6 100644
  	return true;
  }
  
-@@ -843,8 +902,14 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1drawBackground(JNIEnv *env
+@@ -843,8 +924,14 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1drawBackground(JNIEnv *env
  {
  	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
  	GdkSnapshot *snapshot = GDK_SNAPSHOT(_PTR(snapshot_ptr));
@@ -5416,7 +5540,7 @@ index 9275010..b7035f6 100644
  }
  
  JNIEXPORT void JNICALL Java_android_view_View_native_1drawContent(JNIEnv *env, jobject this, jlong widget_ptr, jlong snapshot_ptr)
-@@ -947,6 +1012,31 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeRequestFocus(JNIEnv *env, jo
+@@ -947,6 +1034,31 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeRequestFocus(JNIEnv *env, jo
  		gtk_widget_grab_focus(wrapper);
  }
  
@@ -5448,7 +5572,7 @@ index 9275010..b7035f6 100644
  JNIEXPORT jboolean JNICALL Java_android_view_View_nativeHasFocus(JNIEnv *env, jclass class, jlong widget_ptr)
  {
  	GtkWidget *wrapper = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
-@@ -989,6 +1079,12 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow(JNIEn
+@@ -989,6 +1101,12 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow(JNIEn
  JNIEXPORT jobject JNICALL Java_android_view_View_native_1get_1window(JNIEnv *env, jobject this, jlong widget_ptr)
  {
  	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
@@ -5461,7 +5585,7 @@ index 9275010..b7035f6 100644
  	return g_object_get_data(G_OBJECT(gtk_widget_get_root(widget)), "jobject");
  }
  
-@@ -998,7 +1094,11 @@ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame(JNIEn
+@@ -998,7 +1116,11 @@ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame(JNIEn
  {
  	int width;
  	int height;
@@ -5474,7 +5598,7 @@ index 9275010..b7035f6 100644
  	_SET_INT_FIELD(rect, "left", 0);
  	_SET_INT_FIELD(rect, "top", 0);
  	_SET_INT_FIELD(rect, "right", width);
-@@ -1017,3 +1117,62 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1registerTouchEventPropagat
+@@ -1017,3 +1139,62 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1registerTouchEventPropagat
  	WRAPPER_WIDGET(wrapper)->custom_dispatch_touch = TRUE;
  	_setOnTouchListener(env, this, wrapper);
  }
@@ -5787,7 +5911,7 @@ index 0000000..64d8fb0
 +
 +#endif
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
-index baa8d00..26db9dd 100644
+index baa8d00..f4eff15 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.c
 +++ b/src/api-impl-jni/widgets/WrapperWidget.c
 @@ -1,3 +1,5 @@
@@ -5852,7 +5976,7 @@ index baa8d00..26db9dd 100644
  void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int baseline)
  {
  	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
-@@ -174,25 +218,43 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
+@@ -174,25 +218,44 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
  			gtk_widget_size_allocate(wrapper->child, &(GtkAllocation){.x = allocation.x, .y = allocation.y}, baseline);
  	} else {
  		gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
@@ -5880,6 +6004,7 @@ index baa8d00..26db9dd 100644
  	snapshot_in_progress++;
  
 -	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
+-	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
 +	gtk_snapshot_save(snapshot);
 +	if (wrapper->transformed && !placed_by_view(wrapper)) {
 +		GskTransform *transform = transform_around_pivot(wrapper, NULL);
@@ -5889,7 +6014,8 @@ index baa8d00..26db9dd 100644
 +	GskPath *clip = wrapper->clip ? gsk_path_ref(wrapper->clip) : NULL;
 +	if (clip)
 +		gtk_snapshot_push_fill(snapshot, clip, GSK_FILL_RULE_WINDING);
- 	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
++	bool clip_to_bounds = !wrapper->unclipped && wrapper->real_height > 0 && wrapper->real_width > 0;
++	if (clip_to_bounds) {
  		gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, wrapper->real_width, wrapper->real_height));
  	}
  	if (wrapper->have_custom_draw_method) {
@@ -5900,15 +6026,16 @@ index baa8d00..26db9dd 100644
  		if ((*env)->ExceptionCheck(env))
  			(*env)->ExceptionDescribe(env);
  	} else {
-@@ -203,9 +265,18 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+@@ -203,9 +266,18 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
  			child = gtk_widget_get_next_sibling(child);
  		}
  	}
+-	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
 +	if (wrapper->foreground)
 +		gdk_paintable_snapshot(wrapper->foreground, snapshot,
 +		                       wrapper->real_width > 0 ? wrapper->real_width : gtk_widget_get_width(widget),
 +		                       wrapper->real_height > 0 ? wrapper->real_height : gtk_widget_get_height(widget));
- 	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
++	if (clip_to_bounds) {
  		gtk_snapshot_pop(snapshot);
  	}
 +	if (clip) {
@@ -5919,7 +6046,7 @@ index baa8d00..26db9dd 100644
  
  	snapshot_in_progress--;
  }
-@@ -236,6 +307,8 @@ static void wrapper_widget_class_init(WrapperWidgetClass *class)
+@@ -236,6 +308,8 @@ static void wrapper_widget_class_init(WrapperWidgetClass *class)
  
  GtkWidget *wrapper_widget_new(void)
  {
@@ -5928,7 +6055,7 @@ index baa8d00..26db9dd 100644
  	return g_object_new(wrapper_widget_get_type(), NULL);
  }
  
-@@ -245,9 +318,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
+@@ -245,9 +319,17 @@ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child) // TODO:
  	parent->child = child;
  }
  
@@ -5947,7 +6074,7 @@ index baa8d00..26db9dd 100644
  	g_object_unref(widget);
  	return G_SOURCE_REMOVE;
  }
-@@ -261,7 +342,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
+@@ -261,7 +343,7 @@ void wrapper_widget_queue_draw(WrapperWidget *wrapper)
  	}
  
  	if (wrapper->child)
@@ -5956,7 +6083,7 @@ index baa8d00..26db9dd 100644
  	if (wrapper->have_custom_computeScroll) {
  		atl_safe_gtk_widget_queue_allocate(GTK_WIDGET(wrapper));
  	}
-@@ -434,6 +515,57 @@ static gboolean on_key_released(GtkEventControllerKey *controller, guint keyval,
+@@ -434,6 +516,57 @@ static gboolean on_key_released(GtkEventControllerKey *controller, guint keyval,
  	return ret;
  }
  
@@ -6014,7 +6141,7 @@ index baa8d00..26db9dd 100644
  GtkWidget *currently_unmapping = NULL;
  
  static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer user_data)
-@@ -454,6 +586,12 @@ static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer
+@@ -454,6 +587,12 @@ static void root_changed_cb(WrapperWidget *wrapper, GParamSpec *pspec, gpointer
  		currently_unmapping = NULL;
  }
  
@@ -6027,7 +6154,7 @@ index baa8d00..26db9dd 100644
  void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj)
  {
  	JavaVM *jvm;
-@@ -498,7 +636,7 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
+@@ -498,7 +637,7 @@ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject job
  		gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
  		gtk_widget_set_focusable(GTK_WIDGET(wrapper), TRUE);
  	}
@@ -6036,7 +6163,7 @@ index baa8d00..26db9dd 100644
  }
  
  void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height)
-@@ -509,6 +647,7 @@ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int hei
+@@ -509,6 +648,7 @@ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int hei
  
  void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintable)
  {
@@ -6044,7 +6171,7 @@ index baa8d00..26db9dd 100644
  	if (!paintable) {
  		if (wrapper->background) {
  			gtk_widget_unparent(wrapper->background);
-@@ -518,11 +657,24 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
+@@ -518,11 +658,24 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
  	}
  	if (!wrapper->background) {
  		wrapper->background = gtk_picture_new();
@@ -6070,7 +6197,7 @@ index baa8d00..26db9dd 100644
  {
  	switch (gdk_event_get_event_type(event)) {
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
-index 0599b5d..ccadf11 100644
+index 0599b5d..d3b5007 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.h
 +++ b/src/api-impl-jni/widgets/WrapperWidget.h
 @@ -10,6 +10,7 @@ struct _WrapperWidget {
@@ -6081,10 +6208,17 @@ index 0599b5d..ccadf11 100644
  	JavaVM *jvm;
  	jobject jobj;
  	jobject canvas;
-@@ -24,7 +25,19 @@ struct _WrapperWidget {
+@@ -19,12 +20,26 @@ struct _WrapperWidget {
+ 	int real_height;
+ 	gboolean needs_allocation;
+ 	gboolean intercepting_touch;
++	guint taken_gesture; // the last gesture whose ACTION_DOWN this view took from GTK
+ 	gboolean custom_dispatch_touch;
+ 	gboolean hover_exit_pending;
  	int hover_x;
  	int hover_y;
  	bool have_custom_draw_method;
++	bool unclipped; // the parent has clipChildren="false": may draw outside its own bounds
 +	GdkRGBA background_color; // for views that draw themselves; for others GTK paints it
  	bool have_custom_computeScroll;
 +	/* how the view is drawn, without a change to its layout */
@@ -6101,7 +6235,7 @@ index 0599b5d..ccadf11 100644
  };
  
  struct _WrapperWidgetClass {
-@@ -35,10 +48,15 @@ extern GtkWidget *currently_unmapping;
+@@ -35,10 +50,15 @@ extern GtkWidget *currently_unmapping;
  
  GtkWidget *wrapper_widget_new(void);
  void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child);
@@ -7483,7 +7617,7 @@ index f4ccfd4..0000000
 -	Java_android_view_View_native_1setBackgroundColor(env, this, _INTPTR(gtk_widget_get_first_child(widget)), color);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
-index e59b652..c02da4b 100644
+index e59b652..6518db7 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
 +++ b/src/api-impl-jni/widgets/android_widget_TextView.c
 @@ -1,4 +1,5 @@
@@ -7581,7 +7715,8 @@ index e59b652..c02da4b 100644
 +	if (label)
 +		gtk_label_set_use_markup(label, value);
 +}
-+
+ 
+-	gtk_label_set_use_markup(label, value);
 +static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
 +{
 +	return attr->start_index != PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING || attr->end_index != PANGO_ATTR_INDEX_TO_TEXT_END;
@@ -7613,8 +7748,7 @@ index e59b652..c02da4b 100644
 +	gtk_label_set_attributes(label, attrs);
 +	pango_attr_list_unref(attrs);
 +}
- 
--	gtk_label_set_use_markup(label, value);
++
 +/* keeps the drawable's own size, also when the text is given more height than that */
 +static GtkWidget *new_compound_picture(GdkPaintable *paintable)
 +{
@@ -7640,7 +7774,7 @@ index e59b652..c02da4b 100644
  		gtk_widget_insert_after(picture, box, NULL);
  	}
  
-@@ -116,7 +188,86 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+@@ -116,7 +188,93 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
  	if (GTK_IS_PICTURE(picture)) {
  		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
  	} else if (paintable) {
@@ -7712,6 +7846,13 @@ index e59b652..c02da4b 100644
 +		pango_attr_list_insert_before(attrs, pango_attr_strikethrough_new(TRUE));
 +	gtk_label_set_attributes(label, attrs);
 +	pango_attr_list_unref(attrs);
++
++	/* Pango leaves the space after the last letter out of the width, but wants it when it breaks lines. So a button's label gets all the room there is */
++	GtkWidget *box = gtk_widget_get_parent(GTK_WIDGET(label));
++	if (letter_spacing > 0 && GTK_IS_BUTTON(widget) && gtk_widget_get_parent(box) == widget && gtk_widget_get_first_child(box) == gtk_widget_get_last_child(box)) {
++		gtk_widget_set_halign(box, GTK_ALIGN_FILL);
++		gtk_widget_set_hexpand(GTK_WIDGET(label), TRUE);
++	}
 +}
 +
 +/* max_lines -1: no limit; ellipsize as in PangoEllipsizeMode */
@@ -8984,7 +9125,7 @@ index 0000000..1d2fdfe
 +public final class ComponentCaller {
 +}
 diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
-index ee1870f..1c39248 100644
+index ee1870f..6c9a385 100644
 --- a/src/api-impl/android/app/ContextImpl.java
 +++ b/src/api-impl/android/app/ContextImpl.java
 @@ -193,7 +193,7 @@ public final class ContextImpl extends Context {
@@ -9014,6 +9155,18 @@ index ee1870f..1c39248 100644
  		return serviceClass.getConstructors()[0].newInstance();
  	}
  
+@@ -311,6 +315,11 @@ public final class ContextImpl extends Context {
+ 		return targetApp.startOrBindService(intent, serviceConnection) != null;
+ 	}
+ 
++	@Override
++	public void unbindService(ServiceConnection serviceConnection) {
++		ATLLoadedApp.unbindService(serviceConnection);
++	}
++
+ 	@Override
+ 	public void startActivity(Intent intent) {
+ 		Slog.i(TAG, "startActivity(" + intent + ") called");
 diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
 index 507b9c0..41fd0b6 100644
 --- a/src/api-impl/android/app/Dialog.java
@@ -10516,6 +10669,73 @@ index 0af56b0..56c652b 100644
 +	@Override
 +	public CharSequence getBreadCrumbShortTitle() { return shortTitle; }
  }
+diff --git a/src/api-impl/android/app/IntentService.java b/src/api-impl/android/app/IntentService.java
+index e7e5034..2a4ec5b 100644
+--- a/src/api-impl/android/app/IntentService.java
++++ b/src/api-impl/android/app/IntentService.java
+@@ -1,16 +1,60 @@
+ package android.app;
+ 
+ import android.content.Intent;
++import android.os.Handler;
++import android.os.HandlerThread;
+ import android.os.IBinder;
++import android.os.Looper;
++import android.os.Message;
+ 
++/** Handles its intents one after the other on a thread of its own, then stops */
+ public abstract class IntentService extends Service {
++	private final String name;
++	private volatile Looper looper;
++	private volatile Handler handler;
++	private boolean redelivery;
++
+ 	public IntentService(String name) {
++		super();
++		this.name = name;
++	}
++
++	public void setIntentRedelivery(boolean enabled) {
++		redelivery = enabled;
++	}
++
++	@Override
++	public void onCreate() {
++		super.onCreate();
++		HandlerThread thread = new HandlerThread("IntentService[" + name + "]");
++		thread.start();
++		looper = thread.getLooper();
++		handler = new Handler(looper) {
++			@Override
++			public void handleMessage(Message msg) {
++				onHandleIntent((Intent)msg.obj);
++				stopSelf(msg.arg1);
++			}
++		};
++	}
++
++	@Override
++	public void onStart(Intent intent, int startId) {
++		Message msg = handler.obtainMessage();
++		msg.arg1 = startId;
++		msg.obj = intent;
++		handler.sendMessage(msg);
+ 	}
+ 
+ 	@Override
+ 	public int onStartCommand(Intent intent, int flags, int startId) {
+-		this.onHandleIntent(intent);
+-		return 0;
++		onStart(intent, startId);
++		return redelivery ? START_REDELIVER_INTENT : START_NOT_STICKY;
++	}
++
++	@Override
++	public void onDestroy() {
++		looper.quit();
+ 	}
+ 
+ 	@Override
 diff --git a/src/api-impl/android/app/ListFragment.java b/src/api-impl/android/app/ListFragment.java
 new file mode 100644
 index 0000000..e4a63e7
@@ -10624,6 +10844,70 @@ index 0000000..1edfcc3
 +/** From Android 12. Apps name it in methods they override; AndroidX lists those methods at start, and that fails without the class. */
 +public final class PictureInPictureUiState {
 +}
+diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Service.java
+index a3a52cd..cc909ec 100644
+--- a/src/api-impl/android/app/Service.java
++++ b/src/api-impl/android/app/Service.java
+@@ -7,6 +7,15 @@ import android.os.IBinder;
+ 
+ public abstract class Service extends ContextWrapper {
+ 
++	public static final int START_STICKY_COMPATIBILITY = 0;
++	public static final int START_STICKY = 1;
++	public static final int START_NOT_STICKY = 2;
++	public static final int START_REDELIVER_INTENT = 3;
++	public static final int START_FLAG_REDELIVERY = 1;
++	public static final int START_FLAG_RETRY = 2;
++	public static final int STOP_FOREGROUND_REMOVE = 1;
++	public static final int STOP_FOREGROUND_DETACH = 2;
++
+ 	private int notification_id;
+ 
+ 	public Service() {
+@@ -25,7 +34,8 @@ public abstract class Service extends ContextWrapper {
+ 
+ 	public int onStartCommand(Intent intent, int flags, int startId) {
+ 		System.out.println("Service.onStartCommand(" + intent + ", " + flags + ", " + startId + ") called");
+-		return 0;
++		onStart(intent, startId);
++		return START_STICKY;
+ 	}
+ 
+ 	public void startForeground(int id, Notification notification) {
+@@ -47,19 +57,26 @@ public abstract class Service extends ContextWrapper {
+ 		return this.get_atl_loaded_app().getApplication();
+ 	}
+ 
+-	public void stopSelf(int startId) {
+-		System.out.println("Service.stopSelf(" + startId + ") called");
++	public final void stopSelf() {
++		stopSelf(-1);
++	}
++
++	public final void stopSelf(int startId) {
++		stopSelfResult(startId);
+ 	}
+ 
+-	public void stopSelf() {
+-		System.out.println("Service.stopSelf() called");
++	public final boolean stopSelfResult(int startId) {
++		return this.get_atl_loaded_app().stopService(this.getClass().getName(), startId);
+ 	}
+ 
+-	public boolean stopSelfResult(int startId) {
+-		System.out.println("Service.stopSelfResult(" + startId + ") called");
+-		return true;
++	public boolean onUnbind(Intent intent) {
++		return false;
+ 	}
+ 
++	public void onRebind(Intent intent) {}
++
++	public void onStart(Intent intent, int startId) {}
++
+ 	public void attachBaseContext(Context newBase) {
+ 		super.attachBaseContext(newBase);
+ 		System.out.println("Service.attachBaseContext(" + newBase + ") called");
 diff --git a/src/api-impl/android/app/backup/BackupManager.java b/src/api-impl/android/app/backup/BackupManager.java
 index b09d0d3..85c9ae3 100644
 --- a/src/api-impl/android/app/backup/BackupManager.java
@@ -10634,6 +10918,512 @@ index b09d0d3..85c9ae3 100644
  	public void dataChanged() {}
 +
 +	public static void dataChanged(String packageName) {}
+ }
+diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
+index 1966125..1947f8f 100644
+--- a/src/api-impl/android/app/job/JobInfo.java
++++ b/src/api-impl/android/app/job/JobInfo.java
+@@ -6,13 +6,17 @@ import android.os.PersistableBundle;
+ 
+ public class JobInfo {
+ 
++	public static final int BACKOFF_POLICY_LINEAR = 0;
++	public static final int BACKOFF_POLICY_EXPONENTIAL = 1;
++	public static final long DEFAULT_INITIAL_BACKOFF_MILLIS = 30000L;
++	public static final long MAX_BACKOFF_DELAY_MILLIS = 5 * 60 * 60 * 1000;
++
+ 	private ComponentName service;
+-	long initialBackoffMillis;
+-	int backoffPolicy;
+-	private PersistableBundle extras;
++	long initialBackoffMillis = DEFAULT_INITIAL_BACKOFF_MILLIS;
++	int backoffPolicy = BACKOFF_POLICY_EXPONENTIAL;
++	private PersistableBundle extras = new PersistableBundle();
+ 	long periodicMillis;
+ 	private int id;
+-	boolean running;
+ 	long minLatencyMillis;
+ 
+ 	public JobInfo() {}
+@@ -29,6 +33,26 @@ public class JobInfo {
+ 		return id;
+ 	}
+ 
++	public boolean isPeriodic() {
++		return periodicMillis != 0;
++	}
++
++	public long getIntervalMillis() {
++		return periodicMillis;
++	}
++
++	public long getMinLatencyMillis() {
++		return minLatencyMillis;
++	}
++
++	public long getInitialBackoffMillis() {
++		return initialBackoffMillis;
++	}
++
++	public int getBackoffPolicy() {
++		return backoffPolicy;
++	}
++
+ 	public static long getMinPeriodMillis() {
+ 		return 1000;
+ 	}
+@@ -79,6 +103,10 @@ public class JobInfo {
+ 			return this;
+ 		}
+ 
++		public Builder setPeriodic(long intervalMillis, long flexMillis) {
++			return setPeriodic(intervalMillis);
++		}
++
+ 		public Builder setPersisted(boolean persisted) {
+ 			return this;
+ 		}
+diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/android/app/job/JobParameters.java
+index 4031bda..cdb104f 100644
+--- a/src/api-impl/android/app/job/JobParameters.java
++++ b/src/api-impl/android/app/job/JobParameters.java
+@@ -1,6 +1,7 @@
+ package android.app.job;
+ 
+ import android.net.Uri;
++import android.os.Bundle;
+ import android.os.Parcelable;
+ import android.os.PersistableBundle;
+ 
+@@ -8,14 +9,35 @@ public class JobParameters implements Parcelable {
+ 
+ 	public static final Creator<JobParameters> CREATOR = null;
+ 
+-	JobInfo jobInfo;
++	final JobScheduler.Job job;
+ 
+-	JobParameters(JobInfo jobInfo) {
+-		this.jobInfo = jobInfo;
++	JobParameters(JobScheduler.Job job) {
++		this.job = job;
++	}
++
++	public int getJobId() {
++		return job.info.getId();
++	}
++
++	public Bundle getTransientExtras() {
++		return new Bundle();
++	}
++
++	public boolean isOverrideDeadlineExpired() {
++		return false;
++	}
++
++	/** null when there is no more work; the job is over then, once all of it is completed */
++	public JobWorkItem dequeueWork() {
++		return JobScheduler.dequeue(job);
++	}
++
++	public void completeWork(JobWorkItem work) {
++		JobScheduler.complete(job, work);
+ 	}
+ 
+ 	public PersistableBundle getExtras() {
+-		return jobInfo.getExtras();
++		return job.info.getExtras();
+ 	}
+ 
+ 	public Uri[] getTriggeredContentUris() {
+diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
+index 97eea92..9b5ef36 100644
+--- a/src/api-impl/android/app/job/JobScheduler.java
++++ b/src/api-impl/android/app/job/JobScheduler.java
+@@ -1,17 +1,91 @@
+ package android.app.job;
+ 
+-import android.atl.ATLLoadedApp;
++import android.content.ComponentName;
+ import android.content.Context;
++import android.content.Intent;
++import android.content.ServiceConnection;
+ import android.os.Handler;
++import android.os.IBinder;
+ import android.os.Looper;
+ import android.util.Slog;
+-import java.util.*;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
+ 
++/**
++ * Runs jobs inside the app's own process, while it is open. Conditions such as "only while charging" are taken as met.
++ * As on Android, a job's service is bound while the job runs, and the binder it returns belongs to a JobServiceEngine.
++ */
+ public class JobScheduler {
+ 	private static final String TAG = "JobScheduler";
+ 
+-	static Map<Integer, JobInfo> pendingJobs = new HashMap<>();
+-	private static IdentityHashMap<Class<? extends JobService>, JobService> runningServices = new IdentityHashMap<>();
++	public static final int RESULT_FAILURE = 0;
++	public static final int RESULT_SUCCESS = 1;
++
++	/** One scheduled job */
++	static final class Job implements Runnable, ServiceConnection {
++		final Context context;
++		final JobInfo info;
++		final JobParameters params;
++		final List<JobWorkItem> pending = new ArrayList<>();
++		final List<JobWorkItem> executing = new ArrayList<>();
++		int failures;
++		boolean bound;
++		JobServiceEngine engine; // set while the job runs
++
++		Job(Context context, JobInfo info) {
++			this.context = context;
++			this.info = info;
++			this.params = new JobParameters(this);
++		}
++
++		boolean is_current() {
++			synchronized (jobs) {
++				return jobs.get(info.getId()) == this;
++			}
++		}
++
++		@Override
++		public void run() {
++			if (!is_current())
++				return;
++			bound = true;
++			Intent intent = new Intent();
++			intent.setComponent(info.getService());
++			if (!context.bindService(intent, this, Context.BIND_AUTO_CREATE))
++				Slog.e(TAG, "no service for " + info);
++		}
++
++		@Override
++		public void onServiceConnected(ComponentName name, IBinder binder) {
++			if (!is_current()) {
++				unbind();
++				return;
++			}
++			if (!(binder instanceof JobServiceEngine.JobBinder)) {
++				Slog.e(TAG, name + " does not run jobs");
++				finished(params, false);
++				return;
++			}
++			engine = ((JobServiceEngine.JobBinder)binder).engine;
++			if (!engine.onStartJob(params))
++				finished(params, false);
++		}
++
++		@Override
++		public void onServiceDisconnected(ComponentName name) {}
++
++		void unbind() {
++			if (bound)
++				context.unbindService(this);
++			bound = false;
++			engine = null;
++		}
++	}
++
++	static final Map<Integer, Job> jobs = new HashMap<>();
++	private static final Handler handler = new Handler(Looper.getMainLooper());
+ 
+ 	private final Context context;
+ 
+@@ -26,59 +100,121 @@ public class JobScheduler {
+ 	 *     currently started as well as those that are still waiting to run.
+ 	 */
+ 	public List<JobInfo> getAllPendingJobs() {
+-		return new ArrayList<>(pendingJobs.values());
+-	};
++		List<JobInfo> infos = new ArrayList<>();
++		synchronized (jobs) {
++			for (Job job : jobs.values())
++				infos.add(job.info);
++		}
++		return infos;
++	}
+ 
+-	public int enqueue(JobInfo job, JobWorkItem work) {
+-		return 1; //RESULT_SUCCESS
++	public JobInfo getPendingJob(int id) {
++		synchronized (jobs) {
++			Job job = jobs.get(id);
++			return job == null ? null : job.info;
++		}
+ 	}
+ 
+-	public int schedule(JobInfo job) {
+-		Slog.i(TAG, "JobScheduler.schedule() called with job: " + job);
+-		if (pendingJobs.containsKey(job.getId()))
+-			return 1; //RESULT_SUCCESS
+-		pendingJobs.put(job.getId(), job);
+-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+-			@Override
+-			public void run() {
+-				try {
+-					String className = job.getService().getClassName();
+-					Class<? extends JobService> cls = context.get_atl_loaded_app()
+-					                                      .loadClass(className)
+-					                                      .asSubclass(JobService.class);
+-					if (!runningServices.containsKey(cls)) {
+-						JobService service = cls.getConstructor().newInstance();
+-						ATLLoadedApp atlLoadedApp = context.get_atl_loaded_app();
+-						service.attachBaseContext(atlLoadedApp.createContext(null, null,
+-						                                                     atlLoadedApp.pkg.applicationInfo.theme));
+-						service.onCreate();
+-						runningServices.put(cls, service);
+-					}
+-					job.running = true;
+-					boolean result = runningServices.get(cls).onStartJob(new JobParameters(job));
+-					Slog.i(TAG, "onStartJob() returned " + result);
+-				} catch (ReflectiveOperationException e) {
+-					e.printStackTrace();
+-				}
++	public int schedule(JobInfo info) {
++		Slog.i(TAG, "JobScheduler.schedule() called with job: " + info);
++		cancel(info.getId()); // a job replaces an older one with the same id
++		Job job = new Job(context, info);
++		synchronized (jobs) {
++			jobs.put(info.getId(), job);
++		}
++		handler.postDelayed(job, info.minLatencyMillis);
++		return RESULT_SUCCESS;
++	}
++
++	/** Gives a job one more piece of work. The job asks for it with JobParameters.dequeueWork(), also while it is running */
++	public int enqueue(JobInfo info, JobWorkItem work) {
++		synchronized (jobs) {
++			Job job = jobs.get(info.getId());
++			boolean fresh = job == null;
++			if (fresh) {
++				job = new Job(context, info);
++				jobs.put(info.getId(), job);
+ 			}
+-		}, job.minLatencyMillis);
+-		return 1; //RESULT_SUCCESS
++			job.pending.add(work);
++			if (fresh)
++				handler.postDelayed(job, info.minLatencyMillis);
++		}
++		return RESULT_SUCCESS;
+ 	}
+ 
+-	public void cancel(int id) {
+-		JobInfo job = pendingJobs.remove(id);
+-		if (job != null && job.running) {
+-			new Handler(Looper.getMainLooper()).post(new Runnable() {
++	static JobWorkItem dequeue(Job job) {
++		synchronized (jobs) {
++			if (jobs.get(job.info.getId()) != job)
++				return null;
++			if (!job.pending.isEmpty()) {
++				JobWorkItem work = job.pending.remove(0);
++				work.delivery_count++;
++				job.executing.add(work);
++				return work;
++			}
++			if (job.executing.isEmpty()) // all done, and nobody will call jobFinished()
++				finished(job.params, false);
++			return null;
++		}
++	}
++
++	static void complete(Job job, JobWorkItem work) {
++		synchronized (jobs) {
++			if (!job.executing.remove(work))
++				throw new IllegalArgumentException("Given work is not active: " + work);
++		}
++	}
++
++	static void finished(JobParameters params, boolean needsReschedule) {
++		final Job job = params.job;
++		synchronized (jobs) {
++			if (jobs.get(job.info.getId()) != job)
++				return;
++			// work that was handed out but not completed is given out again
++			job.pending.addAll(0, job.executing);
++			job.executing.clear();
++			long delay;
++			if (needsReschedule) {
++				long factor = job.info.backoffPolicy == JobInfo.BACKOFF_POLICY_LINEAR ? job.failures + 1 : 1L << Math.min(job.failures, 20);
++				delay = Math.min(job.info.initialBackoffMillis * factor, JobInfo.MAX_BACKOFF_DELAY_MILLIS);
++				job.failures++;
++			} else {
++				job.failures = 0;
++				delay = job.info.periodicMillis != 0 ? job.info.periodicMillis : job.pending.isEmpty() ? -1 : 0;
++			}
++			if (delay < 0)
++				jobs.remove(job.info.getId());
++			handler.post(new Runnable() {
+ 				@Override
+ 				public void run() {
+-					JobService service = runningServices.get(job.getService().getClass());
+-					if (service != null) {
+-						JobParameters params = new JobParameters(job);
+-						service.onStopJob(params);
+-						job.running = false;
+-					}
++					job.unbind();
+ 				}
+ 			});
++			if (delay >= 0)
++				handler.postDelayed(job, delay);
++		}
++	}
++
++	public void cancel(int id) {
++		final Job job;
++		synchronized (jobs) {
++			job = jobs.remove(id);
+ 		}
++		if (job == null)
++			return;
++		handler.removeCallbacks(job);
++		handler.post(new Runnable() {
++			@Override
++			public void run() {
++				if (job.engine != null)
++					job.engine.onStopJob(job.params);
++				job.unbind();
++			}
++		});
++	}
++
++	public void cancelAll() {
++		for (JobInfo info : getAllPendingJobs())
++			cancel(info.getId());
+ 	}
+ }
+diff --git a/src/api-impl/android/app/job/JobService.java b/src/api-impl/android/app/job/JobService.java
+index 403c284..c2a96b5 100644
+--- a/src/api-impl/android/app/job/JobService.java
++++ b/src/api-impl/android/app/job/JobService.java
+@@ -1,31 +1,37 @@
+ package android.app.job;
+ 
+ import android.app.Service;
+-import android.os.Handler;
+-import android.os.Looper;
+-import android.util.Slog;
++import android.content.Intent;
++import android.os.IBinder;
+ 
+ public abstract class JobService extends Service {
+-	private static final String TAG = "JobService";
++	public static final String PERMISSION_BIND = "android.permission.BIND_JOB_SERVICE";
+ 
+-	public abstract boolean onStartJob(JobParameters params);
++	private JobServiceEngine engine;
+ 
+-	public abstract boolean onStopJob(JobParameters params);
++	@Override
++	public final IBinder onBind(Intent intent) {
++		if (engine == null) {
++			engine = new JobServiceEngine(this) {
++				@Override
++				public boolean onStartJob(JobParameters params) {
++					return JobService.this.onStartJob(params);
++				}
+ 
+-	public void jobFinished(JobParameters params, boolean needsReschedule) {
+-		Slog.i(TAG, "jobFinished(" + params + ", " + needsReschedule + ") called");
+-		params.jobInfo.running = false;
+-		if (needsReschedule || params.jobInfo.periodicMillis != 0) {
+-			new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+ 				@Override
+-				public void run() {
+-					params.jobInfo.running = true;
+-					boolean result = onStartJob(params);
+-					Slog.i(TAG, "onStartJob() returned " + result);
++				public boolean onStopJob(JobParameters params) {
++					return JobService.this.onStopJob(params);
+ 				}
+-			}, needsReschedule ? params.jobInfo.initialBackoffMillis : params.jobInfo.periodicMillis);
+-		} else {
+-			JobScheduler.pendingJobs.remove(params.jobInfo.getId());
++			};
+ 		}
++		return engine.getBinder();
++	}
++
++	public abstract boolean onStartJob(JobParameters params);
++
++	public abstract boolean onStopJob(JobParameters params);
++
++	public final void jobFinished(JobParameters params, boolean needsReschedule) {
++		JobScheduler.finished(params, needsReschedule);
+ 	}
+ }
+diff --git a/src/api-impl/android/app/job/JobServiceEngine.java b/src/api-impl/android/app/job/JobServiceEngine.java
+new file mode 100644
+index 0000000..df6e6e8
+--- /dev/null
++++ b/src/api-impl/android/app/job/JobServiceEngine.java
+@@ -0,0 +1,32 @@
++package android.app.job;
++
++import android.app.Service;
++import android.os.Binder;
++import android.os.IBinder;
++
++/** Lets any Service run jobs: its onBind() returns this engine's binder, see JobScheduler */
++public abstract class JobServiceEngine {
++	static final class JobBinder extends Binder {
++		final JobServiceEngine engine;
++
++		JobBinder(JobServiceEngine engine) {
++			this.engine = engine;
++		}
++	}
++
++	private final JobBinder binder = new JobBinder(this);
++
++	public JobServiceEngine(Service service) {}
++
++	public final IBinder getBinder() {
++		return binder;
++	}
++
++	public abstract boolean onStartJob(JobParameters params);
++
++	public abstract boolean onStopJob(JobParameters params);
++
++	public void jobFinished(JobParameters params, boolean needsReschedule) {
++		JobScheduler.finished(params, needsReschedule);
++	}
++}
+diff --git a/src/api-impl/android/app/job/JobWorkItem.java b/src/api-impl/android/app/job/JobWorkItem.java
+index 4347861..371bb8a 100644
+--- a/src/api-impl/android/app/job/JobWorkItem.java
++++ b/src/api-impl/android/app/job/JobWorkItem.java
+@@ -3,6 +3,22 @@ package android.app.job;
+ import android.content.Intent;
+ 
+ final public class JobWorkItem {
++	private final Intent intent;
++	int delivery_count;
++
+ 	public JobWorkItem(Intent intent) {
++		this.intent = intent;
++	}
++
++	public JobWorkItem(Intent intent, long downloadBytes, long uploadBytes) {
++		this(intent);
++	}
++
++	public Intent getIntent() {
++		return intent;
++	}
++
++	public int getDeliveryCount() {
++		return delivery_count;
+ 	}
  }
 diff --git a/src/api-impl/android/app/usage/NetworkStats.java b/src/api-impl/android/app/usage/NetworkStats.java
 new file mode 100644
@@ -10755,10 +11545,21 @@ index 0000000..74959c8
 +	}
 +}
 diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
-index 6ca40db..fe16dd4 100644
+index 6ca40db..821d238 100644
 --- a/src/api-impl/android/atl/ATLLoadedApp.java
 +++ b/src/api-impl/android/atl/ATLLoadedApp.java
-@@ -206,8 +206,11 @@ public final class ATLLoadedApp {
+@@ -40,7 +40,9 @@ public final class ATLLoadedApp {
+ 	public final PackageParser.Package pkg;
+ 	public final int effective_sdk_compat;
+ 	private final Object init_lock;
+-	private final HashMap<String, Service> running_services;
++	private final HashMap<String, RunningService> running_services;
++	/** For all apps in this process: which service a client is bound to */
++	private static final HashMap<ServiceConnection, Binding> bindings = new HashMap<>();
+ 	private Application application;
+ 	private Resources.Theme default_theme;
+ 
+@@ -206,8 +208,11 @@ public final class ATLLoadedApp {
  	    throws ReflectiveOperationException {
  		int theme_res = 0;
  		int label_res = 0;
@@ -10770,7 +11571,7 @@ index 6ca40db..fe16dd4 100644
  				label_res = activity.info.labelRes;
  				theme_res = activity.info.getThemeResource();
  				break;
-@@ -216,7 +219,7 @@ public final class ATLLoadedApp {
+@@ -216,7 +221,7 @@ public final class ATLLoadedApp {
  
  		theme_res = Resources.selectDefaultTheme(theme_res, this.effective_sdk_compat);
  
@@ -10779,23 +11580,191 @@ index 6ca40db..fe16dd4 100644
  		Constructor<? extends Activity> constructor = cls.getConstructor();
  		Activity activity = constructor.newInstance();
  		intent.setComponent(new ComponentName(pkg.packageName, className));
-@@ -252,6 +255,7 @@ public final class ATLLoadedApp {
+@@ -252,48 +257,158 @@ public final class ATLLoadedApp {
  			return null;
  		}
  		final String className = component.getClassName();
 +		final ComponentName resolvedComponent = component;
  
++		final Binding binding = new Binding(this, className);
++		if (serviceConnection != null) {
++			synchronized (bindings) {
++				bindings.put(serviceConnection, binding);
++			}
++		}
  		new Handler(Looper.getMainLooper()).post(new Runnable() {
  			@Override
-@@ -269,7 +273,7 @@ public final class ATLLoadedApp {
- 					}
- 
- 					if (serviceConnection != null) {
+ 			public void run() {
+-				try {
+-					Service service = running_services.get(className);
+-					if (service == null) {
+-						Class<? extends Service> cls = ATLLoadedApp.this.loadClass(className).asSubclass(Service.class);
+-						service = cls.getConstructor().newInstance();
+-						service.attachBaseContext(new ContextImpl(
+-						    ATLLoadedApp.this.createDefaultResources(), ATLLoadedApp.this,
+-						    pkg.applicationInfo.theme));
+-						service.onCreate();
+-						running_services.put(className, service);
+-					}
+-
+-					if (serviceConnection != null) {
 -						serviceConnection.onServiceConnected(intent.getComponent(), service.onBind(intent));
-+						serviceConnection.onServiceConnected(resolvedComponent, service.onBind(intent));
- 					} else {
- 						service.onStartCommand(intent, 0, 0);
+-					} else {
+-						service.onStartCommand(intent, 0, 0);
++				if (serviceConnection == null) {
++					RunningService running = getRunningService(className);
++					if (running != null) {
++						running.started = true;
++						running.service.onStartCommand(intent, 0, ++running.start_id);
  					}
+-				} catch (ReflectiveOperationException e) {
+-					Slog.e(TAG, "startService: failed to start service " + className, e);
++					return;
++				}
++				synchronized (bindings) {
++					if (bindings.get(serviceConnection) != binding)
++						return; // unbound again in the meantime
++				}
++				RunningService running = getRunningService(className);
++				if (running == null)
++					return;
++				running.connections.add(serviceConnection);
++				if (!running.has_binder) { // asked once, all clients get the same one
++					running.binder = running.service.onBind(intent);
++					running.has_binder = true;
++				} else if (running.rebind) {
++					running.service.onRebind(intent);
+ 				}
++				running.rebind = false;
++				running.bind_intent = intent;
++				if (running.binder != null)
++					serviceConnection.onServiceConnected(resolvedComponent, running.binder);
++				else
++					serviceConnection.onNullBinding(resolvedComponent);
+ 			}
+ 		});
+ 
+ 		return component;
+ 	}
+ 
+-	public boolean stopService(Intent intent) {
+-		if (intent.getComponent() == null)
+-			return false;
+-		String className = intent.getComponent().getClassName();
+-		Service service = running_services.get(className);
+-		if (service == null)
++	private static final class Binding {
++		final ATLLoadedApp app;
++		final String className;
++
++		Binding(ATLLoadedApp app, String className) {
++			this.app = app;
++			this.className = className;
++		}
++	}
++
++	/** A service that has been created. Only used on the main thread, except for start_id */
++	private static final class RunningService {
++		Service service;
++		volatile int start_id;
++		boolean started;
++		final HashSet<ServiceConnection> connections = new HashSet<>();
++		Intent bind_intent;
++		android.os.IBinder binder;
++		boolean has_binder;
++		boolean rebind;
++	}
++
++	private RunningService getRunningService(String className) {
++		synchronized (running_services) {
++			if (running_services.containsKey(className))
++				return running_services.get(className);
++		}
++		RunningService running = new RunningService();
++		try {
++			running.service = this.loadClass(className).asSubclass(Service.class).getConstructor().newInstance();
++		} catch (ReflectiveOperationException e) {
++			Slog.e(TAG, "failed to start service " + className, e);
++			return null;
++		}
++		running.service.attachBaseContext(new ContextImpl(this.createDefaultResources(), this, pkg.applicationInfo.theme));
++		synchronized (running_services) {
++			running_services.put(className, running);
++		}
++		running.service.onCreate();
++		return running;
++	}
++
++	/** A service lives as long as it is started or somebody is bound to it */
++	private void destroyIfUnused(String className, RunningService running) {
++		if (running.started || !running.connections.isEmpty())
++			return;
++		synchronized (running_services) {
++			if (running_services.get(className) != running)
++				return;
++			running_services.remove(className);
++		}
++		running.service.onDestroy();
++	}
++
++	public static void unbindService(final ServiceConnection serviceConnection) {
++		final Binding binding;
++		synchronized (bindings) {
++			binding = bindings.remove(serviceConnection);
++		}
++		if (binding == null) {
++			Slog.w(TAG, "unbindService: not bound: " + serviceConnection);
++			return;
++		}
++		new Handler(Looper.getMainLooper()).post(new Runnable() {
++			@Override
++			public void run() {
++				binding.app.disconnect(binding.className, serviceConnection);
++			}
++		});
++	}
++
++	private void disconnect(String className, ServiceConnection serviceConnection) {
++		RunningService running;
++		synchronized (running_services) {
++			running = running_services.get(className);
++		}
++		if (running == null || !running.connections.remove(serviceConnection))
++			return;
++		if (running.connections.isEmpty())
++			running.rebind = running.service.onUnbind(running.bind_intent);
++		destroyIfUnused(className, running);
++	}
++
++	/** start_id: stop only if this was the last start, -1: always */
++	public boolean stopService(final String className, final int start_id) {
++		final RunningService running;
++		synchronized (running_services) {
++			running = running_services.get(className);
++		}
++		if (running == null || start_id >= 0 && start_id != running.start_id)
+ 			return false;
+-		service.onDestroy();
+-		running_services.remove(className);
++		new Handler(Looper.getMainLooper()).post(new Runnable() {
++			@Override
++			public void run() {
++				if (start_id >= 0 && start_id != running.start_id)
++					return;
++				running.started = false;
++				destroyIfUnused(className, running);
++			}
++		});
+ 		return true;
+ 	}
+ 
++	public boolean stopService(Intent intent) {
++		return intent.getComponent() != null && stopService(intent.getComponent().getClassName(), -1);
++	}
++
+ 	public void receiveBroadcast(Context context, Intent intent) {
+ 		for (PackageParser.Activity receiver : pkg.receivers) {
+ 			if (receiver.intents == null)
 diff --git a/src/api-impl/android/atl/ATLMediaContentProvider.java b/src/api-impl/android/atl/ATLMediaContentProvider.java
 index 8de05e5..bc1f602 100644
 --- a/src/api-impl/android/atl/ATLMediaContentProvider.java
@@ -11886,10 +12855,19 @@ index c9ac9d0..f2fd126 100644
  	}
  
 diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
-index 88fed48..ac41f5e 100644
+index 88fed48..6d02862 100644
 --- a/src/api-impl/android/content/Context.java
 +++ b/src/api-impl/android/content/Context.java
-@@ -103,6 +103,31 @@ public abstract class Context {
+@@ -78,6 +78,8 @@ import java.util.Map;
+ import java.util.concurrent.ConcurrentHashMap;
+ 
+ public abstract class Context {
++	public static final int BIND_AUTO_CREATE = 0x0001;
++	public static final int MODE_APPEND = 0x8000;
+ 	private final static String TAG = "Context";
+ 
+ 	public static final int MODE_PRIVATE = 0;
+@@ -103,6 +105,31 @@ public abstract class Context {
  	@Deprecated
  	private static Application this_application;
  
@@ -11921,7 +12899,7 @@ index 88fed48..ac41f5e 100644
  	File data_dir = null;
  	File prefs_dir = null;
  	File files_dir = null;
-@@ -115,6 +140,11 @@ public abstract class Context {
+@@ -115,6 +142,11 @@ public abstract class Context {
  	static {
  		sys_config = new Configuration();
  		native_updateConfig(sys_config);
@@ -11933,7 +12911,7 @@ index 88fed48..ac41f5e 100644
  		ATLLoadedApp primary_application = ATLLoadedApp.getPrimaryApplication();
  
  		ApplicationInfo application_info = primary_application.pkg.applicationInfo;
-@@ -201,7 +231,7 @@ public abstract class Context {
+@@ -201,7 +233,7 @@ public abstract class Context {
  	}
  
  	public int getColor(int resId) {
@@ -11942,7 +12920,16 @@ index 88fed48..ac41f5e 100644
  	}
  
  	public final String getString(int resId) {
-@@ -466,7 +496,7 @@ public abstract class Context {
+@@ -396,7 +428,7 @@ public abstract class Context {
+ 	public FileOutputStream openFileOutput(String name, int mode) throws java.io.FileNotFoundException {
+ 		if (Log.isLoggable(TAG, Log.VERBOSE))
+ 			Slog.v(TAG, "openFileOutput called for: '" + name + "'");
+-		return new FileOutputStream(android.os.Environment.getExternalStorageDirectory().getPath() + "/files/" + name);
++		return new FileOutputStream(new File(getFilesDir(), name), (mode & MODE_APPEND) != 0);
+ 	}
+ 
+ 	public int checkCallingOrSelfPermission(String permission) {
+@@ -466,7 +498,7 @@ public abstract class Context {
  	}
  
  	public final ColorStateList getColorStateList(int id) {
@@ -11951,7 +12938,16 @@ index 88fed48..ac41f5e 100644
  	}
  
  	public final Drawable getDrawable(int resId) {
-@@ -616,4 +646,45 @@ public abstract class Context {
+@@ -509,7 +541,7 @@ public abstract class Context {
+ 
+ 	public abstract boolean stopService(Intent intent);
+ 
+-	public void unbindService(ServiceConnection serviceConnection) {}
++	public abstract void unbindService(ServiceConnection serviceConnection);
+ 
+ 	public void unregisterReceiver(BroadcastReceiver receiver) {
+ 		while (receiverMap.values().remove(receiver))
+@@ -616,4 +648,45 @@ public abstract class Context {
  	public abstract int getThemeResId();
  
  	public abstract ATLLoadedApp get_atl_loaded_app();
@@ -12008,6 +13004,22 @@ index 0000000..0d4a909
 +/** From Android 12. Apps name it in methods they override; AndroidX lists those methods at start, and that fails without the class. */
 +public final class ContextParams {
 +}
+diff --git a/src/api-impl/android/content/ContextWrapper.java b/src/api-impl/android/content/ContextWrapper.java
+index 1dfe508..d67fcb7 100644
+--- a/src/api-impl/android/content/ContextWrapper.java
++++ b/src/api-impl/android/content/ContextWrapper.java
+@@ -71,6 +71,11 @@ public class ContextWrapper extends Context {
+ 		return this.baseContext.bindService(intent, serviceConnection, flags);
+ 	}
+ 
++	@Override
++	public void unbindService(ServiceConnection serviceConnection) {
++		this.baseContext.unbindService(serviceConnection);
++	}
++
+ 	@Override
+ 	public void startActivity(Intent intent) {
+ 		this.baseContext.startActivity(intent);
 diff --git a/src/api-impl/android/content/DialogInterface.java b/src/api-impl/android/content/DialogInterface.java
 index df33dbd..3bc8d40 100644
 --- a/src/api-impl/android/content/DialogInterface.java
@@ -12037,6 +13049,21 @@ index ebe639d..3e684dd 100644
 +	public final java.util.Iterator<String> categoriesIterator() {
 +		return categories.isEmpty() ? null : categories.iterator();
 +	}
+ }
+diff --git a/src/api-impl/android/content/ServiceConnection.java b/src/api-impl/android/content/ServiceConnection.java
+index 1579e64..6a058e9 100644
+--- a/src/api-impl/android/content/ServiceConnection.java
++++ b/src/api-impl/android/content/ServiceConnection.java
+@@ -4,4 +4,10 @@ import android.os.IBinder;
+ 
+ public interface ServiceConnection {
+ 	public void onServiceConnected(ComponentName name, IBinder service);
++
++	public default void onServiceDisconnected(ComponentName name) {}
++
++	public default void onBindingDied(ComponentName name) {}
++
++	public default void onNullBinding(ComponentName name) {}
  }
 diff --git a/src/api-impl/android/content/pm/PackageInstaller.java b/src/api-impl/android/content/pm/PackageInstaller.java
 index a953cc5..b261054 100644
@@ -17244,6 +18271,46 @@ index 0000000..1f75f26
 +        }
 +    }
 +}
+diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/media/Ringtone.java
+index d4fe91c..431f66c 100644
+--- a/src/api-impl/android/media/Ringtone.java
++++ b/src/api-impl/android/media/Ringtone.java
+@@ -1,9 +1,20 @@
+ package android.media;
+ 
+ import android.content.Context;
++import android.net.Uri;
+ 
+ public class Ringtone {
++	private final Uri uri;
++
++	Ringtone(Uri uri) {
++		this.uri = uri;
++	}
++
+ 	public String getTitle(Context context) {
+-		return "FIXME: Ringtone.getTitle()";
++		String name = uri == null ? null : uri.getLastPathSegment();
++		if (name == null || name.isEmpty())
++			return "Default";
++		int dot = name.lastIndexOf('.');
++		return dot > 0 ? name.substring(0, dot) : name;
+ 	}
+-};
++}
+diff --git a/src/api-impl/android/media/RingtoneManager.java b/src/api-impl/android/media/RingtoneManager.java
+index 042f6bb..1587af4 100644
+--- a/src/api-impl/android/media/RingtoneManager.java
++++ b/src/api-impl/android/media/RingtoneManager.java
+@@ -5,7 +5,7 @@ import android.net.Uri;
+ 
+ public class RingtoneManager {
+ 	public static Ringtone getRingtone(Context context, Uri uri) {
+-		return new Ringtone();
++		return new Ringtone(uri);
+ 	}
+ 
+ 	public static Uri getDefaultUri(int type) {
 diff --git a/src/api-impl/android/net/ConnectivityManager.java b/src/api-impl/android/net/ConnectivityManager.java
 index dd9dd7e..fcd1c59 100644
 --- a/src/api-impl/android/net/ConnectivityManager.java
@@ -19280,7 +20347,7 @@ index 44ac5fb..f2914ad 100644
  
  		/**
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..5d9bb71 100644
+index 1c32191..e9c7902 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
 @@ -20,6 +20,7 @@ import android.graphics.Paint;
@@ -19419,7 +20486,15 @@ index 1c32191..5d9bb71 100644
  		a.recycle();
  	}
  
-@@ -1354,7 +1400,7 @@ public class View implements Drawable.Callback {
+@@ -1264,6 +1310,7 @@ public class View implements Drawable.Callback {
+ 		native_setLayoutParams(widget, params.width, params.height, leftMargin, topMargin, rightMargin, bottomMargin);
+ 
+ 		layout_params = params;
++		requestLayout();
+ 	}
+ 
+ 	public ViewGroup.LayoutParams getLayoutParams() {
+@@ -1354,7 +1401,7 @@ public class View implements Drawable.Callback {
  	protected native void nativeSetOnClickListener(long widget);
  
  	private OnScrollChangeListener on_scroll_change_listener = null;
@@ -19428,7 +20503,7 @@ index 1c32191..5d9bb71 100644
  
  	public /*native*/ void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) {}
  	public final int getWidth() {
-@@ -1400,7 +1446,20 @@ public class View implements Drawable.Callback {
+@@ -1400,7 +1447,20 @@ public class View implements Drawable.Callback {
  		this.id = id;
  	}
  
@@ -19450,7 +20525,7 @@ index 1c32191..5d9bb71 100644
  
  	public void setFocusable(boolean focusable) {
  		atl_focusable = focusable;
-@@ -1442,8 +1501,19 @@ public class View implements Drawable.Callback {
+@@ -1442,8 +1502,19 @@ public class View implements Drawable.Callback {
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		if (haveCustomMeasure) // calling native_measure here would create infinite loop
  			setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
@@ -19471,7 +20546,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	/* Copyright (C) 2006 The Android Open Source Project */
-@@ -1542,7 +1612,8 @@ public class View implements Drawable.Callback {
+@@ -1542,7 +1613,8 @@ public class View implements Drawable.Callback {
  				window.view_tree_observer = new ViewTreeObserver(window);
  			return window.view_tree_observer;
  		} else {
@@ -19481,7 +20556,7 @@ index 1c32191..5d9bb71 100644
  			return floating_observer;
  		}
  	}
-@@ -1550,7 +1621,10 @@ public class View implements Drawable.Callback {
+@@ -1550,7 +1622,10 @@ public class View implements Drawable.Callback {
  	protected void onFinishInflate() {}
  
  	public void invalidateDrawable(Drawable drawable) {
@@ -19493,7 +20568,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	public void scheduleDrawable(Drawable drawable, Runnable runnable, long time) {
-@@ -1564,12 +1638,15 @@ public class View implements Drawable.Callback {
+@@ -1564,12 +1639,15 @@ public class View implements Drawable.Callback {
  	public void unscheduleDrawable(Drawable drawable) {}
  
  	public void invalidate(Rect dirty) {
@@ -19511,7 +20586,7 @@ index 1c32191..5d9bb71 100644
  		propagateInvalidation();
  		nativeInvalidate(widget);
  	}
-@@ -1584,8 +1661,7 @@ public class View implements Drawable.Callback {
+@@ -1584,8 +1662,7 @@ public class View implements Drawable.Callback {
  
  	protected native void native_setBackgroundColor(long widget, int color);
  	public void setBackgroundColor(int color) {
@@ -19521,7 +20596,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
-@@ -1604,7 +1680,7 @@ public class View implements Drawable.Callback {
+@@ -1604,7 +1681,7 @@ public class View implements Drawable.Callback {
  			((ViewGroup)parent).requestLayout();
  		}
  		this.visibility = visibility;
@@ -19530,7 +20605,7 @@ index 1c32191..5d9bb71 100644
  		dispatchVisibilityChanged(this, visibility);
  	}
  
-@@ -1622,9 +1698,37 @@ public class View implements Drawable.Callback {
+@@ -1622,9 +1699,37 @@ public class View implements Drawable.Callback {
  	}
  
  	public void getHitRect(Rect outRect) {
@@ -19570,7 +20645,7 @@ index 1c32191..5d9bb71 100644
  
  	@Export
  	public final int getScrollX() {
-@@ -1637,20 +1741,42 @@ public class View implements Drawable.Callback {
+@@ -1637,20 +1742,42 @@ public class View implements Drawable.Callback {
  	}
  
  	public void scrollTo(int x, int y) {
@@ -19617,7 +20692,7 @@ index 1c32191..5d9bb71 100644
  		location[0] = rect.left;
  		location[1] = rect.top;
  	}
-@@ -1710,8 +1836,11 @@ public class View implements Drawable.Callback {
+@@ -1710,8 +1837,11 @@ public class View implements Drawable.Callback {
  
  	public void setOnGenericMotionListener(View.OnGenericMotionListener l) {}
  
@@ -19630,7 +20705,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	public void getLocationInWindow(int[] location) {
-@@ -1752,7 +1881,7 @@ public class View implements Drawable.Callback {
+@@ -1752,7 +1882,7 @@ public class View implements Drawable.Callback {
  		if (atl_enabled == enabled)
  			return;
  		atl_enabled = enabled;
@@ -19639,7 +20714,62 @@ index 1c32191..5d9bb71 100644
  		refreshDrawableState();
  	}
  
-@@ -1891,10 +2020,15 @@ public class View implements Drawable.Callback {
+@@ -1868,9 +1998,19 @@ public class View implements Drawable.Callback {
+ 
+ 	private boolean layouted = false;
+ 	private boolean in_layout = false;
++	/* GTK drops requests that are made during a layout. As on Android, a view that asked and did not move since
++	 * gets another pass, but no endless row of them. */
++	private static int layouts_running;
++	private static final ArrayList<View> layout_requesters = new ArrayList<>();
++	private boolean requestedInLayout;
++	private int latePasses;
+ 
+ 	public void layout(int l, int t, int r, int b) {
+ 		this.layouted = true;
++		if (l != left || t != top || r != right || b != bottom) {
++			requestedInLayout = false;
++			latePasses = 0;
++		}
+ 		this.left = l;
+ 		this.top = t;
+ 		this.right = r;
+@@ -1884,6 +2024,34 @@ public class View implements Drawable.Callback {
+ 	/** Helper function to be called from GTKs LayoutManager via JNI */
+ 	@Export
+ 	private void layoutInternal(int width, int height) {
++		layouts_running++;
++		try {
++			doLayout(width, height);
++		} finally {
++			if (--layouts_running == 0 && !layout_requesters.isEmpty()) {
++				final ArrayList<View> requesters = new ArrayList<>(layout_requesters);
++				layout_requesters.clear();
++				new Handler(Looper.getMainLooper()).post(new Runnable() {
++					@Override
++					public void run() {
++						for (View view : requesters) {
++							if (!view.requestedInLayout)
++								continue;
++							view.requestedInLayout = false;
++							// asks again every time without a result
++							if (view.latePasses++ >= 2)
++								continue;
++							for (View v = view; v != null; v = v.parent instanceof View ? (View)v.parent : null)
++								v.layoutRequested = true;
++							view.native_requestLayout(view.widget);
++						}
++					}
++				});
++			}
++		}
++	}
++
++	private void doLayout(int width, int height) {
+ 		in_layout = true;
+ 		// if the layout is triggered from a native widget, we might not have measured yet
+ 		if (!(parent instanceof ViewGroup) && (width != getMeasuredWidth() || height != getMeasuredHeight())) {
+@@ -1891,10 +2059,15 @@ public class View implements Drawable.Callback {
  			measure(width | MeasureSpec.EXACTLY, height | MeasureSpec.EXACTLY);
  		}
  		boolean changed = oldWidth != width || oldHeight != height;
@@ -19657,7 +20787,7 @@ index 1c32191..5d9bb71 100644
  		if (this instanceof ViewGroup) {
  			for (View child : ((ViewGroup)this).children)
  				child.layouted = false;
-@@ -1946,16 +2080,30 @@ public class View implements Drawable.Callback {
+@@ -1946,16 +2119,30 @@ public class View implements Drawable.Callback {
  
  	public void setBackgroundDrawable(Drawable backgroundDrawable) {
  		this.background = backgroundDrawable;
@@ -19690,7 +20820,20 @@ index 1c32191..5d9bb71 100644
  	}
  
  	public int getOverScrollMode() { return 0; }
-@@ -2085,9 +2233,12 @@ public class View implements Drawable.Callback {
+@@ -1972,6 +2159,12 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void requestLayout() {
++		if (layouts_running > 0 && Looper.myLooper() == Looper.getMainLooper()) {
++			requestedInLayout = true;
++			layout_requesters.add(this);
++		} else {
++			latePasses = 0;
++		}
+ 		native_requestLayout(widget);
+ 		View view = this;
+ 		while (!view.layoutRequested) {
+@@ -2085,9 +2278,12 @@ public class View implements Drawable.Callback {
  		}
  	}
  
@@ -19705,7 +20848,7 @@ index 1c32191..5d9bb71 100644
  
  	public boolean isEnabled() { return atl_enabled; }
  	private static native boolean nativeHasFocus(long widget);
-@@ -2102,7 +2253,35 @@ public class View implements Drawable.Callback {
+@@ -2102,7 +2298,35 @@ public class View implements Drawable.Callback {
  		return nativeIsFocused(widget);
  	}
  
@@ -19742,7 +20885,7 @@ index 1c32191..5d9bb71 100644
  
  	private ViewPropertyAnimator viewPropertyAnimator;
  	public ViewPropertyAnimator animate() {
-@@ -2120,15 +2299,17 @@ public class View implements Drawable.Callback {
+@@ -2120,15 +2344,17 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setTranslationX(float translationX) {
@@ -19764,7 +20907,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	public void setX(float x) {
-@@ -2140,8 +2321,8 @@ public class View implements Drawable.Callback {
+@@ -2140,8 +2366,8 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setAlpha(float alpha) {
@@ -19774,7 +20917,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	@Export
-@@ -2156,7 +2337,14 @@ public class View implements Drawable.Callback {
+@@ -2156,7 +2382,14 @@ public class View implements Drawable.Callback {
  
  	protected native boolean native_getMatrix(long widget, long matrix);
  	public Matrix getMatrix() {
@@ -19790,7 +20933,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	protected static final int[] EMPTY_STATE_SET = new int[0];
-@@ -2220,7 +2408,25 @@ public class View implements Drawable.Callback {
+@@ -2220,7 +2453,25 @@ public class View implements Drawable.Callback {
  
  	public void jumpDrawablesToCurrentState() {}
  
@@ -19817,7 +20960,7 @@ index 1c32191..5d9bb71 100644
  
  	public boolean hasWindowFocus() { return true; }
  
-@@ -2237,9 +2443,8 @@ public class View implements Drawable.Callback {
+@@ -2237,9 +2488,8 @@ public class View implements Drawable.Callback {
  	public void startAnimation(Animation animation) {
  		if (animation == null)
  			return;
@@ -19829,7 +20972,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	public void getDrawingRect(Rect rect) {
-@@ -2303,7 +2508,9 @@ public class View implements Drawable.Callback {
+@@ -2303,7 +2553,9 @@ public class View implements Drawable.Callback {
  		postInvalidate();
  	}
  
@@ -19840,7 +20983,7 @@ index 1c32191..5d9bb71 100644
  
  	private native boolean nativeIsAttachedToWindow(long widget);
  	public boolean isAttachedToWindow() {
-@@ -2326,14 +2533,44 @@ public class View implements Drawable.Callback {
+@@ -2326,14 +2578,44 @@ public class View implements Drawable.Callback {
  
  	public float getAlpha() { return alpha; }
  
@@ -19887,7 +21030,7 @@ index 1c32191..5d9bb71 100644
  
  	public boolean hasTransientState() { return false; }
  
-@@ -2341,8 +2578,11 @@ public class View implements Drawable.Callback {
+@@ -2341,8 +2623,11 @@ public class View implements Drawable.Callback {
  		cancelLongPress();
  	}
  
@@ -19901,12 +21044,13 @@ index 1c32191..5d9bb71 100644
  
  	public void setStateListAnimator(StateListAnimator stateListAnimator) {
  		if (stateListAnimator != null && stateListAnimator.enabledAnimator != null) {
-@@ -2377,13 +2617,32 @@ public class View implements Drawable.Callback {
+@@ -2377,13 +2662,33 @@ public class View implements Drawable.Callback {
  
  	public boolean isPaddingRelative() { return false; }
  
 -	public void setForeground(Drawable foreground) {}
 +	private Drawable foreground;
++	native void native_setUnclipped(long widget, boolean unclipped);
 +	private native void native_setForeground(long widget, long paintable);
 +
 +	/** drawn over the view and its children */
@@ -19936,7 +21080,7 @@ index 1c32191..5d9bb71 100644
  
  	public boolean isInTouchMode() { return false; }
  
-@@ -2435,7 +2694,32 @@ public class View implements Drawable.Callback {
+@@ -2435,7 +2740,32 @@ public class View implements Drawable.Callback {
  
  	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
  
@@ -19970,7 +21114,7 @@ index 1c32191..5d9bb71 100644
  
  	protected int computeHorizontalScrollRange() {
  		return getWidth();
-@@ -2455,7 +2739,6 @@ public class View implements Drawable.Callback {
+@@ -2455,7 +2785,6 @@ public class View implements Drawable.Callback {
  
  	public void setAccessibilityLiveRegion(int mode) {}
  
@@ -19978,7 +21122,7 @@ index 1c32191..5d9bb71 100644
  
  	public int getMeasuredWidthAndState() {
  		return measuredWidth;
-@@ -2491,19 +2774,26 @@ public class View implements Drawable.Callback {
+@@ -2491,19 +2820,26 @@ public class View implements Drawable.Callback {
  		return onTouchEvent(event);
  	}
  
@@ -20008,7 +21152,7 @@ index 1c32191..5d9bb71 100644
  		String[] classesToRemove = {"ATL-text-align-left", "ATL-text-align-center", "ATL-text-align-right"};
  		native_removeClasses(widget, classesToRemove);
  
-@@ -2530,24 +2820,83 @@ public class View implements Drawable.Callback {
+@@ -2530,24 +2866,83 @@ public class View implements Drawable.Callback {
  
  	public native void getWindowVisibleDisplayFrame(Rect rect);
  
@@ -20035,9 +21179,7 @@ index 1c32191..5d9bb71 100644
 +		if (!place && parent instanceof View)
 +			((View)parent).native_queueAllocate(((View)parent).widget);
 +	}
- 
--	public float getRotationX() { return 0.f; }
--	public float getRotationY() { return 0.f; }
++
 +	public void setRotation(float rotation) {
 +		if (rotation == this.rotation)
 +			return;
@@ -20057,13 +21199,13 @@ index 1c32191..5d9bb71 100644
 +		updateTransform();
 +	}
  
--	public void setScaleX(float scaleX) {}
--	public void setScaleY(float scaleY) {}
+-	public float getRotationX() { return 0.f; }
+-	public float getRotationY() { return 0.f; }
 +	public float getRotationX() { return rotationX; }
 +	public float getRotationY() { return rotationY; }
  
--	public float getScaleX() { return 1.f; }
--	public float getScaleY() { return 1.f; }
+-	public void setScaleX(float scaleX) {}
+-	public void setScaleY(float scaleY) {}
 +	public void setScaleX(float scaleX) {
 +		if (scaleX == this.scaleX)
 +			return;
@@ -20077,11 +21219,13 @@ index 1c32191..5d9bb71 100644
 +		updateTransform();
 +	}
  
--	public void setPivotX(float pivot_x) {}
--	public void setPivotY(float pivot_y) {}
+-	public float getScaleX() { return 1.f; }
+-	public float getScaleY() { return 1.f; }
 +	public float getScaleX() { return scaleX; }
 +	public float getScaleY() { return scaleY; }
-+
+ 
+-	public void setPivotX(float pivot_x) {}
+-	public void setPivotY(float pivot_y) {}
 +	public void setPivotX(float pivot_x) {
 +		pivotX = pivot_x;
 +		hasPivotX = true;
@@ -20105,7 +21249,7 @@ index 1c32191..5d9bb71 100644
  
  	public float getTranslationZ() { return 0.f; }
  
-@@ -2561,10 +2910,6 @@ public class View implements Drawable.Callback {
+@@ -2561,10 +2956,6 @@ public class View implements Drawable.Callback {
  
  	public void setLayoutDirection(int layoutDirection) {}
  
@@ -20116,7 +21260,7 @@ index 1c32191..5d9bb71 100644
  	public String getTransitionName() { return null; }
  
  	public WindowId getWindowId() { return null; }
-@@ -2575,7 +2920,7 @@ public class View implements Drawable.Callback {
+@@ -2575,7 +2966,7 @@ public class View implements Drawable.Callback {
  
  	public void setTextDirection(int textDirection) {}
  
@@ -20125,7 +21269,7 @@ index 1c32191..5d9bb71 100644
  
  	public void setScrollbarFadingEnabled(boolean fadeEnabled) {}
  
-@@ -2591,7 +2936,7 @@ public class View implements Drawable.Callback {
+@@ -2591,7 +2982,7 @@ public class View implements Drawable.Callback {
  
  	public void setTransitionName(String transitionName) {}
  
@@ -20134,7 +21278,7 @@ index 1c32191..5d9bb71 100644
  
  	public ViewOverlay getOverlay() {
  		return new ViewOverlay();
-@@ -2602,7 +2947,7 @@ public class View implements Drawable.Callback {
+@@ -2602,7 +2993,7 @@ public class View implements Drawable.Callback {
  		pendingLongClick = null;
  	}
  
@@ -20143,7 +21287,7 @@ index 1c32191..5d9bb71 100644
  
  	public View findViewWithTag(Object tag) {
  		if (Objects.equals(tag, this.tag))
-@@ -2633,7 +2978,6 @@ public class View implements Drawable.Callback {
+@@ -2633,7 +3024,6 @@ public class View implements Drawable.Callback {
  
  	public void setClipBounds(Rect clipBounds) {}
  
@@ -20151,7 +21295,7 @@ index 1c32191..5d9bb71 100644
  
  	public void setLeft(int left) {
  		layout(left, top, right, bottom);
-@@ -2651,7 +2995,12 @@ public class View implements Drawable.Callback {
+@@ -2651,7 +3041,12 @@ public class View implements Drawable.Callback {
  		layout(left, top, right, bottom);
  	}
  
@@ -20165,7 +21309,7 @@ index 1c32191..5d9bb71 100644
  
  	public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) { return false; }
  
-@@ -2683,6 +3032,11 @@ public class View implements Drawable.Callback {
+@@ -2683,6 +3078,11 @@ public class View implements Drawable.Callback {
  
  	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
  
@@ -20177,7 +21321,7 @@ index 1c32191..5d9bb71 100644
  	public final View requireViewById(int id) {
  		View view = findViewById(id);
  		if (view == null)
-@@ -2695,7 +3049,19 @@ public class View implements Drawable.Callback {
+@@ -2695,7 +3095,19 @@ public class View implements Drawable.Callback {
  
  	public void onWindowFocusChanged(boolean hasFocus) {}
  
@@ -20198,7 +21342,7 @@ index 1c32191..5d9bb71 100644
  
  	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
  
-@@ -2709,7 +3075,7 @@ public class View implements Drawable.Callback {
+@@ -2709,7 +3121,7 @@ public class View implements Drawable.Callback {
  	}
  
  	public boolean getGlobalVisibleRect(Rect visibleRect, Point globalOffset) {
@@ -20207,7 +21351,7 @@ index 1c32191..5d9bb71 100644
  		globalOffset.set(visibleRect.left, visibleRect.top);
  		return result;
  	}
-@@ -2728,7 +3094,11 @@ public class View implements Drawable.Callback {
+@@ -2728,7 +3140,11 @@ public class View implements Drawable.Callback {
  
  	public boolean isDuplicateParentStateEnabled() { return duplicateParentState; }
  
@@ -20220,7 +21364,7 @@ index 1c32191..5d9bb71 100644
  
  	public void setNextFocusLeftId(int id) {}
  
-@@ -2765,10 +3135,10 @@ public class View implements Drawable.Callback {
+@@ -2765,10 +3181,10 @@ public class View implements Drawable.Callback {
  	public AccessibilityDelegate getAccessibilityDelegate() { return null; }
  
  	public void setScrollX(int value) {
@@ -20233,7 +21377,7 @@ index 1c32191..5d9bb71 100644
  	}
  
  	@Export
-@@ -2882,9 +3252,9 @@ public class View implements Drawable.Callback {
+@@ -2882,9 +3298,9 @@ public class View implements Drawable.Callback {
  
  	public boolean isAccessibilityFocused() { return false; }
  
@@ -20245,7 +21389,7 @@ index 1c32191..5d9bb71 100644
  
  	public int getTextDirection() { return 0; /* TEXT_DIRECTION_INHERIT */ }
  
-@@ -2900,7 +3270,11 @@ public class View implements Drawable.Callback {
+@@ -2900,7 +3316,11 @@ public class View implements Drawable.Callback {
  		final Drawable bg = background;
  		if (bg != null && bg.isStateful()) {
  			changed |= bg.setState(state);
@@ -20271,7 +21415,7 @@ index db88ba3..c1641ef 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
-index d1aa152..3e0d972 100644
+index d1aa152..c95c5fd 100644
 --- a/src/api-impl/android/view/ViewGroup.java
 +++ b/src/api-impl/android/view/ViewGroup.java
 @@ -8,6 +8,7 @@ import android.atl.annotation.Export;
@@ -20282,7 +21426,25 @@ index d1aa152..3e0d972 100644
  import android.graphics.Rect;
  import android.util.AttributeSet;
  import android.util.Log;
-@@ -136,8 +137,18 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -63,6 +64,9 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 		children = new ArrayList<View>();
+ 		detachedChildren = new ArrayList<View>();
++		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ViewGroup, defStyleAttr, defStyleRes);
++		setClipChildren(a.getBoolean(com.android.internal.R.styleable.ViewGroup_clipChildren, true));
++		a.recycle();
+ 	}
+ 
+ 	public void addView(View child) {
+@@ -123,6 +127,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 			}
+ 		}
+ 		native_addView(widget, child.widget, sortedIndex, params);
++		child.native_setUnclipped(child.widget, !clipChildren);
+ 		if (callOnViewAdded) {
+ 			onViewAdded(child);
+ 			if (onHierarchyChangeListener != null)
+@@ -136,8 +141,18 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	private boolean isTouchPointInView(float x, float y, View child) {
  		if (child.getVisibility() != View.VISIBLE)
  			return false;
@@ -20303,7 +21465,7 @@ index d1aa152..3e0d972 100644
  		return localX >= 0 && localX <= child.getWidth() && localY >= 0 && localY <= child.getHeight();
  	}
  
-@@ -146,10 +157,21 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -146,10 +161,21 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  		if (cancel)
  			event.setAction(MotionEvent.ACTION_CANCEL);
  
@@ -20327,7 +21489,7 @@ index d1aa152..3e0d972 100644
  		event.offsetLocation(-offsetX, -offsetY);
  
  		if (cancel)
-@@ -312,6 +334,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -312,6 +338,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	@Override
  	protected native void native_drawChildren(long widget, long snapshot);
  	protected native void native_drawChild(long widget, long child, long snapshot);
@@ -20335,7 +21497,7 @@ index d1aa152..3e0d972 100644
  	@Override
  	protected void native_drawContent(long widget, long snapshot) {}
  
-@@ -340,7 +363,12 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -340,7 +367,12 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	}
  
  	public void bringChildToFront(View child) {
@@ -20349,7 +21511,7 @@ index d1aa152..3e0d972 100644
  	}
  
  	/**
-@@ -471,14 +499,36 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -471,14 +503,36 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  
  	public void focusableViewAvailable(View v) {}
  
@@ -20388,7 +21550,28 @@ index d1aa152..3e0d972 100644
  
  	@Override
  	public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
-@@ -644,6 +694,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -533,7 +587,19 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 	public void setTouchscreenBlocksFocus(boolean touchscreenBlocksFocus) {}
+ 
+-	public void setClipChildren(boolean clipChildren) {}
++	private boolean clipChildren = true;
++
++	public void setClipChildren(boolean clipChildren) {
++		if (this.clipChildren == clipChildren)
++			return;
++		this.clipChildren = clipChildren;
++		for (View child : children)
++			child.native_setUnclipped(child.widget, !clipChildren);
++	}
++
++	public boolean getClipChildren() {
++		return clipChildren;
++	}
+ 
+ 	@Override
+ 	/* Copyright (C) 2006 The Android Open Source Project */
+@@ -644,6 +710,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  			// FIXME
  		}
  
@@ -20400,6 +21583,16 @@ index d1aa152..3e0d972 100644
  		public LayoutParams(int width, int height) {
  			this.width = width;
  			this.height = height;
+@@ -807,9 +878,6 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 	public void requestChildFocus(View child, View focused) {}
+ 
+-	public boolean getClipChildren() {
+-		return false;
+-	}
+ 
+ 	@Override
+ 	public void onDescendantInvalidated(View child, View target) {}
 diff --git a/src/api-impl/android/view/ViewOutlineProvider.java b/src/api-impl/android/view/ViewOutlineProvider.java
 index 2a9873f..9348244 100644
 --- a/src/api-impl/android/view/ViewOutlineProvider.java
@@ -26981,7 +28174,7 @@ index 133e74e..4a5ccc0 100644
 +	}
  }
 diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
-index a281dca..9626e72 100644
+index a281dca..7939ff7 100644
 --- a/src/api-impl/meson.build
 +++ b/src/api-impl/meson.build
 @@ -12,7 +12,9 @@ srcs = [
@@ -27023,9 +28216,11 @@ index a281dca..9626e72 100644
  	'android/app/Instrumentation.java',
  	'android/app/IntentService.java',
  	'android/app/KeyguardManager.java',
-@@ -86,9 +93,13 @@ srcs = [
+@@ -85,10 +92,15 @@ srcs = [
+ 	'android/app/job/JobParameters.java',
  	'android/app/job/JobScheduler.java',
  	'android/app/job/JobService.java',
++	'android/app/job/JobServiceEngine.java',
  	'android/app/job/JobWorkItem.java',
 +	'android/app/usage/NetworkStats.java',
 +	'android/app/usage/NetworkStatsManager.java',
@@ -27037,7 +28232,7 @@ index a281dca..9626e72 100644
  	'android/atl/ATLGStub.java',
  	'android/atl/ATLKeyboardDialog.java',
  	'android/atl/ATLKeyboardViewer.java',
-@@ -126,6 +137,8 @@ srcs = [
+@@ -126,6 +138,8 @@ srcs = [
  	'android/content/ContentResolver.java',
  	'android/content/ContentUris.java',
  	'android/content/ContentValues.java',
@@ -27046,7 +28241,7 @@ index a281dca..9626e72 100644
  	'android/content/Context.java',
  	'android/content/ContextWrapper.java',
  	'android/content/DialogInterface.java',
-@@ -191,6 +204,7 @@ srcs = [
+@@ -191,6 +205,7 @@ srcs = [
  	'android/database/ContentObserver.java',
  	'android/database/CrossProcessCursor.java',
  	'android/database/Cursor.java',
@@ -27054,7 +28249,7 @@ index a281dca..9626e72 100644
  	'android/database/CursorWindow.java',
  	'android/database/CursorWrapper.java',
  	'android/database/DatabaseErrorHandler.java',
-@@ -280,9 +294,11 @@ srcs = [
+@@ -280,9 +295,11 @@ srcs = [
  	'android/graphics/PorterDuffColorFilter.java',
  	'android/graphics/PorterDuffXfermode.java',
  	'android/graphics/RadialGradient.java',
@@ -27066,7 +28261,7 @@ index a281dca..9626e72 100644
  	'android/graphics/Shader.java',
  	'android/graphics/SurfaceTexture.java',
  	'android/graphics/SweepGradient.java',
-@@ -309,6 +325,7 @@ srcs = [
+@@ -309,6 +326,7 @@ srcs = [
  	'android/graphics/drawable/PictureDrawable.java',
  	'android/graphics/drawable/RippleDrawable.java',
  	'android/graphics/drawable/ScaleDrawable.java',
@@ -27074,7 +28269,7 @@ index a281dca..9626e72 100644
  	'android/graphics/drawable/ShapeDrawable.java',
  	'android/graphics/drawable/StateListDrawable.java',
  	'android/graphics/drawable/TransitionDrawable.java',
-@@ -318,6 +335,8 @@ srcs = [
+@@ -318,6 +336,8 @@ srcs = [
  	'android/graphics/drawable/shapes/RectShape.java',
  	'android/graphics/drawable/shapes/RoundRectShape.java',
  	'android/graphics/drawable/shapes/Shape.java',
@@ -27083,7 +28278,7 @@ index a281dca..9626e72 100644
  	'android/graphics/fonts/FontStyle.java',
  	'android/graphics/fonts/FontVariationAxis.java',
  	'android/hardware/Camera.java',
-@@ -326,6 +345,7 @@ srcs = [
+@@ -326,6 +346,7 @@ srcs = [
  	'android/hardware/Sensor.java',
  	'android/hardware/SensorEvent.java',
  	'android/hardware/SensorEventListener.java',
@@ -27091,7 +28286,7 @@ index a281dca..9626e72 100644
  	'android/hardware/SensorManager.java',
  	'android/hardware/camera2/CameraAccessException.java',
  	'android/hardware/camera2/CameraManager.java',
-@@ -367,6 +387,8 @@ srcs = [
+@@ -367,6 +388,8 @@ srcs = [
  	'android/media/MediaRecorder.java',
  	'android/media/MediaRouter.java',
  	'android/media/MediaScannerConnection.java',
@@ -27100,7 +28295,7 @@ index a281dca..9626e72 100644
  	'android/media/Ringtone.java',
  	'android/media/RingtoneManager.java',
  	'android/media/SoundPool.java',
-@@ -456,6 +478,7 @@ srcs = [
+@@ -456,6 +479,7 @@ srcs = [
  	'android/os/ServiceManager.java',
  	'android/os/StatFs.java',
  	'android/os/StrictMode.java',
@@ -27108,7 +28303,7 @@ index a281dca..9626e72 100644
  	'android/os/SystemClock.java',
  	'android/os/SystemProperties.java',
  	'android/os/Trace.java',
-@@ -613,6 +636,7 @@ srcs = [
+@@ -613,6 +637,7 @@ srcs = [
  	'android/util/PrefixPrinter.java',
  	'android/util/Printer.java',
  	'android/util/Property.java',
@@ -27116,7 +28311,7 @@ index a281dca..9626e72 100644
  	'android/util/Rational.java',
  	'android/util/Size.java',
  	'android/util/SizeF.java',
-@@ -694,7 +718,9 @@ srcs = [
+@@ -694,7 +719,9 @@ srcs = [
  	'android/view/animation/AnimationSet.java',
  	'android/view/animation/AnimationUtils.java',
  	'android/view/animation/AnticipateInterpolator.java',
@@ -27423,10 +28618,36 @@ index c1a5d29..6d442f8 100644
 +	color: inherit;
 +}
 diff --git a/src/main-executable/main.c b/src/main-executable/main.c
-index f88cbd5..e15621b 100644
+index f88cbd5..21a6088 100644
 --- a/src/main-executable/main.c
 +++ b/src/main-executable/main.c
-@@ -234,6 +234,29 @@ struct jni_callback_data {
+@@ -44,10 +44,24 @@ char *apk_path;
+ 
+ // standard Gtk Application stuff, more or less
+ 
++static gboolean quit_app(gpointer application)
++{
++	g_application_quit(G_APPLICATION(application));
++	return G_SOURCE_REMOVE;
++}
++
+ gboolean app_exit(GtkWindow *self, JNIEnv *env) // TODO: do more cleanup?
+ {
++	static bool closing = false;
++	if (closing)
++		return true;
++	closing = true;
+ 	activity_close_all();
+-	return false;
++	/* On Android a process outlives its activities, and apps rely on it: many save on a background thread
++	 * that they start in onPause(). So only hide the window, and give them time to finish. */
++	gtk_widget_set_visible(GTK_WIDGET(self), false);
++	g_timeout_add_seconds(3, quit_app, g_application_get_default());
++	return true;
+ }
+ 
+ // this is the equivalent of /data/data/com.example.app/
+@@ -234,6 +248,29 @@ struct jni_callback_data {
  	char *sdk_int;
  };
  
@@ -27456,7 +28677,7 @@ index f88cbd5..e15621b 100644
  static char *uri_option = NULL;
  
  static void parse_string_extras(JNIEnv *env, char **extra_string_keys, jobject intent)
-@@ -450,8 +473,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -450,8 +487,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	free(app_lib_dir);
  
  	jclass display_class = _CACHED_CLASS(Display);
@@ -27476,7 +28697,7 @@ index f88cbd5..e15621b 100644
  
  	/* -- register our JNI library under the appropriate classloader -- */
  
-@@ -473,7 +505,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -473,7 +519,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	window = gtk_application_window_new(app);
  	GtkWidget *stack = gtk_stack_new();
  	gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
@@ -27488,7 +28709,7 @@ index f88cbd5..e15621b 100644
  
  	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
  	gboolean decorated;
-@@ -676,7 +711,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -676,7 +725,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  
  	if (!d->apk_instrumentation_class)
  		gtk_window_set_title(GTK_WINDOW(window), package_name);
@@ -27497,7 +28718,7 @@ index f88cbd5..e15621b 100644
  	g_signal_connect(window, "close-request", G_CALLBACK(app_exit), env);
  
  	GtkWidget *header_bar = gtk_header_bar_new();
-@@ -684,6 +719,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -684,6 +733,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  
  	gtk_header_bar_pack_start(GTK_HEADER_BAR(header_bar), back_button);
  	gtk_window_set_titlebar(GTK_WINDOW(window), header_bar);
@@ -27505,7 +28726,7 @@ index f88cbd5..e15621b 100644
  	GtkDropTarget *drop_target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
  	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
  	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));
-@@ -836,8 +872,8 @@ int main(int argc, char **argv)
+@@ -836,8 +886,8 @@ int main(int argc, char **argv)
  	struct jni_callback_data *callback_data = malloc(sizeof(struct jni_callback_data));
  	callback_data->apk_main_activity_class = NULL;
  	callback_data->apk_instrumentation_class = NULL;

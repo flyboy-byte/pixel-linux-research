@@ -5,6 +5,7 @@
 #        m:x:y:x2:y2,,wait drags with the mouse,
 #        with a picture after each (screen is 540x1100). v:some_text,MAX,wait waits up to MAX s for exactly that text,
 #        then clicks it (seen texts: OUTDIR/*/labels; d:,,2 logs the whole view tree; ATL counts the 20 px window shadow in positions, so that is taken off). s:BYTES,,MAX waits until the picture is that big: a drawn screen
+#        q:,,1 closes the window as a person would and waits up to 10 s for the app to end (state "closed")
 #        MEDIA=DIR uses its Music, Pictures and Videos folders (and its user-dirs.dirs) as the user's
 #        KEEP_DATA=1 keeps the app's data folder
 #        SCREEN="1080x2400 scale 3" sets another screen; RESIZE="44 88" shrinks the window by so many px just after it opens
@@ -35,7 +36,7 @@ default_border none" > /tmp/c
       for ((i=0;i<SECS;i++)); do kill -0 $p 2>/dev/null || break; grep -aqE "JNI DETECTED ERROR|Runtime aborting|ABORTING" /out/log && { sleep 2; kill -9 $p; break; }; sleep 1; done
       if kill -0 $p 2>/dev/null; then grim /out/shot.png; echo up >/out/state
         k=0; for t in $TAPS; do IFS=, read -r x y w <<<"$t"; k=$((k+1)); case $x in v:*) x=${x#v:}; x=${x//_/ }; hit=; was=; n=0; for ((j=0;j<${y:-25}*2;j++)); do hit=$(awk -v t="$x" "{l=\$0; sub(/^[^ ]+ [^ ]+ /,\"\",l); if (l==t) {print \$1-20, \$2-20; exit}}" /out/labels 2>/dev/null); [ -n "$hit" ] && [ "$hit" = "$was" ] && n=$((n+1)) || n=0; [ $n = 3 ] && break; was=$hit; sleep 0.5; done
-          [ -n "$hit" ] || { grim /out/tap$k.png; echo "text \"$x\" never appeared" >/out/state; break; }; echo "$k $x: $hit" >>/out/clicks; echo "$hit" >&3;; s:*) for ((j=0;j<${w:-20}*2;j++)); do grim /out/tap$k.png; [ $(stat -c %s /out/tap$k.png) -ge ${x#s:} ] && break; sleep 0.5; done; w=1;; d:*) touch /out/labels.dump;; m:*) x=${x#m:}; echo "${x//:/ }" >&3;; t:*) x=${x#t:}; wtype -s 300 -d 60 "${x//_/ }";; k:*) wtype -s 300 -k "${x#k:}";; *) echo "$x $y" >&3;; esac; sleep ${w:-2}; grim /out/tap$k.png; kill -0 $p 2>/dev/null || { echo "stopped after tap $k" >/out/state; break; }; done; else wait $p; echo "exit $? at ${i}s" >/out/state; fi
+          [ -n "$hit" ] || { grim /out/tap$k.png; echo "text \"$x\" never appeared" >/out/state; break; }; echo "$k $x: $hit" >>/out/clicks; echo "$hit" >&3;; s:*) for ((j=0;j<${w:-20}*2;j++)); do grim /out/tap$k.png; [ $(stat -c %s /out/tap$k.png) -ge ${x#s:} ] && break; sleep 0.5; done; w=1;; d:*) touch /out/labels.dump;; q:*) SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1) swaymsg kill >/dev/null; for ((j=0;j<20;j++)); do kill -0 $p 2>/dev/null || { echo "closed" >/out/state; break 2; }; sleep 0.5; done;; m:*) x=${x#m:}; echo "${x//:/ }" >&3;; t:*) x=${x#t:}; wtype -s 300 -d 60 "${x//_/ }";; k:*) wtype -s 300 -k "${x#k:}";; *) echo "$x $y" >&3;; esac; sleep ${w:-2}; grim /out/tap$k.png; kill -0 $p 2>/dev/null || { echo "stopped after tap $k" >/out/state; break; }; done; else wait $p; echo "exit $? at ${i}s" >/out/state; fi
       # a crashed app can hang instead of exiting
       grep -aqE "JNI DETECTED ERROR|Runtime aborting|Fatal signal" /out/log && echo "crashed ($(cat /out/state))" >/out/state' >/dev/null 2>&1
   [[ -n ${KEEP_DATA:-} ]] || rm -rf "$d/data" # 240 MB a run with microG

@@ -242,6 +242,22 @@ Left: the download arrows in the search list are a placeholder picture; ATL's ne
 
 **Wrong icons in the phone's test pictures are Mesa's software renderer, not ATL.** YouTube's search bar showed other icons or pieces of letters there. The test container draws with `llvmpipe`; the laptop shows the same as soon as it does too (`GSK_RENDERER=gl LIBGL_ALWAYS_SOFTWARE=1`), and not with its GPU, Vulkan or `GSK_RENDERER=cairo`. Apps on the phone's screen use the GPU.
 
+### Apps doing their job, not just starting (2026-12-24, x86_64 laptop only so far)
+
+Six of the 25 panel apps now do their main job and still have the result after closing and opening again: Notes, Calendar,
+Habits, Sudoku, Clock, File Manager. What stood in the way (MEASURED: each fix was followed by the 11-app baseline, 11 of 11):
+
+| Seen | Cause | Fix |
+|---|---|---|
+| The last thing done was lost when the window closed | the process ended while the app was still writing | the window goes at once, the process stays 3 s |
+| Background work never ran, or never ended | services, `IntentService`, `JobIntentService` and work items were half there | written out: start ids, binding, `onDestroy`, own threads; `atl/probes/services` checks 12 points |
+| Sudoku: all 81 cells on top of each other | the app sets sizes while it is being laid out; the second round measured the cells but did not place them | views that ask during a layout are placed again, at most twice |
+| Sudoku: a tapped cell let go again at once | a touch goes down through ATL's Java views, but its end came once more through GTK | through GTK a view only hears the end of a touch whose start it took there |
+| Wrong layout picked in some apps | the orientation was never set | set from the window's size |
+
+Open: Tasks stays on its welcome page after "Continue without sync" (also before the touch change, so not caused by it).
+OK and Cancel stand below each other although they would fit.
+
 ### Filling gaps by tool
 ATL by itself tells an app it runs on the app's own minimum Android version, so what counts is what that version had.
 - `atl/gaps.py` lists what an app refers to and ATL lacks (YouTube: 249 classes and 1,288 members of Android 10; DragTree lacks 943 pieces of Android 7 and still runs, so most never matter).

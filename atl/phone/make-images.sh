@@ -17,5 +17,11 @@ docker run --rm --init --cpuset-cpus 4-7 --memory 4g -v "$B/atl-src/android_tran
   [ -f /build/build.ninja ] || { meson subprojects download; arch-meson . /build -Ddownload_tool_deps=true; }
   ninja -j4 -C /build; rm -rf /build/inst; DESTDIR=/build/inst meson install --no-rebuild -C /build >/dev/null'
 cp "$B/filled-api-impl.jar" "$B/atl-src/build/inst/usr/lib/java/dex/android_translation_layer/api-impl.jar"
+# the C library bridge, compiled here, and the changed Java libraries from the laptop (extra/usr: no machine code but wolfSSL's, built here before)
+if [ -d "$B/atl-src/bionic_translation" ]; then
+  docker run --rm --init --cpuset-cpus 4-7 -v "$B/atl-src/bionic_translation:/s:ro" -v "$B/atl-src/build/inst:/i" atl-dev bash -c '
+    set -e; meson setup /tmp/b /s --prefix=/usr --buildtype=release >/dev/null; ninja -C /tmp/b >/dev/null; DESTDIR=/tmp/i meson install -C /tmp/b >/dev/null; cp -a /tmp/i/usr/lib/libc_bio.so* /i/usr/lib/'
+fi
+[ ! -d "$B/extra/usr" ] || cp -R "$B/extra/usr" "$B/atl-src/build/inst/"
 printf 'FROM atl-test\nCOPY usr /usr\n' | docker build -q -t atl-test-patched -f - "$B/atl-src/build/inst"
 docker images | grep atl; df -h /home | tail -1
