@@ -115,7 +115,8 @@ Each was found and fixed on 2026-12-23, x86_64 laptop:
 - **Every app is now told it runs on Android 10 (`--sdk-int=29`)**, the version our placeholders cover. ATL's own default is the oldest version the app supports, which hides newer pictures and layouts: Flower Finder's rose exists only for Android 7 and up. With three small fixes (Compose's attribute map, SDL's vibrator, the action bar object) all 8 ordinary baseline apps and 6 of 7 further samples draw this way. The seventh is the next point.
 - Gravity Defied crashes at random: 6 of 15 runs, against 0 of 9 on the build before. It builds its menus on a background thread, which Android allows and GTK does not (ATL now logs a warning). Not caused by a single change as far as we can tell; not fixed. A fix needs one lock around everything that touches GTK.
 - Fragment timing and tagged replacement, from the Codex and Grok sessions ([ATL-TAGGED-FRAGMENTS.md](ATL-TAGGED-FRAGMENTS.md), [ATL-VALIDATION.md](ATL-VALIDATION.md)), are in `omamobile-atl.patch`. Their probe passes on our build and the 11 checks still pass 11 of 11 with no new placeholders. Flower Finder no longer crashes.
-- The SDL2 sample needs a screen at least as wide as its window, and the tunnel sample needs a sound card. Their earlier "failures" on the test bench were the bench's.
+- The tunnel sample needs a sound card; its earlier "failure" on the test bench was the bench's. It runs.
+- **The SDL2 sample (nanovg on GL) is still black (2026-12-24).** It needs a screen at least as wide as its window, and it had a 0 x 0 viewport (fixed below). With both right, the shader links and the framebuffer is complete with no GL error, yet no pixel is drawn. Also black in unpatched ATL. Not checked: the stencil buffer, and whether draw calls happen.
 
 ### The same build on the 7a (2026-12-24, MEASURED)
 - Rebuilt on the phone at ATL source `00f0db1`: **11 of 11 checks pass**. Kernel `7.3.0-rc6-omamobile-push1-g6798ff9847f4`, one run.
@@ -146,6 +147,14 @@ YouTube's video page had no title, no button labels, cut-off icons and a cut-off
 | Material's round button pink or magenta instead of the app's colour | `Context.getColorStateList()` dropped the theme, and Android's fallback for an unknown theme colour is magenta | pass the theme |
 | Tinting one button tints others; disabled and pressed colours never show | views shared one drawable from the cache; shapes, layers and selectors did not pass on state or tint | drawables that can't be copied are not cached; state and tint reach the children |
 | Image tints and colour filters ignored on pictures; every filter mode treated as "replace the colour" | stubs | tint, `MULTIPLY`, `SCREEN`, `ADD` and `SRC_ATOP` for bitmaps |
+| Rows of chips squeezed together or cut off at the screen edge; "scroll to the end" does nothing | `HorizontalScrollView` was a plain box; `ScrollView` ignored `fillViewport` and `scrollTo()` | both scroll with GTK. Still missing: `getScrollY()` and scroll listeners don't hear of it, and there is no smooth scroll |
+| Tabs that share out the width bunch up on the left (YouTube's bottom bar, seen while adding the row above) | GTK's viewport measures the content a second time, with no limit, after `onMeasure()` stretched it | the scroll view's own result is kept |
+| A button with its own theme gets another button's text colour (white on lilac) | the colour cache is keyed by theme, but `applyStyle()` and `setTo()` never updated the key, so all themes looked the same | key updated |
+| Thin black outline round Material's filled buttons | a new `Paint` had stroke width 1; Android's is 0, and Material reads 0 as "no outline" | 0 reported, still drawn one pixel wide |
+| Text loses its padding on a layered background | `LayerDrawable` always said "I have padding", of 0 | only when it has some |
+| Icon beside a title grows to the row's height, the title is cut | `GtkPicture` scales up with the height it is given | own size kept |
+| App stops at start: "Permission ...DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is required" | `AppOpsManager.permissionToOp()` named an op for every permission; Android gives null for an app's own | null, and the missing check methods |
+| Native GL apps that never set a viewport draw into 0 x 0 pixels | EGL sets it to the first surface's size; ATL's surfaces are not EGL's | set on first use |
 | Found while reading, not seen on screen | `Path.transform(matrix, out)` transformed `out` instead of this path | put the result in `out` |
 | Label text a third too big | sizes were taken as points and the unit was ignored; `getTextSize` always said 10 | Android's units, in pixels |
 
