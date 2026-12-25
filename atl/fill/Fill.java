@@ -67,6 +67,17 @@ public class Fill {
 		return s.length <= l.length && Arrays.equals(s, Arrays.copyOf(l, s.length));
 	}
 
+	/** The parent's constructor that takes the most of these arguments, in this order; null when none takes any. */
+	static String parentConstructor(String parent, String desc) {
+		ClassNode c = atl.containsKey(parent) ? atl.get(parent) : sdk.get(parent);
+		String best = null;
+		if (c != null)
+			for (MethodNode o : c.methods)
+				if (o.name.equals("<init>") && (o.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) != 0 && !o.desc.equals("()V") && prefix(o.desc, desc)
+						&& (atl.containsKey(parent) || inApi(parent, o.name + o.desc)) && (best == null || o.desc.length() > best.length())) best = o.desc;
+		return best;
+	}
+
 	/** False when no sound placeholder is possible. */
 	static boolean placeholder(ClassNode owner, MethodNode m, boolean dropAbstract) {
 		if ((m.access & Opcodes.ACC_ABSTRACT) != 0) {
@@ -94,7 +105,16 @@ public class Fill {
 				slot += t.getSize();
 			}
 			code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, target, "<init>", desc, false));
-		} else if (m.name.equals("<init>")) // a new class: keep the call to the parent's constructor
+		} else if (m.name.equals("<init>") && parentConstructor(owner.superName, m.desc) != null) { // a new class: hand the arguments on, such as the context of a view
+			String desc = parentConstructor(owner.superName, m.desc);
+			code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+			int slot = 1;
+			for (Type t : Type.getArgumentTypes(desc)) {
+				code.add(new VarInsnNode(t.getOpcode(Opcodes.ILOAD), slot));
+				slot += t.getSize();
+			}
+			code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, owner.superName, "<init>", desc, false));
+		} else if (m.name.equals("<init>")) // or keep the call the SDK has, with nulls
 			for (AbstractInsnNode i : m.instructions.toArray()) {
 				if (i.getOpcode() == Opcodes.NEW && ((TypeInsnNode)i).desc.equals("java/lang/RuntimeException")) break;
 				if (i.getOpcode() >= 0) { m.instructions.remove(i); code.add(i); }
