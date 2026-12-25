@@ -23,6 +23,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 
 | Thread | Next |
 |---|---|
+| [#1591](https://github.com/omamobile/omamobile/pull/1591): the Mobile data tile leaves "Connecting" by itself | Done and reported 2026-12-25: stuck before, right after about 2 s now. Kept on the 7a |
 | [#1623](https://github.com/omamobile/omamobile/pull/1623): mobile data switched off stays off | Done and reported 2026-12-25: it came back after a restart before, stays off now. Kept on the 7a |
 | [#1637](https://github.com/omamobile/omamobile/pull/1637): phones can take updates again | Done and reported 2026-12-25: updates are accepted again and the phone restarts fine. Kept on the 7a |
 | [#1437](https://github.com/omamobile/omamobile/pull/1437): fingerprint on the 7a | Done and reported: wrong finger refused twice, ours matched after four restarts. Repeat after [#1273](https://github.com/omamobile/omamobile/pull/1273) only if he asks |
@@ -40,7 +41,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
 ## Tokalot on the 7a
-[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. A full Linux build is being made in a separate Codex session. State on 2026-12-25: **works in our tests** (package 0.34.0-2): typing, correction, swipe, the home pill, the lock screen, and dictation that lands in the app by itself. Still open: a real voice and finger, and falling back to the normal keyboard if Tokalot's stops. The normal keyboard stays the default until that's in.
+[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. A full Linux build is being made in a separate Codex session. State on 2026-12-25: **works in our tests** (package 0.34.0-2): typing, correction, swipe, the home pill, the lock screen, and dictation that lands in the app by itself. **The keyboard's look isn't good enough yet** (Logan); Codex has the target picture. Also open: a real voice and finger, and falling back to the normal keyboard if Tokalot's stops. The normal keyboard stays the default until that's in.
 
 1. Install the finished ARM64 build on the 7a and see what works: window, microphone, typing into an app.
 2. Start and stop it from the keyboard's Mic key. The command for that exists on an unmerged Tokalot branch from 2026-12-16.
