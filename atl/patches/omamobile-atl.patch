@@ -576,7 +576,7 @@ diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/
  
  		if (activity_new)
  			activity_focus(env, activity_new);
-@@ -149,17 +157,37 @@ void activity_window_ready(void)
+@@ -149,17 +157,46 @@ void activity_window_ready(void)
  	}
  }
  
@@ -591,8 +591,17 @@ diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/
 +	current_stopped = !visible; // first: the activity may call finish() from here
 +	if (visible)
 +		activity_focus(env, activity_current);
-+	else
++	else {
 +		activity_unfocus(env, activity_current);
++		for (GList *l = activity_backlog; l != NULL; l = l->next) {
++			J__Activity__onTrimMemory(env, l->data, 20); // TRIM_MEMORY_UI_HIDDEN
++			if ((*env)->ExceptionCheck(env))
++				(*env)->ExceptionDescribe(env);
++		}
++		J__Application__atl_hidden(env);
++		if ((*env)->ExceptionCheck(env))
++			(*env)->ExceptionDescribe(env);
++	}
 +}
 +
 +bool atl_dialog_back_pressed(void); // android_app_Dialog.c
@@ -615,7 +624,7 @@ diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/
  		J__Activity__onBackPressed(env, activity_current);
  		if ((*env)->ExceptionCheck(env))
  			(*env)->ExceptionDescribe(env);
-@@ -194,10 +222,14 @@ static gboolean delayed_close_window(gpointer window)
+@@ -194,10 +231,14 @@ static gboolean delayed_close_window(gpointer window)
  
  void activity_start(JNIEnv *env, jobject activity_object)
  {
@@ -631,7 +640,7 @@ diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/
  	J__Activity__onCreate(env, activity_object, NULL);
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
-@@ -216,8 +248,11 @@ void activity_start(JNIEnv *env, jobject activity_object)
+@@ -216,8 +257,11 @@ void activity_start(JNIEnv *env, jobject activity_object)
  	activity_backlog = g_list_prepend(activity_backlog, _REF(activity_object));
  
  	GtkWidget *decor_view = get_decor_view(env, activity_object);
@@ -13193,7 +13202,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  import android.view.ContextThemeWrapper;
  import android.view.Display;
  import android.view.KeyEvent;
-@@ -40,6 +42,74 @@ import java.util.List;
+@@ -40,6 +42,75 @@ import java.util.List;
  import java.util.Map;
  
  public class Activity extends ContextThemeWrapper implements Window.Callback, LayoutInflater.Factory2 {
@@ -13227,6 +13236,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
 +
 +	protected void onTitleChanged(CharSequence title, int color) {}
 +
++	@Export
 +	public void onTrimMemory(int level) {}
 +
 +	public void onMultiWindowModeChanged(boolean isInMultiWindowMode, Configuration newConfig) {}
@@ -13268,7 +13278,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	private final static String TAG = "Activity";
  
  	public static final int RESULT_CANCELED = 0;
-@@ -52,9 +122,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -52,9 +123,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	private int resultRequestCode;
  	private boolean paused = false;
  	private CharSequence title = null;
@@ -13282,7 +13292,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  
  	public static Activity internalCreateActivity(String className, long native_window, Intent intent) throws ReflectiveOperationException {
  		Activity activity = ATLLoadedApp.getPrimaryApplication().createActivity(className, intent);
-@@ -73,7 +146,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -73,7 +147,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	private static Activity createMainActivity(String className, long native_window, String uriString) throws ReflectiveOperationException {
  		Uri uri = uriString != null ? Uri.parse(uriString) : null;
  		if (className == null) {
@@ -13295,7 +13305,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  				if (!activity.info.enabled)
  					continue;
  				boolean done = false;
-@@ -150,9 +228,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -150,9 +229,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	protected void onCreate(Bundle savedInstanceState) {
  		Slog.i(TAG, "- onCreate - yay!");
  
@@ -13308,7 +13318,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  
  		return;
  	}
-@@ -168,9 +246,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -168,9 +247,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		Slog.i(TAG, "- onStart - yay!");
  		window.setTitle(title);
  
@@ -13321,7 +13331,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  
  		return;
  	}
-@@ -185,11 +263,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -185,11 +264,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	protected void onResume() {
  		Slog.i(TAG, "- onResume - yay!");
  
@@ -13337,7 +13347,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  		return;
  	}
  
-@@ -203,9 +282,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -203,9 +283,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	protected void onPause() {
  		Slog.i(TAG, "- onPause - yay!");
  
@@ -13350,7 +13360,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  
  		paused = true;
  		return;
-@@ -215,9 +294,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -215,9 +295,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	protected void onStop() {
  		Slog.i(TAG, "- onStop - yay!");
  
@@ -13363,7 +13373,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  
  		return;
  	}
-@@ -226,9 +305,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -226,9 +306,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	protected void onDestroy() {
  		Slog.i(TAG, "- onDestroy - yay!");
  
@@ -13376,7 +13386,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  
  		destroyed = true;
  		return;
-@@ -245,6 +324,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -245,6 +325,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	public void onConfigurationChanged(Configuration newConfig) {
@@ -13384,7 +13394,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	}
  
  	public void onLowMemory() {
-@@ -298,6 +378,22 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -298,6 +379,22 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  
  	protected void onActivityResult(int requestCode, int resultCode, Intent data) {}
  
@@ -13407,7 +13417,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	// the order must match GtkFileChooserAction enum
  	private static final List<String> FILE_CHOOSER_ACTIONS = Arrays.asList(
  	    "android.intent.action.OPEN_DOCUMENT",     // (0) GTK_FILE_CHOOSER_ACTION_OPEN
-@@ -308,7 +404,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -308,7 +405,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	// callback from native code
  	@Export
  	protected void fileChooserResultCallback(int requestCode, int resultCode, int action, String uri) {
@@ -13416,7 +13426,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	}
  
  	public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
-@@ -318,14 +414,15 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -318,14 +415,15 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  				final Activity activity = internalCreateActivity(intent.getComponent().getClassName(), getWindow().native_window, intent);
  				activity.resultRequestCode = requestCode;
  				activity.resultActivity = this;
@@ -13434,7 +13444,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  			}
  		} else if (FILE_CHOOSER_ACTIONS.contains(intent.getAction())) {
  			nativeFileChooser(FILE_CHOOSER_ACTIONS.indexOf(intent.getAction()), intent.getType(), intent.getStringExtra("android.intent.extra.TITLE"), requestCode);
-@@ -336,26 +433,36 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -336,26 +434,36 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  				Process p = new ProcessBuilder("/usr/bin/env", "android-translation-layer", "--install", intent.getData().getPath()).start();
  				int exitValue = p.waitFor();
  				if (exitValue == 0) {
@@ -13476,7 +13486,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  		}
  	}
  
-@@ -415,7 +522,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -415,7 +523,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	public FragmentManager getFragmentManager() {
@@ -13485,7 +13495,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	}
  
  	public LayoutInflater getLayoutInflater() {
-@@ -438,7 +545,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -438,7 +546,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		if (featureId == Window.FEATURE_OPTIONS_PANEL) {
  			// HACK: catch non critical error occuring in Open Sudoku app
  			try {
@@ -13496,7 +13506,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  			} catch (Exception e) {
  				e.printStackTrace();
  				return false;
-@@ -463,6 +572,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -463,6 +573,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	@Override
  	public boolean onPreparePanel(int featureId, View view, Menu menu) {
  		if (featureId == Window.FEATURE_OPTIONS_PANEL && menu != null) {
@@ -13504,7 +13514,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  			return onPrepareOptionsMenu(menu);
  		}
  		return true;
-@@ -471,7 +581,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -471,7 +582,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	@Override
  	public boolean onMenuItemSelected(int featureId, MenuItem item) {
  		if (featureId == Window.FEATURE_OPTIONS_PANEL) {
@@ -13513,7 +13523,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  		}
  		return false;
  	}
-@@ -501,9 +611,17 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -501,9 +612,17 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		return title;
  	}
  
@@ -13531,7 +13541,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  		finish();
  	}
  
-@@ -569,6 +687,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -569,6 +688,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	public void finishAffinity() {
@@ -13542,7 +13552,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  		finish();
  	}
  
-@@ -612,12 +734,35 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -612,12 +735,35 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	private Application.ActivityLifecycleCallbacks[] getLifecycleCallbacks() {
@@ -13579,7 +13589,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
  			callback.onActivityPostCreated(this, null);
  	}
-@@ -661,7 +806,16 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -661,7 +807,16 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	public View onCreateView(View parent, String name, Context context, AttributeSet attrs) {
@@ -13597,7 +13607,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	}
  
  	public boolean onSearchRequested() {
-@@ -669,7 +823,16 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -669,7 +824,16 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  	}
  
  	public View getCurrentFocus() {
@@ -13615,7 +13625,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	}
  
  	public void setProgressBarIndeterminateVisibility(boolean indeterminate) {}
-@@ -683,11 +846,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -683,11 +847,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		return System.identityHashCode(this.getApplicationContext());
  	}
  
@@ -13629,7 +13639,7 @@ diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/A
  	}
  
  	public void closeOptionsMenu() {
-@@ -706,16 +869,41 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+@@ -706,16 +870,41 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
  		return false;
  	}
  
@@ -13770,7 +13780,7 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
  public class AlarmManager {
  	private static final String TAG = "AlarmManager";
  
-@@ -15,60 +26,246 @@ public class AlarmManager {
+@@ -15,60 +26,262 @@ public class AlarmManager {
  	public static final int ELAPSED_REALTIME = 3;
  	public static final int ELAPSED_REALTIME_WAKEUP = 2;
  
@@ -13818,11 +13828,11 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
 +	private static void remove(Object operation) {
 +		for (int i = alarms.size() - 1; i >= 0; i--) {
 +			Object other = alarms.get(i).operation;
-+			if (operation instanceof PendingIntent ? operation.equals(other) : operation == other)
++			if (operation == other) // there is only one PendingIntent for the same thing
 +				alarms.remove(i);
 +		}
- 	}
- 
++	}
++
 +	/** An alarm that was due while the app was closed still rings if it is not older than this */
 +	private static final long LATE_MS = 10 * 60 * 1000;
 +	private static File file; // the alarms, for when the app ends before they ring
@@ -13881,7 +13891,7 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
 +							Slog.i(TAG, "missed while closed: " + intent);
 +							continue;
 +						}
-+						alarms.add(new Alarm("1".equals(part[1]) ? RTC_WAKEUP : RTC, time, interval, new PendingIntent(Integer.parseInt(part[4]), intent, Integer.parseInt(part[3])), null));
++						alarms.add(new Alarm("1".equals(part[1]) ? RTC_WAKEUP : RTC, time, interval, PendingIntent.obtain(Integer.parseInt(part[3]), Integer.parseInt(part[4]), intent, 0), null));
 +					} catch (RuntimeException e) {
 +						Slog.e(TAG, "not an alarm: " + line, e);
 +					}
@@ -13915,8 +13925,8 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
 +				next = Math.min(next, alarm.time);
 +		}
 +		nativeArm(elapsed, next == Long.MAX_VALUE ? 0 : Math.max(next, 1));
-+	}
-+
+ 	}
+ 
 +	/** from the main loop: a timer has run out, or somebody has set the clock */
 +	@Export
 +	private static void due(boolean elapsed) {
@@ -13942,7 +13952,11 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
 +				main.post(new Runnable() {
 +					@Override
 +					public void run() {
-+						((PendingIntent)alarm.operation).send();
++						try {
++							((PendingIntent)alarm.operation).send();
++						} catch (PendingIntent.CanceledException e) {
++							Slog.i(TAG, "cancelled at the last moment: " + alarm.operation);
++						}
 +					}
 +				});
 +			} else {
@@ -13966,6 +13980,30 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
  	public void cancel(OnAlarmListener listener) {
 -		Slog.i(TAG, "cancel(" + listener + ") called");
 +		cancel((Object)listener);
+ 	}
+ 
+-	public void setInexactRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
+-		Slog.i(TAG, "setInexactRepeating(" + type + ", " + triggerTime + ", " + interval + ", " + operation + ") called");
+-		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
+-		Slog.i(TAG, "setInexactRepeating() delay: " + DateUtils.formatElapsedTime(delay) + " interval: " + DateUtils.formatElapsedTime(interval));
+-		Handler handler = new Handler(Looper.getMainLooper());
+-		handler.postDelayed(new Runnable() {
+-			@Override
+-			public void run() {
+-				Slog.i(TAG, "delivering repeating alarm: " + operation);
+-				operation.send();
+-				handler.postDelayed(this, interval);
++	/** of a PendingIntent that was cancelled itself */
++	static void forget(PendingIntent operation) {
++		synchronized (alarms) {
++			for (Alarm alarm : alarms) {
++				if (alarm.operation == operation) {
++					cancel((Object)operation);
++					return;
++				}
+ 			}
+-		}, delay);
++		}
 +	}
 +
 +	private static void cancel(Object operation) {
@@ -13979,21 +14017,9 @@ diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/a
 +
 +	public void setRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
 +		schedule(new Alarm(type, triggerTime, interval, operation, null));
- 	}
- 
- 	public void setInexactRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
--		Slog.i(TAG, "setInexactRepeating(" + type + ", " + triggerTime + ", " + interval + ", " + operation + ") called");
--		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
--		Slog.i(TAG, "setInexactRepeating() delay: " + DateUtils.formatElapsedTime(delay) + " interval: " + DateUtils.formatElapsedTime(interval));
--		Handler handler = new Handler(Looper.getMainLooper());
--		handler.postDelayed(new Runnable() {
--			@Override
--			public void run() {
--				Slog.i(TAG, "delivering repeating alarm: " + operation);
--				operation.send();
--				handler.postDelayed(this, interval);
--			}
--		}, delay);
++	}
++
++	public void setInexactRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
 +		setRepeating(type, triggerTime, interval, operation);
  	}
  
@@ -14461,7 +14487,14 @@ diff --git a/src/api-impl/android/app/AppOpsManager.java b/src/api-impl/android/
 diff --git a/src/api-impl/android/app/Application.java b/src/api-impl/android/app/Application.java
 --- a/src/api-impl/android/app/Application.java
 +++ b/src/api-impl/android/app/Application.java
-@@ -8,6 +8,8 @@ import android.content.ContextWrapper;
+@@ -3,11 +3,15 @@ package android.app;
+ import android.R;
+ import android.atl.ATLLoadedApp;
+ import android.atl.annotation.Export;
++import android.content.ComponentCallbacks;
++import android.content.ComponentCallbacks2;
+ import android.content.Context;
+ import android.content.ContextWrapper;
  import android.content.pm.PackageParser;
  import android.content.res.Configuration;
  import android.os.Bundle;
@@ -14470,7 +14503,7 @@ diff --git a/src/api-impl/android/app/Application.java b/src/api-impl/android/ap
  
  public class Application extends ContextWrapper {
  	public long native_window;
-@@ -66,6 +68,9 @@ public class Application extends ContextWrapper {
+@@ -66,6 +70,9 @@ public class Application extends ContextWrapper {
  		void onActivityDestroyed(Activity activity);
  
  		// API 29 callbacks around the lifecycle methods. AndroidX drives the activity's Lifecycle with these
@@ -14480,10 +14513,41 @@ diff --git a/src/api-impl/android/app/Application.java b/src/api-impl/android/ap
  		default void onActivityPostCreated(Activity activity, Bundle savedInstanceState) {}
  		default void onActivityPostStarted(Activity activity) {}
  		default void onActivityPostResumed(Activity activity) {}
-@@ -122,9 +127,22 @@ public class Application extends ContextWrapper {
+@@ -118,13 +125,51 @@ public class Application extends ContextWrapper {
  	}
+ 	public void onTrimMemory(int level) {
+ 	}
+-	/*public void registerComponentCallbacks(ComponentCallbacks callback) {
++	private final List<ComponentCallbacks> componentCallbacks = new ArrayList<>();
++
++	@Override
++	public void registerComponentCallbacks(ComponentCallbacks callback) {
++		synchronized (componentCallbacks) {
++			componentCallbacks.add(callback);
++		}
+ 	}
++	@Override
  	public void unregisterComponentCallbacks(ComponentCallbacks callback) {
- 	}*/
+-	}*/
++		synchronized (componentCallbacks) {
++			componentCallbacks.remove(callback);
++		}
++	}
++
++	/** Nothing of the app is on the screen any more: the time to let go of pictures that can be made again */
++	@Export
++	private static void atl_hidden() {
++		Application app = android.atl.ATLLoadedApp.getPrimaryApplication().getApplication();
++		app.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN);
++		List<ComponentCallbacks> told;
++		synchronized (app.componentCallbacks) {
++			told = new ArrayList<>(app.componentCallbacks);
++		}
++		for (ComponentCallbacks one : told) {
++			if (one instanceof ComponentCallbacks2)
++				((ComponentCallbacks2)one).onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN);
++		}
++	}
 +	private final List<ActivityLifecycleCallbacks> activityCallbacks = new ArrayList<>();
 +
  	public void registerActivityLifecycleCallbacks(ActivityLifecycleCallbacks callback) {
@@ -17395,7 +17459,7 @@ diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/an
  		}
  		int intentType = -1;
  		Intent intent = null;
-@@ -44,67 +104,213 @@ public class NotificationManager {
+@@ -44,67 +104,217 @@ public class NotificationManager {
  			intent = notification.intent.intent;
  		}
  		String iconPath = notification.iconPath == null || notification.iconPath.endsWith(".xml") ? null : notification.iconPath;
@@ -17422,7 +17486,11 @@ diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/an
 +			handler.post(new Runnable() {
 +				@Override
 +				public void run() {
-+					notification.fullScreenIntent.send();
++					try {
++						notification.fullScreenIntent.send();
++					} catch (PendingIntent.CanceledException e) {
++						android.util.Slog.i("NotificationManager", "its screen was cancelled: " + notification.fullScreenIntent);
++					}
 +				}
 +			});
 +		}
@@ -17638,59 +17706,114 @@ diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/an
 diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
 --- a/src/api-impl/android/app/PendingIntent.java
 +++ b/src/api-impl/android/app/PendingIntent.java
-@@ -5,16 +5,25 @@ import android.content.Context;
+@@ -5,33 +5,145 @@ import android.content.Context;
  import android.content.Intent;
  import android.content.IntentSender;
  import android.os.Bundle;
 +import android.os.Handler;
 +import android.os.Looper;
  import android.os.Parcelable;
- import android.view.GestureDetector;
+-import android.view.GestureDetector;
++
++import java.lang.ref.WeakReference;
++import java.util.ArrayList;
++import java.util.List;
  
  public class PendingIntent implements Parcelable {
 +	/** for internal use: what to start, if this starts an activity */
 +	public Intent atl_activity(Intent fillIn) { return type == 0 ? filled(fillIn) : null; }
- 
--	private int requestCode;
++
 +	public interface OnFinished {
 +		void onSendFinished(PendingIntent pendingIntent, Intent intent, int resultCode, String resultData, android.os.Bundle resultExtras);
 +	}
 +
 +
-+	int requestCode;
++	public static final int FLAG_ONE_SHOT = 1 << 30;
++	public static final int FLAG_NO_CREATE = 1 << 29;
++	public static final int FLAG_CANCEL_CURRENT = 1 << 28;
++	public static final int FLAG_UPDATE_CURRENT = 1 << 27;
++	public static final int FLAG_IMMUTABLE = 1 << 26;
++	public static final int FLAG_MUTABLE = 1 << 25;
+ 
+-	private int requestCode;
++	final int requestCode;
  	Intent intent;
- 	int type; // 0: activity, 1: service, 2: broadcast
+-	int type; // 0: activity, 1: service, 2: broadcast
++	final int type; // 0: activity, 1: service, 2: broadcast
++	private final int flags;
++	private Intent[] below; // of getActivities(): the activities under the last one
++	private boolean canceled;
  
 -	private PendingIntent(int requestCode, Intent intent, int type) {
-+	PendingIntent(int requestCode, Intent intent, int type) {
++	/** Every one that somebody still holds: the app, an alarm, a notification. There is one for each type, request code and
++	 * intent, extras aside, however often an app asks: that is how it finds out whether its alarm is set (FLAG_NO_CREATE) */
++	private static final List<WeakReference<PendingIntent>> known = new ArrayList<WeakReference<PendingIntent>>();
++
++	private PendingIntent(int requestCode, Intent intent, int type, int flags) {
  		this.requestCode = requestCode;
  		this.intent = intent;
  		this.type = type;
-@@ -24,12 +33,58 @@ public class PendingIntent implements Parcelable {
++		this.flags = flags;
++	}
++
++	static PendingIntent obtain(int type, int requestCode, Intent intent, int flags) {
++		PendingIntent old;
++		Intent copy = intent == null ? null : new Intent(intent); // what the app does to its own later doesn't count
++		synchronized (known) {
++			old = find(type, requestCode, copy);
++			if ((flags & FLAG_NO_CREATE) != 0 || old != null && (flags & FLAG_CANCEL_CURRENT) == 0) {
++				if (old != null && (flags & FLAG_UPDATE_CURRENT) != 0)
++					old.intent = copy;
++				return old;
++			}
++		}
++		if (old != null)
++			old.cancel();
++		PendingIntent fresh = new PendingIntent(requestCode, copy, type, flags);
++		synchronized (known) {
++			known.add(new WeakReference<PendingIntent>(fresh));
++		}
++		return fresh;
+ 	}
++
++	private static PendingIntent find(int type, int requestCode, Intent intent) {
++		PendingIntent found = null;
++		for (int i = known.size() - 1; i >= 0; i--) {
++			PendingIntent one = known.get(i).get();
++			if (one == null)
++				known.remove(i);
++			else if (one.type == type && one.requestCode == requestCode && (one.intent == null ? intent == null : intent != null && one.intent.filterEquals(intent)))
++				found = one;
++		}
++		return found;
++	}
++
+ 	public static PendingIntent getBroadcast(Context context, int requestCode, Intent intent, int flags) {
+-		return new PendingIntent(requestCode, intent, 2);
++		return obtain(2, requestCode, intent, flags);
  	}
  
  	public IntentSender getIntentSender() {
 -		return null;
 +		return new IntentSender(this);
- 	}
- 
--	public void send(Context context, int code, Intent intent) {}
++	}
++
 +	/** what the receiver adds goes on top of what was prepared */
 +	Intent filled(Intent fillIn) {
-+		if (fillIn == null || intent == null)
++		if (fillIn == null || intent == null || (flags & FLAG_IMMUTABLE) != 0)
 +			return intent;
 +		Intent filled = new Intent(intent);
 +		filled.fillIn(fillIn, 0);
 +		return filled;
 +	}
 +
-+	public void send(Context context, int code, Intent fillIn) { start(filled(fillIn)); }
++	public void send(Context context, int code, Intent fillIn) throws CanceledException { start(filled(fillIn)); }
 +
-+	public void send(int code) { send(); }
++	public void send(int code) throws CanceledException { send(); }
 +
-+	public void send(int code, OnFinished onFinished, Handler handler) { send(null, code, null, onFinished, handler); }
++	public void send(int code, OnFinished onFinished, Handler handler) throws CanceledException { send(null, code, null, onFinished, handler); }
 +
-+	public void send(Context context, final int code, Intent fillIn, final OnFinished onFinished, Handler handler) {
++	public void send(Context context, final int code, Intent fillIn, final OnFinished onFinished, Handler handler) throws CanceledException {
 +		final Intent sent = filled(fillIn);
 +		start(sent);
 +		if (onFinished == null)
@@ -17703,15 +17826,14 @@ diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/
 +		});
 +	}
 +
-+	public void send(Context context, int code, Intent fillIn, OnFinished onFinished, Handler handler, String requiredPermission) {
++	public void send(Context context, int code, Intent fillIn, OnFinished onFinished, Handler handler, String requiredPermission) throws CanceledException {
 +		send(context, code, fillIn, onFinished, handler);
 +	}
 +
-+	public void send(Context context, int code, Intent fillIn, OnFinished onFinished, Handler handler, String requiredPermission, Bundle options) {
++	public void send(Context context, int code, Intent fillIn, OnFinished onFinished, Handler handler, String requiredPermission, Bundle options) throws CanceledException {
 +		send(context, code, fillIn, onFinished, handler);
 +	}
- 
--	public void send() {
++
 +	public String getTargetPackage() { return getCreatorPackage(); }
 +
 +	public static PendingIntent getActivity(Context context, int requestCode, Intent intent, int flags, Bundle options) {
@@ -17720,46 +17842,82 @@ diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/
 +
 +	public static PendingIntent getActivities(Context context, int requestCode, Intent[] intents, int flags) {
 +		return getActivities(context, requestCode, intents, flags, null);
-+	}
-+
-+	public void send() { start(intent); }
-+
-+	private void start(Intent intent) {
- 		Context context = ATLLoadedApp.getPrimaryApplication().getApplication();
- 		if (type == 0) { // type Activity
- 			context.startActivity(intent);
-@@ -52,6 +107,21 @@ public class PendingIntent implements Parcelable {
- 		return new PendingIntent(requestCode, intents[0], 0);
  	}
  
-+	// two PendingIntents are the same when type, request code and Intent.filterEquals agree; the extras don't count
-+	@Override
-+	public boolean equals(Object other) {
-+		if (!(other instanceof PendingIntent))
-+			return false;
-+		PendingIntent o = (PendingIntent)other;
-+		return type == o.type && requestCode == o.requestCode
-+		    && (intent == null ? o.intent == null : o.intent != null && intent.filterEquals(o.intent));
-+	}
-+
-+	@Override
-+	public int hashCode() {
-+		return 31 * (31 * type + requestCode) + (intent == null || intent.getAction() == null ? 0 : intent.getAction().hashCode());
-+	}
-+
+-	public void send(Context context, int code, Intent intent) {}
++	public void send() throws CanceledException { start(intent); }
+ 
+-	public void send() {
++	private void start(Intent intent) throws CanceledException {
++		if (canceled)
++			throw new CanceledException();
++		if ((flags & FLAG_ONE_SHOT) != 0)
++			cancel();
+ 		Context context = ATLLoadedApp.getPrimaryApplication().getApplication();
+ 		if (type == 0) { // type Activity
++			for (int i = 0; below != null && i < below.length; i++)
++				context.startActivity(below[i]);
+ 			context.startActivity(intent);
+ 		} else if (type == 1) { // type Service
+ 			context.startService(intent);
+@@ -41,15 +153,21 @@ public class PendingIntent implements Parcelable {
+ 	}
+ 
+ 	public static PendingIntent getActivity(Context context, int requestCode, Intent intent, int flags) {
+-		return new PendingIntent(requestCode, intent, 0);
++		return obtain(0, requestCode, intent, flags);
+ 	}
+ 
+ 	public static PendingIntent getService(Context context, int requestCode, Intent intent, int flags) {
+-		return new PendingIntent(requestCode, intent, 1);
++		return obtain(1, requestCode, intent, flags);
+ 	}
+ 
+ 	public static PendingIntent getActivities(Context context, int requestCode, Intent[] intents, int flags, Bundle options) {
+-		return new PendingIntent(requestCode, intents[0], 0);
++		PendingIntent last = obtain(0, requestCode, intents[intents.length - 1], flags);
++		if (last != null && (last.below == null || (flags & FLAG_UPDATE_CURRENT) != 0)) {
++			last.below = new Intent[intents.length - 1];
++			for (int i = 0; i < last.below.length; i++)
++				last.below[i] = new Intent(intents[i]);
++		}
++		return last;
+ 	}
+ 
  	public String toString() {
- 		return "PendingIntent [requestCode=" + requestCode + ", intent=" + intent + ", type="
+@@ -57,9 +175,34 @@ public class PendingIntent implements Parcelable {
  		     + new String[] {"activity", "service", "broadcast"}[type] + "]";
-@@ -59,7 +129,12 @@ public class PendingIntent implements Parcelable {
+ 	}
  
- 	public void cancel() {}
- 
--	public class CanceledException extends Exception {
+-	public void cancel() {}
++	/** nobody can send it any more, and an alarm for it is off */
++	public void cancel() {
++		synchronized (known) {
++			canceled = true;
++			for (int i = known.size() - 1; i >= 0; i--) {
++				if (known.get(i).get() == this)
++					known.remove(i);
++			}
++		}
++		AlarmManager.forget(this);
++	}
++
++	public boolean isActivity() { return type == 0; }
++
++	public boolean isService() { return type == 1; }
++
++	public boolean isForegroundService() { return false; }
++
++	public boolean isBroadcast() { return type == 2; }
++
++	public boolean isImmutable() { return (flags & FLAG_IMMUTABLE) != 0; }
++
 +	public static class CanceledException extends android.util.AndroidException {
 +		public CanceledException() {}
 +
 +		public CanceledException(String name) { super(name); }
-+
+ 
+-	public class CanceledException extends Exception {
 +		public CanceledException(Exception cause) { super(cause); }
  	}
  
@@ -20884,6 +21042,24 @@ diff --git a/src/api-impl/android/content/ComponentCallbacks.java b/src/api-impl
 +	void onConfigurationChanged(android.content.res.Configuration configuration);
 +	void onLowMemory();
 +}
+diff --git a/src/api-impl/android/content/ComponentCallbacks2.java b/src/api-impl/android/content/ComponentCallbacks2.java
+--- a/src/api-impl/android/content/ComponentCallbacks2.java
++++ b/src/api-impl/android/content/ComponentCallbacks2.java
+@@ -1,3 +1,13 @@
+ package android.content;
+ 
+-public interface ComponentCallbacks2 extends ComponentCallbacks {}
++public interface ComponentCallbacks2 extends ComponentCallbacks {
++	int TRIM_MEMORY_COMPLETE = 80;
++	int TRIM_MEMORY_MODERATE = 60;
++	int TRIM_MEMORY_BACKGROUND = 40;
++	int TRIM_MEMORY_UI_HIDDEN = 20;
++	int TRIM_MEMORY_RUNNING_CRITICAL = 15;
++	int TRIM_MEMORY_RUNNING_LOW = 10;
++	int TRIM_MEMORY_RUNNING_MODERATE = 5;
++
++	void onTrimMemory(int level);
++}
 diff --git a/src/api-impl/android/content/ContentProviderClient.java b/src/api-impl/android/content/ContentProviderClient.java
 --- a/src/api-impl/android/content/ContentProviderClient.java
 +++ b/src/api-impl/android/content/ContentProviderClient.java
@@ -21165,7 +21341,27 @@ diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/co
  	}
  
  	public int checkCallingOrSelfPermission(String permission) {
-@@ -421,16 +495,18 @@ public abstract class Context {
+@@ -407,9 +481,17 @@ public abstract class Context {
+ 		return checkCallingOrSelfPermission(permission);
+ 	}
+ 
+-	public void registerComponentCallbacks(ComponentCallbacks callbacks) {}
++	public void registerComponentCallbacks(ComponentCallbacks callbacks) {
++		Context app = getApplicationContext();
++		if (app != null && app != this)
++			app.registerComponentCallbacks(callbacks);
++	}
+ 
+-	public void unregisterComponentCallbacks(ComponentCallbacks callbacks) {}
++	public void unregisterComponentCallbacks(ComponentCallbacks callbacks) {
++		Context app = getApplicationContext();
++		if (app != null && app != this)
++			app.unregisterComponentCallbacks(callbacks);
++	}
+ 
+ 	public abstract boolean bindService(final Intent intent, final ServiceConnection serviceConnection, int flags);
+ 
+@@ -421,16 +503,18 @@ public abstract class Context {
  		if (intent.getComponent() != null) {
  			className = intent.getComponent().getClassName();
  		} else {
@@ -21193,7 +21389,7 @@ diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/co
  		}
  		if (className != null) {
  			return Activity.internalCreateActivity(className, primary.getNativeWindow(), intent);
-@@ -466,7 +542,7 @@ public abstract class Context {
+@@ -466,7 +550,7 @@ public abstract class Context {
  	}
  
  	public final ColorStateList getColorStateList(int id) {
@@ -21202,7 +21398,7 @@ diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/co
  	}
  
  	public final Drawable getDrawable(int resId) {
-@@ -495,21 +571,37 @@ public abstract class Context {
+@@ -495,21 +579,37 @@ public abstract class Context {
  		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction())) {
  			nativeRegisterUnifiedPush(intent.getStringExtra("token"), intent.getStringExtra("application"));
  		}
@@ -21244,7 +21440,7 @@ diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/co
  
  	public void unregisterReceiver(BroadcastReceiver receiver) {
  		while (receiverMap.values().remove(receiver))
-@@ -616,4 +708,45 @@ public abstract class Context {
+@@ -616,4 +716,45 @@ public abstract class Context {
  	public abstract int getThemeResId();
  
  	public abstract ATLLoadedApp get_atl_loaded_app();
@@ -21409,7 +21605,7 @@ diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/con
  		this.action = o.action;
  		this.data = o.data;
 -		this.extras = o.extras;
-+		this.extras = o.extras == null ? null : new Bundle(o.extras);
++		this.extras = o.extras == null ? new Bundle() : new Bundle(o.extras);
  		this.component = o.component;
 +		this.flags = o.flags;
 +		this.type = o.type;
@@ -21449,12 +21645,18 @@ diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/con
  
  	public Intent replaceExtras(Bundle extras) {
 -		this.extras = extras;
-+		this.extras = extras == null ? null : new Bundle(extras);
++		this.extras = extras == null ? new Bundle() : new Bundle(extras);
  		return this;
  	}
  
-@@ -758,10 +821,22 @@ public class Intent implements Parcelable {
- 		return extras;
+@@ -754,14 +817,27 @@ public class Intent implements Parcelable {
+ 		return extras.getInt(name, def);
+ 	}
+ 
++	/** null if there are none: that is how apps tell being opened from being opened with something */
+ 	public Bundle getExtras() {
+-		return extras;
++		return extras == null || extras.isEmpty() ? null : new Bundle(extras);
  	}
  
 -	public Intent addCategory(String action) {
@@ -21477,7 +21679,7 @@ diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/con
  	@Override
  	public String toString() {
  		return "Intent [component=" + component + ", extras=" + extras + ", action=" + action + ", type=" + type + ", uri=" + data + "]";
-@@ -846,8 +921,9 @@ public class Intent implements Parcelable {
+@@ -846,8 +922,9 @@ public class Intent implements Parcelable {
  		return type;
  	}
  
@@ -21488,7 +21690,7 @@ diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/con
  	}
  
  	public byte[] getByteArrayExtra(String name) {
-@@ -915,7 +991,9 @@ public class Intent implements Parcelable {
+@@ -915,7 +992,9 @@ public class Intent implements Parcelable {
  		return Objects.equals(this.action, other.action)
  		    && Objects.equals(this.component, other.component)
  		    && Objects.equals(this.data, other.data)
@@ -21499,7 +21701,7 @@ diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/con
  	}
  
  	public long[] getLongArrayExtra(String name) {
-@@ -935,7 +1013,7 @@ public class Intent implements Parcelable {
+@@ -935,7 +1014,7 @@ public class Intent implements Parcelable {
  	}
  
  	public boolean hasCategory(String category) {
@@ -21713,7 +21915,7 @@ diff --git a/src/api-impl/android/content/IntentFilter.java b/src/api-impl/andro
 diff --git a/src/api-impl/android/content/IntentSender.java b/src/api-impl/android/content/IntentSender.java
 --- a/src/api-impl/android/content/IntentSender.java
 +++ b/src/api-impl/android/content/IntentSender.java
-@@ -1,6 +1,38 @@
+@@ -1,6 +1,47 @@
  package android.content;
  
 -public class IntentSender {
@@ -21743,11 +21945,20 @@ diff --git a/src/api-impl/android/content/IntentSender.java b/src/api-impl/andro
 +	public IntentSender(PendingIntent target) { atl_target = target; }
 +
 +	public void sendIntent(Context context, int code, Intent intent, OnFinished onFinished, Handler handler) throws SendIntentException {
-+		atl_target.send(context, code, intent);
++		sendIntent(context, code, intent, onFinished, handler, null);
 +	}
 +
-+	public void sendIntent(Context context, int code, Intent intent, OnFinished onFinished, Handler handler, String requiredPermission) throws SendIntentException {
-+		atl_target.send(context, code, intent);
++	public void sendIntent(Context context, int code, Intent intent, final OnFinished onFinished, Handler handler, String requiredPermission) throws SendIntentException {
++		try {
++			atl_target.send(context, code, intent, onFinished == null ? null : new PendingIntent.OnFinished() {
++				@Override
++				public void onSendFinished(PendingIntent target, Intent sent, int result, String data, Bundle extras) {
++					onFinished.onSendFinished(IntentSender.this, sent, result, data, extras);
++				}
++			}, handler);
++		} catch (PendingIntent.CanceledException e) {
++			throw new SendIntentException(e);
++		}
 +	}
 +
 +	public String getCreatorPackage() { return atl_target.getCreatorPackage(); }

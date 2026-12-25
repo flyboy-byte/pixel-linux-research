@@ -115,6 +115,15 @@ Each bridge opens one narrow way out of the sandbox, and only that:
   sound; it never falls back to the open one. `ATL_MIC=1` gives one app the old socket. Still to do: a real question for the microphone.
 - Anything Android would ask about (location, contacts, camera, microphone) has to ask here too, through a portal.
 
+## Prepared intents, extras, off the screen (2026-12-25, laptop only so far)
+
+- **There is one `PendingIntent` for each type, code and intent**, as on Android. An app asks with `FLAG_NO_CREATE` whether its alarm is set;
+  ATL always made a new one, so the answer was always yes and such an app never set its alarm. `cancel()`, `FLAG_UPDATE_CURRENT`, `FLAG_ONE_SHOT`,
+  `FLAG_IMMUTABLE` and `getActivities()` do what they say now; cancelling one takes its alarm off too. They are held weakly: once neither the app
+  nor an alarm has it, it is gone. An alarm from the last run counts.
+- **An intent without extras answers null**, which is how apps tell being opened from being opened with something.
+- **Off the screen, an app is told so** (`onTrimMemory`, `registerComponentCallbacks`): then it can drop pictures it can make again. Not tried on the phone yet.
+
 ## How to check a slice
 
     atl/probes/system/test.sh OUT       # touch, links, pictures, saved states, intents, a web page, media keys, speech

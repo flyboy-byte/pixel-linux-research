@@ -94,6 +94,54 @@ public class MainActivity extends Activity {
 		void run() throws Exception;
 	}
 
+	private void extras() {
+		Intent bare = new Intent("probe.BARE");
+		boolean none = bare.getExtras() == null && bare.replaceExtras((Bundle)null).getIntExtra("n", 5) == 5 && !bare.hasExtra("n");
+		bare.putExtra("n", 6).getExtras().putInt("n", 7);
+		check(none && bare.getIntExtra("n", 5) == 6, "an intent without extras says so, and its own can't be changed from outside");
+	}
+
+	/** One for each type, code and intent; that is how an app finds out whether its alarm is set */
+	private void prepared() throws Exception {
+		Intent what = new Intent("probe.ONLYONE").putExtra("n", 1);
+		int fixed = android.app.PendingIntent.FLAG_IMMUTABLE;
+		check(android.app.PendingIntent.getBroadcast(this, 7, what, android.app.PendingIntent.FLAG_NO_CREATE | fixed) == null, "nothing prepared yet: no answer");
+		android.app.PendingIntent first = android.app.PendingIntent.getBroadcast(this, 7, what, fixed);
+		boolean found = first.equals(android.app.PendingIntent.getBroadcast(this, 7, what, android.app.PendingIntent.FLAG_NO_CREATE | fixed));
+		boolean other = android.app.PendingIntent.getBroadcast(this, 8, what, android.app.PendingIntent.FLAG_NO_CREATE | fixed) == null;
+		check(found && other, "a prepared intent is found again, by its code");
+		List<Integer> got = new ArrayList<>();
+		registerReceiver(new android.content.BroadcastReceiver() {
+			@Override
+			public void onReceive(android.content.Context context, Intent intent) { got.add(intent.getIntExtra("n", 0)); }
+		}, new android.content.IntentFilter("probe.ONLYONE"));
+		first.send();
+		android.app.PendingIntent.getBroadcast(this, 7, what.putExtra("n", 2), android.app.PendingIntent.FLAG_UPDATE_CURRENT | fixed);
+		first.send();
+		android.app.AlarmManager alarms = getSystemService(android.app.AlarmManager.class);
+		alarms.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 1500, first);
+		first.cancel();
+		boolean refused = false;
+		try {
+			first.send();
+		} catch (android.app.PendingIntent.CanceledException e) {
+			refused = true;
+		}
+		check(refused && android.app.PendingIntent.getBroadcast(this, 7, what, android.app.PendingIntent.FLAG_NO_CREATE | fixed) == null, "a cancelled one is refused and forgotten");
+		android.app.PendingIntent rings = android.app.PendingIntent.getBroadcast(this, 9, new Intent("probe.ONLYONE").putExtra("n", 3), fixed);
+		alarms.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 1500, rings);
+		main.postDelayed(() -> check(got.equals(java.util.Arrays.asList(1, 2, 3)), "sent, updated, cancelled with its alarm, and one alarm that rings: " + got), 4000);
+		android.content.ComponentCallbacks2 callback = new android.content.ComponentCallbacks2() {
+			@Override
+			public void onTrimMemory(int level) { Log.i("PROBE", "ok   off the screen, told to save memory: " + level); }
+			@Override
+			public void onConfigurationChanged(android.content.res.Configuration config) {}
+			@Override
+			public void onLowMemory() {}
+		};
+		registerComponentCallbacks(callback);
+	}
+
 	private int closed; // told by OnDismissListener
 
 	/** Opens and closes twenty dialogs and popups. Nothing may keep them, their views or a listener that knows them afterwards. */
@@ -664,6 +712,8 @@ public class MainActivity extends Activity {
 		part("drawing", this::drawing);
 		part("speech", this::speech);
 		part("closed ones", this::closedOnesGo);
+		part("prepared", this::prepared);
+		part("extras", this::extras);
 		part("accounts", () -> AccountManager.get(this).addOnAccountsUpdatedListener(accounts -> heard.add("accounts"), main, true));
 		part("heat", () -> getSystemService(PowerManager.class).addThermalStatusListener(status -> heard.add("heat " + status)));
 		part("network", () -> {
