@@ -12,7 +12,7 @@ Logan asked for goals with numbers that move both this phone and upstream, and f
 | # | Goal | Counted as | Now | Target |
 |---|---|---|---|---|
 | G1 | Our call fixes reach upstream | fixes in `phone-fixes` with no PR or issue upstream | **1** (earpiece allowed: needs upstream's sound checklist, two steps by ear). Offered 2026-12-25: fingerprint while ringing, volume keys | 0 |
-| G2 | Wi-Fi on a 7a with nothing built by hand | the maintainer's four steps (Track A) | 1 of 4 done; 2 and 3 wait on upstream | step 4 ready as a PR draft before 2 and 3 land |
+| G2 | Wi-Fi on a 7a with nothing built by hand | the maintainer's four steps (Track A) | 1 of 4 done; 2 and 3 wait on upstream | **Step 4 is up as a draft 2026-12-25:** omamobile [#1643](https://github.com/omamobile/omamobile/pull/1643), with its firmware tool ready for review as [#1642](https://github.com/omamobile/omamobile/pull/1642) |
 | G3 | The main switches just work | Wi-Fi, Bluetooth, mobile data, sound, microphone: off and on, 20 times each on the phone, by script | **Done 2026-12-25: 20 of 20 for each** (`phone-switchtest 20`). Slowest: Wi-Fi 12.9 s until online, the others under 1.5 s | 20 of 20 for each |
 | G4 | Android apps good enough to show | lines of ATL-READY that pass | 4 of 8 (line 7, one installable package, passed 2026-12-25) | 5 of 8: next is the comparison with Waydroid (line 5) |
 
@@ -23,6 +23,13 @@ To spend less: one goal at a time, in this order; ATL gets only what G4 needs; o
 | Works | Works, but by hand or with a gap | Open |
 |---|---|---|
 | USB, Wi-Fi, Bluetooth audio, speakers, microphone, fingerprint, mobile data with its limits, the controls page | Calls both ways, Speaker button, volume keys in a call, screen off at the ear, sleep with cellular on, 11 Android apps | A day on battery, a clean install, ATL as a package |
+
+## Rule for new work (Logan, 2026-12-25)
+Small items (a couple of tests, about 10 minutes) are done on the spot. Everything bigger goes in this plan and on the directions page first. All finished work that upstream lacks gets a pull request.
+
+**Offered 2026-12-25:** 4 waiting on main, plus #1642 and #1643; 3 on the kernel. **Finished, waits for Logan:** the Contacts page fix (first post in `omaphone`), the ATL dialog fix, the earpiece (two sounds by ear).
+
+**Bigger items, not started:** earpiece on the 7a (sound checklist, two steps by ear); ATL against Waydroid; the ear sensor; running other people's untested fixes on the 7a, the direction proposed on the page.
 
 ## 1. Can be done without Logan, in this order
 
