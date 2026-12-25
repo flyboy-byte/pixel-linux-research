@@ -13,8 +13,8 @@ Logan asked for goals with numbers that move both this phone and upstream, and f
 |---|---|---|---|---|
 | G1 | Our call fixes reach upstream | fixes in `phone-fixes` with no PR or issue upstream | **1** (earpiece allowed: needs upstream's sound checklist, two steps by ear). Offered 2026-12-25: fingerprint while ringing, volume keys | 0 |
 | G2 | Wi-Fi on a 7a with nothing built by hand | the maintainer's four steps (Track A) | 1 of 4 done; 2 and 3 wait on upstream | step 4 ready as a PR draft before 2 and 3 land |
-| G3 | The main switches just work | Wi-Fi, Bluetooth, mobile data, sound, microphone: off and on, 20 times each on the phone, by script | not counted yet | 20 of 20 for each |
-| G4 | Android apps good enough to show | lines of ATL-READY that pass | 3 of 8 | 5 of 8: the comparison with Waydroid (line 5) and the licence check (line 7) |
+| G3 | The main switches just work | Wi-Fi, Bluetooth, mobile data, sound, microphone: off and on, 20 times each on the phone, by script | **Done 2026-12-25: 20 of 20 for each** (`phone-switchtest 20`). Slowest: Wi-Fi 12.9 s until online, the others under 1.5 s | 20 of 20 for each |
+| G4 | Android apps good enough to show | lines of ATL-READY that pass | 4 of 8 (line 7, one installable package, passed 2026-12-25) | 5 of 8: next is the comparison with Waydroid (line 5) |
 
 To spend less: one goal at a time, in this order; ATL gets only what G4 needs; one test hour per finished build, not per fix; a report when a goal's number moves.
 
