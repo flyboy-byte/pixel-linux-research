@@ -5,6 +5,8 @@ Status: 2026-12-23. Branch `atl/probe`. No kernel work and no flashing needed.
 ## Goal (Logan, 2026-12-23)
 **Android apps on Omamobile through ATL**: each app a native window started from the launcher, with no Android system underneath, then mapped to the phone's own services (notifications, audio, Bluetooth, location). The work goes to Omamobile. ATL is used as released, plus a small patch only where the phone needs one; there is no fork of our own. Sending patches to ATL is optional and needs Logan's word.
 
+**Which apps work, and how to get another one working?** [ATL-APPS.md](ATL-APPS.md).
+
 **When do we talk to Omamobile about it?** When every line of [ATL-READY.md](ATL-READY.md) passes.
 
 ## The baseline: one command
