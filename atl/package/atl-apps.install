@@ -1,6 +1,6 @@
 post_install() {
   systemctl --global enable atl-alarm.service
-  [ -d /home/atl-app-root/usr ] || echo "atl-apps: ATL itself is not here yet; it belongs in /home/atl-app-root"
+  [ -d /home/atl-app-root/usr ] || [ -x /usr/bin/android-translation-layer ] || echo "atl-apps: ATL itself is not here yet"
 }
 post_upgrade() { systemctl --global enable atl-alarm.service; }
 pre_remove() { systemctl --global disable atl-alarm.service; }

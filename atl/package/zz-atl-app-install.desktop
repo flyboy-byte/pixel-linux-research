@@ -1,3 +1,4 @@
+# The name starts with zz so that a Waydroid that is installed stays the default for APK files: the first name wins
 [Desktop Entry]
 Type=Application
 Name=Install Android app (ATL)

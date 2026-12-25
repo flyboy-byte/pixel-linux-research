@@ -1,0 +1,19 @@
+# ATL's own files as one package, for trying the small install on the phone. Build on the phone: ATL_FILES=FOLDER makepkg -df
+# (FOLDER from ../collect-runtime.sh, without EXTRA).
+# NOT TO BE HANDED OUT: api-impl.jar holds the output of our placeholder generator, which copies parts of Google's SDK.
+pkgname=atl-runtime-local
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="ATL with our changes, built on this phone; private, not for distribution"
+arch=(aarch64)
+license=(custom:mixed)
+depends=(alsa-lib alsa-plugins libpulse cairo ffmpeg fontconfig gdk-pixbuf2 glib2 graphene gtk4 gtk4-layer-shell libglvnd libgudev libportal libsecret
+  libx11 libxext pango speech-dispatcher sqlite vulkan-icd-loader wayland webkitgtk-6.0 expat icu libbsd libpng libunwind lz4 openssl xz zlib libsndfile sdl2)
+provides=(android_translation_layer art_standalone bionic_translation)
+conflicts=(android_translation_layer art_standalone bionic_translation)
+options=(!strip !debug)
+package() {
+  [ -d "${ATL_FILES:?folder from collect-runtime.sh}/usr" ]
+  cp -a --no-preserve=ownership "$ATL_FILES/usr" "$pkgdir/"
+  rm -f "$pkgdir/usr/share/atl/asound.conf"   # the launcher package has it
+}

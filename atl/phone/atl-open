@@ -3,7 +3,7 @@
 #   atl-open NAME file.apk [net]       GMS=microg.apk: installs that as its Play Services; ATL_MIC=1: may use the microphone
 # No title bar: swipe in from the left or right edge to go back. ATL_NO_BAR=0 brings the bar back.
 set -eu
-name=$1; apk=$(realpath "$2"); root=/home/atl-app-root; data=$HOME/.local/share/atl-apps/$name; mkdir -p "$data/data" "$data/cache"
+name=$1; apk=$(realpath "$2"); root=${ATL_ROOT:-/home/atl-app-root}; data=$HOME/.local/share/atl-apps/$name; mkdir -p "$data/data" "$data/cache"
 # For its alarms (atl-alarm): how to open it again, a lock that says it is open, and a timer for the next one when it ends
 exec 8>>"$data/lock"; if flock -n 8; then
   [[ ${ATL_ARGS:-} == *--background* ]] || printf '%s\n' "$apk" "${3:-}" "${GMS:-}" "${ATL_ARGS---sdk-int=29}" > "$data/launch"
@@ -57,16 +57,23 @@ if [ "${ATL_SENSORS:-1}" = 1 ] && command -v xdg-dbus-proxy >/dev/null && [ -S $
   for _ in $(seq 40); do [ -S "$sb/bus" ] && break; sleep 0.05; done
   [ -S "$sb/bus" ] && sys=(--ro-bind "$sb/bus" /run/atl/sysbus --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/atl/sysbus)
 fi
+# The system the app sees: ATL's own one if there is one, else this computer's programs and libraries, and of /etc only what they need
+if [ -d "$root/usr" ]; then base=(--ro-bind "$root" /); else
+  usr=(--ro-bind /usr /usr); [ -z "${ATL_OVER:-}" ] || usr=(--overlay-src /usr --overlay-src "$ATL_OVER/usr" --ro-overlay /usr)   # ATL_OVER: tries a build that isn't installed
+  base=("${usr[@]}" --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib --symlink usr/lib /lib64 --dir /mnt)
+  for d in fonts ssl ca-certificates alsa vulkan glvnd nsswitch.conf ld.so.cache; do base+=(--ro-bind-try "/etc/$d" "/etc/$d"); done
+  base+=(--ro-bind-try "${ATL_OVER:-}/usr/share/atl/asound.conf" /etc/asound.conf --ro-bind-data 7 /etc/passwd)
+fi
 # Of /sys only the graphics chip and the processor: the rest has the hardware address of the Wi-Fi and serial numbers in it, and so
 # have the kernel's boot parameters
 hw=(--tmpfs /sys --ro-bind /dev/null /proc/cmdline --ro-bind-try /dev/null /proc/bootconfig --ro-bind-try /sys/devices/system/cpu /sys/devices/system/cpu --ro-bind-try /sys/dev/char /sys/dev/char --ro-bind-try /sys/class/drm /sys/class/drm)
 for d in /sys/class/drm/card*/device /sys/class/drm/renderD*/device; do case $d in *-*) continue;; esac; d=$(readlink -f "$d") && [ -d "$d" ] && hw+=(--ro-bind "$d" "$d"); done
 bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts "${net[@]}" --die-with-parent --new-session --clearenv \
-  --ro-bind "$root" / "${dns[@]}" --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri "${hw[@]}" --tmpfs /tmp --tmpfs /run --dir /run/atl --chmod 700 /run/atl \
+  "${base[@]}" "${dns[@]}" --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri "${hw[@]}" --tmpfs /tmp --tmpfs /run --dir /run/atl --chmod 700 /run/atl \
   --tmpfs /home --dir /home/b --bind "$data/cache" /home/b/.cache --bind "$data/data" /mnt --ro-bind-try /usr/share/fonts /home/b/.local/share/fonts --ro-bind-try /usr/share/sounds /usr/share/sounds \
   --tmpfs /opt --ro-bind "$apk" "/opt/atl/apks/$name.apk" --ro-bind "$R/$WAYLAND_DISPLAY" /run/atl/wayland-0 "${snd[@]}" \
   --setenv PATH /usr/bin --setenv HOME /home/b --setenv LANG C.UTF-8 --setenv TZ "$(readlink -f /etc/localtime | sed "s#.*/zoneinfo/##")" --setenv XDG_RUNTIME_DIR /run/atl --setenv WAYLAND_DISPLAY wayland-0 --setenv GDK_BACKEND wayland --setenv GIO_USE_NETWORK_MONITOR netlink --setenv SECRET_BACKEND file --setenv SECRET_FILE_TEST_PATH /mnt/app.keyring --setenv SECRET_FILE_TEST_PASSWORD "$(cat "$data/data/keyring.word")" --setenv LINKER_DIE_AT_RUNTIME 1 --setenv ATL_DISABLE_WINDOW_DECORATIONS "${ATL_NO_BAR:-1}" --setenv ANDROID_APP_DATA_DIR /mnt ${ATL_ENV:+--setenv ${ATL_ENV%%=*} ${ATL_ENV#*=}} ${ATL_DBG:+--setenv WAYLAND_DEBUG client --setenv ATL_DEBUG_LABELS /mnt/labels} \
-  "${sys[@]}" "${link[@]}" "${run[@]}" android-translation-layer "${me[@]}" ${ATL_ARGS---sdk-int=29} "/opt/atl/apks/$name.apk" 8>&- && rc=0 || rc=$?
+  "${sys[@]}" "${link[@]}" "${run[@]}" android-translation-layer "${me[@]}" ${ATL_ARGS---sdk-int=29} "/opt/atl/apks/$name.apk" 8>&- 7< <(echo "b:x:$(id -u):$(id -g)::/home/b:/bin/sh") && rc=0 || rc=$?
 [ -n "${syspid:-}" ] && { kill "$syspid" 2>/dev/null || true; rm -rf "$sb"; }
 [ -n "${inst:-}" ] && { kill %1 2>/dev/null || true; rm -rf "$inst"; }
 exit $rc
