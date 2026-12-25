@@ -29,3 +29,4 @@ os	887	gesture: our test report
 os	1150	recent apps: our test report
 kernel	452	S2MPG13 interrupt storm; our 7a does not have it
 os	1322	USB rescue script for the 7a too, never run on a phone
+phone	12	ours: Contacts keeps its tabs above the keyboard

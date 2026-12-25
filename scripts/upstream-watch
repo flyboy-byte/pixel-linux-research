@@ -13,8 +13,8 @@ root = pathlib.Path(__file__).resolve().parent.parent
 seen_file = root / "private/upstream-seen.json"
 mode = sys.argv[1] if len(sys.argv) > 1 else "new"
 if mode not in ("new", "all", "peek", "asks"): sys.exit(__doc__)
-REPOS = {"os": "omamobile/omamobile", "kernel": "omamobile/linux-omamobile"}
-BRANCH = {"os": "main", "kernel": "omamobile"}
+REPOS = {"os": "omamobile/omamobile", "kernel": "omamobile/linux-omamobile", "phone": "omamobile/omaphone"}
+BRANCH = {"os": "main", "kernel": "omamobile", "phone": "main"}
 # a new thread mentioning one of these shows up even if it isn't on the list
 WORDS = ["lynx", "gs201", "ath11k", "cs40l26", "voxtype", "AoC"]
 
@@ -96,7 +96,23 @@ with ThreadPoolExecutor(6) as ex:
     cm = [c for c in ex.map(commits, REPOS) if c]
     fr = [f for f in ex.map(fresh, [(r, w) for r in REPOS for w in WORDS]) if f]
 
+@safe
+def mention(n):
+    """What was said to us on a thread GitHub notified us about, on the list or not."""
+    url = n["subject"]["url"] or ""; num = url.rsplit("/", 1)[-1]; R = n["repository"]["full_name"]
+    said = gh(f"repos/{R}/issues/{num}/comments?since={since}&per_page=100")
+    if "/pulls/" in url:
+        said += gh(f"repos/{R}/pulls/{num}/reviews?per_page=100") + gh(f"repos/{R}/pulls/{num}/comments?since={since}&per_page=100")
+    said = [(c.get("submitted_at") or c["created_at"], c["user"]["login"], c.get("body") or "") for c in said if c["user"]["login"] != me]
+    return R, num, n["subject"]["title"], sorted(c for c in said if c[0] > since and c[2])
+
 print(f"since {since}")
+notes = [n for n in gh(f"notifications?all=true&participating=true&since={since}&per_page=50") if n["repository"]["full_name"].startswith("omamobile/") and n["subject"]["type"] in ("Issue", "PullRequest")]
+with ThreadPoolExecutor(6) as ex: told = [m for m in ex.map(mention, notes) if m and m[3]]
+if told: print("\nsaid to us (read these first):")
+for R, num, title, said in told:
+    print(f"\n  {R.split('/')[1]} #{num} {title[:90]}")
+    for t, who, body in said: print(f"       {t[:16]} {who}: {first(body)}")
 states = dict(old.get("states", {})); quiet = 0
 for (repo, num, why), state, title, upd, news in threads:
     k = f"{repo}#{num}"; was = states.get(k); changed = was not in (None, state); states[k] = state
