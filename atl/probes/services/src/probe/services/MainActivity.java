@@ -80,6 +80,8 @@ public class MainActivity extends Activity {
 		public void onServiceDisconnected(ComponentName n) { event("disconnected"); }
 	};
 
+	static final android.net.Uri watched = android.net.Uri.parse("content://probe.services/watched");
+
 	void step(int at, Runnable r) { main.postDelayed(r, at); }
 	Intent word(Class<?> c, String w) { return new Intent(this, c).putExtra("w", w); }
 
@@ -137,6 +139,33 @@ public class MainActivity extends Activity {
 			} catch (IOException e) {
 				check("openFileOutput appends", e.toString(), "3");
 			}
+			// waits for a change; three in a row run it once, 300 ms after the last
+			PersistableBundle extras = new PersistableBundle();
+			extras.putString("k", "changed");
+			Job.runs = 1;
+			jobs.schedule(new JobInfo.Builder(9, new ComponentName(MainActivity.this, Job.class)).setExtras(extras)
+				.addTriggerContentUri(new JobInfo.TriggerContentUri(watched, 0)).setTriggerContentUpdateDelay(300).setTriggerContentMaxDelay(2000).build());
+		} });
+		for (int at : new int[] {4700, 4800, 4900}) {
+			step(at, new Runnable() { public void run() {
+				event("change");
+				getContentResolver().notifyChange(watched, null);
+			} });
+		}
+		step(5700, new Runnable() { public void run() {
+			expect("job that waits for changes", "change change change job9:changed destroy");
+			// changes never stop for 300 ms, but the job may not wait longer than 500
+			PersistableBundle extras = new PersistableBundle();
+			extras.putString("k", "late");
+			Job.runs = 1;
+			jobs.schedule(new JobInfo.Builder(10, new ComponentName(MainActivity.this, Job.class)).setExtras(extras)
+				.addTriggerContentUri(new JobInfo.TriggerContentUri(watched, 0)).setTriggerContentUpdateDelay(300).setTriggerContentMaxDelay(500).build());
+		} });
+		for (int at = 5800; at < 6800; at += 100) {
+			step(at, new Runnable() { public void run() { getContentResolver().notifyChange(watched, null); } });
+		}
+		step(6750, new Runnable() { public void run() {
+			expect("job with a longest wait", "job10:late destroy");
 			System.out.println("CHECK done");
 		} });
 	}

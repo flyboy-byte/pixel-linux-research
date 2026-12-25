@@ -12581,6 +12581,84 @@ new file mode 100644
 +		gtk_overlay_remove_overlay(GTK_OVERLAY(gtk_window_get_child(window)), toast);
 +	g_object_unref(toast);
 +}
+diff --git a/src/api-impl/android/accounts/AbstractAccountAuthenticator.java b/src/api-impl/android/accounts/AbstractAccountAuthenticator.java
+new file mode 100644
+--- /dev/null
++++ b/src/api-impl/android/accounts/AbstractAccountAuthenticator.java
+@@ -0,0 +1,39 @@
++package android.accounts;
++
++import android.content.Context;
++import android.os.Binder;
++import android.os.Bundle;
++import android.os.IBinder;
++
++/** Base class of an app's authenticator service. AccountManager doesn't call these services yet. */
++public abstract class AbstractAccountAuthenticator {
++	public static final String KEY_CUSTOM_TOKEN_EXPIRY = "android.accounts.expiry";
++
++	private final IBinder binder = new Binder();
++
++	public AbstractAccountAuthenticator(Context context) {}
++
++	public final IBinder getIBinder() {
++		return binder;
++	}
++
++	public abstract Bundle editProperties(AccountAuthenticatorResponse response, String accountType);
++
++	public abstract Bundle addAccount(AccountAuthenticatorResponse response, String accountType, String authTokenType, String[] requiredFeatures, Bundle options) throws NetworkErrorException;
++
++	public abstract Bundle confirmCredentials(AccountAuthenticatorResponse response, Account account, Bundle options) throws NetworkErrorException;
++
++	public abstract Bundle getAuthToken(AccountAuthenticatorResponse response, Account account, String authTokenType, Bundle options) throws NetworkErrorException;
++
++	public abstract String getAuthTokenLabel(String authTokenType);
++
++	public abstract Bundle updateCredentials(AccountAuthenticatorResponse response, Account account, String authTokenType, Bundle options) throws NetworkErrorException;
++
++	public abstract Bundle hasFeatures(AccountAuthenticatorResponse response, Account account, String[] features) throws NetworkErrorException;
++
++	public Bundle getAccountRemovalAllowed(AccountAuthenticatorResponse response, Account account) throws NetworkErrorException {
++		Bundle result = new Bundle();
++		result.putBoolean("booleanResult", true);
++		return result;
++	}
++}
+diff --git a/src/api-impl/android/accounts/AccountAuthenticatorResponse.java b/src/api-impl/android/accounts/AccountAuthenticatorResponse.java
+new file mode 100644
+--- /dev/null
++++ b/src/api-impl/android/accounts/AccountAuthenticatorResponse.java
+@@ -0,0 +1,29 @@
++package android.accounts;
++
++import android.os.Bundle;
++import android.os.Parcel;
++import android.os.Parcelable;
++
++/** Where an authenticator sends its answer. Nothing here asks an app's authenticator for one yet, so answers go nowhere. */
++public class AccountAuthenticatorResponse implements Parcelable {
++	public AccountAuthenticatorResponse(Parcel in) {}
++
++	public void onResult(Bundle result) {}
++
++	public void onRequestContinued() {}
++
++	public void onError(int errorCode, String errorMessage) {}
++
++	@Override
++	public void writeToParcel(Parcel dest, int flags) {}
++
++	public static final Creator<AccountAuthenticatorResponse> CREATOR = new Creator<AccountAuthenticatorResponse>() {
++		public AccountAuthenticatorResponse createFromParcel(Parcel source) {
++			return new AccountAuthenticatorResponse(source);
++		}
++
++		public AccountAuthenticatorResponse[] newArray(int size) {
++			return new AccountAuthenticatorResponse[size];
++		}
++	};
++}
 diff --git a/src/api-impl/android/accounts/AccountManager.java b/src/api-impl/android/accounts/AccountManager.java
 --- a/src/api-impl/android/accounts/AccountManager.java
 +++ b/src/api-impl/android/accounts/AccountManager.java
@@ -12604,7 +12682,23 @@ diff --git a/src/api-impl/android/accounts/AccountManager.java b/src/api-impl/an
  			}
  		}, callback, handler);
  	}
-@@ -178,11 +182,70 @@ public class AccountManager {
+@@ -158,6 +162,15 @@ public class AccountManager {
+ 		nativeSet(account.type, account.name, "password", password);
+ 	}
+ 
++	public void clearPassword(Account account) {
++		setPassword(account, null);
++	}
++
++	/** Returns whether the account exists. Android also notes the time here, for its list of accounts */
++	public boolean notifyAccountAuthenticated(Account account) {
++		return nativeGet(account.type, account.name, "account") != null;
++	}
++
+ 	public String getUserData(Account account, String key) {
+ 		return nativeGet(account.type, account.name, "userdata:" + key);
+ 	}
+@@ -178,11 +191,70 @@ public class AccountManager {
  		return true;
  	}
  
@@ -18278,8 +18372,11 @@ diff --git a/src/api-impl/android/app/backup/BackupManager.java b/src/api-impl/a
 diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
 --- a/src/api-impl/android/app/job/JobInfo.java
 +++ b/src/api-impl/android/app/job/JobInfo.java
-@@ -3,17 +3,25 @@ package android.app.job;
+@@ -1,19 +1,30 @@
+ package android.app.job;
+ 
  import android.content.ComponentName;
++import android.net.NetworkRequest;
  import android.net.Uri;
  import android.os.PersistableBundle;
 +import java.util.ArrayList;
@@ -18304,11 +18401,13 @@ diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/ap
 -	boolean running;
  	long minLatencyMillis;
 +	long maxDelayMillis = -1;
++	long triggerUpdateDelayMillis = -1;
++	long triggerMaxDelayMillis = -1;
 +	final List<TriggerContentUri> triggers = new ArrayList<>();
  
  	public JobInfo() {}
  
-@@ -29,6 +37,26 @@ public class JobInfo {
+@@ -29,6 +40,26 @@ public class JobInfo {
  		return id;
  	}
  
@@ -18335,7 +18434,7 @@ diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/ap
  	public static long getMinPeriodMillis() {
  		return 1000;
  	}
-@@ -45,6 +73,10 @@ public class JobInfo {
+@@ -45,6 +76,10 @@ public class JobInfo {
  	}
  
  	public static final class Builder {
@@ -18346,7 +18445,7 @@ diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/ap
  
  		private JobInfo jobInfo;
  
-@@ -70,7 +102,8 @@ public class JobInfo {
+@@ -70,7 +105,8 @@ public class JobInfo {
  			return this;
  		}
  
@@ -18356,7 +18455,7 @@ diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/ap
  			return this;
  		}
  
-@@ -79,6 +112,10 @@ public class JobInfo {
+@@ -79,6 +115,10 @@ public class JobInfo {
  			return this;
  		}
  
@@ -18367,20 +18466,42 @@ diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/ap
  		public Builder setPersisted(boolean persisted) {
  			return this;
  		}
-@@ -104,6 +141,7 @@ public class JobInfo {
+@@ -104,6 +144,21 @@ public class JobInfo {
  		}
  
  		public Builder addTriggerContentUri(TriggerContentUri triggerContentUri) {
 +			jobInfo.triggers.add(triggerContentUri);
++			return this;
++		}
++
++		public Builder setTriggerContentUpdateDelay(long durationMs) {
++			jobInfo.triggerUpdateDelayMillis = durationMs;
++			return this;
++		}
++
++		public Builder setTriggerContentMaxDelay(long durationMs) {
++			jobInfo.triggerMaxDelayMillis = durationMs;
++			return this;
++		}
++
++		public Builder setRequiredNetwork(NetworkRequest networkRequest) {
  			return this;
  		}
  
-@@ -112,7 +150,31 @@ public class JobInfo {
+@@ -112,7 +167,39 @@ public class JobInfo {
  		}
  	}
  
 +	public TriggerContentUri[] getTriggerContentUris() {
 +		return triggers.isEmpty() ? null : triggers.toArray(new TriggerContentUri[0]);
++	}
++
++	public long getTriggerContentUpdateDelay() {
++		return triggerUpdateDelayMillis;
++	}
++
++	public long getTriggerContentMaxDelay() {
++		return triggerMaxDelayMillis;
 +	}
 +
 +	public long getMaxExecutionDelayMillis() {
@@ -18481,7 +18602,7 @@ diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/andr
 diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
 --- a/src/api-impl/android/app/job/JobScheduler.java
 +++ b/src/api-impl/android/app/job/JobScheduler.java
-@@ -1,17 +1,125 @@
+@@ -1,17 +1,132 @@
  package android.app.job;
  
 -import android.atl.ATLLoadedApp;
@@ -18494,6 +18615,7 @@ diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/andro
  import android.os.Handler;
 +import android.os.IBinder;
  import android.os.Looper;
++import android.os.SystemClock;
  import android.util.Slog;
 -import java.util.*;
 +import java.util.ArrayList;
@@ -18526,6 +18648,7 @@ diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/andro
 +		JobServiceEngine engine; // set while the job runs
 +		ContentObserver trigger; // set while the job waits for a change
 +		final List<Uri> changed = new ArrayList<>();
++		long latest; // when a waiting job runs even if changes keep coming
 +
 +		Job(Context context, JobInfo info) {
 +			this.context = context;
@@ -18545,20 +18668,25 @@ diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/andro
 +				handler.postDelayed(this, info.minLatencyMillis);
 +				return;
 +			}
++			latest = info.maxDelayMillis >= 0 ? SystemClock.uptimeMillis() + info.maxDelayMillis : Long.MAX_VALUE;
 +			trigger = new ContentObserver(handler) {
 +				@Override
 +				public void onChange(boolean selfChange, Uri uri) {
 +					if (trigger == null)
 +						return;
++					// each change starts the delay again, so that many changes in a row run the job once
++					long now = SystemClock.uptimeMillis();
++					if (changed.isEmpty() && info.triggerMaxDelayMillis >= 0)
++						latest = Math.min(latest, now + info.triggerMaxDelayMillis);
 +					changed.add(uri);
 +					handler.removeCallbacks(Job.this);
-+					handler.post(Job.this);
++					handler.postAtTime(Job.this, Math.min(latest, now + Math.max(info.triggerUpdateDelayMillis, 0)));
 +				}
 +			};
 +			for (JobInfo.TriggerContentUri uri : info.triggers)
 +				context.getContentResolver().registerContentObserver(uri.getUri(), (uri.getFlags() & JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS) != 0, trigger);
 +			if (info.maxDelayMillis >= 0)
-+				handler.postDelayed(this, info.maxDelayMillis);
++				handler.postAtTime(this, latest);
 +		}
 +
 +		void stop_waiting() {
@@ -18611,7 +18739,7 @@ diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/andro
  
  	private final Context context;
  
-@@ -26,59 +134,122 @@ public class JobScheduler {
+@@ -26,59 +141,122 @@ public class JobScheduler {
  	 *     currently started as well as those that are still waiting to run.
  	 */
  	public List<JobInfo> getAllPendingJobs() {
@@ -21701,7 +21829,52 @@ diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/con
  	}
  
  	public long[] getLongArrayExtra(String name) {
-@@ -935,7 +1014,7 @@ public class Intent implements Parcelable {
+@@ -930,12 +1009,52 @@ public class Intent implements Parcelable {
+ 		return extras.getIntArray(name);
+ 	}
+ 
++	public byte getByteExtra(String name, byte def) {
++		return extras == null ? def : extras.getByte(name, def);
++	}
++
++	public short getShortExtra(String name, short def) {
++		return extras == null ? def : extras.getShort(name, def);
++	}
++
++	public double getDoubleExtra(String name, double def) {
++		return extras == null ? def : extras.getDouble(name, def);
++	}
++
++	public boolean[] getBooleanArrayExtra(String name) {
++		return extras == null ? null : extras.getBooleanArray(name);
++	}
++
++	public short[] getShortArrayExtra(String name) {
++		return extras == null ? null : extras.getShortArray(name);
++	}
++
++	public char[] getCharArrayExtra(String name) {
++		return extras == null ? null : extras.getCharArray(name);
++	}
++
++	public float[] getFloatArrayExtra(String name) {
++		return extras == null ? null : extras.getFloatArray(name);
++	}
++
++	public double[] getDoubleArrayExtra(String name) {
++		return extras == null ? null : extras.getDoubleArray(name);
++	}
++
++	public CharSequence[] getCharSequenceArrayExtra(String name) {
++		return extras == null ? null : extras.getCharSequenceArray(name);
++	}
++
++	public ArrayList<CharSequence> getCharSequenceArrayListExtra(String name) {
++		return extras == null ? null : extras.getCharSequenceArrayList(name);
++	}
++
+ 	public float getFloatExtra(String name, float def) {
+ 		return extras.getFloat(name, def);
  	}
  
  	public boolean hasCategory(String category) {
@@ -34010,6 +34183,283 @@ new file mode 100644
 +public abstract class Violation extends Throwable {
 +	Violation(String message) {
 +		super(message);
++	}
++}
+diff --git a/src/api-impl/android/provider/DocumentsContract.java b/src/api-impl/android/provider/DocumentsContract.java
+--- a/src/api-impl/android/provider/DocumentsContract.java
++++ b/src/api-impl/android/provider/DocumentsContract.java
+@@ -145,6 +145,34 @@ public final class DocumentsContract {
+ 		return new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(authority).appendPath(PATH_DOCUMENT).appendPath(documentId).build();
+ 	}
+ 
++	public static Uri buildRootsUri(String authority) {
++		return new Uri.Builder().scheme("content").authority(authority).appendPath("root").build();
++	}
++
++	public static Uri buildChildDocumentsUri(String authority, String parentDocumentId) {
++		return new Uri.Builder().scheme("content").authority(authority).appendPath("document").appendPath(parentDocumentId).appendPath("children").build();
++	}
++
++	public static Uri buildTreeDocumentUri(String authority, String documentId) {
++		return new Uri.Builder().scheme("content").authority(authority).appendPath("tree").appendPath(documentId).build();
++	}
++
++	public static final class Path {
++		private final String rootId;
++		private final List<String> path;
++
++		public Path(String rootId, List<String> path) {
++			if (path == null || path.isEmpty())
++				throw new IllegalArgumentException("path is empty");
++			this.rootId = rootId;
++			this.path = path;
++		}
++
++		public String getRootId() { return rootId; }
++
++		public List<String> getPath() { return path; }
++	}
++
+ 	public final static class Document {
+ 		public static final String COLUMN_DOCUMENT_ID = "document_id";
+ 		public static final String COLUMN_MIME_TYPE = "mime_type";
+diff --git a/src/api-impl/android/provider/DocumentsProvider.java b/src/api-impl/android/provider/DocumentsProvider.java
+new file mode 100644
+--- /dev/null
++++ b/src/api-impl/android/provider/DocumentsProvider.java
+@@ -0,0 +1,234 @@
++/*
++ * Copyright (C) 2013 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.provider;
++
++import android.content.ContentProvider;
++import android.content.ContentValues;
++import android.content.Context;
++import android.content.IntentSender;
++import android.content.UriMatcher;
++import android.content.pm.ProviderInfo;
++import android.content.res.AssetFileDescriptor;
++import android.database.Cursor;
++import android.graphics.Point;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.CancellationSignal;
++import android.os.ParcelFileDescriptor;
++import android.util.Log;
++import java.io.FileNotFoundException;
++import java.util.Objects;
++
++/**
++ * Android's class without the parts that serve other apps (permissions, call()): here only the app itself can ask its provider.
++ */
++public abstract class DocumentsProvider extends ContentProvider {
++	private static final String TAG = "DocumentsProvider";
++
++	private static final int MATCH_ROOTS = 1;
++	private static final int MATCH_ROOT = 2;
++	private static final int MATCH_RECENT = 3;
++	private static final int MATCH_SEARCH = 4;
++	private static final int MATCH_DOCUMENT = 5;
++	private static final int MATCH_CHILDREN = 6;
++	private static final int MATCH_DOCUMENT_TREE = 7;
++	private static final int MATCH_CHILDREN_TREE = 8;
++
++	private UriMatcher matcher;
++
++	@Override
++	public void attachInfo(Context context, ProviderInfo info) {
++		matcher = new UriMatcher(UriMatcher.NO_MATCH);
++		matcher.addURI(info.authority, "root", MATCH_ROOTS);
++		matcher.addURI(info.authority, "root/*", MATCH_ROOT);
++		matcher.addURI(info.authority, "root/*/recent", MATCH_RECENT);
++		matcher.addURI(info.authority, "root/*/search", MATCH_SEARCH);
++		matcher.addURI(info.authority, "document/*", MATCH_DOCUMENT);
++		matcher.addURI(info.authority, "document/*/children", MATCH_CHILDREN);
++		matcher.addURI(info.authority, "tree/*/document/*", MATCH_DOCUMENT_TREE);
++		matcher.addURI(info.authority, "tree/*/document/*/children", MATCH_CHILDREN_TREE);
++		super.attachInfo(context, info);
++	}
++
++	public boolean isChildDocument(String parentDocumentId, String documentId) {
++		return false;
++	}
++
++	private void enforceTree(Uri uri) {
++		if (!DocumentsContract.isTreeUri(uri))
++			return;
++		String parent = DocumentsContract.getTreeDocumentId(uri);
++		String child = DocumentsContract.getDocumentId(uri);
++		if (!Objects.equals(parent, child) && !isChildDocument(parent, child))
++			throw new SecurityException("Document " + child + " is not a descendant of " + parent);
++	}
++
++	public String createDocument(String parentDocumentId, String mimeType, String displayName) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Create not supported");
++	}
++
++	public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Rename not supported");
++	}
++
++	public void deleteDocument(String documentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Delete not supported");
++	}
++
++	public String copyDocument(String sourceDocumentId, String targetParentDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Copy not supported");
++	}
++
++	public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Move not supported");
++	}
++
++	public void removeDocument(String documentId, String parentDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Remove not supported");
++	}
++
++	public DocumentsContract.Path findDocumentPath(String parentDocumentId, String childDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("findDocumentPath not supported.");
++	}
++
++	public IntentSender createWebLinkIntent(String documentId, Bundle options) throws FileNotFoundException {
++		throw new UnsupportedOperationException("createWebLink is not supported.");
++	}
++
++	public abstract Cursor queryRoots(String[] projection) throws FileNotFoundException;
++
++	public Cursor queryRecentDocuments(String rootId, String[] projection) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Recent not supported");
++	}
++
++	public Cursor queryRecentDocuments(String rootId, String[] projection, Bundle queryArgs, CancellationSignal signal) throws FileNotFoundException {
++		return queryRecentDocuments(rootId, projection);
++	}
++
++	public abstract Cursor queryDocument(String documentId, String[] projection) throws FileNotFoundException;
++
++	public abstract Cursor queryChildDocuments(String parentDocumentId, String[] projection, String sortOrder) throws FileNotFoundException;
++
++	public Cursor queryChildDocuments(String parentDocumentId, String[] projection, Bundle queryArgs) throws FileNotFoundException {
++		return queryChildDocuments(parentDocumentId, projection, queryArgs != null ? queryArgs.getString("android:query-arg-sql-sort-order") : null);
++	}
++
++	public Cursor querySearchDocuments(String rootId, String query, String[] projection) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Search not supported");
++	}
++
++	public Cursor querySearchDocuments(String rootId, String[] projection, Bundle queryArgs) throws FileNotFoundException {
++		return querySearchDocuments(rootId, queryArgs.getString("android:query-arg-display-name", ""), projection);
++	}
++
++	public void ejectRoot(String rootId) {
++		throw new UnsupportedOperationException("Eject not supported");
++	}
++
++	public Bundle getDocumentMetadata(String documentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Metadata not supported");
++	}
++
++	public String getDocumentType(String documentId) throws FileNotFoundException {
++		try (Cursor cursor = queryDocument(documentId, null)) {
++			return cursor.moveToFirst() ? cursor.getString(cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)) : null;
++		}
++	}
++
++	public abstract ParcelFileDescriptor openDocument(String documentId, String mode, CancellationSignal signal) throws FileNotFoundException;
++
++	public AssetFileDescriptor openDocumentThumbnail(String documentId, Point sizeHint, CancellationSignal signal) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Thumbnails not supported");
++	}
++
++	public AssetFileDescriptor openTypedDocument(String documentId, String mimeTypeFilter, Bundle opts, CancellationSignal signal) throws FileNotFoundException {
++		throw new FileNotFoundException("The requested MIME type is not supported.");
++	}
++
++	@Override
++	public final Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
++		Bundle args = new Bundle();
++		if (sortOrder != null)
++			args.putString("android:query-arg-sql-sort-order", sortOrder);
++		String name = uri.getQueryParameter("query");
++		if (name != null)
++			args.putString("android:query-arg-display-name", name);
++		try {
++			switch (matcher.match(uri)) {
++				case MATCH_ROOTS:
++					return queryRoots(projection);
++				case MATCH_RECENT:
++					return queryRecentDocuments(uri.getPathSegments().get(1), projection, args, null);
++				case MATCH_SEARCH:
++					return querySearchDocuments(uri.getPathSegments().get(1), projection, args);
++				case MATCH_DOCUMENT:
++				case MATCH_DOCUMENT_TREE:
++					enforceTree(uri);
++					return queryDocument(DocumentsContract.getDocumentId(uri), projection);
++				case MATCH_CHILDREN:
++				case MATCH_CHILDREN_TREE:
++					enforceTree(uri);
++					return queryChildDocuments(DocumentsContract.getDocumentId(uri), projection, args);
++				default:
++					throw new UnsupportedOperationException("Unsupported Uri " + uri);
++			}
++		} catch (FileNotFoundException e) {
++			Log.w(TAG, "Failed during query", e);
++			return null;
++		}
++	}
++
++	@Override
++	public final String getType(Uri uri) {
++		try {
++			switch (matcher.match(uri)) {
++				case MATCH_ROOT:
++					return "vnd.android.document/root";
++				case MATCH_DOCUMENT:
++				case MATCH_DOCUMENT_TREE:
++					enforceTree(uri);
++					return getDocumentType(DocumentsContract.getDocumentId(uri));
++				default:
++					return null;
++			}
++		} catch (FileNotFoundException e) {
++			Log.w(TAG, "Failed during getType", e);
++			return null;
++		}
++	}
++
++	@Override
++	public final Uri insert(Uri uri, ContentValues values) {
++		throw new UnsupportedOperationException("Insert not supported");
++	}
++
++	@Override
++	public final int delete(Uri uri, String selection, String[] selectionArgs) {
++		throw new UnsupportedOperationException("Delete not supported");
++	}
++
++	@Override
++	public final int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
++		throw new UnsupportedOperationException("Update not supported");
++	}
++
++	@Override
++	public final ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
++		enforceTree(uri);
++		return openDocument(DocumentsContract.getDocumentId(uri), mode, null);
 +	}
 +}
 diff --git a/src/api-impl/android/provider/MediaStore.java b/src/api-impl/android/provider/MediaStore.java
@@ -51470,7 +51920,13 @@ diff --git a/src/api-impl/android/widget/ZoomButtonsController.java b/src/api-im
 diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
 --- a/src/api-impl/meson.build
 +++ b/src/api-impl/meson.build
-@@ -5,14 +5,20 @@ srcs = [
+@@ -1,18 +1,26 @@
+ srcs = [
+ 	'android/Manifest.java',
+ 	'android/R.java',
++	'android/accounts/AbstractAccountAuthenticator.java',
+ 	'android/accounts/Account.java',
++	'android/accounts/AccountAuthenticatorResponse.java',
  	'android/accounts/AccountManager.java',
  	'android/accounts/AccountManagerCallback.java',
  	'android/accounts/AccountManagerFuture.java',
@@ -51491,7 +51947,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/animation/Keyframe.java',
  	'android/animation/LayoutTransition.java',
  	'android/animation/ObjectAnimator.java',
-@@ -20,6 +26,7 @@ srcs = [
+@@ -20,6 +28,7 @@ srcs = [
  	'android/animation/StateListAnimator.java',
  	'android/animation/TimeAnimator.java',
  	'android/animation/TimeInterpolator.java',
@@ -51499,7 +51955,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/animation/TypeEvaluator.java',
  	'android/animation/ValueAnimator.java',
  	'android/annotation/FloatRange.java',
-@@ -35,6 +42,10 @@ srcs = [
+@@ -35,6 +44,10 @@ srcs = [
  	'android/annotation/UnsupportedAppUsage.java',
  	'android/annotation/Widget.java',
  	'android/app/ActionBar.java',
@@ -51510,7 +51966,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/app/Activity.java',
  	'android/app/ActivityGroup.java',
  	'android/app/ActivityManager.java',
-@@ -51,9 +62,11 @@ srcs = [
+@@ -51,9 +64,11 @@ srcs = [
  	'android/app/DatePickerDialog.java',
  	'android/app/Dialog.java',
  	'android/app/DownloadManager.java',
@@ -51522,7 +51978,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/app/Instrumentation.java',
  	'android/app/IntentService.java',
  	'android/app/KeyguardManager.java',
-@@ -66,6 +79,7 @@ srcs = [
+@@ -66,6 +81,7 @@ srcs = [
  	'android/app/PendingIntent.java',
  	'android/app/Person.java',
  	'android/app/ProgressDialog.java',
@@ -51530,7 +51986,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/app/RemoteInput.java',
  	'android/app/SearchableInfo.java',
  	'android/app/SearchManager.java',
-@@ -85,10 +99,15 @@ srcs = [
+@@ -85,10 +101,15 @@ srcs = [
  	'android/app/job/JobParameters.java',
  	'android/app/job/JobScheduler.java',
  	'android/app/job/JobService.java',
@@ -51546,7 +52002,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/atl/ATLGStub.java',
  	'android/atl/ATLKeyboardDialog.java',
  	'android/atl/ATLKeyboardViewer.java',
-@@ -126,6 +145,8 @@ srcs = [
+@@ -126,6 +147,8 @@ srcs = [
  	'android/content/ContentResolver.java',
  	'android/content/ContentUris.java',
  	'android/content/ContentValues.java',
@@ -51555,7 +52011,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/content/Context.java',
  	'android/content/ContextWrapper.java',
  	'android/content/DialogInterface.java',
-@@ -142,6 +163,7 @@ srcs = [
+@@ -142,6 +165,7 @@ srcs = [
  	'android/content/SharedPreferences.java',
  	'android/content/SyncResult.java',
  	'android/content/SyncStats.java',
@@ -51563,7 +52019,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/content/UriMatcher.java',
  	'android/content/pm/ActivityInfo.java',
  	'android/content/pm/ApplicationInfo.java',
-@@ -191,6 +213,7 @@ srcs = [
+@@ -191,6 +215,7 @@ srcs = [
  	'android/database/ContentObserver.java',
  	'android/database/CrossProcessCursor.java',
  	'android/database/Cursor.java',
@@ -51571,7 +52027,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/database/CursorWindow.java',
  	'android/database/CursorWrapper.java',
  	'android/database/DatabaseErrorHandler.java',
-@@ -241,6 +264,7 @@ srcs = [
+@@ -241,6 +266,7 @@ srcs = [
  	'android/database/sqlite/SQLiteStatementInfo.java',
  	'android/database/sqlite/SQLiteTableLockedException.java',
  	'android/database/sqlite/SQLiteTransactionListener.java',
@@ -51579,7 +52035,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/gesture/GestureOverlayView.java',
  	'android/gesture/GestureStore.java',
  	'android/graphics/Bitmap.java',
-@@ -262,6 +286,7 @@ srcs = [
+@@ -262,6 +288,7 @@ srcs = [
  	'android/graphics/DashPathEffect.java',
  	'android/graphics/FontFamily.java',
  	'android/graphics/HardwareRenderer.java',
@@ -51587,7 +52043,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/graphics/Insets.java',
  	'android/graphics/LightingColorFilter.java',
  	'android/graphics/LinearGradient.java',
-@@ -280,9 +305,11 @@ srcs = [
+@@ -280,9 +307,11 @@ srcs = [
  	'android/graphics/PorterDuffColorFilter.java',
  	'android/graphics/PorterDuffXfermode.java',
  	'android/graphics/RadialGradient.java',
@@ -51599,7 +52055,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/graphics/Shader.java',
  	'android/graphics/SurfaceTexture.java',
  	'android/graphics/SweepGradient.java',
-@@ -309,6 +336,7 @@ srcs = [
+@@ -309,6 +338,7 @@ srcs = [
  	'android/graphics/drawable/PictureDrawable.java',
  	'android/graphics/drawable/RippleDrawable.java',
  	'android/graphics/drawable/ScaleDrawable.java',
@@ -51607,7 +52063,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/graphics/drawable/ShapeDrawable.java',
  	'android/graphics/drawable/StateListDrawable.java',
  	'android/graphics/drawable/TransitionDrawable.java',
-@@ -318,6 +346,8 @@ srcs = [
+@@ -318,6 +348,8 @@ srcs = [
  	'android/graphics/drawable/shapes/RectShape.java',
  	'android/graphics/drawable/shapes/RoundRectShape.java',
  	'android/graphics/drawable/shapes/Shape.java',
@@ -51616,7 +52072,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/graphics/fonts/FontStyle.java',
  	'android/graphics/fonts/FontVariationAxis.java',
  	'android/hardware/Camera.java',
-@@ -326,7 +356,11 @@ srcs = [
+@@ -326,7 +358,11 @@ srcs = [
  	'android/hardware/Sensor.java',
  	'android/hardware/SensorEvent.java',
  	'android/hardware/SensorEventListener.java',
@@ -51628,7 +52084,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/hardware/camera2/CameraAccessException.java',
  	'android/hardware/camera2/CameraManager.java',
  	'android/hardware/display/ColorDisplayManager.java',
-@@ -352,6 +386,8 @@ srcs = [
+@@ -352,6 +388,8 @@ srcs = [
  	'android/media/AudioFormat.java',
  	'android/media/AudioManager.java',
  	'android/media/AudioRecord.java',
@@ -51637,7 +52093,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/media/AudioTimestamp.java',
  	'android/media/AudioTrack.java',
  	'android/media/ExifInterface.java',
-@@ -359,7 +395,10 @@ srcs = [
+@@ -359,7 +397,10 @@ srcs = [
  	'android/media/MediaCodecInfo.java',
  	'android/media/MediaCodecList.java',
  	'android/media/MediaCrypto.java',
@@ -51648,7 +52104,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/media/MediaFormat.java',
  	'android/media/MediaMetadata.java',
  	'android/media/MediaMetadataRetriever.java',
-@@ -367,13 +406,18 @@ srcs = [
+@@ -367,13 +408,18 @@ srcs = [
  	'android/media/MediaRecorder.java',
  	'android/media/MediaRouter.java',
  	'android/media/MediaScannerConnection.java',
@@ -51667,7 +52123,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/media/projection/MediaProjectionManager.java',
  	'android/media/session/MediaController.java',
  	'android/media/session/MediaSession.java',
-@@ -396,6 +440,7 @@ srcs = [
+@@ -396,6 +442,7 @@ srcs = [
  	'android/net/UrlQuerySanitizer.java',
  	'android/net/http/X509TrustManagerExtensions.java',
  	'android/net/nsd/NsdManager.java',
@@ -51675,7 +52131,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/net/ssl/SSLSockets.java',
  	'android/net/wifi/WifiInfo.java',
  	'android/net/wifi/WifiManager.java',
-@@ -410,6 +455,7 @@ srcs = [
+@@ -410,6 +457,7 @@ srcs = [
  	'android/opengl/EGLSurface.java',
  	'android/opengl/GLES10.java',
  	'android/opengl/GLES20.java',
@@ -51683,7 +52139,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/opengl/GLSurfaceView.java',
  	'android/opengl/GLU.java',
  	'android/opengl/GLUtils.java',
-@@ -456,6 +502,7 @@ srcs = [
+@@ -456,6 +504,7 @@ srcs = [
  	'android/os/ServiceManager.java',
  	'android/os/StatFs.java',
  	'android/os/StrictMode.java',
@@ -51691,9 +52147,11 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/os/SystemClock.java',
  	'android/os/SystemProperties.java',
  	'android/os/Trace.java',
-@@ -487,14 +534,24 @@ srcs = [
+@@ -486,15 +535,26 @@ srcs = [
+ 	'android/provider/Contacts.java',
  	'android/provider/ContactsContract.java',
  	'android/provider/DocumentsContract.java',
++	'android/provider/DocumentsProvider.java',
  	'android/provider/MediaStore.java',
 +	'android/provider/SearchRecentSuggestions.java',
  	'android/provider/Settings.java',
@@ -51716,7 +52174,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/speech/tts/TextToSpeech.java',
  	'android/speech/tts/UtteranceProgressListener.java',
  	'android/speech/tts/Voice.java',
-@@ -514,6 +571,7 @@ srcs = [
+@@ -514,6 +574,7 @@ srcs = [
  	'android/text/GetChars.java',
  	'android/text/Html.java',
  	'android/text/InputFilter.java',
@@ -51724,7 +52182,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/text/Layout.java',
  	'android/text/NoCopySpan.java',
  	'android/text/ParcelableSpan.java',
-@@ -576,6 +634,7 @@ srcs = [
+@@ -576,6 +637,7 @@ srcs = [
  	'android/transition/AutoTransition.java',
  	'android/transition/ChangeBounds.java',
  	'android/transition/Fade.java',
@@ -51732,7 +52190,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/transition/Slide.java',
  	'android/transition/Transition.java',
  	'android/transition/TransitionInflater.java',
-@@ -596,6 +655,7 @@ srcs = [
+@@ -596,6 +658,7 @@ srcs = [
  	'android/util/DisplayMetrics.java',
  	'android/util/FloatMath.java',
  	'android/util/FloatProperty.java',
@@ -51740,7 +52198,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/util/JsonReader.java',
  	'android/util/JsonScope.java',
  	'android/util/JsonToken.java',
-@@ -613,6 +673,7 @@ srcs = [
+@@ -613,6 +676,7 @@ srcs = [
  	'android/util/PrefixPrinter.java',
  	'android/util/Printer.java',
  	'android/util/Property.java',
@@ -51748,7 +52206,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/util/Rational.java',
  	'android/util/Size.java',
  	'android/util/SizeF.java',
-@@ -628,14 +689,19 @@ srcs = [
+@@ -628,14 +692,19 @@ srcs = [
  	'android/util/XmlPullAttributes.java',
  	'android/view/AbsSavedState.java',
  	'android/view/ActionMode.java',
@@ -51768,7 +52226,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/view/GestureDetector.java',
  	'android/view/Gravity.java',
  	'android/view/HardwareCanvas.java',
-@@ -646,15 +712,18 @@ srcs = [
+@@ -646,15 +715,18 @@ srcs = [
  	'android/view/InsetsController.java',
  	'android/view/KeyCharacterMap.java',
  	'android/view/KeyEvent.java',
@@ -51787,7 +52245,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/view/SoundEffectConstants.java',
  	'android/view/SubMenu.java',
  	'android/view/Surface.java',
-@@ -674,6 +743,7 @@ srcs = [
+@@ -674,6 +746,7 @@ srcs = [
  	'android/view/ViewOverlay.java',
  	'android/view/ViewParent.java',
  	'android/view/ViewPropertyAnimator.java',
@@ -51795,7 +52253,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/view/ViewStub.java',
  	'android/view/ViewTreeObserver.java',
  	'android/view/Window.java',
-@@ -683,9 +753,11 @@ srcs = [
+@@ -683,9 +756,11 @@ srcs = [
  	'android/view/WindowManager.java',
  	'android/view/WindowManagerGlobal.java',
  	'android/view/WindowManagerImpl.java',
@@ -51807,7 +52265,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/view/accessibility/CaptioningManager.java',
  	'android/view/animation/AccelerateDecelerateInterpolator.java',
  	'android/view/animation/AccelerateInterpolator.java',
-@@ -694,10 +766,13 @@ srcs = [
+@@ -694,10 +769,13 @@ srcs = [
  	'android/view/animation/AnimationSet.java',
  	'android/view/animation/AnimationUtils.java',
  	'android/view/animation/AnticipateInterpolator.java',
@@ -51821,7 +52279,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/view/animation/LinearInterpolator.java',
  	'android/view/animation/OvershootInterpolator.java',
  	'android/view/animation/PathInterpolator.java',
-@@ -708,25 +783,33 @@ srcs = [
+@@ -708,25 +786,33 @@ srcs = [
  	'android/view/autofill/AutofillId.java',
  	'android/view/autofill/AutofillManager.java',
  	'android/view/autofill/AutofillValue.java',
@@ -51855,7 +52313,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/webkit/MimeTypeMap.java',
  	'android/webkit/ServiceWorkerClient.java',
  	'android/webkit/ServiceWorkerController.java',
-@@ -735,12 +818,16 @@ srcs = [
+@@ -735,12 +821,16 @@ srcs = [
  	'android/webkit/ValueCallback.java',
  	'android/webkit/ViewAnimator.java',
  	'android/webkit/WebChromeClient.java',
@@ -51872,7 +52330,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/widget/AbsListView.java',
  	'android/widget/AbsoluteLayout.java',
  	'android/widget/AbsSeekBar.java',
-@@ -752,9 +839,11 @@ srcs = [
+@@ -752,9 +842,11 @@ srcs = [
  	'android/widget/BaseAdapter.java',
  	'android/widget/BaseExpandableListAdapter.java',
  	'android/widget/Button.java',
@@ -51884,7 +52342,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/widget/CompoundButton.java',
  	'android/widget/CursorAdapter.java',
  	'android/widget/CursorTreeAdapter.java',
-@@ -783,6 +872,7 @@ srcs = [
+@@ -783,6 +875,7 @@ srcs = [
  	'android/widget/ListView.java',
  	'android/widget/MediaController.java',
  	'android/widget/MultiAutoCompleteTextView.java',
@@ -51892,7 +52350,7 @@ diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
  	'android/widget/OverScroller.java',
  	'android/widget/PopupMenu.java',
  	'android/widget/PopupWindow.java',
-@@ -792,6 +882,7 @@ srcs = [
+@@ -792,6 +885,7 @@ srcs = [
  	'android/widget/RatingBar.java',
  	'android/widget/RelativeLayout.java',
  	'android/widget/RemoteViews.java',
