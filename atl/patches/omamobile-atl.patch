@@ -9809,6 +9809,94 @@ index 4fe0d85..0881c3c 100644
 +	public static boolean isRunningInTestHarness() { return false; }
 +	public static boolean isRunningInUserTestHarness() { return false; }
  }
+diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/app/AlarmManager.java
+index 5568c13..0bfa8f3 100644
+--- a/src/api-impl/android/app/AlarmManager.java
++++ b/src/api-impl/android/app/AlarmManager.java
+@@ -7,6 +7,9 @@ import android.os.SystemClock;
+ import android.text.format.DateUtils;
+ import android.util.Slog;
+ 
++import java.util.HashMap;
++import java.util.Map;
++
+ public class AlarmManager {
+ 	private static final String TAG = "AlarmManager";
+ 
+@@ -20,8 +23,26 @@ public class AlarmManager {
+ 		setInexactRepeating(type, triggerTime, interval, operation);
+ 	}
+ 
++	// one alarm per operation: setting it again replaces the earlier one
++	private static final Map<PendingIntent, Runnable> pending = new HashMap<>();
++	private static final Handler handler = new Handler(Looper.getMainLooper());
++
++	private static void schedule(PendingIntent operation, Runnable alarm, long delay) {
++		synchronized (pending) {
++			Runnable old = pending.put(operation, alarm);
++			if (old != null)
++				handler.removeCallbacks(old);
++			handler.postDelayed(alarm, delay);
++		}
++	}
++
+ 	public void cancel(PendingIntent operation) {
+ 		Slog.i(TAG, "cancel(" + operation + ") called");
++		synchronized (pending) {
++			Runnable old = pending.remove(operation);
++			if (old != null)
++				handler.removeCallbacks(old);
++		}
+ 	}
+ 
+ 	public void cancel(OnAlarmListener listener) {
+@@ -31,14 +52,17 @@ public class AlarmManager {
+ 	public void setInexactRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
+ 		Slog.i(TAG, "setInexactRepeating(" + type + ", " + triggerTime + ", " + interval + ", " + operation + ") called");
+ 		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
+-		Slog.i(TAG, "setInexactRepeating() delay: " + DateUtils.formatElapsedTime(delay) + " interval: " + DateUtils.formatElapsedTime(interval));
+-		Handler handler = new Handler(Looper.getMainLooper());
+-		handler.postDelayed(new Runnable() {
++		Slog.i(TAG, "setInexactRepeating() delay: " + DateUtils.formatElapsedTime(delay / 1000) + " interval: " + DateUtils.formatElapsedTime(interval / 1000));
++		schedule(operation, new Runnable() {
+ 			@Override
+ 			public void run() {
++				synchronized (pending) {
++					if (pending.get(operation) != this)
++						return;
++					handler.postDelayed(this, interval);
++				}
+ 				Slog.i(TAG, "delivering repeating alarm: " + operation);
+ 				operation.send();
+-				handler.postDelayed(this, interval);
+ 			}
+ 		}, delay);
+ 	}
+@@ -46,10 +70,14 @@ public class AlarmManager {
+ 	public void setExact(int type, long triggerTime, PendingIntent operation) {
+ 		Slog.i(TAG, "setExact(" + type + ", " + triggerTime + ", " + operation + ") called");
+ 		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
+-		Slog.i(TAG, "setExact() delay: " + DateUtils.formatElapsedTime(delay));
+-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
++		Slog.i(TAG, "setExact() delay: " + DateUtils.formatElapsedTime(delay / 1000));
++		schedule(operation, new Runnable() {
+ 			@Override
+ 			public void run() {
++				synchronized (pending) {
++					if (!pending.remove(operation, this))
++						return;
++				}
+ 				Slog.i(TAG, "delivering alarm: " + operation);
+ 				operation.send();
+ 			}
+@@ -65,6 +93,7 @@ public class AlarmManager {
+ 	}
+ 
+ 	public void setAlarmClock(AlarmClockInfo info, PendingIntent operation) {
++		setExact(RTC_WAKEUP, info.getTriggerTime(), operation);
+ 	}
+ 
+ 	public void setAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent operation) {
 diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
 index 83dedb6..853292a 100644
 --- a/src/api-impl/android/app/AlertDialog.java
@@ -11947,6 +12035,32 @@ index 0000000..e4a63e7
 +	public void setListShown(boolean shown) { getListView().setVisibility(shown ? View.VISIBLE : View.GONE); }
 +	public void setListShownNoAnimation(boolean shown) { setListShown(shown); }
 +}
+diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
+index 2aa51f6..4ac31c7 100644
+--- a/src/api-impl/android/app/PendingIntent.java
++++ b/src/api-impl/android/app/PendingIntent.java
+@@ -52,6 +52,21 @@ public class PendingIntent implements Parcelable {
+ 		return new PendingIntent(requestCode, intents[0], 0);
+ 	}
+ 
++	// two PendingIntents are the same when type, request code and Intent.filterEquals agree; the extras don't count
++	@Override
++	public boolean equals(Object other) {
++		if (!(other instanceof PendingIntent))
++			return false;
++		PendingIntent o = (PendingIntent)other;
++		return type == o.type && requestCode == o.requestCode
++		    && (intent == null ? o.intent == null : o.intent != null && intent.filterEquals(o.intent));
++	}
++
++	@Override
++	public int hashCode() {
++		return 31 * (31 * type + requestCode) + (intent == null || intent.getAction() == null ? 0 : intent.getAction().hashCode());
++	}
++
+ 	public String toString() {
+ 		return "PendingIntent [requestCode=" + requestCode + ", intent=" + intent + ", type="
+ 		     + new String[] {"activity", "service", "broadcast"}[type] + "]";
 diff --git a/src/api-impl/android/app/PictureInPictureUiState.java b/src/api-impl/android/app/PictureInPictureUiState.java
 new file mode 100644
 index 0000000..1edfcc3
