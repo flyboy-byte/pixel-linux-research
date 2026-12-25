@@ -100,10 +100,18 @@ index 427cede..6933e7e 100644
  
  #define FLOAT_TO_POINTER(f) GINT_TO_POINTER(*(uint32_t *)(&f))
 diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
-index d2aa5d0..aeb9cfd 100644
+index d2aa5d0..4bf8641 100644
 --- a/src/api-impl-jni/app/android_app_Activity.c
 +++ b/src/api-impl-jni/app/android_app_Activity.c
-@@ -32,7 +32,7 @@ static void activity_close(JNIEnv *env, jobject activity)
+@@ -14,6 +14,7 @@ extern GtkWindow *window;
+ 
+ static GList *activity_backlog = NULL;
+ static jobject activity_current = NULL;
++static bool current_stopped = false; // onPause() and onStop() have run because the window is hidden
+ 
+ static GtkWidget *get_decor_view(JNIEnv *env, jobject activity)
+ {
+@@ -32,7 +33,7 @@ static void activity_close(JNIEnv *env, jobject activity)
  	}
  
  	GtkWidget *decor_view = get_decor_view(env, activity);
@@ -112,7 +120,7 @@ index d2aa5d0..aeb9cfd 100644
  	gtk_stack_remove(stack, decor_view);
  
  	J__Activity__dispatchActivityPreDestroyed(env, activity);
-@@ -74,6 +74,9 @@ static void activity_focus(JNIEnv *env, jobject activity)
+@@ -74,6 +75,9 @@ static void activity_focus(JNIEnv *env, jobject activity)
  	if (_GET_BOOL_FIELD(activity, "finishing"))
  		return;
  
@@ -122,7 +130,7 @@ index d2aa5d0..aeb9cfd 100644
  	J__Activity__onStart(env, activity);
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
-@@ -84,9 +87,12 @@ static void activity_focus(JNIEnv *env, jobject activity)
+@@ -84,9 +88,12 @@ static void activity_focus(JNIEnv *env, jobject activity)
  		return;
  
  	GtkWidget *decor_view = get_decor_view(env, activity);
@@ -136,10 +144,37 @@ index d2aa5d0..aeb9cfd 100644
  	J__Activity__onResume(env, activity);
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
-@@ -149,17 +155,22 @@ void activity_window_ready(void)
+@@ -112,9 +119,10 @@ static void activity_update_current(JNIEnv *env)
+ 	jobject activity_new = activity_backlog ? g_list_first(activity_backlog)->data : NULL;
+ 
+ 	if (activity_current != activity_new) {
+-		if (activity_current)
++		if (activity_current && !current_stopped)
+ 			activity_unfocus(env, activity_current);
+ 		activity_current = NULL;
++		current_stopped = false;
+ 
+ 		if (activity_new)
+ 			activity_focus(env, activity_new);
+@@ -149,17 +157,37 @@ void activity_window_ready(void)
  	}
  }
  
++/* The user went to another window or to the home screen, or came back. Apps save their state in onPause(),
++ * and stop their animations, cameras and sensors. */
++void activity_window_visible(bool visible)
++{
++	JNIEnv *env = get_jni_env();
++
++	if (!activity_current || current_stopped != visible)
++		return;
++	current_stopped = !visible; // first: the activity may call finish() from here
++	if (visible)
++		activity_focus(env, activity_current);
++	else
++		activity_unfocus(env, activity_current);
++}
++
 +bool atl_dialog_back_pressed(void); // android_app_Dialog.c
 +
  void current_activity_back_pressed(void)
@@ -160,9 +195,15 @@ index d2aa5d0..aeb9cfd 100644
  		J__Activity__onBackPressed(env, activity_current);
  		if ((*env)->ExceptionCheck(env))
  			(*env)->ExceptionDescribe(env);
-@@ -198,6 +209,9 @@ void activity_start(JNIEnv *env, jobject activity_object)
+@@ -194,10 +222,14 @@ static gboolean delayed_close_window(gpointer window)
+ 
+ void activity_start(JNIEnv *env, jobject activity_object)
+ {
+-	if (activity_current)
++	if (activity_current && !current_stopped)
  		activity_unfocus(env, activity_current);
  	activity_current = NULL;
++	current_stopped = false;
  	/* -- run the activity's onCreate -- */
 +	J__Activity__dispatchActivityPreCreated(env, activity_object);
 +	if ((*env)->ExceptionCheck(env))
@@ -170,7 +211,7 @@ index d2aa5d0..aeb9cfd 100644
  	J__Activity__onCreate(env, activity_object, NULL);
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
-@@ -216,7 +230,7 @@ void activity_start(JNIEnv *env, jobject activity_object)
+@@ -216,7 +248,7 @@ void activity_start(JNIEnv *env, jobject activity_object)
  	activity_backlog = g_list_prepend(activity_backlog, _REF(activity_object));
  
  	GtkWidget *decor_view = get_decor_view(env, activity_object);
@@ -179,6 +220,17 @@ index d2aa5d0..aeb9cfd 100644
  	gtk_stack_add_child(stack, decor_view);
  
  	activity_update_current(env);
+diff --git a/src/api-impl-jni/app/android_app_Activity.h b/src/api-impl-jni/app/android_app_Activity.h
+index fc12333..97616df 100644
+--- a/src/api-impl-jni/app/android_app_Activity.h
++++ b/src/api-impl-jni/app/android_app_Activity.h
+@@ -2,5 +2,6 @@
+ 
+ void activity_start(JNIEnv *env, jobject activity_object);
+ void activity_window_ready(void);
++void activity_window_visible(bool visible);
+ void activity_close_all(void);
+ void current_activity_back_pressed(void);
 diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
 index bc6b0a7..ea9a0be 100644
 --- a/src/api-impl-jni/app/android_app_AlertDialog.c
@@ -5178,7 +5230,7 @@ index bc4bf0b..520ce92 100644
 +	return result;
 +}
 diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
-index 98e33a9..6ede615 100644
+index 98e33a9..6547a3d 100644
 --- a/src/api-impl-jni/text/android_text_Layout.c
 +++ b/src/api-impl-jni/text/android_text_Layout.c
 @@ -1,18 +1,133 @@
@@ -5317,7 +5369,7 @@ index 98e33a9..6ede615 100644
  	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
  	pango_layout_set_text(layout, str, -1);
  	(*env)->ReleaseStringUTFChars(env, text, str);
-@@ -20,20 +135,77 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+@@ -20,20 +135,85 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
  	return _INTPTR(layout);
  }
  
@@ -5336,6 +5388,14 @@ index 98e33a9..6ede615 100644
 +		p = g_utf8_next_char(p);
 +	}
 +	return p - text;
++}
++
++static int byte_index_to_utf16_offset(const char *text, int index)
++{
++	int offset = 0;
++	for (const char *p = text; *p && p - text < index; p = g_utf8_next_char(p))
++		offset += g_utf8_get_char(p) > 0xFFFF ? 2 : 1;
++	return offset;
 +}
 +
 +static void insert_run_attr(PangoAttrList *attrs, PangoAttribute *attr, guint start, guint end)
@@ -5395,7 +5455,7 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle logical_rect;
  	pango_layout_get_extents(pango_layout, NULL, &logical_rect);
-@@ -42,12 +214,14 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
+@@ -42,24 +222,27 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1count(JNIEnv *env, jobject object, jlong layout)
  {
@@ -5410,7 +5470,9 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int byte_index = pango_layout_line_get_start_index(pango_line);
-@@ -56,6 +230,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
+-	return g_utf8_strlen(pango_layout_get_text(pango_layout), byte_index);
++	return byte_index_to_utf16_offset(pango_layout_get_text(pango_layout), byte_index);
+ }
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5418,7 +5480,12 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	int byte_index = pango_layout_line_get_start_index(pango_line) + pango_layout_line_get_length(pango_line);
-@@ -90,6 +265,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
+-	return g_utf8_strlen(pango_layout_get_text(pango_layout), byte_index);
++	return byte_index_to_utf16_offset(pango_layout_get_text(pango_layout), byte_index);
+ }
+ 
+ static void get_line_metrics(PangoLayout *pango_layout, jint line, int *baseline, PangoRectangle *logical_rect)
+@@ -90,6 +273,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5426,7 +5493,7 @@ index 98e33a9..6ede615 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -98,6 +274,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
+@@ -98,6 +282,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5434,7 +5501,7 @@ index 98e33a9..6ede615 100644
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
  	PangoRectangle logical_rect;
  	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
-@@ -106,10 +283,9 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
+@@ -106,10 +291,9 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1width(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5447,7 +5514,7 @@ index 98e33a9..6ede615 100644
  }
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIEnv *env, jobject object, jlong layout, jint line)
-@@ -122,6 +298,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
+@@ -122,6 +306,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5455,7 +5522,7 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	PangoRectangle logical_rect;
-@@ -131,6 +308,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
+@@ -131,6 +316,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5463,7 +5530,7 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
  	PangoRectangle logical_rect;
-@@ -140,6 +318,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
+@@ -140,16 +326,18 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical(JNIEnv *env, jobject object, jlong layout, jint y)
  {
@@ -5471,7 +5538,11 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	int index_, trailing;
  	pango_layout_xy_to_index(pango_layout, 0, y * PANGO_SCALE, &index_, &trailing);
-@@ -150,6 +329,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
+ 	int line, x_pos;
+ 	pango_layout_index_to_line_x(pango_layout, index_, trailing, &line, &x_pos);
+-	return line;
++	return MAX(line, 0);
+ }
  
  JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *env, jobject object, jlong layout, jint ellipsize_mode, jfloat ellipsize_width)
  {
@@ -5479,7 +5550,7 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = _PTR(layout);
  	pango_layout_set_ellipsize(pango_layout, (PangoEllipsizeMode)ellipsize_mode);
  	pango_layout_set_width(pango_layout, ellipsize_width * PANGO_SCALE);
-@@ -157,21 +337,24 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
+@@ -157,21 +345,24 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1ellipsis_1count(JNIEnv *env, jobject object, jlong layout, jint line)
  {
@@ -5505,39 +5576,55 @@ index 98e33a9..6ede615 100644
  	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
  
  	const gchar *text = pango_layout_get_text(pango_layout);
-@@ -193,6 +376,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
+@@ -193,47 +384,69 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
 +	ATL_TEXT_LOCK();
  	PangoLayout *pango_layout = _PTR(layout);
  	int line;
- 	pango_layout_index_to_line_x(pango_layout, offset, FALSE, &line, NULL);
-@@ -201,6 +385,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
+-	pango_layout_index_to_line_x(pango_layout, offset, FALSE, &line, NULL);
+-	return line;
++	pango_layout_index_to_line_x(pango_layout, utf16_offset_to_byte_index(pango_layout_get_text(pango_layout), offset), FALSE, &line, NULL);
++	return MAX(line, 0); // Android has no "no such line" here
+ }
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
 +	ATL_TEXT_LOCK();
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle cursor_rect;
- 	pango_layout_get_cursor_pos(pango_layout, offset, &cursor_rect, NULL);
-@@ -209,6 +394,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
+-	pango_layout_get_cursor_pos(pango_layout, offset, &cursor_rect, NULL);
++	pango_layout_get_cursor_pos(pango_layout, utf16_offset_to_byte_index(pango_layout_get_text(pango_layout), offset), &cursor_rect, NULL);
+ 	return (jfloat)cursor_rect.x / PANGO_SCALE;
+ }
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
  {
 +	ATL_TEXT_LOCK();
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoRectangle cursor_rect;
- 	pango_layout_get_cursor_pos(pango_layout, offset, NULL, &cursor_rect);
-@@ -217,6 +403,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
+-	pango_layout_get_cursor_pos(pango_layout, offset, NULL, &cursor_rect);
++	pango_layout_get_cursor_pos(pango_layout, utf16_offset_to_byte_index(pango_layout_get_text(pango_layout), offset), NULL, &cursor_rect);
+ 	return (jfloat)cursor_rect.x / PANGO_SCALE;
+ }
  
  JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizontal(JNIEnv *env, jclass class, jlong layout, jint line, jfloat x)
  {
 +	ATL_TEXT_LOCK();
  	PangoLayout *pango_layout = _PTR(layout);
  	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
- 	int index;
-@@ -226,14 +413,28 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
+-	int index;
+-	pango_layout_line_x_to_index(pango_line, x * PANGO_SCALE, &index, NULL);
+-	return index;
++	int index, trailing;
++	pango_layout_line_x_to_index(pango_line, x * PANGO_SCALE, &index, &trailing);
++	const char *text = pango_layout_get_text(pango_layout);
++	const char *p = text + index;
++	while (trailing-- > 0 && *p) // the nearest gap between two characters, as on Android
++		p = g_utf8_next_char(p);
++	return byte_index_to_utf16_offset(text, p - text);
+ }
  
  JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JNIEnv *env, jclass class, jlong layout)
  {
@@ -11947,10 +12034,15 @@ index b09d0d3..85c9ae3 100644
 +	public static void dataChanged(String packageName) {}
  }
 diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
-index 1966125..1947f8f 100644
+index 1966125..b27f63f 100644
 --- a/src/api-impl/android/app/job/JobInfo.java
 +++ b/src/api-impl/android/app/job/JobInfo.java
-@@ -6,13 +6,17 @@ import android.os.PersistableBundle;
+@@ -3,17 +3,25 @@ package android.app.job;
+ import android.content.ComponentName;
+ import android.net.Uri;
+ import android.os.PersistableBundle;
++import java.util.ArrayList;
++import java.util.List;
  
  public class JobInfo {
  
@@ -11970,9 +12062,12 @@ index 1966125..1947f8f 100644
  	private int id;
 -	boolean running;
  	long minLatencyMillis;
++	long maxDelayMillis = -1;
++	final List<TriggerContentUri> triggers = new ArrayList<>();
  
  	public JobInfo() {}
-@@ -29,6 +33,26 @@ public class JobInfo {
+ 
+@@ -29,6 +37,26 @@ public class JobInfo {
  		return id;
  	}
  
@@ -11999,7 +12094,17 @@ index 1966125..1947f8f 100644
  	public static long getMinPeriodMillis() {
  		return 1000;
  	}
-@@ -79,6 +103,10 @@ public class JobInfo {
+@@ -70,7 +98,8 @@ public class JobInfo {
+ 			return this;
+ 		}
+ 
+-		public Builder setOverrideDeadline(long a) {
++		public Builder setOverrideDeadline(long maxDelayMillis) {
++			jobInfo.maxDelayMillis = maxDelayMillis;
+ 			return this;
+ 		}
+ 
+@@ -79,6 +108,10 @@ public class JobInfo {
  			return this;
  		}
  
@@ -12010,19 +12115,62 @@ index 1966125..1947f8f 100644
  		public Builder setPersisted(boolean persisted) {
  			return this;
  		}
+@@ -104,6 +137,7 @@ public class JobInfo {
+ 		}
+ 
+ 		public Builder addTriggerContentUri(TriggerContentUri triggerContentUri) {
++			jobInfo.triggers.add(triggerContentUri);
+ 			return this;
+ 		}
+ 
+@@ -112,7 +146,31 @@ public class JobInfo {
+ 		}
+ 	}
+ 
++	public TriggerContentUri[] getTriggerContentUris() {
++		return triggers.isEmpty() ? null : triggers.toArray(new TriggerContentUri[0]);
++	}
++
++	public long getMaxExecutionDelayMillis() {
++		return Math.max(maxDelayMillis, 0);
++	}
++
+ 	public static class TriggerContentUri {
+-		public TriggerContentUri(Uri uri, int flags) {}
++		public static final int FLAG_NOTIFY_FOR_DESCENDANTS = 1;
++
++		private final Uri uri;
++		private final int flags;
++
++		public TriggerContentUri(Uri uri, int flags) {
++			this.uri = uri;
++			this.flags = flags;
++		}
++
++		public Uri getUri() {
++			return uri;
++		}
++
++		public int getFlags() {
++			return flags;
++		}
+ 	}
+ }
 diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/android/app/job/JobParameters.java
-index 4031bda..cdb104f 100644
+index 4031bda..cccee32 100644
 --- a/src/api-impl/android/app/job/JobParameters.java
 +++ b/src/api-impl/android/app/job/JobParameters.java
-@@ -1,6 +1,7 @@
+@@ -1,28 +1,57 @@
  package android.app.job;
  
  import android.net.Uri;
 +import android.os.Bundle;
  import android.os.Parcelable;
  import android.os.PersistableBundle;
++import java.util.HashSet;
++import java.util.Set;
  
-@@ -8,14 +9,35 @@ public class JobParameters implements Parcelable {
+ public class JobParameters implements Parcelable {
  
  	public static final Creator<JobParameters> CREATOR = null;
  
@@ -12062,11 +12210,25 @@ index 4031bda..cdb104f 100644
  	}
  
  	public Uri[] getTriggeredContentUris() {
+-		return new Uri[0];
++		return job.changed.isEmpty() ? null : job.changed.toArray(new Uri[0]);
+ 	}
+ 
+ 	public String[] getTriggeredContentAuthorities() {
+-		return new String[0];
++		if (job.changed.isEmpty())
++			return null;
++		Set<String> authorities = new HashSet<>();
++		for (Uri uri : job.changed)
++			authorities.add(uri.getAuthority());
++		return authorities.toArray(new String[0]);
+ 	}
+ }
 diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
-index 97eea92..9b5ef36 100644
+index 97eea92..8f44ae4 100644
 --- a/src/api-impl/android/app/job/JobScheduler.java
 +++ b/src/api-impl/android/app/job/JobScheduler.java
-@@ -1,17 +1,91 @@
+@@ -1,17 +1,125 @@
  package android.app.job;
  
 -import android.atl.ATLLoadedApp;
@@ -12074,6 +12236,8 @@ index 97eea92..9b5ef36 100644
  import android.content.Context;
 +import android.content.Intent;
 +import android.content.ServiceConnection;
++import android.database.ContentObserver;
++import android.net.Uri;
  import android.os.Handler;
 +import android.os.IBinder;
  import android.os.Looper;
@@ -12085,7 +12249,8 @@ index 97eea92..9b5ef36 100644
 +import java.util.Map;
  
 +/**
-+ * Runs jobs inside the app's own process, while it is open. Conditions such as "only while charging" are taken as met.
++ * Runs jobs inside the app's own process, while it is open. Conditions such as "only while charging" are taken as met,
++ * but a job that waits for a change of some content waits for it: such jobs schedule themselves again each time they run.
 + * As on Android, a job's service is bound while the job runs, and the binder it returns belongs to a JobServiceEngine.
 + */
  public class JobScheduler {
@@ -12106,6 +12271,8 @@ index 97eea92..9b5ef36 100644
 +		int failures;
 +		boolean bound;
 +		JobServiceEngine engine; // set while the job runs
++		ContentObserver trigger; // set while the job waits for a change
++		final List<Uri> changed = new ArrayList<>();
 +
 +		Job(Context context, JobInfo info) {
 +			this.context = context;
@@ -12119,8 +12286,37 @@ index 97eea92..9b5ef36 100644
 +			}
 +		}
 +
++		/** Runs the job when its time comes, or when the content it waits for changes */
++		void start_waiting() {
++			if (info.triggers.isEmpty()) {
++				handler.postDelayed(this, info.minLatencyMillis);
++				return;
++			}
++			trigger = new ContentObserver(handler) {
++				@Override
++				public void onChange(boolean selfChange, Uri uri) {
++					if (trigger == null)
++						return;
++					changed.add(uri);
++					handler.removeCallbacks(Job.this);
++					handler.post(Job.this);
++				}
++			};
++			for (JobInfo.TriggerContentUri uri : info.triggers)
++				context.getContentResolver().registerContentObserver(uri.getUri(), (uri.getFlags() & JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS) != 0, trigger);
++			if (info.maxDelayMillis >= 0)
++				handler.postDelayed(this, info.maxDelayMillis);
++		}
++
++		void stop_waiting() {
++			if (trigger != null)
++				context.getContentResolver().unregisterContentObserver(trigger);
++			trigger = null;
++		}
++
 +		@Override
 +		public void run() {
++			stop_waiting();
 +			if (!is_current())
 +				return;
 +			bound = true;
@@ -12162,7 +12358,7 @@ index 97eea92..9b5ef36 100644
  
  	private final Context context;
  
-@@ -26,59 +100,121 @@ public class JobScheduler {
+@@ -26,59 +134,122 @@ public class JobScheduler {
  	 *     currently started as well as those that are still waiting to run.
  	 */
  	public List<JobInfo> getAllPendingJobs() {
@@ -12219,7 +12415,7 @@ index 97eea92..9b5ef36 100644
 +		synchronized (jobs) {
 +			jobs.put(info.getId(), job);
 +		}
-+		handler.postDelayed(job, info.minLatencyMillis);
++		job.start_waiting();
 +		return RESULT_SUCCESS;
 +	}
 +
@@ -12301,17 +12497,18 @@ index 97eea92..9b5ef36 100644
  			});
 +			if (delay >= 0)
 +				handler.postDelayed(job, delay);
-+		}
-+	}
+ 		}
+ 	}
 +
 +	public void cancel(int id) {
 +		final Job job;
 +		synchronized (jobs) {
 +			job = jobs.remove(id);
- 		}
++		}
 +		if (job == null)
 +			return;
 +		handler.removeCallbacks(job);
++		job.stop_waiting();
 +		handler.post(new Runnable() {
 +			@Override
 +			public void run() {
@@ -12325,7 +12522,7 @@ index 97eea92..9b5ef36 100644
 +	public void cancelAll() {
 +		for (JobInfo info : getAllPendingJobs())
 +			cancel(info.getId());
- 	}
++	}
  }
 diff --git a/src/api-impl/android/app/job/JobService.java b/src/api-impl/android/app/job/JobService.java
 index 403c284..c2a96b5 100644
@@ -14009,10 +14206,86 @@ index 0000000..11967dc
 +public final class AttributionSource {
 +}
 diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
-index c9ac9d0..f2fd126 100644
+index c9ac9d0..1528868 100644
 --- a/src/api-impl/android/content/ContentResolver.java
 +++ b/src/api-impl/android/content/ContentResolver.java
-@@ -87,7 +87,11 @@ public class ContentResolver {
+@@ -25,11 +25,67 @@ public class ContentResolver {
+ 
+ 	public static final String SYNC_EXTRAS_IGNORE_SETTINGS = "ignore_settings";
+ 
++	private static final class Registration {
++		final Uri uri;
++		final boolean descendants;
++		final ContentObserver observer;
++
++		Registration(Uri uri, boolean descendants, ContentObserver observer) {
++			this.uri = uri;
++			this.descendants = descendants;
++			this.observer = observer;
++		}
++
++		/** A change is told to who watches this uri, anything below it, or something above it with notifyForDescendants */
++		boolean wants(Uri changed) {
++			if (uri.getAuthority() == null || !uri.getAuthority().equals(changed.getAuthority()))
++				return false;
++			List<String> own = uri.getPathSegments();
++			List<String> other = changed.getPathSegments();
++			int common = Math.min(own.size(), other.size());
++			if (!own.subList(0, common).equals(other.subList(0, common)))
++				return false;
++			return own.size() >= other.size() || descendants;
++		}
++	}
++
++	/** Who watches what. Only changes made by this app itself are seen. */
++	private static final List<Registration> registrations = new ArrayList<>();
++
+ 	public final void registerContentObserver(Uri uri, boolean notifyForDescendants, ContentObserver observer) {
++		if (uri == null || observer == null)
++			throw new NullPointerException(uri == null ? "uri" : "observer");
++		synchronized (registrations) {
++			registrations.add(new Registration(uri, notifyForDescendants, observer));
++		}
+ 	}
+ 	public final void unregisterContentObserver(ContentObserver observer) {
++		if (observer == null)
++			throw new NullPointerException("observer");
++		synchronized (registrations) {
++			for (int i = registrations.size() - 1; i >= 0; i--) {
++				if (registrations.get(i).observer == observer)
++					registrations.remove(i);
++			}
++		}
+ 	}
+ 	public void notifyChange(Uri uri, ContentObserver observer) {
++		if (uri == null)
++			throw new NullPointerException("uri");
++		List<ContentObserver> told = new ArrayList<>();
++		synchronized (registrations) {
++			for (Registration registration : registrations) {
++				if (registration.wants(uri) && !told.contains(registration.observer))
++					told.add(registration.observer);
++			}
++		}
++		for (ContentObserver other : told) { // outside the lock: an observer without a handler runs right here
++			if (other != observer || other.deliverSelfNotifications())
++				other.dispatchChange(other == observer, uri);
++		}
++	}
++	public void notifyChange(Uri uri, ContentObserver observer, int flags) {
++		notifyChange(uri, observer);
+ 	}
+ 	public void notifyChange(Uri uri, ContentObserver observer, boolean syncToNetwork) {
+ 		notifyChange(uri, observer);
+@@ -38,6 +94,7 @@ public class ContentResolver {
+ 		return 0;
+ 	}
+ 	public final void registerContentObserver(Uri uri, boolean notifyForDescendants, ContentObserver observer, int userHandle) {
++		registerContentObserver(uri, notifyForDescendants, observer);
+ 	}
+ 
+ 	public ParcelFileDescriptor openFileDescriptor(Uri uri, String mode) throws FileNotFoundException {
+@@ -87,7 +144,11 @@ public class ContentResolver {
  	}
  
  	public OutputStream openOutputStream(Uri uri) throws FileNotFoundException {
@@ -14025,7 +14298,7 @@ index c9ac9d0..f2fd126 100644
  		return fd != null ? new ParcelFileDescriptor.AutoCloseOutputStream(fd) : null;
  	}
  
-@@ -99,7 +103,20 @@ public class ContentResolver {
+@@ -99,7 +160,20 @@ public class ContentResolver {
  			cursor.addRow(row);
  			return cursor;
  		} else {
@@ -14290,7 +14563,7 @@ index a953cc5..b261054 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
-index 82e5453..6548ffd 100644
+index 82e5453..cf59544 100644
 --- a/src/api-impl/android/content/pm/PackageManager.java
 +++ b/src/api-impl/android/content/pm/PackageManager.java
 @@ -1878,6 +1878,12 @@ public class PackageManager {
@@ -14315,6 +14588,17 @@ index 82e5453..6548ffd 100644
  		return null;
  	}
  
+@@ -2186,7 +2194,10 @@ public class PackageManager {
+ 	 */
+ 	public boolean hasSystemFeature(String name) {
+ 		switch (name) {
++			case "android.hardware.touchscreen":
++			case "android.hardware.touchscreen.multitouch":
+ 			case "android.hardware.touchscreen.multitouch.distinct":
++			case "android.software.webview": // android.webkit.WebView, on WebKitGTK
+ 				return true;
+ 			case FEATURE_AUTOMOTIVE:
+ 				return System.getenv("ATL_IS_AUTOMOTIVE") != null;
 diff --git a/src/api-impl/android/content/pm/PackageParser.java b/src/api-impl/android/content/pm/PackageParser.java
 index 4304c94..5d9a37f 100644
 --- a/src/api-impl/android/content/pm/PackageParser.java
@@ -21131,7 +21415,7 @@ index 095ee32..edc8fbe 100644
  	}
  }
 diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
-index ccc543a..8790f0d 100644
+index ccc543a..a4a14fc 100644
 --- a/src/api-impl/android/text/Layout.java
 +++ b/src/api-impl/android/text/Layout.java
 @@ -4,6 +4,7 @@ import android.atl.GskCanvas;
@@ -21194,6 +21478,33 @@ index ccc543a..8790f0d 100644
  	}
  
  	public int getLineCount() {
+@@ -47,7 +86,7 @@ public class Layout {
+ 
+ 	public float getLineWidth(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_width(layout, line);
+ 	}
+ 
+@@ -57,7 +96,7 @@ public class Layout {
+ 
+ 	public int getEllipsisCount(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_ellipsis_count(layout, line);
+ 	}
+ 
+@@ -84,7 +123,7 @@ public class Layout {
+ 
+ 	public int getParagraphDirection(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return /*DIR_LEFT_TO_RIGHT*/ 1;
+ 	}
+ 
 @@ -94,6 +133,7 @@ public class Layout {
  
  	public static float getDesiredWidth(CharSequence source, TextPaint paint) {
@@ -21202,7 +21513,99 @@ index ccc543a..8790f0d 100644
  		float width = native_get_desired_width(layout);
  		native_free(layout);
  		return width;
-@@ -264,6 +304,8 @@ public class Layout {
+@@ -101,19 +141,19 @@ public class Layout {
+ 
+ 	public int getLineBaseline(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_baseline(layout, line);
+ 	}
+ 
+ 	public int getLineAscent(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_ascent(layout, line);
+ 	}
+ 
+ 	public int getLineDescent(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_descent(layout, line);
+ 	}
+ 
+@@ -149,39 +189,44 @@ public class Layout {
+ 		return native_get_line_for_offset(layout, offset);
+ 	}
+ 
++	/** As on Android, the line after the last one starts where the last one ends */
+ 	public int getLineTop(int line) {
+-		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
+-		return native_get_line_top(layout, line);
++		int count = getLineCount();
++		if (line < 0 || line > count)
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + count);
++		return line == count && count > 0 ? native_get_line_bottom(layout, line - 1) : native_get_line_top(layout, line);
+ 	}
+ 
++	/** On Android this is the top of the next line, so line -1 has one too: 0. Compose asks for it when a text is empty */
+ 	public int getLineBottom(int line) {
++		if (line == -1)
++			return 0;
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_bottom(layout, line);
+ 	}
+ 
+ 	public float getLineLeft(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_left(layout, line);
+ 	}
+ 
+ 	public float getLineRight(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_right(layout, line);
+ 	}
+ 
+ 	public int getLineStart(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_start(layout, line);
+ 	}
+ 
+ 	public int getLineEnd(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_end(layout, line);
+ 	}
+ 
+@@ -242,7 +287,7 @@ public class Layout {
+ 
+ 	public Directions getLineDirections(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return new Directions();
+ 	}
+ 
+@@ -258,12 +303,14 @@ public class Layout {
+ 
+ 	public int getEllipsisStart(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return 0;
+ 	}
  
  	protected static native long native_constructor(String text, long paint, int width);
  	protected native void native_set_width(long layout, int width);
@@ -31904,10 +32307,10 @@ index c1a5d29..6d442f8 100644
 +	color: inherit;
 +}
 diff --git a/src/main-executable/main.c b/src/main-executable/main.c
-index f88cbd5..21a6088 100644
+index f88cbd5..2c0a053 100644
 --- a/src/main-executable/main.c
 +++ b/src/main-executable/main.c
-@@ -44,10 +44,24 @@ char *apk_path;
+@@ -44,10 +44,43 @@ char *apk_path;
  
  // standard Gtk Application stuff, more or less
  
@@ -31930,10 +32333,29 @@ index f88cbd5..21a6088 100644
 +	gtk_widget_set_visible(GTK_WIDGET(self), false);
 +	g_timeout_add_seconds(3, quit_app, g_application_get_default());
 +	return true;
++}
++
++static guint hide_timeout = 0;
++
++static gboolean window_hidden(gpointer data)
++{
++	hide_timeout = 0;
++	activity_window_visible(false);
++	return G_SOURCE_REMOVE;
++}
++
++/* The compositor says when nothing of the window can be seen. A short look at another window is no reason to stop. */
++static void suspended_changed(GtkWindow *self, GParamSpec *pspec, gpointer data)
++{
++	g_clear_handle_id(&hide_timeout, g_source_remove);
++	if (gtk_window_is_suspended(self))
++		hide_timeout = g_timeout_add(500, window_hidden, NULL);
++	else
++		activity_window_visible(true);
  }
  
  // this is the equivalent of /data/data/com.example.app/
-@@ -234,6 +248,29 @@ struct jni_callback_data {
+@@ -234,6 +267,29 @@ struct jni_callback_data {
  	char *sdk_int;
  };
  
@@ -31963,7 +32385,7 @@ index f88cbd5..21a6088 100644
  static char *uri_option = NULL;
  
  static void parse_string_extras(JNIEnv *env, char **extra_string_keys, jobject intent)
-@@ -450,8 +487,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -450,8 +506,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	free(app_lib_dir);
  
  	jclass display_class = _CACHED_CLASS(Display);
@@ -31983,7 +32405,7 @@ index f88cbd5..21a6088 100644
  
  	/* -- register our JNI library under the appropriate classloader -- */
  
-@@ -473,7 +519,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -473,7 +538,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	window = gtk_application_window_new(app);
  	GtkWidget *stack = gtk_stack_new();
  	gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
@@ -31995,16 +32417,17 @@ index f88cbd5..21a6088 100644
  
  	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
  	gboolean decorated;
-@@ -676,7 +725,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -676,14 +744,16 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  
  	if (!d->apk_instrumentation_class)
  		gtk_window_set_title(GTK_WINDOW(window), package_name);
 -	gtk_window_set_default_size(GTK_WINDOW(window), d->window_width, d->window_height);
 +	gtk_window_set_default_size(GTK_WINDOW(window), window_width, window_height);
  	g_signal_connect(window, "close-request", G_CALLBACK(app_exit), env);
++	g_signal_connect(window, "notify::suspended", G_CALLBACK(suspended_changed), NULL);
  
  	GtkWidget *header_bar = gtk_header_bar_new();
-@@ -684,6 +733,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	GtkWidget *back_button = back_button_new();
  
  	gtk_header_bar_pack_start(GTK_HEADER_BAR(header_bar), back_button);
  	gtk_window_set_titlebar(GTK_WINDOW(window), header_bar);
@@ -32012,7 +32435,7 @@ index f88cbd5..21a6088 100644
  	GtkDropTarget *drop_target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
  	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
  	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));
-@@ -836,8 +886,8 @@ int main(int argc, char **argv)
+@@ -836,8 +906,8 @@ int main(int argc, char **argv)
  	struct jni_callback_data *callback_data = malloc(sizeof(struct jni_callback_data));
  	callback_data->apk_main_activity_class = NULL;
  	callback_data->apk_instrumentation_class = NULL;

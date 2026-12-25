@@ -23,7 +23,7 @@ if [ -d "$src/wolf-out/usr" ]; then cp -R "$src/wolf-out/usr" "$src/build/inst/"
 if [ -d "$src/bionic-out/usr" ]; then cp -a "$src/bionic-out/usr" "$src/build/inst/"; fi
 # our Java library classes, when rebuild-coreoj.sh has built them
 if [ -d "$src/coreoj-out/usr" ]; then cp -R "$src/coreoj-out/usr" "$src/build/inst/"; fi
-old=$(docker images -q atl-test-patched)
+old=$(docker images -q atl-test-patched:latest)
 printf 'FROM atl-test\nCOPY usr /usr\n' | docker build -q -t atl-test-patched -f - "$src/build/inst"
 # the image this one replaces (7 GB listed, little of it its own)
-[ -z "$old" ] || [ "$old" = "$(docker images -q atl-test-patched)" ] || docker rmi "$old" >/dev/null 2>&1 || true
+[ -z "$old" ] || [ "$old" = "$(docker images -q atl-test-patched:latest)" ] || docker rmi "$old" >/dev/null 2>&1 || echo "the old image $old is still in use: docker rmi $old later" >&2

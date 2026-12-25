@@ -9,7 +9,7 @@ A line passes only with a date, the build and where the evidence is. All of it c
 | # | Question | Passes when | Now |
 |---|---|---|---|
 | 1 | Does what worked still work? | `atl/baseline.sh` 11 of 11, twice in a row, with the current build | **PASS 2026-12-24** for build `649daf0`, **not yet run for the newer builds** on the 7a (the newest passes 11 of 11 on the laptop). Build `649daf0`: 11 of 11 twice in a row on the 7a, with the modem registered. Evidence: `results/phone-649daf0-1` and `-2` on the phone. Still wrong in the pictures: icons at the top of YouTube's search page, and one black picture in NewPipe |
-| 2 | Do ordinary apps work? | 15 of 25 open-source apps, chosen before the first run, do their main job and still have their data after a restart. The ones that fail stay in the count | **9 of 25 on the phone (2026-12-24):** Notes, Calendar, Habits, Sudoku, Clock, File Manager (`a711f09`) Tasks (`915d6ac`) Markor (`1874c54`: write, save and preview a note) and AnkiDroid (`1874c54`: make a card, study it) do their job and still have their data after the app is closed and opened again. Aegis (`1874c54`) sets up and keeps its setup on the phone; its one-time code is checked on the laptop only. An alarm was set and kept; whether it rings is not tested. On the laptop 23 of the 25 start and draw their first screen (2026-12-24); the other two, Fennec and KOReader, can only run on the phone. List: `atl/panel.tsv` |
+| 2 | Do ordinary apps work? | 15 of 25 open-source apps, chosen before the first run, do their main job and still have their data after a restart. The ones that fail stay in the count | **11 of 25 on the phone (2026-12-24):** Notes, Calendar, Habits, Sudoku, Clock, File Manager (`a711f09`) Tasks (`915d6ac`) Markor (`1874c54`: write, save and preview a note) and AnkiDroid (`1874c54`: make a card, study it) do their job and still have their data after the app is closed and opened again. Aegis (`1874c54`) sets up and keeps its setup on the phone; its one-time code is checked on the laptop only. Jellyfin and Nextcloud (`6ea0137`) answer a wrong server address with their own error. An alarm was set and kept; whether it rings is not tested. On the laptop 23 of the 25 start and draw their first screen (2026-12-24); the other two, Fennec and KOReader, can only run on the phone. List: `atl/panel.tsv` |
 | 3 | Can a person use it? | Five of those apps by hand: touch, keyboard, Back, scrolling, sound, sleep and wake. Logan says yes | **Partly.** DragTree, NewPipe and YouTube used by hand; "slightly laggy"; sleep and wake not tried |
 | 4 | Does it stay up? | One hour of switching between apps. A crash closes that app and nothing else | Not tested |
 | 5 | Is it better than Waydroid at something people miss? | Same phone, same apps: start time, memory and processor use while idle, all three written down; ATL wins at least two | Not measured. Waydroid's display crashes are reported on three phone models (omamobile#767) |
@@ -24,6 +24,10 @@ A line passes only with a date, the build and where the evidence is. All of it c
 
 ## What it can't become
 - **A full replacement for Waydroid:** apps that need many Google services, Play Integrity or rare Android parts will keep failing. The offer is "try ATL first, Waydroid for the rest".
+
+## Found on the way, still open
+- An app's first start compiles it: up to about 45 s with nothing on the screen (Nextcloud, 104 MB, while the phone was busy). It needs a "getting ready" message.
+- Locking the phone or turning the screen off does not pause an app; going Home does (`4f66505`).
 
 ## Changes to this list
 - 2026-12-24: the 25 apps fixed in `atl/panel.tsv` before the first run. Nothing in the numbers changed.
