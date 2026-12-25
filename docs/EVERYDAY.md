@@ -38,6 +38,16 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). It goes on top of [#1623](https://github.com/omamobile/omamobile/pull/1623) and keeps its own marker.
 
+## Next up: Tokalot on the 7a
+[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. It now publishes a Linux build for ARM64, so the phone can run the normal release. State: **0 of 4**, starts after #1637.
+
+1. Install the released Linux build on the 7a and see what works: window, microphone, typing into an app.
+2. Start and stop it from the keyboard's Mic key. The command for that exists on an unmerged Tokalot branch from 2026-12-16.
+3. Make its window fit the phone. A first layout is on the same branch, never seen working on the phone.
+4. Use it for a day beside today's dictation (Voxtype with Groq), then keep the better one on the Mic key.
+
+Today's dictation stays as it is until step 4. A new Tokalot keyboard isn't part of this.
+
 ## Ideas, not started
 - What Logan says is annoying on the phone. This comes first.
 - The ear sensor sometimes switches the screen off for a passing hand.
