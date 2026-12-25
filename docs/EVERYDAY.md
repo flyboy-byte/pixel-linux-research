@@ -23,6 +23,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 
 | Thread | Next |
 |---|---|
+| [#1629](https://github.com/omamobile/omamobile/pull/1629): Waydroid's `firewall off` | Done and reported 2026-12-25: with the old version Android could still get online after `off`, now it can't |
 | [#1609](https://github.com/omamobile/omamobile/pull/1609): a home widget held back after a crash | Done and reported 2026-12-25: without it the widget stays off, with it one tap brings it back |
 | [#1630](https://github.com/omamobile/omamobile/pull/1630): a remote command keeps the phone awake | Done and reported 2026-12-25: the phone locked while the second command still ran, stays open now |
 | [#1591](https://github.com/omamobile/omamobile/pull/1591): the Mobile data tile leaves "Connecting" by itself | Done and reported 2026-12-25: stuck before, right after about 2 s now. Kept on the 7a |
@@ -48,7 +49,7 @@ Works, tested by script on the phone, after a restart too: typing, correction, s
 
 Open:
 1. A longer try with a real voice. One short sentence by Logan came out right.
-2. The pull request to Tokalot: the code is ready, it waits for Logan's yes in the Gemini session.
+2. The pull request to Tokalot is open: [#135](https://github.com/sidewinderzz/tokalot/pull/135). The Gemini session answers the review.
 3. Offering it in Omamobile's keyboard choice. Our change for that is in [phone-fixes](../packages/phone-fixes/README.md) and goes upstream once Tokalot has a release with the keyboard in it.
 
 ## Ideas, not started
