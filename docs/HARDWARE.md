@@ -1,12 +1,12 @@
 # Track: Hardware
 
-As of 2026-12-25. State: **waiting on Omamobile.** Pick this up when one of the wake-up lines below happens.
+As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](https://github.com/omamobile/omamobile/pull/1643) has its review answered.
 
 | | |
 |---|---|
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work on the 7a, with our own builds |
-| **Upstream** | 7a Wi-Fi isn't in yet |
-| **Our contribution** | 8 merged, 6 waiting |
+| **Upstream** | Wi-Fi after sleep and the Wi-Fi files are merged; the chip's description and the switch that turns it on aren't |
+| **Our contribution** | 10 merged, 4 waiting |
 | **Goal** | Someone installs Omamobile on a 7a, picks a network and is online, also after a sleep: 1 of 4 steps |
 
 ## The four steps to Wi-Fi (set by the maintainer on kernel #255)
@@ -15,17 +15,17 @@ As of 2026-12-25. State: **waiting on Omamobile.** Pick this up when one of the 
 | 1. Boot test of #254 on a 7a | Done 2026-12-23 | |
 | 2. Describe the Wi-Fi chip to the kernel | [#473](https://github.com/omamobile/linux-omamobile/pull/473), reviewed, waits for [#254](https://github.com/omamobile/linux-omamobile/pull/254) | #254 merges |
 | 3. A memory limit per pool | Works in our kernel; the design is the maintainer's choice, asked on [#255](https://github.com/omamobile/linux-omamobile/pull/255) | They answer. No pull request before that |
-| 4. Turn it on in the 7a package | Draft [#1643](https://github.com/omamobile/omamobile/pull/1643); then longer sleeps and a day on battery | 2 and 3 merge |
+| 4. Turn it on in the 7a package | Draft [#1643](https://github.com/omamobile/omamobile/pull/1643); review answered 2026-12-25; then longer sleeps and a day on battery | 2 and 3 merge |
 
 ## Waiting pull requests
 | Pull request | What | Next move |
 |---|---|---|
 | kernel [#429](https://github.com/omamobile/linux-omamobile/pull/429) | USB link stays up | Theirs. **Approved: push nothing** |
 | kernel [#473](https://github.com/omamobile/linux-omamobile/pull/473) | The Wi-Fi chip and its memory pool | Theirs |
-| kernel [#474](https://github.com/omamobile/linux-omamobile/pull/474) | Wi-Fi comes back after sleep | Theirs; last review answered 2026-12-25 |
 | [#1615](https://github.com/omamobile/omamobile/pull/1615) | Modem settings the 7a package lacked | Theirs |
-| [#1642](https://github.com/omamobile/omamobile/pull/1642) | The tool fetches the 7a's Wi-Fi files | Theirs |
-| [#1643](https://github.com/omamobile/omamobile/pull/1643) | Wi-Fi at boot (draft) | Waits on steps 2 and 3 |
+| [#1643](https://github.com/omamobile/omamobile/pull/1643) | Wi-Fi at boot (draft) | Review answered 2026-12-25. Derek was right: with one blacklist line the modem had no link when Wi-Fi stopped early, shown on the 7a. Rebase once more after #1615 |
+
+**Merged 2026-12-25:** kernel [#474](https://github.com/omamobile/linux-omamobile/pull/474) (Wi-Fi after sleep) and [#1642](https://github.com/omamobile/omamobile/pull/1642) (the 7a's Wi-Fi files). Derek also asks for #474 on the ath11k and MHI mailing lists; that needs Logan's yes.
 
 ## What we carry ourselves, and when it goes away
 By our records; nobody has done the clean install that would prove it.

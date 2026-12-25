@@ -1,17 +1,30 @@
 # Status: three tracks
 
-As of 2026-12-25.
+As of 2026-12-25, 15:30.
+
+**In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, and that is the gap that matters.
 
 | | [Hardware](HARDWARE.md) | [Everyday use](EVERYDAY.md) | [Android apps](ANDROID-APPS.md) |
 |---|---|---|---|
-| **State** | Waiting on Omamobile | **Active** | Resting |
-| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | One Connections page with a data limit; the main switches passed 20 of 20 | 11 apps open without Waydroid; installs as two packages |
-| **Upstream** | 7a Wi-Fi isn't in yet. It waits on kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254) and on their choice for a memory limit | 40 open fixes by others were never run on a phone. Derek is using our 7a tests to decide merges | They use Waydroid and haven't asked for this |
-| **Our contribution** | 8 merged, 6 waiting | 4 waiting | Nothing sent, on purpose |
-| **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Try three of those fixes on the 7a, keep the good ones: **3 of 3** | Good enough to show: **4 of 8** checks |
+| **State** | Moving again: two merged today | **Active** | Resting |
+| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | Eight fixes by others tried on the 7a; Tokalot is the default keyboard | 11 apps open without Waydroid; installs as two packages |
+| **Upstream** | Wi-Fi after sleep and the Wi-Fi files are **merged**. The rest waits on kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254) and a memory limit | The update fix is **merged**. Derek decides merges with our 7a tests | They use Waydroid and haven't asked for this |
+| **Our contribution** | 10 merged, 4 waiting | 1 merged, 3 waiting | Nothing sent, on purpose |
+| **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Answer Derek's reviews of 2026-12-25: **3 of 4** | Good enough to show: **4 of 8** checks |
 
-**Next action:** Everyday use, pick the next fixes by others to try on the 7a. Our data limit now works on top of [#1623](https://github.com/omamobile/omamobile/pull/1623). [#1637](https://github.com/omamobile/omamobile/pull/1637) passed: phones can take updates again. [Tokalot on the 7a](EVERYDAY.md#tokalot-on-the-7a) is now the default keyboard and needs a real voice.
+## Honest position
+- **Strong:** the code gets accepted. 11 of our 18 pull requests are merged, three of them today, and the hardest one (Wi-Fi after sleep) went in with the cause fixed.
+- **Weak:** it all works on one phone, with our own kernel and patches. Nobody has done a clean install to prove the rest.
+- **Not in our hands:** kernel #254 and the memory limit. Almost every merge also goes through one person, Derek.
+- **Better:** dictation on Tokalot has its own bar on the keyboard now and works in every kind of app we tried. Four small fixes are left.
 
-**Waiting on Logan:** one spoken sentence into Tokalot; two short earpiece sounds by ear; a yes and a short message for the ATL dialog fix.
+## Next, in this order
+1. [#1636](https://github.com/omamobile/omamobile/pull/1636), movement samples: read both sensors at once while somebody turns the phone.
+2. More fixes by others on the 7a: [#1609](https://github.com/omamobile/omamobile/pull/1609), [#1629](https://github.com/omamobile/omamobile/pull/1629), [#1594](https://github.com/omamobile/omamobile/pull/1594).
+3. The next Tokalot package when it's ready.
+
+Answered today: [#1618](https://github.com/omamobile/omamobile/pull/1618), [#1643](https://github.com/omamobile/omamobile/pull/1643), and the keyboard issue [#1655](https://github.com/omamobile/omamobile/issues/1655).
+
+**Waiting on Logan:** turn the phone for half a minute; two short earpiece sounds by ear; a yes and a short message for the ATL dialog fix; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
 Older plans and test logs: [archive/](archive/README.md).
