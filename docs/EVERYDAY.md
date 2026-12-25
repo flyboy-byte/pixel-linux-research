@@ -37,7 +37,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests while a call rings |
 | phone app [#12](https://github.com/omamobile/omaphone/pull/12) | Contacts keeps its tabs above the keyboard |
 
-Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). It goes on top of [#1623](https://github.com/omamobile/omamobile/pull/1623) and keeps its own marker.
+Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
 ## Waiting: Tokalot on the 7a
 [Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. A full Linux build is being made in a separate Codex session. State: **first try on 2026-12-25, waiting for one fix: dictated text doesn't paste.** Its own keyboard works: typing, correction, swipe, the home pill, password fields and the lock screen. Ours stays the daily keyboard for now.

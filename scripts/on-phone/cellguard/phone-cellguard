@@ -1,6 +1,7 @@
 #!/bin/bash
 # Limits cellular data: a speed limit, and a monthly amount after which data is switched off. Defaults below; change them in /etc/phone-cellguard.conf (RATE_KBIT=, CAP_MB=, RESET_DAY=); 0 for RATE_KBIT or CAP_MB means no limit
 #   phone-cellguard status | json | run (the service) | allow (called before data starts: fails when the month is used up) | apply (use changed settings now)
+# When the amount is used up, it leaves its own mark ($STATE/stopped) and stops data. Once there is room again (a new month, a higher limit) it undoes only that: data comes back unless you switched it off yourself.
 # It can't promise the bill: the carrier counts in its own way, and data stops up to TICK seconds late. Keep CAP_MB well below the plan.
 # The speed limit makes packets wait (CAKE). A kernel without it drops them instead, and what is dropped on arrival still counts. Calls and texts don't use this device, so they are never limited.
 set -euo pipefail
@@ -25,6 +26,16 @@ count() { # adds what passed since the last look; the device counts from 0 again
   exec {lock}>&-
 }
 over() { ((CAP_MB > 0 && total >= CAP_MB * 1000000)); }
+# "omamobile-sit data off" stores the choice (omamobile #1623). Without that, or when it can't be read, the choice counts as on
+wanted() { [[ $(/usr/lib/omamobile-sit/omamobile-sit-config get 2>/dev/null) != *'"data": false'* ]]; }
+resume() { # there is room again: undo our own stop, nothing else
+  [[ -e $STATE/stopped ]] || return 0
+  if wanted; then
+    systemctl is-active -q omamobile-sitd || return 0 # calls and texts aren't up yet: next look
+    echo "there is room again: switching cellular data back on"; systemctl start --no-block "$DATA_UNIT"
+  fi
+  rm -f "$STATE/stopped"
+}
 unlimit() { tc qdisc del dev "$IF" root 2>/dev/null || true; tc qdisc del dev "$IF" ingress 2>/dev/null || true; ip link del "$IFB" 2>/dev/null || true; nft delete table inet phone_cellguard 2>/dev/null || true; }
 queued() { ((RATE_KBIT == 0)) || [[ $(tc qdisc show dev "$IF" root 2>&1) == *"qdisc cake"* ]]; }
 queue() { # incoming packets take a detour through $IFB, where they can wait. rtt 1000ms = wait longer, drop less: 4 packets of 240 instead of 64 (measured 2026-12-24)
@@ -47,14 +58,15 @@ limit() {
   if queue 2>/dev/null; then echo queue > "$STATE/method"; else unlimit; drop; echo drop > "$STATE/method"; fi
 }
 case ${1:-status} in
-  allow) count; ! over || { echo "cellular data stays off: $((total / 1000000)) of $CAP_MB MB used since the last reset"; exit 1; }
+  allow) count; ! over || { echo "cellular data stays off: $((total / 1000000)) of $CAP_MB MB used since the last reset"; touch "$STATE/stopped"; exit 1; }
     queued || limit ;; # the device appears with the modem, so the guard may have started without it
   apply) count; ! systemctl is-active -q phone-cellguard || limit ;;
   run)
     count; limit; systemd-notify --ready 2>/dev/null || true
     while :; do
       settings || true; count
-      if over && systemctl is-active -q "$DATA_UNIT"; then echo "$((total / 1000000)) of $CAP_MB MB used: switching cellular data off"; systemctl stop "$DATA_UNIT"; fi
+      if over && systemctl is-active -q "$DATA_UNIT"; then echo "$((total / 1000000)) of $CAP_MB MB used: switching cellular data off"; touch "$STATE/stopped"; systemctl stop "$DATA_UNIT"; fi
+      over || resume
       sleep "$TICK"
     done ;;
   stopped) unlimit ;;
@@ -65,6 +77,6 @@ case ${1:-status} in
     load; [[ $p == "$(period)" ]] || total=0
     echo "used: $((total / 1000000)).$(printf %01d $((total % 1000000 / 100000))) MB of $( ((CAP_MB)) && echo "$CAP_MB MB" || echo "no limit") since the last reset (day $RESET_DAY of the month); speed: $( ((RATE_KBIT)) && echo "$RATE_KBIT kbit/s" || echo "no limit")"
     systemctl is-active -q phone-cellguard && echo "guard: running ($(cat "$STATE/method" 2>/dev/null || echo unknown))" || echo "guard: off (it starts together with cellular data)"
-    systemctl is-active -q "$DATA_UNIT" && echo "cellular data: ON" || echo "cellular data: off" ;;
+    systemctl is-active -q "$DATA_UNIT" && echo "cellular data: ON" || echo "cellular data: off$([[ ! -e $STATE/stopped ]] || echo " (the limit)")" ;;
   *) sed -n 2,4p "$0"; exit 2 ;;
 esac
