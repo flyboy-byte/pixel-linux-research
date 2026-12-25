@@ -41,13 +41,13 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
 ## Tokalot on the 7a
-[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. **Since 2026-12-25 its keyboard is the default on our 7a** (package 0.34.0-4).
+[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. **Since 2026-12-25 its keyboard is the default on our 7a** (package 0.34.0-5).
 
 Works, tested by script on the phone, after a restart too: typing, correction, swipe, suggestions, symbols, paste, terminal keys, the lock screen, and the Mic, which puts the text straight into a normal app, the terminal and an XWayland app. Password fields refuse the Mic. The Mic now shows its own bar on the keyboard (Listening, Writing, Cancel) instead of the desktop pill, swipe and correction work in the terminal and XWayland apps too, and terminals get a key bar. If the keyboard dies, the normal one takes over. To change by hand: `omamobile-osk use squeekboard`, or `tokalot-mobile`.
 
 Open:
 1. A longer try with a real voice. One short sentence by Logan came out right.
-2. Four fixes for the next package, in the Gemini session: the listening wave stays flat, the status connection drops every few seconds, two fast taps stop the recording, and the recorder keeps running if the app is killed.
+2. Three fixes for the next package, in the Gemini session: the listening wave stays flat, Alt is lost on letters in the terminal, and Ctrl and Alt lose their label while they're on.
 3. The pull request to Tokalot, being prepared in a separate Gemini session.
 4. Offering it in Omamobile's keyboard choice. Our change for that is in [phone-fixes](../packages/phone-fixes/README.md) and goes upstream once Tokalot has a release with the keyboard in it.
 

@@ -16,7 +16,7 @@ As of 2026-12-25, 15:40.
 - **Strong:** the code gets accepted. 11 of our 19 pull requests are merged, three of them today, and the hardest one (Wi-Fi after sleep) went in with the cause fixed.
 - **Weak:** it all works on one phone, with our own kernel and patches. Nobody has done a clean install to prove the rest.
 - **Not in our hands:** kernel #254 and the memory limit. Almost every merge also goes through one person, Derek.
-- **Better:** dictation on Tokalot has its own bar on the keyboard now and works in every kind of app we tried. Four small fixes are left.
+- **Better:** dictation on Tokalot has its own bar on the keyboard now and works in every kind of app we tried. Three small fixes are left.
 
 ## Next, in this order
 1. More fixes by others on the 7a: [#1609](https://github.com/omamobile/omamobile/pull/1609), [#1629](https://github.com/omamobile/omamobile/pull/1629), [#1594](https://github.com/omamobile/omamobile/pull/1594).
