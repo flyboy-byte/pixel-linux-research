@@ -7,7 +7,9 @@ answers() { timeout 3 bash -c "exec 3<>/dev/tcp/$1/22 && read -r -t 2 l <&3 && [
 reachable() {
   answers 127.0.0.1 || return 1
   # started without a cable: there is no USB network to check
-  [[ $(cat /sys/class/udc/*/state 2>/dev/null) == "not attached" ]] || answers 172.16.42.1
+  [[ $(cat /sys/class/udc/*/state 2>/dev/null) == "not attached" ]] && return 0
+  local usb; usb=$(ip -4 -o addr show usb0 2>/dev/null | awk '{sub("/.*", "", $4); print $4; exit}')
+  [[ -n $usb ]] && answers "$usb"
 }
 [[ -e $marker ]] || { echo "no marker: this boot image doesn't use the rescue mode"; exit 0; }
 until reachable; do
