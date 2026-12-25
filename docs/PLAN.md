@@ -13,14 +13,14 @@ Everything is driven and checked over USB or Wi-Fi from the laptop unless the ta
 
 | # | Item | Done when | Needs Logan | State |
 |---|---|---|---|---|
-| P0 | Safety gate covers USB, modem, speaker protection | `phone test` fails when one of them is down | no | started |
-| P1 | Controls page in the dashboard: Wi-Fi, Bluetooth, mobile data and its limits, speaker, mic, battery and power profile, service states | every switch tried by touch on the 7a and the state on screen matches the system | no | started |
-| P2 | Remove the dashboard's "Start" buttons for mic and Wi-Fi | gone. One of them switched speaker protection off (found 2026-12-24) | no | open |
+| P0 | Safety gate covers USB, modem, speaker protection | `phone test` fails when one of them is down | no | **DONE 2026-12-24.** The gate checks USB, cellular and speaker protection. A start that never reaches SSH is followed by a rescue system reachable over USB (tried on purpose, hands-free), and `restore-system` swaps a saved system back. The full system is saved before each update |
+| P1 | Controls page in the dashboard: Wi-Fi, Bluetooth, mobile data and its limits, speaker, mic, battery and power profile, service states | every switch tried by touch on the 7a and the state on screen matches the system | no | Page works by touch on the 7a: Wi-Fi, Bluetooth, speakers and mic switch. Mobile data waits for P7 |
+| P2 | Remove the dashboard's "Start" buttons for mic and Wi-Fi | gone. One of them switched speaker protection off (found 2026-12-24) | no | **DONE 2026-12-24** |
 | P3 | Wi-Fi | gate, sleep and reconnect tests pass after P5 | no (range needs a walk, later) | working |
 | P4 | Bluetooth | pairs with the laptop and plays audio to it after an update | no: pair with the laptop and record what arrives | working |
-| P5 | Package update to upstream's current versions | rollback copy kept, gate no worse, our local fixes re-applied or merged upstream | no | open (93 updates waiting) |
+| P5 | Package update to upstream's current versions | rollback copy kept, gate no worse, our local fixes re-applied or merged upstream | no | Arch updates (91 packages, systemd 263) and Omamobile's installed; USB, Wi-Fi, Bluetooth, sound pass. `libdisplay-info` and `mpv` held back: the desktop's `aquamarine` still needs the old library. The modem package is being rebuilt, see P7 |
 | P6 | Sound and mic | protection on after boot and after using the page; the tone is found in the recording | no: play a quiet tone, record it with the phone's mic | working, speakers muted by default |
-| P7 | Cellular | data on and off from the page, limits hold | the other end of a call: asked when we get there | data works; calls untested |
+| P7 | Cellular | data on and off from the page, limits hold | the other end of a call: asked when we get there | Two faults found 2026-12-24. A rebuilt data connection can come back IPv6 only and data stays off: upstream's open #837 fixes that, now being tried here. And the first updated modem package lacked our eSIM slot support (#1207) |
 | P8 | Battery life | the page shows draw and time left; idle drain measured | unplugging the cable | open |
 | P9 | Kernel rebased on `omamobile`, flashed, gate passes | weekly; last 2026-12-22 | no | open |
 | P10 | Android apps (ATL): typing and tap faults, then the 25-app panel | `docs/ATL-READY.md` on `atl/probe` | no: driven by touch over USB | 9 of 25 on the phone |

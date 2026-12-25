@@ -207,7 +207,8 @@ class Dash(Adw.Application):
         switch("wifi", wifi.get("on"), wifi.get("text", "Unknown"), wifi.get("present"))
         switch("bluetooth", bt.get("on"), bt.get("text", "Unknown"), bt.get("present"))
         running = m.get("running"); data = (m.get("data") or {}).get("enabled")
-        if not running: said = "The modem isn't started"
+        starting = any(x["name"] == "phone" and x["state"] == "busy" for x in s.get("services") or [])
+        if not running or (starting and m.get("registration") not in ("home", "roaming")): said = "The modem is starting" if starting else "The modem isn't started"
         elif (m.get("sim") or {}).get("state", "ready") != "ready": said = "Waiting for the SIM"
         elif m.get("registration") not in ("home", "roaming"): said = "Looking for a network"
         else:
