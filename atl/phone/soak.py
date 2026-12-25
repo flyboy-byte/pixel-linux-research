@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """On the phone, as root, unlocked with the screen on: switches between Android apps for a while and says what broke.
 
-  soak.py [MINUTES=60] [SEED=1]
+  soak.py [MINUTES=60] [SEED=1]     ONLY=clock,notes takes just those; memory is noted ten times or every 5 minutes
 
 Each turn brings one app to the front, scrolls and taps in it. Taps are random but repeat with the same SEED.
 An app that ends is started again and counted: "crash" when its log has a crash or it ended with an error, "closed" when
@@ -13,6 +13,7 @@ MIN, SEED = (int(a) for a in (sys.argv[1:] + ['60', '1'][len(sys.argv) - 1:])[:2
 APKS = os.environ.get('APKS', '/home/logan/atl-bench/panel'); USER = os.environ.get('U', 'logan')
 APPS = dict(notes='org.fossify.notes', calendar='org.fossify.calendar', clock='org.fossify.clock', habits='org.isoron.uhabits',
             markor='net.gsantner.markor', anki='com.ichi2.anki')
+if os.environ.get('ONLY'): APPS = {a: APPS[a] for a in os.environ['ONLY'].split(',')}
 CRASH = rb'FATAL EXCEPTION|Fatal signal|Runtime aborting|JNI DETECTED ERROR'
 OUT = '/tmp/atl-soak'; os.makedirs(OUT, exist_ok=True); pw = pwd.getpwnam(USER); os.chown(OUT, pw.pw_uid, pw.pw_gid)
 R = f'/run/user/{pw.pw_uid}'; random.seed(SEED)
@@ -89,7 +90,7 @@ desk = {x: pid(x) for x in ('Hyprland', 'quickshell')}; say('desktop', desk)
 for a in APPS: start(a); say('open', a)
 say(state()); shown = time.time(); turn = 0
 while time.time() - t0 < MIN * 60:
-    a = random.choice([x for x in APPS if x != (a if turn else None)]); pkg = APPS[a]; turn += 1; count[a]['turns'] += 1
+    a = random.choice([x for x in APPS if x != (a if turn else None)] or list(APPS)); pkg = APPS[a]; turn += 1; count[a]['turns'] += 1
     sh('hyprctl', 'dispatch', f'hl.dsp.focus({{ window = "class:{pkg}" }})'); time.sleep(0.8)
     ok = touch(pkg, 540, 1500, 540, 700); ok = touch(pkg, 540, 700, 540, 1500) and ok
     for _ in range(random.randint(0, 2)): ok = touch(pkg, random.randint(120, 960), random.randint(350, 1400)) and ok
@@ -98,7 +99,7 @@ while time.time() - t0 < MIN * 60:
     ended(a)
     now = {x: pid(x) for x in desk}
     if now != desk: say('DESKTOP RESTARTED', desk, '->', now); desk = now; count.setdefault('desktop', dict(lost=0))['lost'] += 1
-    if time.time() - shown > 300: say(state()); shown = time.time()
+    if time.time() - shown > min(300, MIN * 6): say(state()); shown = time.time()
 say(state())
 for a, (p, _) in run.items(): sh('hyprctl', 'dispatch', f'hl.dsp.window.close({{ window = "class:{APPS[a]}" }})')
 time.sleep(6)

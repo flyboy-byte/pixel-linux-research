@@ -8,5 +8,9 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <receiver android:name=".Named"/>
+    <receiver android:name=".Left"/>
+    <activity android:name=".Shown" android:exported="false"/>
+    <receiver android:name=".Listening" android:exported="false"><intent-filter><action android:name="probe.alarms.CALL"/></intent-filter></receiver>
   </application>
 </manifest>

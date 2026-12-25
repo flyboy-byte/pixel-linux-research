@@ -26,7 +26,7 @@ phone to test on and something new to offer.
 | alarms, wake locks | 18 | wake locks: layer 2 below. Alarms with the app closed: not tested |
 | background jobs, web view | 16 | jobs only while the app runs |
 | motion sensors | 13 | layer 2 below |
-| battery | 6 | layer 2 below |
+| battery | 6 | **works on the 7a**: level, temperature, voltage, charger |
 | needs Google Play | 3 | layer 3 below |
 
 Read it with care. The list is open-source apps, so Play looks rarer than it is in shops' and banks' apps. A reference in
@@ -45,13 +45,13 @@ answers.
 
 | Slice | Android side | Linux side | State |
 |---|---|---|---|
-| motion, light, proximity | `SensorManager` | `net.hadess.SensorProxy`; a new accelerometer stream in `omamobile-sensors` | written, passes on the laptop with stand-ins; phone next |
-| battery | `BatteryManager`, battery broadcast | UPower | same |
-| screen stays on | window flag, wake locks | the desktop's idle inhibitor | written, passes on the laptop (a real desktop there); phone next. A lock that only keeps the processor awake does nothing yet |
+| motion, light, proximity | `SensorManager` | `net.hadess.SensorProxy`; a new accelerometer stream in `omamobile-sensors` | **works on the 7a** (`7248ddb`, 2026-12-25): gravity 9.83, 95 samples a second, gyroscope, light, proximity |
+| battery | `BatteryManager`, battery broadcast | UPower | **works on the 7a**: level, temperature, voltage, charger |
+| screen stays on | window flag, wake locks | the desktop's idle inhibitor | **works on the 7a**: on and off with the flag, wake locks and the view. A lock that only keeps the processor awake does nothing yet |
 | vibration | `Vibrator` | feedbackd over D-Bus instead of `/dev/input` | written, passes on the laptop with stand-ins; the real motor not tried |
 | compass, rotation, steps | `Sensor.TYPE_ROTATION_VECTOR` and others | computed from the streams above | later |
-| network changes, metered or not | `ConnectivityManager` callbacks, the changed broadcast | the desktop portal, else GLib's network monitor | written, passes on the laptop (a route really taken away; Wi-Fi to mobile data with a stand-in); phone next |
-| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | design in [ATL-ALARMS.md](ATL-ALARMS.md); alarms of an open app now keep time through sleep (sleep itself not tested) |
+| network changes, metered or not | `ConnectivityManager` callbacks, the changed broadcast | the desktop portal, else GLib's network monitor | first state right on the 7a; changes pass on the laptop (a route really taken away; Wi-Fi to mobile data with a stand-in) |
+| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | design in [ATL-ALARMS.md](ATL-ALARMS.md); parts 1, 2 and 4 of 6 work on the 7a: alarms outlive the app's process, and an app can start without a window to handle one; nothing does that by itself yet |
 | location | `LocationManager` | location portal, with its question to the user | later |
 
 **3. Google Play services, in steps.** microG already loads as an installed app; YouTube's start uses it.
@@ -88,8 +88,8 @@ without a motion sensor, and the accelerometer demo quit, as it would on such a 
 
 ## Order
 
-1. Sensors, battery, screen on, vibration: finish on the phone.
+1. ~~Sensors, battery, screen on~~ work on the 7a since 2026-12-25; vibration waits for somebody to feel it.
 2. ~~Network changes~~ written 2026-12-25; finish on the phone with the others.
 3. Rerun the one-hour switching test on the new build; fix what it finds.
-4. Alarms and jobs with the app closed: [the design](ATL-ALARMS.md) is written, part 1 of 6 too.
+4. Alarms and jobs with the app closed: [the design](ATL-ALARMS.md) is written; parts 1, 2 and 4 of 6 work.
 5. The package, with the patch split up.
