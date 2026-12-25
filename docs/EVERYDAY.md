@@ -23,7 +23,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 
 | Thread | Next |
 |---|---|
-| [#1637](https://github.com/omamobile/omamobile/pull/1637): phones can take updates again | We test it now, with the restart nobody has done |
+| [#1637](https://github.com/omamobile/omamobile/pull/1637): phones can take updates again | Done and reported 2026-12-25: updates are accepted again and the phone restarts fine. Kept on the 7a |
 | [#1437](https://github.com/omamobile/omamobile/pull/1437): fingerprint on the 7a | Done and reported: wrong finger refused twice, ours matched after four restarts. Repeat after [#1273](https://github.com/omamobile/omamobile/pull/1273) only if he asks |
 | [#864](https://github.com/omamobile/omamobile/pull/864): modem process ID | **Send nothing** until Derek answers |
 | [#1264](https://github.com/omamobile/omamobile/pull/1264), [#1276](https://github.com/omamobile/omamobile/pull/1276), [#1338](https://github.com/omamobile/omamobile/pull/1338), [#1458](https://github.com/omamobile/omamobile/pull/1458): calls, speaker, modem stop | Our part is done; he checks on his 7 Pro |
