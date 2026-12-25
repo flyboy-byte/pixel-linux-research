@@ -101,6 +101,16 @@ else say FAIL "Wi-Fi: ${w##*:}, no internet"; fi
 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && say ok Bluetooth || say FAIL "Bluetooth: no controller, or it is off"
 grep -qx "$VIB" /sys/class/input/input*/name && say ok "vibration driver" || say FAIL "vibration driver"
 ls -d /sys/bus/platform/drivers/nvmem-reboot-mode/*/of_node &>/dev/null && say ok "restart into the bootloader" || say off "restart into the bootloader: use the buttons"
+udc=$(cat /sys/class/udc/*/state 2>/dev/null | head -1)
+[[ $udc == configured ]] && say ok "USB to the computer" || say FAIL "USB: ${udc:-no controller}"
+systemctl -q is-active omamobile-usb-rescue && say ok "USB rescue watcher" || say FAIL "USB rescue watcher: not running"
+if systemctl -q is-active omamobile-modem; then
+  m=$(omamobile-mobile-network status 2>/dev/null | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("registration","unknown"),d.get("tech",""))' 2>/dev/null)
+  case $m in home*|roaming*) say ok "cellular: $m" ;; *) say FAIL "cellular: ${m:-no answer}" ;; esac
+else say off "cellular: modem not started"; fi
+if systemctl -q is-enabled omamobile-speaker-protection 2>/dev/null; then
+  systemctl -q is-active omamobile-speaker-protection omamobile-speaker-watch && say ok "speaker protection" || say FAIL "speaker protection: not running"
+fi
 bad=$(systemctl --failed --no-legend --plain | cut -d' ' -f1 | grep -vxF "$KNOWN")
 [[ -z $bad ]] && say ok "services" || say FAIL "services: $(echo $bad)"
 [[ -e $(echo /var/lib/omamobile/*-started | cut -d' ' -f1) ]] && say FAIL "a hardware start never finished: $(ls /var/lib/omamobile/*-started)"
