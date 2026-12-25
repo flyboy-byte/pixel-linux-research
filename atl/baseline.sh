@@ -6,6 +6,10 @@
 # Needs in results/: apks/ (the test apps), apks-yt/ (YouTube, local only) and microG.
 set -u
 cd "$(dirname "$0")" || exit 1
+# the apps see a phone that lies still: its sensors and battery come from fake-phone.py, on a bus of their own
+if [ -z "${SYSBUS:-}" ]; then
+  exec dbus-run-session --config-file=fake-bus.conf -- bash -c './fake-phone.py & p=$!; sleep 1; s=${DBUS_SESSION_BUS_ADDRESS#unix:path=}; SYSBUS=${s%%,*} ./baseline.sh "$@"; r=$?; kill $p; exit $r' - "$@"
+fi
 out=${1:?output directory}; mkdir -p "$out"; export IMAGE=${IMAGE:-atl-test-patched}
 gms=$(ls results/apks/com.google.android.gms-*.apk | sort -V | tail -1); yt=$(ls results/apks-yt/youtube-*.apk | sort -V | tail -1)
 samples=../../atl-src/atl_test_apks

@@ -7,6 +7,8 @@
 #        then clicks it (seen texts: OUTDIR/*/labels; d:,,2 logs the whole view tree; ATL counts the 20 px window shadow in positions, so that is taken off). s:BYTES,,MAX waits until the picture is that big: a drawn screen
 #        q:,,1 closes the window as a person would and waits up to 10 s for the app to end (state "closed")
 #        MEDIA=DIR uses its Music, Pictures and Videos folders (and its user-dirs.dirs) as the user's
+#        SYSBUS=SOCKET is the system bus the app sees (sensors, battery); default none.
+#        ONEBUS=1: it is also the session bus (vibration), and there are no file windows
 #        KEEP_DATA=1 keeps the app's data folder
 #        SCREEN="1080x2400 scale 3" sets another screen; RESIZE="44 88" shrinks the window by so many px just after it opens
 #        ATL_ARGS= options for ATL; default --sdk-int=29 (Android 10, what our placeholders cover). Empty: the oldest version the app supports
@@ -21,7 +23,7 @@ one() {
   [[ -n ${GMS:-} ]] && { mkdir -p "$d/data/_installed_apks_"; cp "$GMS" "$d/data/_installed_apks_/com.google.android.gms.apk"; mkdir -p "$d/data/com.google.android.gms_/lib"; unzip -qoj "$GMS" "lib/$ABI/*" -d "$d/data/com.google.android.gms_/lib"; chmod -R a+rwX "$d/data"; }
   docker run --rm --init --network ${NET:-none} --memory 2g $CPULIMIT --device /dev/dri --group-add "$RGID" \
     -e XDG_RUNTIME_DIR=/home/b/run -e SECRET_BACKEND=file -e SECRET_FILE_TEST_PATH=/out/data/test.keyring -e SECRET_FILE_TEST_PASSWORD=test -e WLR_BACKENDS=headless -e GIO_USE_NETWORK_MONITOR=netlink -e WLR_LIBINPUT_NO_DEVICES=1 -e SECS -e ATL_DEBUG_KEEP_OPEN -e ATL_DISABLE_WINDOW_DECORATIONS -e ATL_DEBUG_MOUSE_BACK_SWIPE -e ATL_DEBUG_VIEWS -e ATL_DEBUG_BINDER -e ATL_DEBUG_WEBVIEW=1 -e WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 -e GDK_DISABLE -e GDK_DEBUG -e ATL_DEBUG_LABELS=/out/labels -e SOUND -e JDB="${JDB:-}" ${JDB:+-e JDWP_LISTEN=8000} -e LINKER_DIE_AT_RUNTIME=1 -e TAPS="${TAPS:-}" -e SCREEN="${SCREEN:-}" -e RESIZE="${RESIZE:-}" -e ATL_ARGS="${ATL_ARGS---sdk-int=29}" -e N="$n" \
-    -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" ${FONTS:+-v "$FONTS:/home/b/.local/share/fonts:ro"} ${MEDIA:+-v "$MEDIA/Music:/home/b/Music:ro" -v "$MEDIA/Pictures:/home/b/Pictures:ro" -v "$MEDIA/Videos:/home/b/Videos:ro" -v "$MEDIA/user-dirs.dirs:/opt/user-dirs.dirs:ro"} -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
+    -e ANDROID_APP_DATA_DIR=/out/data -v "$d:/out" -v "$here/results/cache${IMAGE#atl-test}:/home/b/.cache" ${SYSBUS:+-v "$SYSBUS:/opt/sysbus" -e DBUS_SYSTEM_BUS_ADDRESS=unix:path=/opt/sysbus} -e ONEBUS ${FONTS:+-v "$FONTS:/home/b/.local/share/fonts:ro"} ${MEDIA:+-v "$MEDIA/Music:/home/b/Music:ro" -v "$MEDIA/Pictures:/home/b/Pictures:ro" -v "$MEDIA/Videos:/home/b/Videos:ro" -v "$MEDIA/user-dirs.dirs:/opt/user-dirs.dirs:ro"} -v "$apk:/opt/atl/apks/$n.apk:ro" "$IMAGE" \
     bash -c 'mkdir -p -m 700 $XDG_RUNTIME_DIR; [ -f /opt/user-dirs.dirs ] && mkdir -p ~/.config && cp /opt/user-dirs.dirs ~/.config/; echo "output HEADLESS-1 resolution ${SCREEN:-540x1100}
 default_border none" > /tmp/c
       sway -c /tmp/c >/out/sway.log 2>&1 & sleep 2
@@ -31,7 +33,8 @@ default_border none" > /tmp/c
       # a virtual sound card; whatever plays is recorded to sound.wav unless SOUND=no
       if [ "$SOUND" != no ]; then pulseaudio -n -D --exit-idle-time=-1 -L module-native-protocol-unix -L "module-null-sink sink_name=out" 2>/dev/null
         printf "pcm.!default { type pulse }\nctl.!default { type pulse }\n" > ~/.asoundrc; sleep 0.5; parecord -d out.monitor --file-format=wav /out/sound.wav 2>/dev/null & fi
-      dbus-run-session -- android-translation-layer ${ATL_ARGS:-} /opt/atl/apks/$N.apk >/out/log 2>&1 & p=$!
+      R="dbus-run-session --"; [ -n "${ONEBUS:-}" ] && { R=; export DBUS_SESSION_BUS_ADDRESS=$DBUS_SYSTEM_BUS_ADDRESS; }
+      $R android-translation-layer ${ATL_ARGS:-} /opt/atl/apks/$N.apk >/out/log 2>&1 & p=$!
       [ -n "$JDB" ] && { sleep 3; (for c in $JDB; do case $c in *.*\(*|*:*) echo "stop in ${c/:/.}";; *) echo "catch $c";; esac; done; sleep 1; echo run; echo cont; for ((j=0;j<SECS*2+30;j++)); do sleep 0.5; echo where; echo cont; done) | /usr/lib/jvm/java-17-openjdk/bin/jdb -attach 8000 >/out/jdb.log 2>&1 & }
       for ((i=0;i<SECS;i++)); do kill -0 $p 2>/dev/null || break; grep -aqE "JNI DETECTED ERROR|Runtime aborting|ABORTING" /out/log && { sleep 2; kill -9 $p; break; }; sleep 1; done
       if kill -0 $p 2>/dev/null; then grim /out/shot.png; echo up >/out/state

@@ -1,0 +1,93 @@
+# Moving ATL forward: the platform, not the app count
+
+Status: **PROPOSED (Claude), 2026-12-25.** Logan asked for it on 2026-12-25: how to move ATL on beyond porting more apps.
+The order of work below is a proposal; what is marked done is done.
+
+**In one line:** an app works when the *system under it* answers. Each system part we connect to the phone helps every app
+that uses it, so we pick parts by how many apps ask for them, not by which app fails next.
+
+## Where the effort goes elsewhere
+
+ATL upstream had about 65 open merge requests on 2026-12-24. Almost all are about drawing, widgets and web pages. Hardly
+anyone works on the system side: sensors, battery, staying awake, background work, notifications. That is where we have a
+phone to test on and something new to offer.
+
+## What apps ask for
+
+`atl/services.py` reads which system services an app's code refers to. 24 of the 25 apps on our list, 2026-12-25:
+
+| Part of Android | Apps | State in ATL |
+|---|---|---|
+| clipboard, sound volume | 24 | not reviewed here |
+| notifications | 23 | not reviewed here |
+| location | 23 | present, off by default upstream until apps are sandboxed (ours are) |
+| network state, file picker, share | 22 | file picker works on the phone; the others not reviewed here |
+| vibration | 21 | layer 2 below |
+| alarms, wake locks | 18 | wake locks: layer 2 below. Alarms with the app closed: not tested |
+| background jobs, web view | 16 | jobs only while the app runs |
+| motion sensors | 13 | layer 2 below |
+| battery | 6 | layer 2 below |
+| needs Google Play | 3 | layer 3 below |
+
+Read it with care. The list is open-source apps, so Play looks rarer than it is in shops' and banks' apps. A reference in
+the code also doesn't mean the app fails without it: library code brings many along.
+
+## The layers
+
+**1. Framework basics: what every app stands on.** Widgets, dialogs, layout, text, lifecycle. Way of working: the
+switching test (`atl/phone/soak.py`) taps at random through six apps for an hour, and each crash becomes a framework fix,
+not an app fix. First result, 2026-12-25: Calendar crashed on "go to date" because ATL had no number wheels. The fix gave
+all apps `NumberPicker`, `CalendarView` and working date and time dialogs.
+
+**2. System bridge: the phone's own services behind Android's names.** One rule: **say what is true.** ATL used to claim
+that every sensor exists and that the battery is at -1 %. An app can handle "no barometer"; it can't handle one that never
+answers.
+
+| Slice | Android side | Linux side | State |
+|---|---|---|---|
+| motion, light, proximity | `SensorManager` | `net.hadess.SensorProxy`; a new accelerometer stream in `omamobile-sensors` | written, passes on the laptop with stand-ins; phone next |
+| battery | `BatteryManager`, battery broadcast | UPower | same |
+| screen stays on | window flag, wake locks | the desktop's idle inhibitor | written, passes on the laptop (a real desktop there); phone next. A lock that only keeps the processor awake does nothing yet |
+| vibration | `Vibrator` | feedbackd over D-Bus instead of `/dev/input` | written, passes on the laptop with stand-ins; the real motor not tried |
+| compass, rotation, steps | `Sensor.TYPE_ROTATION_VECTOR` and others | computed from the streams above | later |
+| network changes | `ConnectivityManager` callbacks | GLib's network monitor | later |
+| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | later; needs a design |
+| location | `LocationManager` | location portal, with its question to the user | later |
+
+**3. Google Play services, in steps.** microG already loads as an installed app; YouTube's start uses it.
+1. Apps that only check whether Play is there: answer honestly, and see who carries on.
+2. Push without Google: UnifiedPush, which ATL already has a hook for (2 of 24 apps).
+3. Push through microG: needs a process that keeps running, so it comes after the alarms and jobs above.
+4. Sign-in and maps through microG: ATL upstream has login stubs in merge request 335; build on that.
+Not a goal: Play Integrity. Apps that insist on a certified phone (many banks) can't be promised.
+
+**4. Something to install.** One package with the runtime, the sandboxed launcher and a launcher entry per app. Our patch
+split into pieces that upstream could take one at a time. This is what the readiness list (`ATL-READY.md`) measures.
+
+## Safety
+
+Each bridge opens one narrow way out of the sandbox, and only that:
+- The app sees a filtered system bus with two names on it: the sensors (Android asks no permission for these either) and
+  reading the battery. It is meant to be unable to reach the network manager, the modem, login or power control; that
+  still has to be tried from inside. `ATL_SENSORS=0` closes it.
+- On the session bus it reaches the file windows and the vibration service.
+- Anything Android would ask about (location, contacts, camera, microphone) has to ask here too, through a portal.
+
+## How to check a slice
+
+`atl/fake-phone.py` is a phone that lies still at 57 %, with its own bus, so the laptop can test what needs a phone:
+
+    atl/probes/sensors/run.sh OUT       # sensors and battery; the charger goes in halfway
+    atl/probes/vibration/run.sh OUT     # what the vibration service was asked
+    atl/probes/awake/watch.sh OUT       # when the desktop says the window keeps the screen on
+
+`baseline.sh` uses it too. That matters: with the false sensors gone, DragTree rightly switched to its mode for a phone
+without a motion sensor, and the accelerometer demo quit, as it would on such a phone.
+
+## Order
+
+1. Sensors, battery, screen on, vibration: finish on the phone.
+2. Network changes.
+3. Rerun the one-hour switching test on the new build; fix what it finds.
+4. Alarms and jobs with the app closed: write the design first.
+5. The package, with the patch split up.
