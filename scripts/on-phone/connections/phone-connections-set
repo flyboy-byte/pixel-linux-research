@@ -1,0 +1,35 @@
+#!/bin/bash
+# The root half of the Connections page (pkexec, the person at the phone). It takes these requests and nothing else:
+#   limit KBIT | cap MB        saved in /etc/phone-cellguard.conf and used at once; 0 = no limit
+#   repair network|wifi|wifi-login|bluetooth|guard|data
+# The modem's services aren't here: a second start on one boot isn't supported, only a restart of the phone.
+set -euo pipefail
+PATH=/usr/bin
+conf=/etc/phone-cellguard.conf
+save() { # KEY VALUE: replaces that one line, keeps the rest
+  [[ $2 =~ ^(0|[1-9][0-9]{0,6})$ ]] || { echo "not a whole number"; exit 2; }
+  local new; new=$(mktemp "$conf.XXXXXX"); { [[ ! -e $conf ]] || grep -v "^$1=" "$conf" || true; echo "$1=$2"; } > "$new"
+  chmod 644 "$new"; mv "$new" "$conf"; /usr/local/bin/phone-cellguard apply
+}
+wifi() { # the driver starts over; the chip's own power-up is once per boot, so this doesn't touch it
+  if [[ -d /sys/module/ath11k_pci ]]; then
+    timeout 40 modprobe -r ath11k_pci || { echo "the Wi-Fi driver doesn't let go: restart the phone"; exit 1; }
+    modprobe ath11k_pci
+  else
+    systemctl reset-failed omamobile-wifi 2>/dev/null || true; systemctl restart omamobile-wifi
+  fi
+  for _ in {1..40}; do compgen -G "/sys/class/net/wlp*" > /dev/null && return 0; sleep 0.5; done
+  echo "Wi-Fi did not come back: restart the phone"; exit 1
+}
+case "${1:-} ${2:-}" in
+  "limit "*) save RATE_KBIT "$2" ;;
+  "cap "*) save CAP_MB "$2" ;;
+  "repair wifi") wifi ;;
+  "repair network") systemctl reset-failed NetworkManager; systemctl restart NetworkManager ;;
+  "repair wifi-login") systemctl reset-failed wpa_supplicant; systemctl restart wpa_supplicant ;;
+  "repair bluetooth") systemctl reset-failed bluetooth; systemctl restart bluetooth ;;
+  "repair guard") systemctl reset-failed phone-cellguard; systemctl restart phone-cellguard ;;
+  "repair data") systemctl is-active -q omamobile-sitd || { echo "calls and texts aren't running: restart the phone"; exit 1; }
+    systemctl reset-failed omamobile-sit-data; systemctl restart omamobile-sit-data ;;
+  *) sed -n 2,5p "$0"; exit 2 ;;
+esac

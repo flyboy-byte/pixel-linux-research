@@ -1,0 +1,70 @@
+#!/bin/bash
+# Limits cellular data: a speed limit, and a monthly amount after which data is switched off. Defaults below; change them in /etc/phone-cellguard.conf (RATE_KBIT=, CAP_MB=, RESET_DAY=); 0 for RATE_KBIT or CAP_MB means no limit
+#   phone-cellguard status | json | run (the service) | allow (called before data starts: fails when the month is used up) | apply (use changed settings now)
+# It can't promise the bill: the carrier counts in its own way, and data stops up to TICK seconds late. Keep CAP_MB well below the plan.
+# The speed limit makes packets wait (CAKE). A kernel without it drops them instead, and what is dropped on arrival still counts. Calls and texts don't use this device, so they are never limited.
+set -euo pipefail
+IF=rmnet0 IFB=cell-in STATE=/var/lib/phone-cellguard DATA_UNIT=omamobile-sit-data.service TICK=15 CONF=${CELLGUARD_CONF:-/etc/phone-cellguard.conf}
+settings() {
+  RATE_KBIT=1000 CAP_MB=500 RESET_DAY=1; local v
+  [[ ! -r $CONF ]] || source "$CONF"
+  for v in RATE_KBIT CAP_MB RESET_DAY; do [[ ${!v} =~ ^(0|[1-9][0-9]{0,6})$ ]] || { echo "$v must be a whole number"; return 2; }; done
+  ((RESET_DAY >= 1 && RESET_DAY <= 28)) || { echo "RESET_DAY must be 1 to 28"; return 2; }
+}
+settings || exit 2
+# the month's name is that of the day it started
+period() { local d; d=$((10#$(date +%d))); if ((d >= RESET_DAY)); then date +%Y-%m; else date -d "$(date +%Y-%m-01) -1 day" +%Y-%m; fi; }
+raw() { local r t; r=$(cat "/sys/class/net/$IF/statistics/rx_bytes" 2>/dev/null || echo 0); t=$(cat "/sys/class/net/$IF/statistics/tx_bytes" 2>/dev/null || echo 0); echo $((r + t)); }
+load() { p= total=0 last=0 boot=; [[ ! -s $STATE/used ]] || read -r p total last boot < "$STATE/used" || true; }
+count() { # adds what passed since the last look; the device counts from 0 again after a restart
+  local now b; mkdir -p "$STATE"; exec {lock}> "$STATE/lock"; flock "$lock" # "allow" and the service can count at the same moment
+  now=$(raw) b=$(cat /proc/sys/kernel/random/boot_id); load
+  [[ $boot == "$b" ]] && ((now >= last)) || last=0
+  [[ $p == "$(period)" ]] || { p=$(period); total=0; }
+  total=$((total + now - last)); echo "$p $total $now $b" > "$STATE/used.new"; mv "$STATE/used.new" "$STATE/used"
+  exec {lock}>&-
+}
+over() { ((CAP_MB > 0 && total >= CAP_MB * 1000000)); }
+unlimit() { tc qdisc del dev "$IF" root 2>/dev/null || true; tc qdisc del dev "$IF" ingress 2>/dev/null || true; ip link del "$IFB" 2>/dev/null || true; nft delete table inet phone_cellguard 2>/dev/null || true; }
+queued() { ((RATE_KBIT == 0)) || [[ $(tc qdisc show dev "$IF" root 2>&1) == *"qdisc cake"* ]]; }
+queue() { # incoming packets take a detour through $IFB, where they can wait. rtt 1000ms = wait longer, drop less: 4 packets of 240 instead of 64 (measured 2026-12-24)
+  modprobe -a sch_cake cls_matchall sch_ingress act_mirred && modprobe ifb numifbs=0 || return 1
+  ip link add "$IFB" type ifb && ip link set "$IFB" up &&
+    tc qdisc replace dev "$IF" root cake bandwidth "${RATE_KBIT}kbit" besteffort &&
+    tc qdisc replace dev "$IFB" root cake bandwidth "${RATE_KBIT}kbit" besteffort ingress rtt 1000ms &&
+    tc qdisc add dev "$IF" handle ffff: ingress &&
+    tc filter add dev "$IF" parent ffff: matchall action mirred egress redirect dev "$IFB"
+}
+drop() { nft -f - <<N
+table inet phone_cellguard {
+  chain in { type filter hook prerouting priority raw; iifname "$IF" limit rate over $((RATE_KBIT / 8 > 0 ? RATE_KBIT / 8 : 1)) kbytes/second burst 64 kbytes counter drop; }
+  chain out { type filter hook postrouting priority 300; oifname "$IF" limit rate over $((RATE_KBIT / 8 > 0 ? RATE_KBIT / 8 : 1)) kbytes/second burst 64 kbytes counter drop; }
+}
+N
+}
+limit() {
+  unlimit; ((RATE_KBIT > 0)) || { echo none > "$STATE/method"; return 0; }
+  if queue 2>/dev/null; then echo queue > "$STATE/method"; else unlimit; drop; echo drop > "$STATE/method"; fi
+}
+case ${1:-status} in
+  allow) count; ! over || { echo "cellular data stays off: $((total / 1000000)) of $CAP_MB MB used since the last reset"; exit 1; }
+    queued || limit ;; # the device appears with the modem, so the guard may have started without it
+  apply) count; ! systemctl is-active -q phone-cellguard || limit ;;
+  run)
+    count; limit; systemd-notify --ready 2>/dev/null || true
+    while :; do
+      settings || true; count
+      if over && systemctl is-active -q "$DATA_UNIT"; then echo "$((total / 1000000)) of $CAP_MB MB used: switching cellular data off"; systemctl stop "$DATA_UNIT"; fi
+      sleep "$TICK"
+    done ;;
+  stopped) unlimit ;;
+  json)
+    load; [[ $p == "$(period)" ]] || total=0
+    printf '{"used_bytes": %d, "cap_mb": %d, "rate_kbit": %d, "reset_day": %d, "over": %s, "method": "%s"}\n' "$total" "$CAP_MB" "$RATE_KBIT" "$RESET_DAY" "$(over && echo true || echo false)" "$(cat "$STATE/method" 2>/dev/null || echo unknown)" ;;
+  status)
+    load; [[ $p == "$(period)" ]] || total=0
+    echo "used: $((total / 1000000)).$(printf %01d $((total % 1000000 / 100000))) MB of $( ((CAP_MB)) && echo "$CAP_MB MB" || echo "no limit") since the last reset (day $RESET_DAY of the month); speed: $( ((RATE_KBIT)) && echo "$RATE_KBIT kbit/s" || echo "no limit")"
+    systemctl is-active -q phone-cellguard && echo "guard: running ($(cat "$STATE/method" 2>/dev/null || echo unknown))" || echo "guard: off (it starts together with cellular data)"
+    systemctl is-active -q "$DATA_UNIT" && echo "cellular data: ON" || echo "cellular data: off" ;;
+  *) sed -n 2,4p "$0"; exit 2 ;;
+esac

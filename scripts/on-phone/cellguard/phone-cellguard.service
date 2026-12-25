@@ -1,0 +1,10 @@
+[Unit]
+Description=Speed cap and monthly limit for cellular data
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/local/bin/phone-cellguard run
+ExecStopPost=-/usr/local/bin/phone-cellguard stopped
+Restart=on-failure
+RestartSec=5

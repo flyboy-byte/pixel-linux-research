@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""The Connections page's backend. Runs as the user; reads states, changes nothing itself.
+
+  phone-connections status            one JSON object: wifi, bluetooth, mobile, limit, services
+  phone-connections wifi on|off       the Wi-Fi radio (NetworkManager)
+  phone-connections bluetooth on|off  the Bluetooth radio
+  phone-connections data on|off       mobile data (omamobile-mobile-network)
+  phone-connections limit KBIT        mobile data speed limit, 0 = none      } through phone-connections-set
+  phone-connections cap MB            monthly mobile data amount, 0 = none   } under pkexec
+  phone-connections repair NAME       start one connection service again     }
+
+A service's action is what helps when it is down: "repair", or "reboot" for the modem, whose services can't start
+twice on one boot. Network names are shown on the page and never logged; no SIM identifiers are read.
+"""
+import json
+import subprocess
+import sys
+
+SET = "/usr/local/lib/phone-connections-set"
+# name, title, unit, action when down, is it normal for it to be off
+SERVICES = [
+    ("network", "Network manager", "NetworkManager.service", "repair", False),
+    ("wifi", "Wi-Fi hardware", "omamobile-wifi.service", "repair", False),
+    ("wifi-login", "Wi-Fi sign-in", "wpa_supplicant.service", "repair", False),
+    ("bluetooth", "Bluetooth", "bluetooth.service", "repair", False),
+    ("modem", "Modem", "omamobile-modem.service", "reboot", True),
+    ("phone", "Calls and texts", "omamobile-sitd.service", "reboot", True),
+    ("guard", "Mobile data limit", "phone-cellguard.service", "repair", True),
+    ("data", "Mobile data", "omamobile-sit-data.service", "repair", True),
+]
+
+
+def run(*argv, timeout=8):
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+def as_json(*argv):
+    try:
+        value = json.loads(run(*argv)[1])
+        return value if isinstance(value, dict) else {}
+    except ValueError:
+        return {}
+
+
+def units():
+    keys = "Id,LoadState,ActiveState,SubState,Result,NRestarts"
+    out = {}
+    for block in run("systemctl", "show", "-p", keys, *[s[2] for s in SERVICES])[1].split("\n\n"):
+        p = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+        out[p.get("Id", "")] = p
+    return out
+
+
+def service(row, unit, wifi_present):
+    name, title, unit_name, action, optional = row
+    active, restarts = unit.get("ActiveState", "unknown"), int(unit.get("NRestarts") or 0)
+    if unit.get("LoadState") == "masked":
+        state, text = "off", "Turned off by hand"
+    elif unit.get("LoadState") != "loaded":
+        state, text = "missing", "Not installed"
+    elif active == "failed" or (name == "wifi" and active == "active" and not wifi_present):
+        state, text = "failed", "Stopped working"
+    elif active == "active":
+        state, text = "ok", "Running"
+    elif active in ("activating", "reloading", "deactivating"):
+        state, text = "busy", "Starting" if active != "deactivating" else "Stopping"
+    else:
+        state, text = ("off", "Off") if optional else ("failed", "Not running")
+    if restarts and state in ("ok", "busy"):
+        text += f", restarted by itself {restarts} time" + ("s" if restarts > 1 else "")
+    return dict(name=name, title=title, state=state, text=text, action=action if state == "failed" else "")
+
+
+def wifi():
+    device = state = ""
+    for line in run("nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "dev")[1].splitlines():
+        f = line.split(":")
+        if len(f) >= 3 and f[1] == "wifi":
+            device, state = f[0], f[2]
+            break
+    on = run("nmcli", "radio", "wifi")[1] == "enabled"
+    name, signal = "", -1
+    if state == "connected":
+        for line in run("nmcli", "-t", "-f", "ACTIVE,SIGNAL,SSID", "dev", "wifi", "list", "--rescan", "no")[1].splitlines():
+            f = line.split(":", 2)
+            if len(f) == 3 and f[0] == "yes":
+                signal, name = int(f[1] or 0), f[2].replace("\\:", ":").replace("\\\\", "\\")
+                break
+    if not device:
+        text = "The Wi-Fi hardware isn't answering"
+    elif not on:
+        text = "Off"
+    elif state == "connected":
+        text = f"Connected to {name}" if name else "Connected"
+    elif state.startswith("connecting"):
+        text = "Connecting"
+    else:
+        text = "Not connected"
+    return dict(present=bool(device), on=on and bool(device), connected=state == "connected", signal=signal, text=text)
+
+
+def bluetooth(running):
+    if not running:  # bluetoothctl would start the service just by asking
+        return dict(present=False, on=False, text="The Bluetooth service isn't running")
+    shown = run("bluetoothctl", "show", timeout=4)[1]
+    present, on = "Controller" in shown, "Powered: yes" in shown
+    names = [line.split(" ", 2)[2] for line in run("bluetoothctl", "devices", "Connected", timeout=4)[1].splitlines()
+             if line.startswith("Device ") and line.count(" ") >= 2] if on else []
+    text = "The Bluetooth hardware isn't answering" if not present else "Off" if not on else \
+        "Connected to " + ", ".join(names) if names else "On, nothing connected"
+    return dict(present=present, on=on, text=text)
+
+
+def status():
+    w, u = wifi(), units()
+    return dict(wifi=w, bluetooth=bluetooth(u.get("bluetooth.service", {}).get("ActiveState") == "active"), mobile=as_json("omamobile-mobile-network", "status"),
+                limit=as_json("phone-cellguard", "json"),
+                services=[service(row, u.get(row[2], {}), w["present"]) for row in SERVICES])
+
+
+def main(argv):
+    verb, value = (argv + ["", ""])[:2]
+    switch = value in ("on", "off")
+    if verb in ("", "status"):
+        print(json.dumps(status()))
+        return 0
+    if verb == "wifi" and switch:
+        return run("nmcli", "radio", "wifi", value)[0]
+    if verb == "bluetooth" and switch:
+        return run("bluetoothctl", "power", value)[0]
+    if verb == "data" and switch:
+        return run("omamobile-mobile-network", "data", value, timeout=40)[0]
+    if verb in ("limit", "cap") and value.isascii() and value.isdigit():
+        return run("pkexec", SET, verb, value, timeout=20)[0]
+    if verb == "repair" and value in [s[0] for s in SERVICES if s[3] == "repair"]:
+        return run("pkexec", SET, verb, value, timeout=75)[0]
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

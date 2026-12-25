@@ -1,10 +1,14 @@
 #!/bin/bash
 # Timed sleeps through the normal suspend path; after each, checks Wi-Fi, the audio chip and Bluetooth. Run as root.
 #   phone-sleeptest [cycles] [seconds asleep]     results: /var/log/phone-sleeptest.log
+#   KLOG=1 phone-sleeptest ...   keep the kernel log going while asleep: a crash during wake-up leaves its last lines in
+#   /var/lib/systemd/pstore. It also makes the kernel switch consoles around each sleep, which normal use does not do.
 n=${1:-3}; s=${2:-20}; log=/var/log/phone-sleeptest.log; st=/sys/power/suspend_stats; pass=0
-[[ $EUID == 0 && $n =~ ^[0-9]+$ && $s =~ ^[0-9]+$ ]] || { sed -n 2,3p "$0"; exit 2; }
-# keep the kernel log going while asleep, so a crash during wake-up leaves its last lines in /var/lib/systemd/pstore
-echo N > /sys/module/printk/parameters/console_suspend; echo 1 > /sys/power/pm_print_times
+[[ $EUID == 0 && $n =~ ^[0-9]+$ && $s =~ ^[0-9]+$ ]] || { sed -n 2,5p "$0"; exit 2; }
+[[ ${KLOG:-} == 1 ]] && echo N > /sys/module/printk/parameters/console_suspend; echo 1 > /sys/power/pm_print_times
+# With that console switch (KLOG=1, or a kernel before set 30) a sleep between login and the desktop's start hangs, and
+# so does a restart: nobody answers the switch (2026-12-24). So wait for the desktop.
+for _ in {1..60}; do pgrep -x Hyprland >/dev/null && break; sleep 1; done; sleep 5
 starts() { journalctl -k -b --no-pager -o cat | grep -c 'failed to power up hif during resume'; }
 echo "$(date -Is) kernel $(uname -r), $n sleeps of $s s" > $log
 for ((i=1;i<=n;i++)); do

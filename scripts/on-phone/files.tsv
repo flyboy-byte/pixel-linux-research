@@ -1,15 +1,5 @@
 # What `phone setup` puts on the phone, as root. source (under scripts/on-phone)	destination	mode
-boot/omamobile-aoc-start	/usr/local/bin/omamobile-aoc-start	755
-boot/omamobile-wifi-start	/usr/local/bin/omamobile-wifi-start	755
-boot/omamobile-wlan-mac	/usr/local/bin/omamobile-wlan-mac	755
-boot/omamobile-aoc.service	/etc/systemd/system/omamobile-aoc.service	644
-boot/omamobile-wifi.service	/etc/systemd/system/omamobile-wifi.service	644
-boot/lynx-audio-bringup.conf	/etc/modprobe.d/lynx-audio-bringup.conf	644
-boot/omamobile-max77759.conf	/etc/modprobe.d/omamobile-max77759.conf	644
 boot/rfcomm.conf	/etc/modules-load.d/rfcomm.conf	644
-boot/80-omamobile-wlan-mac.rules	/etc/udev/rules.d/80-omamobile-wlan-mac.rules	644
-boot/80-omamobile-bt-addr.rules	/etc/udev/rules.d/80-omamobile-bt-addr.rules	644
-lynx-wifi-board.py	/usr/local/lib/lynx-wifi/board.py	644
 phone-mic	/usr/local/bin/phone-mic	755
 phone-wifi	/usr/local/bin/phone-wifi	755
 phone-buzz-builtin	/usr/local/bin/phone-buzz-builtin	755
@@ -31,3 +21,16 @@ phone-esim	/usr/local/bin/phone-esim	755
 phone-sim	/usr/local/bin/phone-sim	755
 phone-wifiqual	/usr/local/bin/phone-wifiqual	755
 boot/60-phone-watchdog.conf	/etc/systemd/system.conf.d/60-phone-watchdog.conf	644
+cellguard/phone-cellguard	/usr/local/bin/phone-cellguard	755
+cellguard/phone-cellguard.service	/etc/systemd/system/phone-cellguard.service	644
+cellguard/50-cellguard.conf	/etc/systemd/system/omamobile-sit-data.service.d/50-cellguard.conf	644
+connections/phone-connections	/usr/local/bin/phone-connections	755
+connections/phone-connections-set	/usr/local/lib/phone-connections-set	755
+connections/phone-connections-register	/usr/local/bin/phone-connections-register	755
+connections/org.flyboybyte.phone-connections.policy	/usr/share/polkit-1/actions/org.flyboybyte.phone-connections.policy	644
+connections/50-restart-on-failure.conf	/etc/systemd/system/bluetooth.service.d/50-restart-on-failure.conf	644
+connections/50-restart-on-failure.conf	/etc/systemd/system/wpa_supplicant.service.d/50-restart-on-failure.conf	644
+connections/plugin/manifest.json	/usr/local/share/phone-connections/plugin/manifest.json	644
+connections/plugin/Connections.qml	/usr/local/share/phone-connections/plugin/Connections.qml	644
+connections/plugin/ConnectionsModel.js	/usr/local/share/phone-connections/plugin/ConnectionsModel.js	644
+connections/plugin/Readable.js	/usr/local/share/phone-connections/plugin/Readable.js	644

@@ -18,4 +18,4 @@ KNOWN_FAILED="omamobile-boot-success.service"  # fails on this bootloader until 
 # Build: the kernel tree and the device-tree overlays the images carry
 BUILD_ROOT=$repo/upstream/wt-omamobile-tonight
 BUILD_KERNEL_BASE=$repo/upstream/kernel-tonight
-BUILD_OVERLAYS="torch display aoc wifi wifi-pool"
+BUILD_OVERLAYS="torch display aoc wifi wifi-pool gnss-pmic gnss-test modem-link-test modem-cpif-test modem-cpif-pktproc mif fingerprint"

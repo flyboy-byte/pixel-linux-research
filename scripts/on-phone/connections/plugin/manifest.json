@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "phone.connections",
+  "name": "Connections",
+  "version": "0.1.0",
+  "author": "flyboy-byte",
+  "license": "MIT",
+  "description": "Wi-Fi, mobile and Bluetooth on one page, the mobile data limit, and the services behind them with a way to start one again. Reads and changes them through phone-connections.",
+  "kinds": ["panel"],
+  "keepLoaded": true,
+  "entryPoints": { "panel": "Connections.qml" }
+}

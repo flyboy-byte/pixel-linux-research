@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""Adds the Connections page to the shell and to the Setup menu of the user who runs this. Safe to run again; the page
+shows after the next login or `omarchy-restart-shell`."""
+import json
+import os
+
+home = os.path.expanduser("~/.config/omarchy")
+os.makedirs(home + "/plugins", exist_ok=True)
+link, page = home + "/plugins/phone.connections", "/usr/local/share/phone-connections/plugin"
+if not os.path.islink(link):
+    os.symlink(page, link)
+
+
+def replace(path, text):
+    with open(path + ".new", "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
+
+
+shell = home + "/shell.json"
+config = json.load(open(shell))
+if not any(p.get("id") == "phone.connections" for p in config.setdefault("plugins", [])):
+    config["plugins"].append({"id": "phone.connections"})
+    replace(shell, json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+
+menu = home + "/extensions/omarchy-menu.jsonc"  # it has comments, so it is edited as text
+text = open(menu).read() if os.path.exists(menu) else "{\n}\n"
+if '"setup.connections"' not in text:
+    entry = json.dumps({"icon": "\U000f05a9", "label": "Connections",
+                        "description": "Wi-Fi, mobile, Bluetooth, the data limit and what is running",
+                        "action": "omarchy-shell shell summon phone.connections '{}'"}, ensure_ascii=False)
+    os.makedirs(os.path.dirname(menu), exist_ok=True)
+    replace(menu, text.replace("{", '{\n  "setup.connections": ' + entry + ",", 1))
+print("Connections page: registered")

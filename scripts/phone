@@ -244,6 +244,12 @@ PY
     for _ in $(seq 1 60); do
       if out=$(timeout 10 ssh "${O[@]}" -o BatchMode=yes -o ConnectTimeout=2 "$HOST" 'uname -r' 2>/dev/null </dev/null); then
         echo "Linux is up: $out"; printf '%s\t%s\t%s\n' "$(date -Is)" "$set_" "$out" >> "$repo/private/flash-history.tsv"
+        # A phone that was hung before the flash could not be given its driver files; without them the screen stays black
+        if ! r "test -d /usr/lib/modules/$out/kernel" </dev/null; then
+          ensure_modules "$out" || exit 1
+          echo "restarting once so they load"; r 'nohup sh -c "sleep 1; systemctl reboot" >/dev/null 2>&1 &' </dev/null; sleep 20
+          for _ in $(seq 1 60); do r true </dev/null 2>/dev/null && break; sleep 2; done
+        fi
         after_flash
         [[ -n ${PHONE_NO_TEST:-} ]] || { echo "waiting for the boot to settle, then phone test"; sleep 25; "$0" test || true; }
         exit 0
@@ -302,11 +308,18 @@ PY
     case "${2:-help}" in
       delete) ssh -t "${O[@]}" "$HOST" "phone-esim delete${3:+ \"${3}\"}" ;;   # asks on the terminal
       status|enable|disable|off) r "phone-esim ${2}${3:+ \"${3}\"}" </dev/null ;;
-      add) [[ -n ${3:-} ]] || { echo "usage: phone esim add 'LPA:1\$...'"; exit 2; }
+      add) # with no string it asks, so a one-time code stays out of the shell history
+           code=${3:-}
+           if [[ -z $code && -t 0 ]]; then
+             read -rp "SM-DP+ address (or the whole LPA:1\$... text): " code
+             [[ $code == LPA:* ]] || { read -rp "Activation code: " c2; code="LPA:1\$${code#https://}\$$c2"; }
+           fi
+           code=${code//[[:space:]]/}
+           [[ $code =~ ^LPA:1\$[A-Za-z0-9.-]+\.[A-Za-z]+\$[^$]+ ]] || { echo "that doesn't look like an activation string (LPA:1\$address\$code). Nothing was sent."; exit 2; }
            # the activation string goes over ssh's stdin, never into a command line, a log or this script's output
            # the second ssh has a terminal: without one omamobile-esim answers "no" and the code may be used up
            [[ -t 0 ]] || { echo "run this in a terminal: it asks before loading. Nothing was sent."; exit 1; }
-           printf '%s\n' "$3" | r 'umask 077; cat > /run/phone-esim.code' && ssh -t "${O[@]}" "$HOST" 'phone-esim add; rm -f /run/phone-esim.code' ;;
+           printf '%s\n' "$code" | r 'umask 077; cat > /run/phone-esim.code' && ssh -t "${O[@]}" "$HOST" 'phone-esim add; rm -f /run/phone-esim.code' ;;
       *) echo "usage: phone esim status | add 'LPA:1\$...' | enable|disable|delete LAST4 | off"; exit 2 ;;
     esac ;;
   android)
