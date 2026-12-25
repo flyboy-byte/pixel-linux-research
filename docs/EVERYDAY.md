@@ -41,14 +41,15 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
 ## Tokalot on the 7a
-[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. A full Linux build is being made in a separate Codex session. State on 2026-12-25: **works in our tests** (package 0.34.0-2): typing, correction, swipe, the home pill, the lock screen, and dictation that lands in the app by itself. **The keyboard's look isn't good enough yet** (Logan); Codex has the target picture. Also open: a real voice and finger, and falling back to the normal keyboard if Tokalot's stops. The normal keyboard stays the default until that's in.
+[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. **Since 2026-12-25 its keyboard is the default on our 7a** (package 0.34.0-3; Logan: "looks good").
 
-1. Install the finished ARM64 build on the 7a and see what works: window, microphone, typing into an app.
-2. Start and stop it from the keyboard's Mic key. The command for that exists on an unmerged Tokalot branch from 2026-12-16.
-3. Make its window fit the phone. A first layout is on the same branch, never seen working on the phone.
-4. Use it for a day beside today's dictation (Voxtype with Groq), then keep the better one on the Mic key.
+Works, tested by script on the phone, after a restart too: typing, correction, swipe, suggestions, symbols, paste, terminal keys, the lock screen, and the Mic, which puts the text straight into a normal app, the terminal and an XWayland app. Password fields refuse the Mic. If the keyboard dies, the normal one takes over. To change by hand: `omamobile-osk use squeekboard`, or `tokalot-mobile`.
 
-Today's dictation stays as it is until step 4. A new Tokalot keyboard isn't part of this.
+Open:
+1. A real voice. So far only recordings played through the speaker.
+2. Small polish: a long suggestion is cut off, spare space at the bottom, an emoji key, colours that follow a theme change at once.
+3. The pull request to Tokalot, being prepared in a separate Gemini session.
+4. Offering it in Omamobile's keyboard choice. Our change for that is in [phone-fixes](../packages/phone-fixes/README.md) and goes upstream once Tokalot has a release with the keyboard in it.
 
 ## Ideas, not started
 - What Logan says is annoying on the phone. This comes first.

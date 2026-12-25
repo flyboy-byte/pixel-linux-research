@@ -12,6 +12,7 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 | call-volume-keys | the volume keys change the call's sound | #1639 (issue) |
 | fingerprint-ringing | the fingerprint reader rests while the phone rings | #1638 |
 | accelerometer-stream | every accelerometer sample, for programs that need motion | #1636 |
+| tokalot-keyboard | Tokalot can be the chosen keyboard; if it dies, squeekboard takes over | after a Tokalot release has the keyboard |
 
 `phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
 

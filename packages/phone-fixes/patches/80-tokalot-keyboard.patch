@@ -1,0 +1,116 @@
+--- a/usr/bin/omamobile-osk
++++ b/usr/bin/omamobile-osk
+@@ -3,7 +3,7 @@
+ # The phone's on-screen keyboard: the one the owner chose.
+ #
+ #   omamobile-osk            run the chosen keyboard (the session's autostart)
+-#   omamobile-osk which      the chosen keyboard: squeekboard or tactus
++#   omamobile-osk which      the chosen keyboard: squeekboard, tactus or tokalot-mobile
+ #   omamobile-osk list       the keyboards installed, one a line
+ #   omamobile-osk use NAME   choose NAME and change to it now
+ #
+@@ -16,13 +16,15 @@
+ # seconds (OMAMOBILE_OSK_GRACE, 5) is followed by squeekboard, as on a lock
+ # that takes a password no keyboard would mean no way in. A Tactus stopped
+ # by a signal (a change of keyboard, the session's end) is not.
++# Tokalot (tokalot-mobile) is followed by squeekboard whenever it ends without
++# being asked to, however long it ran. Being asked to is SIGTERM.
+ set -u
+ 
+ file=${XDG_CONFIG_HOME:-$HOME/.config}/omamobile/keyboard
+ 
+ installed() {
+   case $1 in
+-    squeekboard | tactus) command -v "$1" >/dev/null ;;
++    squeekboard | tactus | tokalot-mobile) command -v "$1" >/dev/null ;;
+     *) return 1 ;;
+   esac
+ }
+@@ -30,14 +32,30 @@
+ chosen() {
+   local name
+   name=$(head -n1 "$file" 2>/dev/null | tr -d '[:space:]')
+-  if [[ $name == tactus ]] && installed tactus; then
+-    echo tactus
++  if [[ $name == tactus || $name == tokalot-mobile ]] && installed "$name"; then
++    echo "$name"
+   else
+     echo squeekboard
+   fi
+ }
+ 
+-running() { pgrep -u "$(id -u)" -x "$1" >/dev/null 2>&1; }
++# The process a keyboard runs as (the kernel keeps 15 characters of a name)
++process() { if [[ $1 == tokalot-mobile ]]; then echo tokalot-keyboar; else echo "$1"; fi; }
++running() { pgrep -u "$(id -u)" -x "$(process "$1")" >/dev/null 2>&1; }
++
++# Tokalot as a child, so that squeekboard can follow it
++run_tokalot() {
++  local rc=0 pid stopped=0
++  tokalot-mobile --keyboard &
++  pid=$!
++  trap 'stopped=1; kill -TERM "$pid" 2>/dev/null' TERM INT HUP
++  wait "$pid" || rc=$?
++  ((stopped)) && { wait "$pid" 2>/dev/null; exit 0; }
++  trap - TERM INT HUP
++  ((rc == 143)) && exit 0
++  echo "omamobile-osk: tokalot-mobile ended (status $rc): squeekboard instead" >&2
++  exec squeekboard
++}
+ 
+ # Tactus as a child, so a failed start can be followed by squeekboard. A
+ # signal to this script is passed on to it.
+@@ -70,6 +88,8 @@
+   "")
+     if [[ $(chosen) == tactus ]]; then
+       run_tactus
++    elif [[ $(chosen) == tokalot-mobile ]]; then
++      run_tokalot
+     fi
+     exec squeekboard
+     ;;
+@@ -77,15 +97,15 @@
+     chosen
+     ;;
+   list)
+-    for k in squeekboard tactus; do
++    for k in squeekboard tactus tokalot-mobile; do
+       installed "$k" && echo "$k"
+     done
+     ;;
+   use)
+     name=${2:-}
+     case $name in
+-      squeekboard | tactus) ;;
+-      *) echo "omamobile-osk: use squeekboard or tactus" >&2; exit 2 ;;
++      squeekboard | tactus | tokalot-mobile) ;;
++      *) echo "omamobile-osk: use squeekboard, tactus or tokalot-mobile" >&2; exit 2 ;;
+     esac
+     installed "$name" || { echo "omamobile-osk: $name is not installed" >&2; exit 1; }
+     mkdir -p "${file%/*}" && printf '%s\n' "$name" >"$file.new" && mv -f "$file.new" "$file" || exit 1
+@@ -101,11 +121,11 @@
+     # autostart does (uwsm-app), through Hyprland when it is there: started
+     # from a terminal or over SSH, a keyboard did not come up
+     # (omamobile-keyboard-theme, 2026-10-31).
+-    for k in squeekboard tactus; do
+-      running "$k" && pkill -u "$(id -u)" -x "$k"
++    for k in squeekboard tactus tokalot-mobile; do
++      running "$k" && pkill -u "$(id -u)" -x "$(process "$k")"
+     done
+     for _ in $(seq 30); do
+-      running squeekboard || running tactus || break
++      running squeekboard || running tactus || running tokalot-mobile || break
+       sleep 0.1
+     done
+     cmd=omamobile-osk
+--- a/usr/share/omamobile/shell/hypr/phone.lua
++++ b/usr/share/omamobile/shell/hypr/phone.lua
+@@ -111,7 +111,7 @@
+ -- PLAN P5 h: the power key's bind stopped firing until a reload). Tactus, the
+ -- keyboard an owner may pick instead (omamobile-osk), is a virtual keyboard
+ -- too, named after its binary as squeekboard's is.
+-local osk_devices = { "hl-virtual-keyboard-squeekboard", "hl-virtual-keyboard-tactus" }
++local osk_devices = { "hl-virtual-keyboard-squeekboard", "hl-virtual-keyboard-tactus", "hl-virtual-keyboard-tokalot-keyboard" }
+ local hw_keys = { inclusive = false, list = osk_devices }
+ hl.unbind("XF86PowerOff")
+ o.bind("XF86PowerOff", "Power key", "omamobile-keys power-down", { locked = true, device = hw_keys })
