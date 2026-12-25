@@ -19600,20 +19600,104 @@ diff --git a/src/api-impl/android/content/pm/PackageInstaller.java b/src/api-imp
 diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
 --- a/src/api-impl/android/content/pm/PackageManager.java
 +++ b/src/api-impl/android/content/pm/PackageManager.java
-@@ -1878,6 +1878,12 @@ public class PackageManager {
+@@ -1866,32 +1866,82 @@ public class PackageManager {
+ 	 * @see #PERMISSION_DENIED
+ 	 */
+ 	public int checkPermission(String permName, String pkgName) {
+-		if (permName != null && permName.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"))
++		if (permName == null)
++			return PERMISSION_DENIED;
++		// a permission androidx makes up for the app itself
++		if (permName.endsWith(".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"))
+ 			return PERMISSION_GRANTED;
+ 
++		PackageParser.Package pkg = ATLLoadedApp.getPrimaryApplication().pkg;
++		if (!pkg.packageName.equals(pkgName))
++			pkg = ATLLoadedAppManager.getPackageFromPackageName(pkgName);
++		// as on Android, nothing is granted that the manifest doesn't ask for
++		if (pkg == null || !pkg.requestedPermissions.contains(permName))
++			return PERMISSION_DENIED;
++		for (PackageParser.Permission own : pkg.permissions) {
++			if (permName.equals(own.info.name))
++				return PERMISSION_GRANTED;
++		}
++
+ 		switch (permName) {
+-			// TODO: we shouldn't just automatically grant these once we have bubblewrap set up
+-			// for now, the app can access anything it wants, so no point telling it otherwise
+-			case "android.permission.WRITE_EXTERNAL_STORAGE":
+-			case "android.permission.READ_EXTERNAL_STORAGE":
++			// Android gives these to every app that asks, without a question to the user
++			case "android.permission.ACCESS_NETWORK_STATE":
++			case "android.permission.ACCESS_NOTIFICATION_POLICY":
++			case "android.permission.ACCESS_WIFI_STATE":
++			case "android.permission.BLUETOOTH":
++			case "android.permission.BROADCAST_STICKY":
++			case "android.permission.CHANGE_NETWORK_STATE":
++			case "android.permission.CHANGE_WIFI_MULTICAST_STATE":
++			case "android.permission.CHANGE_WIFI_STATE":
++			case "android.permission.DISABLE_KEYGUARD":
++			case "android.permission.EXPAND_STATUS_BAR":
++			case "android.permission.FOREGROUND_SERVICE":
++			case "android.permission.GET_PACKAGE_SIZE":
++			case "android.permission.HIGH_SAMPLING_RATE_SENSORS":
++			case "android.permission.INTERNET":
++			case "android.permission.KILL_BACKGROUND_PROCESSES":
++			case "android.permission.MODIFY_AUDIO_SETTINGS":
++			case "android.permission.NFC":
++			case "android.permission.QUERY_ALL_PACKAGES":
++			case "android.permission.READ_SYNC_SETTINGS":
++			case "android.permission.READ_SYNC_STATS":
++			case "android.permission.RECEIVE_BOOT_COMPLETED":
++			case "android.permission.REORDER_TASKS":
++			case "android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND":
++			case "android.permission.REQUEST_DELETE_PACKAGES":
++			case "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS":
++			case "android.permission.SCHEDULE_EXACT_ALARM":
++			case "android.permission.SET_WALLPAPER":
++			case "android.permission.SET_WALLPAPER_HINTS":
++			case "android.permission.TRANSMIT_IR":
++			case "android.permission.USE_BIOMETRIC":
++			case "android.permission.USE_EXACT_ALARM":
++			case "android.permission.USE_FINGERPRINT":
++			case "android.permission.USE_FULL_SCREEN_INTENT":
++			case "android.permission.VIBRATE":
++			case "android.permission.WAKE_LOCK":
++			case "android.permission.WRITE_SYNC_SETTINGS":
++			case "com.android.alarm.permission.SET_ALARM":
++			case "com.android.launcher.permission.INSTALL_SHORTCUT":
+ 			case "com.google.android.c2dm.permission.SEND":
  				return PERMISSION_GRANTED;
- 			case "android.permission.ACCESS_NETWORK_STATE":
+-			case "android.permission.ACCESS_NETWORK_STATE":
++			// the user decides about these where notifications are shown
++			case "android.permission.POST_NOTIFICATIONS":
++				return PERMISSION_GRANTED;
++			// what the app sees as shared storage is a folder of its own
++			case "android.permission.WRITE_EXTERNAL_STORAGE":
++			case "android.permission.READ_EXTERNAL_STORAGE":
  				return PERMISSION_GRANTED;
-+			case "android.permission.INTERNET": { // Android grants it to every app that asks for it in its manifest
-+				PackageParser.Package pkg = ATLLoadedApp.getPrimaryApplication().pkg;
-+				if (!pkg.packageName.equals(pkgName))
-+					pkg = ATLLoadedAppManager.getPackageFromPackageName(pkgName);
-+				return pkg != null && pkg.requestedPermissions.contains(permName) ? PERMISSION_GRANTED : PERMISSION_DENIED;
-+			}
  			// only tell the app that it can access location if it *actually* can
  			// (until we find apps that refuse to launch without being lied to anyway)
  			case "android.permission.ACCESS_FINE_LOCATION":
-@@ -2075,6 +2081,8 @@ public class PackageManager {
+ 			case "android.permission.ACCESS_COARSE_LOCATION":
+-				if (System.getenv("ATL_UGLY_ENABLE_LOCATION") != null)
+-					return PERMISSION_GRANTED;
+-				else
+-					return PERMISSION_DENIED;
++				return System.getenv("ATL_UGLY_ENABLE_LOCATION") != null ? PERMISSION_GRANTED : PERMISSION_DENIED;
+ 			case "android.permission.RECORD_AUDIO":
+-				if (System.getenv("ATL_UGLY_ENABLE_MICROPHONE") != null)
+-					return PERMISSION_GRANTED;
+-				else
+-					return PERMISSION_DENIED;
++				return System.getenv("ATL_UGLY_ENABLE_MICROPHONE") != null ? PERMISSION_GRANTED : PERMISSION_DENIED;
+ 			default:
++				if (permName.startsWith("android.permission.FOREGROUND_SERVICE_"))
++					return PERMISSION_GRANTED;
+ 				System.out.println("PackageManager.checkPermission: >" + permName + "< not handled\n");
+ 				return PERMISSION_DENIED;
+ 		}
+@@ -2075,6 +2125,8 @@ public class PackageManager {
  	 * id, or null if there are no known packages with the given id.
  	 */
  	public String[] getPackagesForUid(int uid) {
@@ -19622,7 +19706,7 @@ diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/
  		return null;
  	}
  
-@@ -2186,7 +2194,10 @@ public class PackageManager {
+@@ -2186,7 +2238,10 @@ public class PackageManager {
  	 */
  	public boolean hasSystemFeature(String name) {
  		switch (name) {

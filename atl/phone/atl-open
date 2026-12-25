@@ -26,7 +26,7 @@ R=$XDG_RUNTIME_DIR; net=(--unshare-net); dns=(); [ "${3:-}" = net ] && { net=();
 # instead: microphone, everybody's volume and what other programs play
 sock=$R/pulse/atl-sound; [ "${ATL_MIC:-0}" = 1 ] && sock=$R/pulse/native || systemctl --user start atl-sound.service 2>/dev/null || true
 for _ in $(seq 20); do [ -S "$sock" ] && break; [ -d "$R/pulse" ] || break; sleep 0.05; done
-snd=(); if [ -S "$sock" ]; then snd=(--ro-bind "$sock" /run/atl/pulse --setenv PULSE_SERVER unix:/run/atl/pulse); else echo "no sound: $sock isn't there" >&2; fi
+snd=(); if [ -S "$sock" ]; then snd=(--ro-bind "$sock" /run/atl/pulse --setenv PULSE_SERVER unix:/run/atl/pulse); [ "${ATL_MIC:-0}" != 1 ] || snd+=(--setenv ATL_UGLY_ENABLE_MICROPHONE 1); else echo "no sound: $sock isn't there" >&2; fi
 # Keys and tokens an app keeps in Android's key store. There is no keyring in the sandbox, so libsecret gets a file of its own,
 # locked with a random word kept beside it: as safe as this user's own files, not safer.
 [ -s "$data/data/keyring.word" ] || (umask 077; head -c 24 /dev/urandom | base64 > "$data/data/keyring.word")

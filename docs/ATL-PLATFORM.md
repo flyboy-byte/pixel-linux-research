@@ -75,6 +75,11 @@ Each bridge opens one narrow way out of the sandbox, and only that:
   reading the battery. Tried from inside on the phone, 2026-12-25: power off, systemd, the network manager and Bluetooth are
   refused, and it can't even see that they exist. `ATL_SENSORS=0` closes it. **Open:** reading the battery also shows
   its serial number, which Android hides from apps.
+- **Changed 2026-12-25: `/sys` and the boot parameters.** Apps could read the Wi-Fi's hardware address, the storage's serial
+  numbers and the kernel's boot parameters there. Now they see only the graphics chip and the processor. Same graphics driver on
+  the laptop before and after; to be tried on the phone. **Open:** an app with internet can still ask the kernel for the hardware address.
+- **Permissions** (`checkSelfPermission`): since 2026-12-25 by Android's rule. Harmless ones are granted when the manifest asks,
+  nothing is granted that it doesn't ask for; camera, contacts, calendar, location and the microphone stay refused (`probes/permissions`).
 - On the session bus it reaches the file windows, notifications and the vibration service.
 - **Found and closed 2026-12-25, not yet on the phone: the sound socket also let an app record the microphone**, change the
   phone's volume and hear what other programs play, without asking. Confirmed on the phone from inside the sandbox; it had been so
