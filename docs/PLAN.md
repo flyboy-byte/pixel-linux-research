@@ -6,6 +6,18 @@ Status: 2026-12-25. Rewritten that day; the detail behind every P number is in [
 
 **Safety gate, before and after every update, kernel or upstream test:** `phone test` must be no worse. USB never breaks (`scripts/build-set` refuses a kernel without it). Anything worse: put the old package or kernel back first, then look. Slot B and `userdata` only.
 
+## Scoreboard (2026-12-25)
+Logan asked for goals with numbers that move both this phone and upstream, and for less spending per result. The goals and targets are **PROPOSED (Claude)**.
+
+| # | Goal | Counted as | Now | Target |
+|---|---|---|---|---|
+| G1 | Our call fixes reach upstream | fixes in `phone-fixes` with no PR or issue upstream | 3 (earpiece allowed, volume keys in a call, fingerprint held while ringing) | 0 |
+| G2 | Wi-Fi on a 7a with nothing built by hand | the maintainer's four steps (Track A) | 1 of 4 done; 2 and 3 wait on upstream | step 4 ready as a PR draft before 2 and 3 land |
+| G3 | The main switches just work | Wi-Fi, Bluetooth, mobile data, sound, microphone: off and on, 20 times each on the phone, by script | not counted yet | 20 of 20 for each |
+| G4 | Android apps good enough to show | lines of ATL-READY that pass | 3 of 8 | 5 of 8: the comparison with Waydroid (line 5) and the licence check (line 7) |
+
+To spend less: one goal at a time, in this order; ATL gets only what G4 needs; one test hour per finished build, not per fix; a report when a goal's number moves.
+
 ## Where the 7a stands
 
 | Works | Works, but by hand or with a gap | Open |
