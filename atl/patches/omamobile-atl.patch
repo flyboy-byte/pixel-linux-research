@@ -6898,7 +6898,7 @@ new file mode 100644
 diff --git a/src/api-impl-jni/media/android_media_MediaPlayer.c b/src/api-impl-jni/media/android_media_MediaPlayer.c
 --- a/src/api-impl-jni/media/android_media_MediaPlayer.c
 +++ b/src/api-impl-jni/media/android_media_MediaPlayer.c
-@@ -1,72 +1,434 @@
+@@ -1,72 +1,436 @@
 -#include <gtk/gtk.h>
 +/* The sound of a file, a part of a file or an address: FFmpeg decodes it, ALSA plays it. One Java thread per player sits in
 + * native_run() and does all the work; the other calls only leave wishes for it. Pictures of a video aren't shown. */
@@ -7263,7 +7263,9 @@ diff --git a/src/api-impl-jni/media/android_media_MediaPlayer.c b/src/api-impl-j
 +					g_usleep(10000); // nothing in it
 +				continue;
 +			}
-+			while (waiting(p) > 0) {
++			// some cards report the delay of their own filters for ever, so it isn't waited for longer than it says now
++			gint64 heard_all = g_get_monotonic_time() + waiting(p) * 1000;
++			while (waiting(p) > 0 && g_get_monotonic_time() < heard_all) {
 +				g_mutex_lock(&p->mutex);
 +				gboolean go = p->playing && !p->closed && p->seek < 0;
 +				g_mutex_unlock(&p->mutex);

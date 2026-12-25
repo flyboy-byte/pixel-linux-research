@@ -48,6 +48,8 @@ public class MainActivity extends Activity {
 		Intent open = new Intent(this, Opened.class).putExtra("number", 7);
 		Intent press = new Intent(this, Pressed.class).putExtra("word", "yes");
 		manager.notify(1, make("normal", "tap me").setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE)).build());
+		if (new java.io.File(getFilesDir(), "only-one").exists()) // for a tap by hand or finger.py
+			return;
 		manager.notify(2, make("loud", "press me").addAction(new Notification.Action.Builder(0, "Yes", PendingIntent.getBroadcast(this, 0, press, PendingIntent.FLAG_IMMUTABLE)).build()).build());
 		manager.notify("a", 3, make("quiet", "same id, tag a").build());
 		manager.notify("b", 3, make("quiet", "same id, tag b").build());

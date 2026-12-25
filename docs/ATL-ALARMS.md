@@ -37,7 +37,7 @@ that is part 3. Jobs still end with the process.
    login the timers are set again for all apps. No process waits and nothing polls. The app can choose when, never what: only the
    times are read from its list, and the command is built from the folder's name and a note the app can't reach. At most one start a
    minute per app; an app that is open rings by itself. `touch ~/.local/share/atl-apps/NAME/no-alarms` switches it off for one app.
-   Tested with stand-ins (`phone/test/alarm.sh`), with real timers on the phone next.
+   Tested with stand-ins (`phone/test/alarm.sh`), and with real timers on the 7a (2026-12-25): the window was closed at 03:58:39, the timer opened the app without a window 6 s later, all its alarms rang, and it ended by itself.
 4. **Start without a window.** `android-translation-layer --background app.apk`: the app's code starts, alarms that are due reach their
    receivers, and it ends when no service runs and no alarm comes within a minute (10 seconds at least). If the app opens a screen, as
    an alarm clock does, the window appears and it goes on like any other app.

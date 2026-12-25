@@ -23,7 +23,7 @@ phone to test on and something new to offer.
 | location | 23 | present, off by default upstream until apps are sandboxed (ours are) |
 | network state, file picker, share | 22 | file picker works on the phone; the others not reviewed here |
 | vibration | 21 | layer 2 below |
-| alarms, wake locks | 18 | wake locks: layer 2 below. Alarms with the app closed: not tested |
+| alarms, wake locks | 18 | layer 2 below |
 | background jobs, web view | 16 | jobs only while the app runs |
 | motion sensors | 13 | layer 2 below |
 | battery | 6 | **works on the 7a**: level, temperature, voltage, charger |
@@ -45,17 +45,17 @@ answers.
 
 | Slice | Android side | Linux side | State |
 |---|---|---|---|
-| motion, light, proximity | `SensorManager` | `net.hadess.SensorProxy`; a new accelerometer stream in `omamobile-sensors` | **works on the 7a** (`7248ddb`, 2026-12-25): gravity 9.83, 95 samples a second, gyroscope, light, proximity |
+| motion, light, proximity | `SensorManager` | `net.hadess.SensorProxy`; a new accelerometer stream in `omamobile-sensors` | **works on the 7a** (`7248ddb`, 2026-12-25): gravity 9.83, 95 samples a second, gyroscope, light, proximity. Since `3dc535e` also gravity, linear acceleration and the game rotation vector, worked out from the first two |
 | battery | `BatteryManager`, battery broadcast | UPower | **works on the 7a**: level, temperature, voltage, charger |
 | screen stays on | window flag, wake locks | the desktop's idle inhibitor | **works on the 7a**: on and off with the flag, wake locks and the view. A lock that only keeps the processor awake does nothing yet |
 | vibration | `Vibrator` | feedbackd over D-Bus instead of `/dev/input` | written, passes on the laptop with stand-ins; the real motor not tried |
 | gravity, linear acceleration, rotation without north | `SensorManager` | computed from the streams above (`MotionFusion`) | written; 12 known motions come out right; with gravity on the laptop, not yet on the 7a |
 | compass, steps | `Sensor.TYPE_ROTATION_VECTOR` and others | the phone's magnetometer isn't passed on yet | later |
 | copy and paste | `ClipboardManager` | the desktop's clipboard | written, passes on the laptop both ways. Before, apps could copy but never paste |
-| sound of files, ringtones, volume | `MediaPlayer`, `Ringtone`, `AudioManager` | FFmpeg and ALSA; the desktop's own alarm and message sounds | written, passes on the laptop, checked in the recording: start, pause, seek, loop, end, errors. Before, `MediaPlayer` was a stub and silent. The volume an app sets now only changes that app; before, it was the whole phone's. No picture for videos yet |
-| notifications | `NotificationManager`, channels, foreground services | the notification portal | written, passes on the laptop with a stand-in: tags, long text, progress, priority, time limits, taps, buttons. An alarm's or call's own screen opens if the app has none |
+| sound of files, ringtones, volume | `MediaPlayer`, `Ringtone`, `AudioManager` | FFmpeg and ALSA; the desktop's own alarm and message sounds | **works on the 7a** (`731747a`, 2026-12-25), muted there; what is heard was checked in a recording on the laptop: start, pause, seek, loop, end, errors. Before, `MediaPlayer` was a stub and silent. The volume an app sets now only changes that app; before, it was the whole phone's. No picture for videos yet |
+| notifications | `NotificationManager`, channels, foreground services | the notification portal | **works on the 7a** (`731747a`, 2026-12-25): shown by the phone's own desktop, and a tap opens the right screen in the app. Buttons only tried with a stand-in. **Open:** a tap after the app has ended does nothing; the phone keeps notifications in its list that the app took back. An alarm's or call's own screen opens if the app has none |
 | network changes, metered or not | `ConnectivityManager` callbacks, the changed broadcast | the desktop portal, else GLib's network monitor | first state right on the 7a; changes pass on the laptop (a route really taken away; Wi-Fi to mobile data with a stand-in) |
-| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | design in [ATL-ALARMS.md](ATL-ALARMS.md); parts 1, 2 and 4 of 6 work on the 7a: alarms outlive the app's process, and an app can start without a window to handle one; nothing does that by itself yet |
+| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | design in [ATL-ALARMS.md](ATL-ALARMS.md); parts 1, 2 and 4 of 6 work on the 7a: a closed app is opened by a systemd timer for its alarm, without a window, and ends by itself. Left: waking the phone, and jobs |
 | location | `LocationManager` | location portal, with its question to the user | later |
 
 **3. Google Play services, in steps.** microG already loads as an installed app; YouTube's start uses it.
@@ -77,14 +77,14 @@ Each bridge opens one narrow way out of the sandbox, and only that:
   its serial number, which Android hides from apps.
 - **Changed 2026-12-25: `/sys` and the boot parameters.** Apps could read the Wi-Fi's hardware address, the storage's serial
   numbers and the kernel's boot parameters there. Now they see only the graphics chip and the processor. Same graphics driver on
-  the laptop before and after; to be tried on the phone. **Open:** an app with internet can still ask the kernel for the hardware address.
+  the laptop before and after; on the phone 0 bytes of identifiers are left and apps still draw with the graphics chip. **Open:** an app with internet can still ask the kernel for the hardware address.
 - **Permissions** (`checkSelfPermission`): since 2026-12-25 by Android's rule. Harmless ones are granted when the manifest asks,
   nothing is granted that it doesn't ask for; camera, contacts, calendar, location and the microphone stay refused (`probes/permissions`).
 - On the session bus it reaches the file windows, notifications and the vibration service.
-- **Found and closed 2026-12-25, not yet on the phone: the sound socket also let an app record the microphone**, change the
+- **Found and closed 2026-12-25, on the phone too: the sound socket also let an app record the microphone**, change the
   phone's volume and hear what other programs play, without asking. Confirmed on the phone from inside the sandbox; it had been so
   since apps have sound. Now apps get a socket of their own (`atl/phone/atl-sound.conf`) on which they can only play. Six checks pass
-  on the laptop (`atl/phone/test/sound.sh`), with the user's own recorder as control. If that socket is missing, the app has no
+  on the laptop (`atl/phone/test/sound.sh`), with the user's own recorder as control; on the phone a recorder outside gets sound, one inside gets 0 bytes. If that socket is missing, the app has no
   sound; it never falls back to the open one. `ATL_MIC=1` gives one app the old socket. Still to do: a real question for the microphone.
 - Anything Android would ask about (location, contacts, camera, microphone) has to ask here too, through a portal.
 

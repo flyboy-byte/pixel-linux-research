@@ -305,7 +305,13 @@ class Apk:
 
 
 def entry(package):
-    return ENTRIES / f'atl-{package}.desktop'
+    """named like the app, so the desktop finds the name and icon for its windows and notifications"""
+    return ENTRIES / f'{package}.desktop'
+
+
+def ours(package):
+    e = entry(package)
+    return e.is_file() and f'X-ATL-Package={package}' in e.read_text().splitlines()
 
 
 def install(path, net):
@@ -314,6 +320,8 @@ def install(path, net):
         raise Problem(f'{apk.label} has no screen of its own to open')
     if apk.abis and ABI not in apk.abis:
         raise Problem(f'{apk.label} is made for {", ".join(sorted(apk.abis))}, this computer is {ABI}')
+    if entry(apk.package).exists() and not ours(apk.package):
+        raise Problem(f'something else is in the launcher as {apk.package} already')
     if running(apk.package):
         raise Problem(f'{apk.label} is open; close it first')
     home = APPS / apk.package
@@ -327,15 +335,18 @@ def install(path, net):
         svg = None
     icon = 'application-x-executable'
     if svg:
-        ICONS.mkdir(parents=True, exist_ok=True)
-        icon = f'atl-{apk.package}'
-        (ICONS / f'{icon}.svg').write_text(svg)
+        try:
+            ICONS.mkdir(parents=True, exist_ok=True)
+            (ICONS / f'{apk.package}.svg').write_text(svg)
+            icon = apk.package
+        except OSError as e:
+            print(f'atl-app: no icon: {e}', file=sys.stderr)
     net = net and 'android.permission.INTERNET' in apk.permissions
     ENTRIES.mkdir(parents=True, exist_ok=True)
     quoted = str(target).replace('\\', '\\\\\\\\').replace('"', '\\\\"').replace('$', '\\\\$').replace('`', '\\\\`').replace('%', '%%')
     label = apk.label.replace('\\', '\\\\')
     entry(apk.package).write_text(f'[Desktop Entry]\nType=Application\nName={label}\nComment=Android app\nExec=atl-open {apk.package} "{quoted}"{" net" if net else ""}\n'
-                                  f'Icon={icon}\nCategories=Utility;\nX-ATL-Package={apk.package}\nX-ATL-Version={apk.version}\n')
+                                  f'Icon={icon}\nCategories=Utility;\nX-ATL-Package={apk.package}\nX-ATL-Version={apk.version}\nStartupWMClass={apk.package}\n')
     refresh()
     say(f'{"Installed" if new else "Updated"} {apk.label} {apk.version}{"" if net else ", without internet"}')
 
@@ -351,7 +362,7 @@ def running(package):
 
 
 def known(package):
-    if not PACKAGE.fullmatch(package) or not entry(package).exists():
+    if not PACKAGE.fullmatch(package) or not ours(package):
         raise Problem(f'{package} is not installed; "atl-app list" shows what is')
 
 
@@ -368,13 +379,13 @@ def remove(package, keep):
     elif home.is_dir() and not home.is_symlink():
         shutil.rmtree(home)
     entry(package).unlink()
-    (ICONS / f'atl-{package}.svg').unlink(missing_ok=True)
+    (ICONS / f'{package}.svg').unlink(missing_ok=True)
     refresh()
     print(f'Removed {package}{", its data stays" if keep else " and its data"}')
 
 
 def installed():
-    for e in sorted(ENTRIES.glob('atl-*.desktop')):
+    for e in sorted(ENTRIES.glob('*.desktop')):
         v = dict(l.split('=', 1) for l in e.read_text().splitlines() if '=' in l)
         if 'X-ATL-Package' in v:
             print(f"{v['X-ATL-Package']}\t{v.get('X-ATL-Version', '?')}\t{v['Name']}")
@@ -407,7 +418,7 @@ def main(args):
 if __name__ == '__main__':
     try:
         main(sys.argv[1:])
-    except Problem as e:
+    except (Problem, OSError) as e:
         if tell:
             say(str(e))
         sys.exit(f'atl-app: {e}')
