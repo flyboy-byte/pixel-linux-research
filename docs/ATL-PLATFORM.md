@@ -18,8 +18,8 @@ phone to test on and something new to offer.
 
 | Part of Android | Apps | State in ATL |
 |---|---|---|
-| clipboard, sound volume | 24 | not reviewed here |
-| notifications | 23 | not reviewed here |
+| clipboard, sound volume | 24 | layer 2 below |
+| notifications | 23 | layer 2 below |
 | location | 23 | present, off by default upstream until apps are sandboxed (ours are) |
 | network state, file picker, share | 22 | file picker works on the phone; the others not reviewed here |
 | vibration | 21 | layer 2 below |
@@ -49,7 +49,11 @@ answers.
 | battery | `BatteryManager`, battery broadcast | UPower | **works on the 7a**: level, temperature, voltage, charger |
 | screen stays on | window flag, wake locks | the desktop's idle inhibitor | **works on the 7a**: on and off with the flag, wake locks and the view. A lock that only keeps the processor awake does nothing yet |
 | vibration | `Vibrator` | feedbackd over D-Bus instead of `/dev/input` | written, passes on the laptop with stand-ins; the real motor not tried |
-| compass, rotation, steps | `Sensor.TYPE_ROTATION_VECTOR` and others | computed from the streams above | later |
+| gravity, linear acceleration, rotation without north | `SensorManager` | computed from the streams above (`MotionFusion`) | written; 12 known motions come out right; with gravity on the laptop, not yet on the 7a |
+| compass, steps | `Sensor.TYPE_ROTATION_VECTOR` and others | the phone's magnetometer isn't passed on yet | later |
+| copy and paste | `ClipboardManager` | the desktop's clipboard | written, passes on the laptop both ways. Before, apps could copy but never paste |
+| sound of files, ringtones, volume | `MediaPlayer`, `Ringtone`, `AudioManager` | FFmpeg and ALSA; the desktop's own alarm and message sounds | written, passes on the laptop, checked in the recording: start, pause, seek, loop, end, errors. Before, `MediaPlayer` was a stub and silent. The volume an app sets now only changes that app; before, it was the whole phone's. No picture for videos yet |
+| notifications | `NotificationManager`, channels, foreground services | the notification portal | written, passes on the laptop with a stand-in: tags, long text, progress, priority, time limits, taps, buttons. An alarm's or call's own screen opens if the app has none |
 | network changes, metered or not | `ConnectivityManager` callbacks, the changed broadcast | the desktop portal, else GLib's network monitor | first state right on the 7a; changes pass on the laptop (a route really taken away; Wi-Fi to mobile data with a stand-in) |
 | alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | design in [ATL-ALARMS.md](ATL-ALARMS.md); parts 1, 2 and 4 of 6 work on the 7a: alarms outlive the app's process, and an app can start without a window to handle one; nothing does that by itself yet |
 | location | `LocationManager` | location portal, with its question to the user | later |
@@ -71,7 +75,12 @@ Each bridge opens one narrow way out of the sandbox, and only that:
   reading the battery. Tried from inside on the phone, 2026-12-25: power off, systemd, the network manager and Bluetooth are
   refused, and it can't even see that they exist. `ATL_SENSORS=0` closes it. **Open:** reading the battery also shows
   its serial number, which Android hides from apps.
-- On the session bus it reaches the file windows and the vibration service.
+- On the session bus it reaches the file windows, notifications and the vibration service.
+- **Found and closed 2026-12-25, not yet on the phone: the sound socket also let an app record the microphone**, change the
+  phone's volume and hear what other programs play, without asking. Confirmed on the phone from inside the sandbox; it had been so
+  since apps have sound. Now apps get a socket of their own (`atl/phone/atl-sound.conf`) on which they can only play. Six checks pass
+  on the laptop (`atl/phone/test/sound.sh`), with the user's own recorder as control. If that socket is missing, the app has no
+  sound; it never falls back to the open one. `ATL_MIC=1` gives one app the old socket. Still to do: a real question for the microphone.
 - Anything Android would ask about (location, contacts, camera, microphone) has to ask here too, through a portal.
 
 ## How to check a slice
@@ -81,6 +90,9 @@ Each bridge opens one narrow way out of the sandbox, and only that:
     atl/probes/sensors/run.sh OUT       # sensors and battery; the charger goes in halfway
     atl/probes/vibration/run.sh OUT     # what the vibration service was asked
     atl/probes/network/run.sh OUT switch  # Wi-Fi, mobile data, offline, Wi-Fi
+    atl/probes/clipboard/run.sh OUT     # copy and paste with another program
+    atl/probes/notifications/run.sh OUT # what the desktop was told, a tap and a button
+    atl/probes/media, check.py          # sounds with a known pitch, and what the sound card really got
     atl/probes/awake/watch.sh OUT       # when the desktop says the window keeps the screen on
 
 `baseline.sh` uses it too. That matters: with the false sensors gone, DragTree rightly switched to its mode for a phone
@@ -92,4 +104,4 @@ without a motion sensor, and the accelerometer demo quit, as it would on such a 
 2. ~~Network changes~~ written 2026-12-25; finish on the phone with the others.
 3. Rerun the one-hour switching test on the new build; fix what it finds.
 4. Alarms and jobs with the app closed: [the design](ATL-ALARMS.md) is written; parts 1, 2 and 4 of 6 work.
-5. The package, with the patch split up.
+5. The package, with the patch split up: [what stands alone](ATL-SPLIT.md).

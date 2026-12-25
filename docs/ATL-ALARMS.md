@@ -48,7 +48,8 @@ that is part 3. Jobs still end with the process.
 ## Risks
 
 - An app that starts itself over and over: part 3 limits it to once a minute and can be switched off per app.
-- Two processes of one app at once: a lock that `atl-open` holds. Opening the app by hand during a background start isn't handled yet.
+- Two processes of one app at once: a lock that `atl-open` holds. Opened by hand meanwhile, `atl-open` asks the running one to show itself
+  (a file `atl-show` in its folder) and starts a new one only if that one is gone.
 - Battery: every start costs a few seconds of processor time. Measure before switching it on by default.
 
 ## How each part is checked

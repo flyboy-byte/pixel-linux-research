@@ -77,6 +77,13 @@ public class MainActivity extends Activity {
 		check(!manager.registerListener(fast, accel, 10000), "the same listener twice is refused");
 		if (gyro != null)
 			check(manager.registerListener(turn, gyro, SensorManager.SENSOR_DELAY_GAME), "gyroscope listener");
+		final int[] types = {Sensor.TYPE_GRAVITY, Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GAME_ROTATION_VECTOR};
+		final Counter[] fused = {new Counter(), new Counter(), new Counter()};
+		check((manager.getDefaultSensor(types[2]) != null) == (gyro != null), "a rotation vector where there is a gyroscope");
+		for (int i = 0; i < 3; i++) {
+			if (manager.getDefaultSensor(types[i]) != null)
+				check(manager.registerListener(fused[i], manager.getDefaultSensor(types[i]), SensorManager.SENSOR_DELAY_GAME), types[i] + " listener");
+		}
 		if (light != null)
 			check(manager.registerListener(lux, light, SensorManager.SENSOR_DELAY_NORMAL), "light listener");
 		if (near != null)
@@ -97,6 +104,17 @@ public class MainActivity extends Activity {
 					check(lux.count > 0, "light: " + (lux.count > 0 ? lux.values[0] + " lx" : "nothing"));
 				if (near != null)
 					check(far.count > 0, "proximity: " + (far.count > 0 ? far.values[0] + " cm" : "nothing"));
+				say(String.format("gravity %.1f Hz: %s, linear %s, turn %s", fused[0].rate(), Arrays.toString(fused[0].values), Arrays.toString(fused[1].values), Arrays.toString(fused[2].values)));
+				check(Math.abs(size(fused[0].values) - 9.80665) < 0.01 && fused[0].rate() > 40 && fused[0].rate() < 65, "gravity alone, about 50 a second");
+				check(size(fused[1].values) < 0.6, "no linear acceleration at rest");
+				if (gyro != null) {
+					float[] R = new float[9];
+					SensorManager.getRotationMatrixFromVector(R, fused[2].values);
+					check(fused[2].values.length >= 4 && Math.abs(R[8] * 9.80665 - fused[0].values[2]) < 0.2, "the rotation vector agrees with gravity");
+				}
+				for (Counter c : fused)
+					manager.unregisterListener(c);
+				final int still = fused[0].count;
 				manager.unregisterListener(fast);
 				manager.unregisterListener(turn);
 				manager.unregisterListener(lux);
@@ -106,6 +124,7 @@ public class MainActivity extends Activity {
 					public void run() {
 						check(fast.count <= stopped + 1 && turn.count == turned, "unregistered listeners hear nothing more");
 						check(slow.count > before + 5, "the other listener goes on");
+						check(fused[0].count == still, "and nothing more is worked out");
 						manager.unregisterListener(slow);
 						say("DONE");
 					}

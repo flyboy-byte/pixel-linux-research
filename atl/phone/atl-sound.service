@@ -1,0 +1,8 @@
+[Unit]
+Description=Sound of Android apps: playing only
+After=pipewire.service wireplumber.service
+Requires=pipewire.service
+
+[Service]
+ExecStart=/usr/bin/pipewire -c /usr/local/share/atl/atl-sound.conf
+Restart=on-failure

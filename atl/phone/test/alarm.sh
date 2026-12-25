@@ -21,6 +21,9 @@ ok "and with the network as before" "$(sed -n 2p "$d/launch")" net
 printf '%s\n' "$((now + 5))000 $line" > "$t/list"; cp "$t/list" "$d/data/clock.apk_/atl-alarms"; atl-alarm set clock; o=$(did); r=$(stat -c %Y "$d/rang")
 ok "not again within a minute" "$o" "*--on-calendar=@$((r + 60)) *"
 APP_S=2 atl-open clock "$t/clock.apk" & sleep 0.7; did >/dev/null; atl-alarm ring clock; ok "an open app rings by itself" "$(did)" ""; wait; did >/dev/null
+show=$d/data/clock.apk_/atl-show
+APP_S=3 atl-open clock "$t/clock.apk" & sleep 0.7; did >/dev/null; { sleep 0.5; [ -e "$show" ] && unlink "$show"; } & atl-open clock "$t/clock.apk"; ok "opened twice: the open one shows itself" "$? $(did)" "0 "; wait; did >/dev/null
+APP_S=2 atl-open clock "$t/clock.apk" & sleep 0.7; did >/dev/null; atl-open clock "$t/clock.apk"; o=$(did); ok "opened while the old one is ending: a new start" "$o" "*app *clock.apk*"; ok "and nothing left behind" "$(ls "$show" 2>&1)" "*No such file*"; wait; did >/dev/null
 printf '%s\n' "\$(touch $t/owned)000000000000 $line" "@tomorrow;touch$t/owned $line" "-1 $line" "99 $line" > "$d/data/clock.apk_/atl-alarms"; atl-alarm set clock; ok "a list with commands in it gives no timer" "$(did)" ""
 ln -sfn /etc/passwd "$d/data/clock.apk_/atl-alarms"; atl-alarm set clock; ok "nor does a link to another file" "$(did)" ""; [ ! -e "$t/owned" ] || { echo "bad  a command ran"; bad=1; }
 atl-alarm ring '../clock' 2>/dev/null; atl-alarm set '-x' 2>/dev/null; ok "a name that is no app is refused" "$(did)" ""

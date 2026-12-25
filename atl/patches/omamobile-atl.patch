@@ -13,7 +13,7 @@ diff --git a/meson.build b/meson.build
                                            	'src/libandroid/configuration.c',
                                            	'src/libandroid/egl.c',
                                            	'src/libandroid/input.c',
-@@ -148,12 +151,15 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -148,19 +151,21 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/android_os_MemoryFile.c',
                                                                    	'src/api-impl-jni/android_os_MessageQueue.c',
                                                                    	'src/api-impl-jni/android_os_SystemClock.c',
@@ -29,7 +29,14 @@ diff --git a/meson.build b/meson.build
                                                                    	'src/api-impl-jni/app/android_app_AlertDialog.c',
                                                                    	'src/api-impl-jni/app/android_app_Dialog.c',
                                                                    	'src/api-impl-jni/app/android_app_NotificationManager.c',
-@@ -183,6 +189,9 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/app/android_app_WallpaperManager.c',
+                                                                         'src/api-impl-jni/android_inputmethodservice_InputMethodService.c',
+                                                                   	'src/api-impl-jni/AssetInputStream.c',
+-                                                                  	'src/api-impl-jni/audio/android_media_AudioManager.c',
+                                                                   	'src/api-impl-jni/audio/android_media_AudioRecord.c',
+                                                                   	'src/api-impl-jni/audio/android_media_AudioTrack.c',
+                                                                   	'src/api-impl-jni/audio/android_media_SoundPool.c',
+@@ -183,6 +188,9 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/graphics/android_graphics_Matrix.c',
                                                                    	'src/api-impl-jni/graphics/android_graphics_Paint.c',
                                                                    	'src/api-impl-jni/graphics/android_graphics_Path.c',
@@ -39,7 +46,7 @@ diff --git a/meson.build b/meson.build
                                                                    	'src/api-impl-jni/graphics/android_graphics_Region.c',
                                                                    	'src/api-impl-jni/graphics/android_view_RenderNode.c',
                                                                    	'src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c',
-@@ -190,6 +199,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -190,6 +198,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c',
                                                                    	'src/api-impl-jni/location/android_location_LocationManager.c',
                                                                    	'src/api-impl-jni/media/android_media_MediaCodec.c',
@@ -47,7 +54,7 @@ diff --git a/meson.build b/meson.build
                                                                    	'src/api-impl-jni/media/android_media_MediaPlayer.c',
                                                                    	'src/api-impl-jni/media/android_media_session_MediaSession.c',
                                                                    	'src/api-impl-jni/net/android_net_ConnectivityManager.c',
-@@ -211,21 +221,15 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -211,21 +220,15 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/widgets/android_view_SurfaceView.c',
                                                                    	'src/api-impl-jni/widgets/android_webkit_WebView.c',
                                                                    	'src/api-impl-jni/widgets/android_widget_Button.c',
@@ -71,16 +78,16 @@ diff --git a/meson.build b/meson.build
                                                                    	mpris,
                                                                    	portal_openuri,
                                                                    	portal_email,
-@@ -242,7 +246,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -242,7 +245,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    dependencies: [
                                                                          extra_deps,
                                                                    	dependency('gtk4', version: '>=4.14'), dependency('gl'), dependency('egl'), dependency('wayland-client'), dependency('jni'),
 -                                                                  	dependency('libportal'), dependency('sqlite3'), dependency('libavcodec', version: '>=59'), dependency('libdrm'),
-+                                                                  	dependency('libportal'), dependency('sqlite3'), dependency('libavcodec', version: '>=59'), dependency('libavformat'), dependency('libavutil'), dependency('libdrm'),
++                                                                  	dependency('libportal'), dependency('sqlite3'), dependency('libavcodec', version: '>=59'), dependency('libavformat'), dependency('libavutil'), dependency('libswresample'), dependency('libdrm'),
                                                                    	dependency('gudev-1.0'), dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'), dependency('speech-dispatcher'),
                                                                          libart_dep, wayland_protos_dep, upcalls_header
                                                                    ],
-@@ -268,7 +272,7 @@ executable('android-translation-layer', [
+@@ -268,7 +271,7 @@ executable('android-translation-layer', [
                                          include_directories: shared_includes_dir,
                                          install: true,
                                          dependencies: [
@@ -1092,6 +1099,178 @@ diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/an
  		return;
  
  	struct touch_outside *outside = g_new0(struct touch_outside, 1);
+diff --git a/src/api-impl-jni/app/android_app_NotificationManager.c b/src/api-impl-jni/app/android_app_NotificationManager.c
+--- a/src/api-impl-jni/app/android_app_NotificationManager.c
++++ b/src/api-impl-jni/app/android_app_NotificationManager.c
+@@ -33,12 +33,10 @@ static gboolean send_notifcation_func(GSource *send_notifcation_timer, GSourceFu
+ 	g_mutex_lock(&pending_notifications_mutex);
+ 	g_hash_table_iter_init(&iter, pending_notifications);
+ 	while (g_hash_table_iter_next(&iter, &key, &value)) {
+-		char *id_string = g_strdup_printf("%d", GPOINTER_TO_INT(key));
+ 		if (value)
+-			g_application_send_notification(app, id_string, value);
++			g_application_send_notification(app, key, value);
+ 		else
+-			g_application_withdraw_notification(app, id_string);
+-		g_free(id_string);
++			g_application_withdraw_notification(app, key);
+ 		g_hash_table_iter_remove(&iter);
+ 		notification_sent = TRUE;
+ 	}
+@@ -60,11 +58,12 @@ static void unref_nullsafe(void *data)
+ 		g_object_unref(data);
+ }
+ 
+-static void queue_notification(int id, GNotification *notification)
++/* takes the id and the notification */
++static void queue_notification(char *id, GNotification *notification, gboolean ongoing)
+ {
+ 	g_mutex_lock(&pending_notifications_mutex);
+ 	if (!pending_notifications) {
+-		pending_notifications = g_hash_table_new_full(NULL, NULL, NULL, unref_nullsafe);
++		pending_notifications = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, unref_nullsafe);
+ 		send_notifcation_timer = g_source_new(&send_notifcation_funcs, sizeof(GSource));
+ 		g_source_attach(send_notifcation_timer, NULL);
+ 		GApplication *app = g_application_get_default();
+@@ -79,14 +78,26 @@ static void queue_notification(int id, GNotification *notification)
+ 		else
+ 			g_object_unref(info);
+ 		g_free(desktop_id);
+-		ongoing_notifications = g_hash_table_new(NULL, NULL);
++		ongoing_notifications = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+ 	}
+-	g_hash_table_insert(pending_notifications, GINT_TO_POINTER(id), notification);
++	if (ongoing)
++		g_hash_table_add(ongoing_notifications, g_strdup(id));
++	else
++		g_hash_table_remove(ongoing_notifications, id);
++	g_hash_table_replace(pending_notifications, id, notification);
+ 	g_mutex_unlock(&pending_notifications_mutex);
+ 	if (g_source_get_ready_time(send_notifcation_timer) == -1)
+ 		g_source_set_ready_time(send_notifcation_timer, 0); // immediately
+ }
+ 
++static char *copy_string(JNIEnv *env, jstring string)
++{
++	const char *chars = (*env)->GetStringUTFChars(env, string, NULL);
++	char *copy = g_strdup(chars);
++	(*env)->ReleaseStringUTFChars(env, string, chars);
++	return copy;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_app_NotificationManager_nativeInitBuilder(JNIEnv *env, jobject this)
+ {
+ 	return _INTPTR(g_notification_new(""));
+@@ -105,7 +116,7 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction(JNIE
+ 		(*env)->ReleaseStringUTFChars(env, name_jstr, name);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jlong builder_ptr, jint id, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jboolean ongoing, jint type, jobject intent)
++JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jlong builder_ptr, jstring key, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jbyteArray image, jboolean ongoing, jint priority, jint type, jobject intent)
+ {
+ 	GNotification *notification = _PTR(builder_ptr);
+ 
+@@ -119,7 +130,17 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotificati
+ 		g_notification_set_body(notification, text);
+ 		(*env)->ReleaseStringUTFChars(env, text_jstr, text);
+ 	}
+-	if (icon_jstr) {
++	g_notification_set_priority(notification, priority);
++	if (image) {
++		gsize size = (*env)->GetArrayLength(env, image);
++		jbyte *data = g_malloc(size);
++		(*env)->GetByteArrayRegion(env, image, 0, size, data);
++		GBytes *bytes = g_bytes_new_take(data, size);
++		GIcon *icon = g_bytes_icon_new(bytes);
++		g_notification_set_icon(notification, icon);
++		g_object_unref(icon);
++		g_bytes_unref(bytes);
++	} else if (icon_jstr) {
+ 		const char *icon_path = (*env)->GetStringUTFChars(env, icon_jstr, NULL);
+ 		extract_from_apk(icon_path, icon_path);
+ 		char *icon_path_full = g_strdup_printf("%s/%s", get_app_data_dir(), icon_path);
+@@ -138,21 +159,17 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotificati
+ 	const char *action = intent_actionname_from_type(type);
+ 	if (action)
+ 		g_notification_set_default_action_and_target_value(notification, action, intent_serialize(env, intent));
+-	queue_notification(id, notification);
+-	if (ongoing)
+-		g_hash_table_add(ongoing_notifications, GINT_TO_POINTER(id));
++	queue_notification(copy_string(env, key), notification, ongoing);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel(JNIEnv *env, jobject this, jint id)
++JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel(JNIEnv *env, jobject this, jstring key)
+ {
+-	queue_notification(id, NULL);
++	queue_notification(copy_string(env, key), NULL, FALSE);
+ }
+ 
+ static void remove_ongoing_notification(gpointer key, gpointer value, gpointer user_data)
+ {
+-	char *id_string = g_strdup_printf("%d", GPOINTER_TO_INT(key));
+-	g_application_withdraw_notification(g_application_get_default(), id_string);
+-	g_free(id_string);
++	g_application_withdraw_notification(g_application_get_default(), key);
+ }
+ 
+ void remove_ongoing_notifications()
+@@ -220,3 +237,8 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancelMPRIS(JN
+ 		g_clear_handle_id(&dbus_name_id, g_bus_unown_name);
+ 	}
+ }
++
++JNIEXPORT jboolean JNICALL Java_android_app_NotificationManager_nativeIsWindowShown(JNIEnv *env, jclass class)
++{
++	return window && gtk_widget_get_visible(GTK_WIDGET(window));
++}
+diff --git a/src/api-impl-jni/audio/android_media_AudioManager.c b/src/api-impl-jni/audio/android_media_AudioManager.c
+deleted file mode 100644
+--- a/src/api-impl-jni/audio/android_media_AudioManager.c
++++ /dev/null
+@@ -1,42 +0,0 @@
+-#include <alsa/asoundlib.h>
+-#include <gio/gio.h>
+-#include <stdio.h>
+-
+-#include "../generated_headers/android_media_AudioManager.h"
+-
+-static void set_stream_volume(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable)
+-{
+-	snd_mixer_t *handle;
+-	snd_mixer_selem_id_t *sid;
+-	long minv, maxv;
+-	int volume = GPOINTER_TO_INT(task_data);
+-
+-	snd_mixer_open(&handle, 0);
+-	snd_mixer_attach(handle, "default");
+-	snd_mixer_selem_register(handle, NULL, NULL);
+-	snd_mixer_load(handle);
+-
+-	snd_mixer_selem_id_malloc(&sid);
+-	snd_mixer_selem_id_set_index(sid, 0);
+-	snd_mixer_selem_id_set_name(sid, "Master");
+-
+-	snd_mixer_elem_t *elem = snd_mixer_find_selem(handle, sid);
+-	if (!elem) {
+-		fprintf(stderr, "AudioManager: Unable to find alsamixer Master element\n");
+-		return;
+-	}
+-
+-	snd_mixer_selem_get_playback_volume_range(elem, &minv, &maxv);
+-	snd_mixer_selem_set_playback_volume_all(elem, volume * (maxv - minv) / 100 + minv);
+-
+-	snd_mixer_close(handle);
+-	snd_mixer_selem_id_free(sid);
+-}
+-
+-JNIEXPORT void JNICALL Java_android_media_AudioManager_nativeSetStreamVolume(JNIEnv *env, jobject clazz, jint volume)
+-{
+-	GTask *task = g_task_new(NULL, NULL, NULL, NULL);
+-	g_task_set_task_data(task, GINT_TO_POINTER(volume), NULL);
+-	g_task_run_in_thread(task, set_stream_volume);
+-	g_object_unref(task);
+-}
 diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
 --- a/src/api-impl-jni/audio/android_media_AudioTrack.c
 +++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
@@ -1120,6 +1299,37 @@ diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jn
  
  	snd_pcm_hw_params_alloca(&params);
  	helper_hw_params_init(pcm_handle, params, sampleRateInHz, channelConfig, SND_PCM_FORMAT_S16_LE, &num_channels); // FIXME: a switch?
+@@ -196,10 +207,10 @@ JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1play(JNIEnv *env, j
+ 	/*--↑*/
+ }
+ 
+-static int write_frames(snd_pcm_t *pcm_handle, const void *buffer, int frames_to_write, float volume)
++static int write_frames(snd_pcm_t *pcm_handle, const void *buffer, int frames_to_write, int channels, float volume)
+ {
+ 	if (volume != 1.f) {
+-		for (int i = 0; i < frames_to_write * 2; i++)
++		for (int i = 0; i < frames_to_write * channels; i++)
+ 			((jshort *)(buffer))[i] *= volume;
+ 	}
+ 	snd_pcm_sframes_t frames_written = snd_pcm_writei(pcm_handle, buffer, frames_to_write);
+@@ -221,7 +232,7 @@ JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write___3BIIF(JNIEn
+ 	snd_pcm_t *pcm_handle = _PTR(_GET_LONG_FIELD(this, "pcm_handle"));
+ 
+ 	jbyte *buffer = _GET_BYTE_ARRAY_ELEMENTS(audio_data);
+-	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_bytes, frames_to_write, volume);
++	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_bytes, frames_to_write, _GET_INT_FIELD(this, "channels"), volume);
+ 	_RELEASE_BYTE_ARRAY_ELEMENTS(audio_data, buffer);
+ 
+ 	return frames_written;
+@@ -232,7 +243,7 @@ JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write___3SIIF(JNIEn
+ 	snd_pcm_t *pcm_handle = _PTR(_GET_LONG_FIELD(this, "pcm_handle"));
+ 
+ 	jshort *buffer = (*env)->GetShortArrayElements(env, audio_data, NULL);
+-	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_shorts, frames_to_write, volume);
++	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_shorts, frames_to_write, _GET_INT_FIELD(this, "channels"), volume);
+ 	(*env)->ReleaseShortArrayElements(env, audio_data, buffer, 0);
+ 
+ 	return frames_written;
 diff --git a/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c b/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c
 --- a/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c
 +++ b/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c
@@ -1168,6 +1378,128 @@ diff --git a/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c b/sr
 +	gdk_pixbuf_get_file_info(path, &width, &height);
 +	(*env)->ReleaseStringUTFChars(env, path_jstr, path);
 +	return ((jlong)width << 32) | (uint32_t)height;
+ }
+diff --git a/src/api-impl-jni/content/android_content_ClipboardManager.c b/src/api-impl-jni/content/android_content_ClipboardManager.c
+--- a/src/api-impl-jni/content/android_content_ClipboardManager.c
++++ b/src/api-impl-jni/content/android_content_ClipboardManager.c
+@@ -5,12 +5,112 @@
+ 
+ #include "../generated_headers/android_content_ClipboardManager.h"
+ 
+-extern GtkWindow *window; // TODO: get this in a better way
++/* A program sees the clipboard of others only while it has the focus, and has to wait for the text. Android's apps expect it at
++ * once, so it is fetched whenever it changes. All of this on the main thread. */
++static GCancellable *reading = NULL;
++static gboolean setting = FALSE;
+ 
+-JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1set_1clipboard(JNIEnv *env, jclass class, jstring text_jstring)
++static void tell(gboolean ours, const char *text)
+ {
+-	const char *text = (*env)->GetStringUTFChars(env, text_jstring, NULL);
+-	GdkClipboard *clipboard = gdk_display_get_clipboard(gtk_root_get_display(GTK_ROOT(window)));
+-	gdk_clipboard_set_text(clipboard, text);
+-	(*env)->ReleaseStringUTFChars(env, text_jstring, text);
++	JNIEnv *env = get_jni_env();
++	jstring text_jstr = text ? _JSTRING(text) : NULL;
++	J__ClipboardManager__changed(env, ours, text_jstr);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	if (text_jstr)
++		(*env)->DeleteLocalRef(env, text_jstr);
++}
++
++static void on_text(GObject *clipboard, GAsyncResult *result, gpointer cancellable)
++{
++	GError *error = NULL;
++	char *text = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(clipboard), result, &error);
++	if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		tell(FALSE, text);
++	g_clear_error(&error);
++	g_free(text);
++	if (reading == cancellable)
++		reading = NULL;
++	g_object_unref(cancellable);
++}
++
++static void on_changed(GdkClipboard *clipboard, gpointer user_data)
++{
++	if (reading)
++		g_cancellable_cancel(reading); // freed in on_text()
++	reading = NULL;
++	if (setting) {
++		tell(TRUE, NULL);
++		return;
++	}
++	GdkContentFormats *formats = gdk_content_formats_union_deserialize_gtypes(gdk_content_formats_ref(gdk_clipboard_get_formats(clipboard)));
++	gboolean has_text = gdk_content_formats_contain_gtype(formats, G_TYPE_STRING);
++	gdk_content_formats_unref(formats);
++	if (!has_text) {
++		tell(FALSE, NULL);
++		return;
++	}
++	reading = g_cancellable_new();
++	gdk_clipboard_read_text_async(clipboard, reading, on_text, reading);
++}
++
++static gboolean watch(gpointer user_data)
++{
++	GdkClipboard *clipboard = gdk_display_get_clipboard(gdk_display_get_default());
++	g_signal_connect(clipboard, "changed", G_CALLBACK(on_changed), NULL);
++	on_changed(clipboard, NULL);
++	return G_SOURCE_REMOVE;
++}
++
++JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1watch(JNIEnv *env, jclass class)
++{
++	g_idle_add(watch, NULL); // not at once: this may be a static initializer or another thread
++}
++
++struct clip {
++	char *text;
++	char *html;
++};
++
++static gboolean set_clipboard(gpointer data)
++{
++	struct clip *clip = data;
++	GdkClipboard *clipboard = gdk_display_get_clipboard(gdk_display_get_default());
++	GdkContentProvider *provider = NULL;
++	if (clip->text)
++		provider = gdk_content_provider_new_typed(G_TYPE_STRING, clip->text);
++	if (provider && clip->html) {
++		GBytes *bytes = g_bytes_new(clip->html, strlen(clip->html));
++		provider = gdk_content_provider_new_union((GdkContentProvider *[]) {gdk_content_provider_new_for_bytes("text/html", bytes), provider}, 2);
++		g_bytes_unref(bytes);
++	}
++	setting = TRUE;
++	gdk_clipboard_set_content(clipboard, provider);
++	setting = FALSE;
++	if (provider)
++		g_object_unref(provider);
++	g_free(clip->text);
++	g_free(clip->html);
++	g_free(clip);
++	return G_SOURCE_REMOVE;
++}
++
++static char *copy(JNIEnv *env, jstring string)
++{
++	if (!string)
++		return NULL;
++	const char *chars = (*env)->GetStringUTFChars(env, string, NULL);
++	char *result = g_strdup(chars);
++	(*env)->ReleaseStringUTFChars(env, string, chars);
++	return result;
++}
++
++JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1set_1clipboard(JNIEnv *env, jclass class, jstring text, jstring html)
++{
++	struct clip *clip = g_new0(struct clip, 1);
++	clip->text = copy(env, text);
++	clip->html = copy(env, html);
++	g_idle_add_full(G_PRIORITY_DEFAULT, set_clipboard, clip, NULL);
  }
 diff --git a/src/api-impl-jni/content/android_content_Context.c b/src/api-impl-jni/content/android_content_Context.c
 --- a/src/api-impl-jni/content/android_content_Context.c
@@ -1352,6 +1684,73 @@ diff --git a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h b/s
  #undef android_app_NativeActivity_MODE_PRIVATE
  #define android_app_NativeActivity_MODE_PRIVATE 0L
  #undef android_app_NativeActivity_CONTEXT_INCLUDE_CODE
+diff --git a/src/api-impl-jni/generated_headers/android_app_NotificationManager.h b/src/api-impl-jni/generated_headers/android_app_NotificationManager.h
+--- a/src/api-impl-jni/generated_headers/android_app_NotificationManager.h
++++ b/src/api-impl-jni/generated_headers/android_app_NotificationManager.h
+@@ -7,6 +7,22 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_app_NotificationManager_IMPORTANCE_UNSPECIFIED
++#define android_app_NotificationManager_IMPORTANCE_UNSPECIFIED -1000L
++#undef android_app_NotificationManager_IMPORTANCE_NONE
++#define android_app_NotificationManager_IMPORTANCE_NONE 0L
++#undef android_app_NotificationManager_IMPORTANCE_MIN
++#define android_app_NotificationManager_IMPORTANCE_MIN 1L
++#undef android_app_NotificationManager_IMPORTANCE_LOW
++#define android_app_NotificationManager_IMPORTANCE_LOW 2L
++#undef android_app_NotificationManager_IMPORTANCE_DEFAULT
++#define android_app_NotificationManager_IMPORTANCE_DEFAULT 3L
++#undef android_app_NotificationManager_IMPORTANCE_HIGH
++#define android_app_NotificationManager_IMPORTANCE_HIGH 4L
++#undef android_app_NotificationManager_IMPORTANCE_MAX
++#define android_app_NotificationManager_IMPORTANCE_MAX 5L
++#undef android_app_NotificationManager_PRIORITY_BLOCKED
++#define android_app_NotificationManager_PRIORITY_BLOCKED -1L
+ /*
+  * Class:     android_app_NotificationManager
+  * Method:    nativeInitBuilder
+@@ -26,10 +42,10 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction
+ /*
+  * Class:     android_app_NotificationManager
+  * Method:    nativeShowNotification
+- * Signature: (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILandroid/content/Intent;)V
++ * Signature: (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BZIILandroid/content/Intent;)V
+  */
+ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification
+-  (JNIEnv *, jobject, jlong, jint, jstring, jstring, jstring, jboolean, jint, jobject);
++  (JNIEnv *, jobject, jlong, jstring, jstring, jstring, jstring, jbyteArray, jboolean, jint, jint, jobject);
+ 
+ /*
+  * Class:     android_app_NotificationManager
+@@ -42,10 +58,10 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowMPRIS
+ /*
+  * Class:     android_app_NotificationManager
+  * Method:    nativeCancel
+- * Signature: (I)V
++ * Signature: (Ljava/lang/String;)V
+  */
+ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel
+-  (JNIEnv *, jobject, jint);
++  (JNIEnv *, jobject, jstring);
+ 
+ /*
+  * Class:     android_app_NotificationManager
+@@ -55,6 +71,14 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel
+ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancelMPRIS
+   (JNIEnv *, jobject);
+ 
++/*
++ * Class:     android_app_NotificationManager
++ * Method:    nativeIsWindowShown
++ * Signature: ()Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_app_NotificationManager_nativeIsWindowShown
++  (JNIEnv *, jclass);
++
+ #ifdef __cplusplus
+ }
+ #endif
 diff --git a/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h b/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
 --- a/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
 +++ b/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
@@ -1494,6 +1893,35 @@ diff --git a/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h b/src/ap
  /*
   * Class:     android_atl_GskCanvas
   * Method:    native_pop
+diff --git a/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h b/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h
+--- a/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h
++++ b/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h
+@@ -7,15 +7,21 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+-#undef android_content_ClipboardManager_MSG_REPORT_PRIMARY_CLIP_CHANGED
+-#define android_content_ClipboardManager_MSG_REPORT_PRIMARY_CLIP_CHANGED 1L
++/*
++ * Class:     android_content_ClipboardManager
++ * Method:    native_watch
++ * Signature: ()V
++ */
++JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1watch
++  (JNIEnv *, jclass);
++
+ /*
+  * Class:     android_content_ClipboardManager
+  * Method:    native_set_clipboard
+- * Signature: (Ljava/lang/String;)V
++ * Signature: (Ljava/lang/String;Ljava/lang/String;)V
+  */
+ JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1set_1clipboard
+-  (JNIEnv *, jclass, jstring);
++  (JNIEnv *, jclass, jstring, jstring);
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/src/api-impl-jni/generated_headers/android_content_Context.h b/src/api-impl-jni/generated_headers/android_content_Context.h
 --- a/src/api-impl-jni/generated_headers/android_content_Context.h
 +++ b/src/api-impl-jni/generated_headers/android_content_Context.h
@@ -1936,6 +2364,130 @@ new file mode 100644
 +}
 +#endif
 +#endif
+diff --git a/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h b/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h
+--- a/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h
++++ b/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h
+@@ -7,52 +7,100 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_media_MediaPlayer_MEDIA_ERROR_UNKNOWN
++#define android_media_MediaPlayer_MEDIA_ERROR_UNKNOWN 1L
++#undef android_media_MediaPlayer_MEDIA_ERROR_SERVER_DIED
++#define android_media_MediaPlayer_MEDIA_ERROR_SERVER_DIED 100L
++#undef android_media_MediaPlayer_MEDIA_ERROR_IO
++#define android_media_MediaPlayer_MEDIA_ERROR_IO -1004L
++#undef android_media_MediaPlayer_MEDIA_INFO_VIDEO_RENDERING_START
++#define android_media_MediaPlayer_MEDIA_INFO_VIDEO_RENDERING_START 3L
++#undef android_media_MediaPlayer_SEEK_PREVIOUS_SYNC
++#define android_media_MediaPlayer_SEEK_PREVIOUS_SYNC 0L
++#undef android_media_MediaPlayer_SEEK_NEXT_SYNC
++#define android_media_MediaPlayer_SEEK_NEXT_SYNC 1L
++#undef android_media_MediaPlayer_SEEK_CLOSEST_SYNC
++#define android_media_MediaPlayer_SEEK_CLOSEST_SYNC 2L
++#undef android_media_MediaPlayer_SEEK_CLOSEST
++#define android_media_MediaPlayer_SEEK_CLOSEST 3L
++#undef android_media_MediaPlayer_EVENT_CLOSED
++#define android_media_MediaPlayer_EVENT_CLOSED 0L
++#undef android_media_MediaPlayer_EVENT_COMPLETED
++#define android_media_MediaPlayer_EVENT_COMPLETED 1L
++#undef android_media_MediaPlayer_EVENT_SOUGHT
++#define android_media_MediaPlayer_EVENT_SOUGHT 2L
++#undef android_media_MediaPlayer_EVENT_ERROR
++#define android_media_MediaPlayer_EVENT_ERROR 3L
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_prepare
+- * Signature: (J)V
++ * Method:    native_open
++ * Signature: (Ljava/lang/String;Ljava/io/FileDescriptor;JJ)J
++ */
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1open
++  (JNIEnv *, jclass, jstring, jobject, jlong, jlong);
++
++/*
++ * Class:     android_media_MediaPlayer
++ * Method:    native_run
++ * Signature: (J)I
+  */
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1prepare
++JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1run
+   (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_setDataSource
+- * Signature: (Ljava/lang/String;)J
++ * Method:    native_play
++ * Signature: (JZ)V
+  */
+-JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1setDataSource
+-  (JNIEnv *, jobject, jstring);
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1play
++  (JNIEnv *, jclass, jlong, jboolean);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_setOnCompletionListener
+- * Signature: (JLandroid/media/MediaPlayer/OnCompletionListener;)V
++ * Method:    native_set
++ * Signature: (JZFF)V
+  */
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setOnCompletionListener
+-  (JNIEnv *, jclass, jlong, jobject);
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1set
++  (JNIEnv *, jclass, jlong, jboolean, jfloat, jfloat);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_start
+- * Signature: (J)V
++ * Method:    native_seek
++ * Signature: (JJ)V
++ */
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seek
++  (JNIEnv *, jclass, jlong, jlong);
++
++/*
++ * Class:     android_media_MediaPlayer
++ * Method:    native_position
++ * Signature: (J)J
+  */
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1start
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1position
+   (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_getDuration
+- * Signature: (J)I
++ * Method:    native_duration
++ * Signature: (J)J
+  */
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getDuration
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1duration
+   (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_getCurrentPosition
+- * Signature: (J)I
++ * Method:    native_close
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1close
++  (JNIEnv *, jclass, jlong);
++
++/*
++ * Class:     android_media_MediaPlayer
++ * Method:    native_free
++ * Signature: (J)V
+  */
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1free
+   (JNIEnv *, jclass, jlong);
+ 
+ #ifdef __cplusplus
 diff --git a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
 --- a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
 +++ b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
@@ -6343,6 +6895,479 @@ new file mode 100644
 +	avformat_close_input(&format);
 +	return result;
 +}
+diff --git a/src/api-impl-jni/media/android_media_MediaPlayer.c b/src/api-impl-jni/media/android_media_MediaPlayer.c
+--- a/src/api-impl-jni/media/android_media_MediaPlayer.c
++++ b/src/api-impl-jni/media/android_media_MediaPlayer.c
+@@ -1,72 +1,434 @@
+-#include <gtk/gtk.h>
++/* The sound of a file, a part of a file or an address: FFmpeg decodes it, ALSA plays it. One Java thread per player sits in
++ * native_run() and does all the work; the other calls only leave wishes for it. Pictures of a video aren't shown. */
++
++#include <alsa/asoundlib.h>
++#include <glib.h>
++#include <libavcodec/avcodec.h>
++#include <libavformat/avformat.h>
++#include <libswresample/swresample.h>
++#include <unistd.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
++
+ #include "../generated_headers/android_media_MediaPlayer.h"
+ 
+-static void on_prepared(GtkMediaStream *media_stream)
++#define RATE  48000
++#define CHUNK (RATE / 50) /* 20 ms: how soon a pause or a new volume counts */
++#define FRAMES_MS (RATE / 1000)
++#define IO_SIZE 32768
++
++/* what native_run() returns, also in MediaPlayer.java */
++enum { EVENT_CLOSED, EVENT_COMPLETED, EVENT_SOUGHT, EVENT_ERROR };
++
++struct player {
++	GMutex mutex;
++	GCond wake;
++	/* wishes, guarded by the mutex */
++	gboolean closed, playing, looping;
++	gint64 seek; /* ms, or -1 */
++	float left, right;
++	gint64 position; /* ms */
++
++	gint64 duration; /* ms, or -1 */
++	int fd;
++	gint64 start, length, at; /* the part of fd that is the file */
++	AVFormatContext *format;
++	AVCodecContext *codec;
++	SwrContext *swr;
++	int stream;
++	snd_pcm_t *pcm;
++	gint64 skip_to; /* ms: decoded sound before this isn't played */
++	gint64 next;    /* frames: where the sound handed to pcm ends */
++	gint64 silent_until; /* without a sound card: when the sound so far would be over */
++	gboolean ended;
++};
++
++static int read_part(void *data, uint8_t *buffer, int size)
+ {
+-	// play once muted to ensure file is fully loaded
+-	gtk_media_stream_set_muted(media_stream, true);
+-	gtk_media_stream_play(media_stream);
++	struct player *p = data;
++	if (p->length >= 0)
++		size = MIN(size, p->length - p->at);
++	if (size <= 0)
++		return AVERROR_EOF;
++	ssize_t n = pread(p->fd, buffer, size, p->start + p->at);
++	if (n == 0)
++		return AVERROR_EOF;
++	if (n < 0)
++		return AVERROR(errno);
++	p->at += n;
++	return n;
+ }
+ 
+-JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1setDataSource(JNIEnv *env, jobject this, jstring path_jstr)
++static int64_t seek_part(void *data, int64_t offset, int whence)
+ {
+-	const char *path = _CSTRING(path_jstr);
++	struct player *p = data;
++	gint64 length = p->length >= 0 ? p->length : lseek(p->fd, 0, SEEK_END) - p->start;
++	if (whence & AVSEEK_SIZE)
++		return length;
++	gint64 to = (whence & 3) == SEEK_CUR ? p->at + offset : (whence & 3) == SEEK_END ? length + offset : offset;
++	if (to < 0)
++		return AVERROR(EINVAL);
++	return p->at = to;
++}
++
++static int is_closed(void *data)
++{
++	return g_atomic_int_get(&((struct player *)data)->closed);
++}
++
++static void free_player(struct player *p)
++{
++	if (p->pcm)
++		snd_pcm_close(p->pcm);
++	swr_free(&p->swr);
++	avcodec_free_context(&p->codec);
++	AVIOContext *io = p->fd >= 0 && p->format ? p->format->pb : NULL;
++	avformat_close_input(&p->format);
++	if (io) {
++		av_freep(&io->buffer);
++		avio_context_free(&io);
++	}
++	if (p->fd >= 0)
++		close(p->fd);
++	g_mutex_clear(&p->mutex);
++	g_cond_clear(&p->wake);
++	g_free(p);
++}
++
++/* blocks until the kind of sound is known. 0: can't be played. url or fd; fd stays the caller's */
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1open(JNIEnv *env, jclass class, jstring url_jstr, jobject fd, jlong start, jlong length)
++{
++	struct player *p = g_new0(struct player, 1);
++	g_mutex_init(&p->mutex);
++	g_cond_init(&p->wake);
++	p->seek = p->skip_to = p->duration = -1;
++	p->left = p->right = 1;
++	p->fd = fd ? dup(_GET_INT_FIELD(fd, "descriptor")) : -1;
++	p->start = start;
++	p->length = length;
++	if (p->fd >= 0 && length >= 0) { // apps say "very long" for all of it
++		gint64 size = lseek(p->fd, 0, SEEK_END);
++		if (size >= 0)
++			p->length = CLAMP(size - start, 0, length);
++	}
++	p->format = avformat_alloc_context();
++	p->format->interrupt_callback = (AVIOInterruptCB) {is_closed, p};
++	const char *url = url_jstr ? (*env)->GetStringUTFChars(env, url_jstr, NULL) : NULL;
++	if (p->fd >= 0) {
++		p->format->pb = avio_alloc_context(av_malloc(IO_SIZE), IO_SIZE, 0, p, read_part, NULL, seek_part);
++		p->format->flags |= AVFMT_FLAG_CUSTOM_IO;
++	}
++	AVIOContext *io = p->format->pb;
++	int ret = p->fd >= 0 || url ? avformat_open_input(&p->format, url, NULL, NULL) : AVERROR(EBADF);
++	if (url)
++		(*env)->ReleaseStringUTFChars(env, url_jstr, url);
++	if (ret < 0) {
++		fprintf(stderr, "MediaPlayer: can't open: %s\n", av_err2str(ret));
++		if (io && !p->format) { // avformat_open_input() has freed the rest
++			av_freep(&io->buffer);
++			avio_context_free(&io);
++		}
++		free_player(p);
++		return 0;
++	}
++	const AVCodec *codec = NULL;
++	if ((ret = avformat_find_stream_info(p->format, NULL)) >= 0
++	    && (ret = p->stream = av_find_best_stream(p->format, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0)) >= 0) {
++		for (unsigned i = 0; i < p->format->nb_streams; i++) {
++			if (i != (unsigned)p->stream)
++				p->format->streams[i]->discard = AVDISCARD_ALL;
++		}
++		p->codec = avcodec_alloc_context3(codec);
++		avcodec_parameters_to_context(p->codec, p->format->streams[p->stream]->codecpar);
++		p->codec->pkt_timebase = p->format->streams[p->stream]->time_base;
++		ret = avcodec_open2(p->codec, codec, NULL);
++	}
++	if (ret < 0) {
++		fprintf(stderr, "MediaPlayer: can't play: %s\n", av_err2str(ret));
++		free_player(p);
++		return 0;
++	}
++	if (p->format->duration != AV_NOPTS_VALUE)
++		p->duration = p->format->duration / (AV_TIME_BASE / 1000);
++	return _INTPTR(p);
++}
+ 
+-	GtkMediaStream *media_stream = gtk_media_file_new_for_filename(path);
++/* the sound that the listener hasn't heard yet, in ms */
++static gint64 waiting(struct player *p)
++{
++	snd_pcm_sframes_t frames = 0;
++	if (!p->pcm)
++		return MAX(0, (p->silent_until - g_get_monotonic_time()) / 1000);
++	return snd_pcm_delay(p->pcm, &frames) < 0 || frames < 0 ? 0 : frames * 1000 / RATE;
++}
+ 
+-	g_object_set_data(G_OBJECT(media_stream), "media_player", _REF(this));
+-	g_signal_connect(media_stream, "notify::prepared", G_CALLBACK(on_prepared), NULL);
+-	return _INTPTR(media_stream);
++static void tell_position(struct player *p)
++{
++	gint64 now = MAX(0, p->next / FRAMES_MS - waiting(p));
++	g_mutex_lock(&p->mutex);
++	if (p->seek < 0)
++		p->position = p->duration >= 0 ? MIN(now, p->duration) : now;
++	g_mutex_unlock(&p->mutex);
+ }
+ 
+-static void on_ended(GtkMediaStream *media_stream, GParamSpec *pspec, jobject listener)
++static void quiet(struct player *p)
+ {
+-	JNIEnv *env = get_jni_env();
++	if (p->pcm)
++		snd_pcm_drop(p->pcm);
++	p->silent_until = 0;
++}
+ 
+-	J__MediaPlayer__OnCompletionListener__onCompletion(env, listener, g_object_get_data(G_OBJECT(media_stream), "media_player"));
++static void go_to(struct player *p, gint64 ms)
++{
++	AVStream *stream = p->format->streams[p->stream];
++	gint64 first = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
++	if (av_seek_frame(p->format, p->stream, first + av_rescale(ms, stream->time_base.den, 1000LL * stream->time_base.num), AVSEEK_FLAG_BACKWARD) < 0)
++		fprintf(stderr, "MediaPlayer: can't seek\n");
++	avcodec_flush_buffers(p->codec);
++	swr_free(&p->swr);
++	p->skip_to = ms;
++	p->next = ms * FRAMES_MS;
++	p->ended = FALSE;
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setOnCompletionListener(JNIEnv *env, jclass this, jlong media_stream_ptr, jobject listener)
++static void play(struct player *p, int16_t *samples, int frames)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	if (!p->pcm && !p->silent_until && snd_pcm_open(&p->pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) < 0)
++		p->pcm = NULL;
++	if (p->pcm && snd_pcm_state(p->pcm) == SND_PCM_STATE_OPEN
++	    && snd_pcm_set_params(p->pcm, SND_PCM_FORMAT_S16, SND_PCM_ACCESS_RW_INTERLEAVED, 2, RATE, 1, 120000) < 0) {
++		snd_pcm_close(p->pcm);
++		p->pcm = NULL;
++	}
++	if (p->pcm && snd_pcm_state(p->pcm) == SND_PCM_STATE_SETUP)
++		snd_pcm_prepare(p->pcm);
++	while (frames > 0) {
++		g_mutex_lock(&p->mutex);
++		gboolean go = p->playing && !p->closed && p->seek < 0;
++		float left = p->left, right = p->right;
++		g_mutex_unlock(&p->mutex);
++		if (!go) // native_run() goes back to the place that was heard last
++			return;
++		int n = MIN(frames, CHUNK);
++		if (left != 1 || right != 1) {
++			for (int i = 0; i < n; i++) {
++				samples[2 * i] *= left;
++				samples[2 * i + 1] *= right;
++			}
++		}
++		if (p->pcm) {
++			snd_pcm_sframes_t done = snd_pcm_writei(p->pcm, samples, n);
++			if (done < 0 && snd_pcm_recover(p->pcm, done, 1) >= 0)
++				done = snd_pcm_writei(p->pcm, samples, n);
++			if (done < 0) { // the sound card is gone
++				snd_pcm_close(p->pcm);
++				p->pcm = NULL;
++				continue;
++			}
++			n = done;
++		} else {
++			gint64 now = g_get_monotonic_time();
++			p->silent_until = MAX(p->silent_until, now) + n * G_USEC_PER_SEC / RATE;
++			if (p->silent_until - now > 120000)
++				g_usleep(p->silent_until - now - 120000);
++		}
++		samples += 2 * n;
++		frames -= n;
++		p->next += n;
++		tell_position(p);
++	}
++}
+ 
+-	g_signal_connect(media_stream, "notify::ended", G_CALLBACK(on_ended), _REF(listener));
++static void play_frame(struct player *p, AVFrame *frame)
++{
++	AVStream *stream = p->format->streams[p->stream];
++	if (!p->swr) {
++		AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
++		if (swr_alloc_set_opts2(&p->swr, &stereo, AV_SAMPLE_FMT_S16, RATE, &frame->ch_layout, frame->format, frame->sample_rate, 0, NULL) < 0 || swr_init(p->swr) < 0) {
++			swr_free(&p->swr);
++			return;
++		}
++	}
++	int room = swr_get_out_samples(p->swr, frame->nb_samples);
++	int16_t *samples = g_new(int16_t, 2 * MAX(room, 1));
++	int frames = swr_convert(p->swr, (uint8_t *[]) {(uint8_t *)samples}, room, (const uint8_t **)frame->extended_data, frame->nb_samples);
++	int skip = 0;
++	if (p->skip_to >= 0) {
++		gint64 at = p->skip_to;
++		if (frame->best_effort_timestamp != AV_NOPTS_VALUE) {
++			gint64 first = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
++			at = av_rescale(frame->best_effort_timestamp - first, 1000LL * stream->time_base.num, stream->time_base.den);
++		}
++		skip = CLAMP((p->skip_to - at) * RATE / 1000, 0, MAX(frames, 0));
++		if (skip < frames) {
++			p->next = MAX(at, p->skip_to) * FRAMES_MS;
++			p->skip_to = -1;
++		}
++	}
++	if (frames > skip)
++		play(p, samples + 2 * skip, frames - skip);
++	g_free(samples);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1prepare(JNIEnv *env, jclass this, jlong media_stream_ptr)
++/* plays until something happened that Java has to hear of */
++JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1run(JNIEnv *env, jclass class, jlong ptr)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	AVPacket *packet = av_packet_alloc();
++	AVFrame *frame = av_frame_alloc();
++	int event = -1;
++	gboolean sounding = TRUE;
++	while (event < 0) {
++		g_mutex_lock(&p->mutex);
++		while (!p->closed && p->seek < 0 && !p->playing) {
++			gint64 heard = p->position;
++			g_mutex_unlock(&p->mutex);
++			if (sounding) {
++				quiet(p);
++				if (!p->ended && p->format->pb && p->format->pb->seekable)
++					go_to(p, heard); // some of the sound was waiting in the card
++				sounding = FALSE;
++			}
++			g_mutex_lock(&p->mutex);
++			if (!p->closed && p->seek < 0 && !p->playing)
++				g_cond_wait(&p->wake, &p->mutex);
++		}
++		gboolean closed = p->closed;
++		gint64 seek = p->seek;
++		g_mutex_unlock(&p->mutex);
++		if (closed) {
++			quiet(p);
++			event = EVENT_CLOSED;
++			break;
++		}
++		if (seek >= 0) {
++			quiet(p);
++			go_to(p, seek);
++			g_mutex_lock(&p->mutex);
++			if (p->seek == seek) { // no newer wish
++				p->seek = -1;
++				p->position = seek;
++				event = EVENT_SOUGHT;
++			}
++			g_mutex_unlock(&p->mutex);
++			continue;
++		}
++		sounding = TRUE;
++		if (p->ended)
++			go_to(p, 0); // started again after the end
+ 
+-	if (!gtk_media_stream_is_prepared(media_stream)) {
+-		/* HACK: GtkMediaStream doesn't support synchronous initialization */
+-		gtk_media_stream_stream_prepared(media_stream, true, true, false, 0);
++		int ret = avcodec_receive_frame(p->codec, frame);
++		if (ret == 0) {
++			play_frame(p, frame);
++			av_frame_unref(frame);
++		} else if (ret == AVERROR(EAGAIN)) {
++			ret = av_read_frame(p->format, packet);
++			if (ret >= 0 && packet->stream_index == p->stream)
++				avcodec_send_packet(p->codec, packet); // a broken packet is skipped
++			else if (ret < 0)
++				avcodec_send_packet(p->codec, NULL);
++			av_packet_unref(packet);
++		} else if (ret == AVERROR_EOF) {
++			g_mutex_lock(&p->mutex);
++			gboolean looping = p->looping;
++			g_mutex_unlock(&p->mutex);
++			if (looping) {
++				gint64 end = p->next;
++				go_to(p, 0); // what is waiting plays on, so there is no gap
++				if (end == 0)
++					g_usleep(10000); // nothing in it
++				continue;
++			}
++			while (waiting(p) > 0) {
++				g_mutex_lock(&p->mutex);
++				gboolean go = p->playing && !p->closed && p->seek < 0;
++				g_mutex_unlock(&p->mutex);
++				if (!go)
++					break;
++				tell_position(p);
++				g_usleep(10000);
++				if (p->pcm && snd_pcm_state(p->pcm) != SND_PCM_STATE_RUNNING) {
++					// less than the card starts with: drain plays it and waits
++					snd_pcm_drain(p->pcm);
++					break;
++				}
++			}
++			g_mutex_lock(&p->mutex);
++			if (p->playing && !p->closed && p->seek < 0) {
++				p->playing = FALSE;
++				p->ended = TRUE;
++				if (p->duration >= 0)
++					p->position = p->duration;
++				event = EVENT_COMPLETED;
++			}
++			g_mutex_unlock(&p->mutex);
++		} else {
++			g_mutex_lock(&p->mutex);
++			p->playing = FALSE;
++			g_mutex_unlock(&p->mutex);
++			fprintf(stderr, "MediaPlayer: %s\n", av_err2str(ret));
++			event = EVENT_ERROR;
++		}
+ 	}
++	av_frame_free(&frame);
++	av_packet_free(&packet);
++	return event;
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1start(JNIEnv *env, jclass this, jlong media_stream_ptr)
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1play(JNIEnv *env, jclass class, jlong ptr, jboolean playing)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	p->playing = playing;
++	g_cond_signal(&p->wake);
++	g_mutex_unlock(&p->mutex);
++}
++
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1set(JNIEnv *env, jclass class, jlong ptr, jboolean looping, jfloat left, jfloat right)
++{
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	p->looping = looping;
++	p->left = CLAMP(left, 0, 1);
++	p->right = CLAMP(right, 0, 1);
++	g_mutex_unlock(&p->mutex);
++}
+ 
+-	gtk_media_stream_set_muted(media_stream, false);
+-	gtk_media_stream_set_volume(media_stream, 1.0);
+-	gtk_media_stream_play(media_stream);
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seek(JNIEnv *env, jclass class, jlong ptr, jlong ms)
++{
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	p->seek = p->position = p->duration >= 0 ? CLAMP(ms, 0, p->duration) : MAX(ms, 0);
++	g_cond_signal(&p->wake);
++	g_mutex_unlock(&p->mutex);
+ }
+ 
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getDuration(JNIEnv *env, jclass this, jlong media_stream_ptr)
++/* native_run() returns EVENT_CLOSED soon */
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1close(JNIEnv *env, jclass class, jlong ptr)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	g_atomic_int_set(&p->closed, TRUE);
++	g_cond_signal(&p->wake);
++	g_mutex_unlock(&p->mutex);
++}
+ 
+-	// convert from microseconds to milliseconds
+-	return gtk_media_stream_get_duration(media_stream) / 1000;
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1free(JNIEnv *env, jclass class, jlong ptr)
++{
++	free_player(_PTR(ptr));
+ }
+ 
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition(JNIEnv *env, jclass this, jlong media_stream_ptr)
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1position(JNIEnv *env, jclass class, jlong ptr)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	gint64 position = p->position;
++	g_mutex_unlock(&p->mutex);
++	return position;
++}
+ 
+-	// convert from microseconds to milliseconds
+-	return gtk_media_stream_get_timestamp(media_stream) / 1000;
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1duration(JNIEnv *env, jclass class, jlong ptr)
++{
++	return ((struct player *)_PTR(ptr))->duration;
+ }
 diff --git a/src/api-impl-jni/net/android_net_ConnectivityManager.c b/src/api-impl-jni/net/android_net_ConnectivityManager.c
 --- a/src/api-impl-jni/net/android_net_ConnectivityManager.c
 +++ b/src/api-impl-jni/net/android_net_ConnectivityManager.c
@@ -14278,6 +15303,1014 @@ new file mode 100644
 +	public void setListShown(boolean shown) { getListView().setVisibility(shown ? View.VISIBLE : View.GONE); }
 +	public void setListShownNoAnimation(boolean shown) { setListShown(shown); }
 +}
+diff --git a/src/api-impl/android/app/Notification.java b/src/api-impl/android/app/Notification.java
+--- a/src/api-impl/android/app/Notification.java
++++ b/src/api-impl/android/app/Notification.java
+@@ -2,12 +2,14 @@ package android.app;
+ 
+ import android.content.Context;
+ import android.graphics.Bitmap;
++import android.graphics.drawable.BitmapDrawable;
+ import android.graphics.drawable.Icon;
+ import android.media.AudioAttributes;
+ import android.media.session.MediaSession;
+ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Parcelable;
++import android.text.TextUtils;
+ import android.widget.RemoteViews;
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -16,6 +18,12 @@ public class Notification implements Parcelable {
+ 
+ 	public static final AudioAttributes AUDIO_ATTRIBUTES_DEFAULT = new AudioAttributes();
+ 
++	public static final int FLAG_ONGOING_EVENT = 0x02;
++	public static final int FLAG_ONLY_ALERT_ONCE = 0x08;
++	public static final int FLAG_AUTO_CANCEL = 0x10;
++	public static final int FLAG_FOREGROUND_SERVICE = 0x40;
++	public static final int FLAG_GROUP_SUMMARY = 0x200;
++
+ 	public long when;
+ 
+ 	public int audioStreamType;
+@@ -50,7 +58,15 @@ public class Notification implements Parcelable {
+ 
+ 	public AudioAttributes audioAttributes;
+ 
+-	public Bundle extras;
++	public Bundle extras = new Bundle();
++
++	public int priority;
++
++	public int number;
++
++	public PendingIntent contentIntent;
++
++	public PendingIntent fullScreenIntent;
+ 
+ 	public String category;
+ 
+@@ -61,12 +77,44 @@ public class Notification implements Parcelable {
+ 	String iconPath;
+ 	boolean ongoing;
+ 	Style style;
++	Bitmap largeIcon;
++	int progressMax;
++	int progress;
++	long timeout;
++	String channelId;
++	String group;
+ 
+ 	public String toString() {
+ 		return "Notification [" + title + ", " + text + ", " + actions + "]";
+ 	}
+ 
+-	public String getGroup() { return null; }
++	public String getGroup() {
++		return group;
++	}
++
++	public String getChannelId() {
++		return channelId;
++	}
++
++	public long getTimeoutAfter() {
++		return timeout;
++	}
++
++	/** what a desktop that shows one text can say: the long version if there is one, and how far a task is */
++	String fullText() {
++		String full = style == null ? null : style.text();
++		if (full == null || full.isEmpty())
++			full = text;
++		if (progressMax > 0) {
++			String percent = 100L * progress / progressMax + " %";
++			full = full == null || full.isEmpty() ? percent : full + "\n" + percent;
++		}
++		return full;
++	}
++
++	String fullTitle() {
++		return style == null || style.title == null ? title : style.title.toString();
++	}
+ 
+ 	public static class Builder {
+ 		private final Context mContext;
+@@ -79,12 +127,30 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder(Context context, String tag) {
+ 			this(context);
++			notification.channelId = tag;
+ 		}
+ 
+-		public Builder setWhen(long when) { return this; }
++		private Builder flag(int flag, boolean on) {
++			if (on)
++				notification.flags |= flag;
++			else
++				notification.flags &= ~flag;
++			return this;
++		}
++
++		public Builder setChannelId(String channelId) {
++			notification.channelId = channelId;
++			return this;
++		}
++
++		public Builder setWhen(long when) {
++			notification.when = when;
++			return this;
++		}
+ 
+ 		public Builder setSmallIcon(int icon, int level) {
+-			notification.iconPath = mContext.getString(icon);
++			notification.icon = icon;
++			notification.iconPath = icon == 0 ? null : mContext.getString(icon);
+ 			return this;
+ 		}
+ 
+@@ -98,22 +164,24 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setOngoing(boolean ongoing) {
+ 			notification.ongoing = ongoing;
+-			return this;
++			return flag(FLAG_ONGOING_EVENT, ongoing);
+ 		}
+ 
+-		public Builder setOnlyAlertOnce(boolean onlyAlertOnce) { return this; }
++		public Builder setOnlyAlertOnce(boolean onlyAlertOnce) { return flag(FLAG_ONLY_ALERT_ONCE, onlyAlertOnce); }
+ 
+-		public Builder setAutoCancel(boolean autoCancel) { return this; }
++		public Builder setAutoCancel(boolean autoCancel) { return flag(FLAG_AUTO_CANCEL, autoCancel); }
+ 
+ 		public Builder setDefaults(int defaults) { return this; }
+ 
+ 		public Builder setContentTitle(CharSequence title) {
+ 			notification.title = title != null ? title.toString() : null;
++			notification.extras.putCharSequence("android.title", title);
+ 			return this;
+ 		}
+ 
+ 		public Builder setContentText(CharSequence text) {
+ 			notification.text = text != null ? text.toString() : null;
++			notification.extras.putCharSequence("android.text", text);
+ 			return this;
+ 		}
+ 
+@@ -121,36 +189,62 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setContentIntent(PendingIntent intent) {
+ 			notification.intent = intent;
++			notification.contentIntent = intent;
+ 			return this;
+ 		}
+ 
+-		public Builder setDeleteIntent(PendingIntent intent) { return this; }
++		public Builder setDeleteIntent(PendingIntent intent) {
++			notification.deleteIntent = intent;
++			return this;
++		}
+ 
+-		public Builder setFullScreenIntent(PendingIntent intent, boolean highPriority) { return this; }
++		public Builder setFullScreenIntent(PendingIntent intent, boolean highPriority) {
++			notification.fullScreenIntent = intent;
++			return this;
++		}
+ 
+-		public Builder setLargeIcon(Bitmap icon) { return this; }
++		public Builder setLargeIcon(Bitmap icon) {
++			notification.largeIcon = icon;
++			return this;
++		}
+ 
+-		public Builder setNumber(int number) { return this; }
++		public Builder setNumber(int number) {
++			notification.number = number;
++			return this;
++		}
+ 
+-		public Builder setProgress(int max, int progress, boolean indeterminate) { return this; }
++		public Builder setProgress(int max, int progress, boolean indeterminate) {
++			notification.progressMax = indeterminate ? 0 : max;
++			notification.progress = progress;
++			return this;
++		}
+ 
+ 		public Builder setSubText(CharSequence subText) { return this; }
+ 
+ 		public Builder setUsesChronometer(boolean useChronometer) { return this; }
+ 
+-		public Builder setPriority(int priority) { return this; }
++		public Builder setPriority(int priority) {
++			notification.priority = priority;
++			return this;
++		}
+ 
+ 		public Builder setShowWhen(boolean showWhen) { return this; }
+ 
+ 		public Builder setLocalOnly(boolean localOnly) { return this; }
+ 
+-		public Builder setGroup(String group) { return this; }
++		public Builder setGroup(String group) {
++			notification.group = group;
++			return this;
++		}
+ 
+ 		public Builder setSortKey(String sortKey) { return this; }
+ 
+-		public Builder setGroupSummary(boolean isGroupSummary) { return this; }
++		public Builder setGroupSummary(boolean isGroupSummary) { return flag(FLAG_GROUP_SUMMARY, isGroupSummary); }
+ 
+-		public Builder setCategory(String category) { return this; }
++		public Builder setCategory(String category) {
++			notification.category = category;
++			return this;
++		}
+ 
+ 		public Builder setColor(int argb) { return this; }
+ 
+@@ -167,15 +261,24 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setStyle(Style style) {
+ 			notification.style = style;
++			if (style != null && style.builder != this)
++				style.setBuilder(this);
+ 			if (style instanceof MediaStyle) {
+ 				notification.ongoing = true;
+ 			}
+ 			return this;
+ 		}
+ 
+-		public Builder setExtras(Bundle extras) { return this; }
++		public Builder setExtras(Bundle extras) {
++			notification.extras = extras == null ? new Bundle() : extras;
++			return this;
++		}
+ 
+-		public Builder setLargeIcon(Icon icon) { return this; }
++		public Builder setLargeIcon(Icon icon) {
++			android.graphics.drawable.Drawable drawable = icon == null ? null : icon.loadDrawable(mContext);
++			notification.largeIcon = drawable instanceof BitmapDrawable ? ((BitmapDrawable)drawable).getBitmap() : null;
++			return this;
++		}
+ 
+ 		public Builder setRemoteInputHistory(CharSequence[] history) { return this; }
+ 
+@@ -185,17 +288,33 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setShortcutId(String shortcutId) { return this; }
+ 
+-		public Builder setTimeoutAfter(long timeout) { return this; }
++		public Builder setTimeoutAfter(long timeout) {
++			notification.timeout = timeout;
++			return this;
++		}
+ 
+ 		public Builder setGroupAlertBehavior(int groupAlertBehavior) { return this; }
+ 
+ 		public Builder setSound(Uri sound) { return this; }
+ 
++		/** only the icons of resources: the desktop shows the app's own otherwise */
++		public Builder setSmallIcon(Icon icon) {
++			return icon != null && icon.getType() == Icon.TYPE_RESOURCE ? setSmallIcon(icon.getResId(), -1) : this;
++		}
++
++		public Bundle getExtras() {
++			return notification.extras;
++		}
++
+ 		public Builder setSmallIcon(int icon) { return this.setSmallIcon(icon, -1); }
+ 
+ 		public Builder setTicker(CharSequence tickerText) { return this; }
+ 
+-		public Builder addExtras(Bundle bundle) { return this; }
++		public Builder addExtras(Bundle bundle) {
++			if (bundle != null)
++				notification.extras.putAll(bundle);
++			return this;
++		}
+ 
+ 		public Notification build() {
+ 			return notification;
+@@ -238,34 +357,253 @@ public class Notification implements Parcelable {
+ 		}
+ 	}
+ 
+-	public static abstract class Style {}
++	public static abstract class Style {
++		Builder builder;
++		CharSequence title;
++
++		/** the text this style shows when there is room, or null */
++		String text() {
++			return null;
++		}
++
++		public void setBuilder(Builder builder) {
++			if (this.builder == builder)
++				return;
++			this.builder = builder;
++			if (builder != null)
++				builder.setStyle(this);
++		}
++
++		public Notification build() {
++			if (builder == null)
++				throw new IllegalArgumentException("Style requires a valid Builder object");
++			return builder.build();
++		}
++	}
+ 
+ 	public static class MediaStyle extends Style {
+ 
++		public MediaStyle() {}
++
++		public MediaStyle(Builder builder) {
++			setBuilder(builder);
++		}
++
+ 		public MediaStyle setShowActionsInCompactView(int... viewActions) { return this; }
+ 
+ 		public MediaStyle setMediaSession(MediaSession.Token token) { return this; }
+ 	}
+ 
+ 	public static class BigTextStyle extends Style {
++		private CharSequence text;
++
++		public BigTextStyle() {}
+ 
+-		public BigTextStyle(Notification.Builder builder) {}
++		public BigTextStyle(Builder builder) {
++			setBuilder(builder);
++		}
+ 
+-		public BigTextStyle setBigContentTitle(CharSequence title) { return this; }
++		@Override
++		String text() {
++			return text == null ? null : text.toString();
++		}
+ 
+-		public BigTextStyle bigText(CharSequence text) { return this; }
++		public BigTextStyle setBigContentTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
++
++		public BigTextStyle bigText(CharSequence text) {
++			this.text = text;
++			return this;
++		}
+ 
+ 		public BigTextStyle setSummaryText(CharSequence summaryText) { return this; }
+ 	}
+ 
++	public static class BigPictureStyle extends Style {
++
++		public BigPictureStyle() {}
++
++		public BigPictureStyle(Builder builder) {
++			setBuilder(builder);
++		}
++
++		public BigPictureStyle setBigContentTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
++
++		public BigPictureStyle setSummaryText(CharSequence summaryText) { return this; }
++
++		public BigPictureStyle bigPicture(Bitmap picture) { return this; }
++
++		public BigPictureStyle bigLargeIcon(Bitmap icon) { return this; }
++
++		public BigPictureStyle bigLargeIcon(Icon icon) { return this; }
++	}
++
+ 	public static class InboxStyle extends Style {
++		private final List<CharSequence> lines = new ArrayList<>();
+ 
+-		public InboxStyle(Notification.Builder builder) {}
++		public InboxStyle() {}
+ 
+-		public InboxStyle setBigContentTitle(CharSequence title) { return this; }
++		public InboxStyle(Builder builder) {
++			setBuilder(builder);
++		}
++
++		@Override
++		String text() {
++			return lines.isEmpty() ? null : TextUtils.join("\n", lines);
++		}
++
++		public InboxStyle setBigContentTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
+ 
+ 		public InboxStyle setSummaryText(CharSequence summaryText) { return this; }
+ 
+-		public InboxStyle addLine(CharSequence line) { return this; }
++		public InboxStyle addLine(CharSequence line) {
++			lines.add(line);
++			return this;
++		}
++	}
++
++	public static class MessagingStyle extends Style {
++		private static final int MAXIMUM = 25;
++
++		private final CharSequence user;
++		private final Person person;
++		private final List<Message> messages = new ArrayList<>();
++		private boolean group;
++
++		public MessagingStyle(CharSequence user) {
++			this.user = user;
++			person = null;
++		}
++
++		public MessagingStyle(Person person) {
++			this.person = person;
++			user = person.getName();
++		}
++
++		@Override
++		String text() {
++			StringBuilder all = new StringBuilder();
++			for (Message message : messages) {
++				if (all.length() > 0)
++					all.append('\n');
++				if (message.sender != null)
++					all.append(message.sender).append(": ");
++				all.append(message.text);
++			}
++			return all.toString();
++		}
++
++		public MessagingStyle addMessage(CharSequence text, long timestamp, CharSequence sender) {
++			return addMessage(new Message(text, timestamp, sender));
++		}
++
++		public MessagingStyle addMessage(CharSequence text, long timestamp, Person sender) {
++			return addMessage(new Message(text, timestamp, sender));
++		}
++
++		public MessagingStyle addMessage(Message message) {
++			messages.add(message);
++			if (messages.size() > MAXIMUM)
++				messages.remove(0);
++			return this;
++		}
++
++		public MessagingStyle addHistoricMessage(Message message) { return this; }
++
++		public MessagingStyle setConversationTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
++
++		public CharSequence getConversationTitle() {
++			return title;
++		}
++
++		public MessagingStyle setGroupConversation(boolean group) {
++			this.group = group;
++			return this;
++		}
++
++		public boolean isGroupConversation() {
++			return group;
++		}
++
++		public CharSequence getUserDisplayName() {
++			return user;
++		}
++
++		public Person getUser() {
++			return person;
++		}
++
++		public List<Message> getMessages() {
++			return messages;
++		}
++
++		public static final class Message {
++			private final CharSequence text;
++			private final long timestamp;
++			private final CharSequence sender;
++			private final Person person;
++			private final Bundle extras = new Bundle();
++			private String type;
++			private Uri uri;
++
++			public Message(CharSequence text, long timestamp, CharSequence sender) {
++				this.text = text;
++				this.timestamp = timestamp;
++				this.sender = sender;
++				person = null;
++			}
++
++			public Message(CharSequence text, long timestamp, Person sender) {
++				this.text = text;
++				this.timestamp = timestamp;
++				this.sender = sender == null ? null : sender.getName();
++				person = sender;
++			}
++
++			public Message setData(String type, Uri uri) {
++				this.type = type;
++				this.uri = uri;
++				return this;
++			}
++
++			public CharSequence getText() {
++				return text;
++			}
++
++			public long getTimestamp() {
++				return timestamp;
++			}
++
++			public CharSequence getSender() {
++				return sender;
++			}
++
++			public Person getSenderPerson() {
++				return person;
++			}
++
++			public Bundle getExtras() {
++				return extras;
++			}
++
++			public String getDataMimeType() {
++				return type;
++			}
++
++			public Uri getDataUri() {
++				return uri;
++			}
++		}
+ 	}
+ }
+diff --git a/src/api-impl/android/app/NotificationChannel.java b/src/api-impl/android/app/NotificationChannel.java
+--- a/src/api-impl/android/app/NotificationChannel.java
++++ b/src/api-impl/android/app/NotificationChannel.java
+@@ -2,23 +2,69 @@ package android.app;
+ 
+ import android.media.AudioAttributes;
+ import android.net.Uri;
++import android.os.Parcelable;
+ 
+-public class NotificationChannel {
+-
+-	public NotificationChannel(String id, CharSequence name, int importance) {}
+-
+-	public void setLockscreenVisibility(int a) {}
+-	public void setShowBadge(boolean a) {}
+-	public void setGroup(String grp) {}
+-	public void enableLights(boolean en) {}
+-	public void setLightColor(int color) {}
+-	public void setVibrationPattern(long[] pattern) {}
+-	public void enableVibration(boolean en) {}
+-	public void setSound(Uri uri, AudioAttributes attrs) {}
+-	public boolean shouldShowLights() { return false; }
+-	public int getLightColor() { return 0; }
+-	public boolean shouldVibrate() { return false; }
+-	public Uri getSound() { return null; }
+-	public void setDescription(String description) {}
+-	public void setBypassDnd(boolean bypassDnd) {}
++public class NotificationChannel implements Parcelable {
++	public static final String DEFAULT_CHANNEL_ID = "miscellaneous";
++
++	private final String id;
++	private CharSequence name;
++	private int importance;
++	private String description;
++	private String group;
++	private Uri sound;
++	private AudioAttributes audioAttributes;
++	private boolean lights, vibrates, badge = true, bypassesDnd;
++	private int lightColor;
++	private int visibility = -1000; // VISIBILITY_NO_OVERRIDE
++	private long[] vibration;
++
++	public NotificationChannel(String id, CharSequence name, int importance) {
++		this.id = id;
++		this.name = name;
++		this.importance = importance;
++	}
++
++	public String getId() { return id; }
++
++	public CharSequence getName() { return name; }
++	public void setName(CharSequence name) { this.name = name; }
++
++	public int getImportance() { return importance; }
++	public void setImportance(int importance) { this.importance = importance; }
++
++	public String getDescription() { return description; }
++	public void setDescription(String description) { this.description = description; }
++
++	public String getGroup() { return group; }
++	public void setGroup(String group) { this.group = group; }
++
++	public Uri getSound() { return sound; }
++	public AudioAttributes getAudioAttributes() { return audioAttributes; }
++	public void setSound(Uri uri, AudioAttributes attributes) {
++		sound = uri;
++		audioAttributes = attributes;
++	}
++
++	public boolean shouldShowLights() { return lights; }
++	public void enableLights(boolean lights) { this.lights = lights; }
++	public int getLightColor() { return lightColor; }
++	public void setLightColor(int color) { lightColor = color; }
++
++	public boolean shouldVibrate() { return vibrates; }
++	public void enableVibration(boolean vibrates) { this.vibrates = vibrates; }
++	public long[] getVibrationPattern() { return vibration; }
++	public void setVibrationPattern(long[] pattern) {
++		vibrates = pattern != null && pattern.length > 0;
++		vibration = pattern;
++	}
++
++	public int getLockscreenVisibility() { return visibility; }
++	public void setLockscreenVisibility(int visibility) { this.visibility = visibility; }
++
++	public boolean canShowBadge() { return badge; }
++	public void setShowBadge(boolean badge) { this.badge = badge; }
++
++	public boolean canBypassDnd() { return bypassesDnd; }
++	public void setBypassDnd(boolean bypassDnd) { bypassesDnd = bypassDnd; }
+ }
+diff --git a/src/api-impl/android/app/NotificationChannelGroup.java b/src/api-impl/android/app/NotificationChannelGroup.java
+--- a/src/api-impl/android/app/NotificationChannelGroup.java
++++ b/src/api-impl/android/app/NotificationChannelGroup.java
+@@ -1,8 +1,28 @@
+ package android.app;
+ 
+-public class NotificationChannelGroup {
+-	public NotificationChannelGroup(String a, CharSequence b) {
++import android.os.Parcelable;
++import java.util.List;
++
++public class NotificationChannelGroup implements Parcelable {
++	private final String id;
++	private final CharSequence name;
++	private String description;
++
++	public NotificationChannelGroup(String id, CharSequence name) {
++		this.id = id;
++		this.name = name;
+ 	}
+ 
+-	public void setDescription(String description) {}
++	public String getId() { return id; }
++
++	public CharSequence getName() { return name; }
++
++	public String getDescription() { return description; }
++	public void setDescription(String description) { this.description = description; }
++
++	public boolean isBlocked() { return false; }
++
++	public List<NotificationChannel> getChannels() {
++		return NotificationManager.channelsOf(id);
++	}
+ }
+diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/android/app/NotificationManager.java
+--- a/src/api-impl/android/app/NotificationManager.java
++++ b/src/api-impl/android/app/NotificationManager.java
+@@ -2,31 +2,79 @@ package android.app;
+ 
+ import android.app.Notification.MediaStyle;
+ import android.atl.ATLLoadedApp;
+-import android.content.Context;
+ import android.content.Intent;
++import android.graphics.Bitmap;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.service.notification.StatusBarNotification;
+-import java.util.Collections;
++import java.io.ByteArrayOutputStream;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ 
+ public class NotificationManager {
++	public static final int IMPORTANCE_UNSPECIFIED = -1000;
++	public static final int IMPORTANCE_NONE = 0;
++	public static final int IMPORTANCE_MIN = 1;
++	public static final int IMPORTANCE_LOW = 2;
++	public static final int IMPORTANCE_DEFAULT = 3;
++	public static final int IMPORTANCE_HIGH = 4;
++	public static final int IMPORTANCE_MAX = 5;
+ 
+-	private static int mpris_notification_id = -1;
++	private static String mpris_notification = null;
+ 
+-	public void cancelAll() {}
++	// What this process has shown and not taken back. The desktop doesn't say when the user closes one.
++	private static final Map<String, StatusBarNotification> active = new LinkedHashMap<>();
++	private static final Map<String, NotificationChannel> channels = new LinkedHashMap<>();
++	private static final Map<String, NotificationChannelGroup> groups = new LinkedHashMap<>();
++	private static final Handler handler = new Handler(Looper.getMainLooper());
+ 
+-	public void notify(String tag, int id, Notification notification) {
++	private static String key(String tag, int id) {
++		return tag == null ? String.valueOf(id) : id + "|" + tag;
++	}
++
++	public void notify(String tag, int id, final Notification notification) {
++		final String key = key(tag, id);
++		Application application = ATLLoadedApp.getPrimaryApplication().getApplication();
+ 		if (notification.style instanceof MediaStyle) { // MPRIS content is handled by MediaSession implementation
+-			if (mpris_notification_id == -1) {
+-				Application application = ATLLoadedApp.getPrimaryApplication().getApplication();
++			if (mpris_notification == null) {
+ 				nativeShowMPRIS(application.getPackageName(), application.get_app_label());
+-				mpris_notification_id = id;
++				mpris_notification = key;
+ 			}
+ 			return;
+ 		}
+ 
+ 		System.out.println("notify(" + tag + ", " + id + ", " + notification + ") called");
++		int priority = priority(notification);
++		if (priority == PRIORITY_BLOCKED)
++			return;
++		final StatusBarNotification shown = new StatusBarNotification(application.getPackageName(), tag, id, notification);
++		synchronized (active) {
++			active.remove(key);
++			boolean summary = (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
++			String group = notification.getGroup();
++			if (group != null) {
++				// Android folds a group under its summary. Here each stands alone, and the summary would say everything twice
++				String old = null;
++				for (Map.Entry<String, StatusBarNotification> entry : active.entrySet()) {
++					Notification other = entry.getValue().getNotification();
++					if (!group.equals(other.getGroup()))
++						continue;
++					boolean otherSummary = (other.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
++					if (summary && !otherSummary) {
++						active.put(key, shown);
++						return;
++					}
++					if (!summary && otherSummary)
++						old = entry.getKey();
++				}
++				if (old != null)
++					nativeCancel(old);
++			}
++			active.put(key, shown);
++		}
++
+ 		long builder = nativeInitBuilder();
+ 		for (Notification.Action action : notification.actions) {
+ 			int intentType = -1;
+@@ -44,67 +92,213 @@ public class NotificationManager {
+ 			intent = notification.intent.intent;
+ 		}
+ 		String iconPath = notification.iconPath == null || notification.iconPath.endsWith(".xml") ? null : notification.iconPath;
+-		nativeShowNotification(builder, id, notification.title, notification.text, iconPath, notification.ongoing, intentType, intent);
++		String title = notification.fullTitle();
++		if (title == null || title.isEmpty())
++			title = application.get_app_label();
++		nativeShowNotification(builder, key, title, notification.fullText(), iconPath, png(notification.largeIcon), notification.ongoing, priority, intentType, intent);
++
++		if (notification.timeout > 0) {
++			handler.postDelayed(new Runnable() {
++				@Override
++				public void run() {
++					synchronized (active) {
++						if (active.get(key) != shown) // shown anew or cancelled meanwhile
++							return;
++					}
++					cancel(key);
++				}
++			}, notification.timeout);
++		}
++		// an alarm or a call: with nothing of the app on the screen its own screen opens, as on a locked Android phone
++		if (notification.fullScreenIntent != null && !nativeIsWindowShown()) {
++			handler.post(new Runnable() {
++				@Override
++				public void run() {
++					notification.fullScreenIntent.send();
++				}
++			});
++		}
++	}
++
++	private static final int PRIORITY_BLOCKED = -1;
++
++	/** GNotificationPriority */
++	private static int priority(Notification notification) {
++		NotificationChannel channel;
++		synchronized (channels) {
++			channel = channels.get(notification.channelId);
++		}
++		if (channel != null && channel.getImportance() == IMPORTANCE_NONE)
++			return PRIORITY_BLOCKED;
++		if (notification.fullScreenIntent != null)
++			return /*G_NOTIFICATION_PRIORITY_URGENT*/ 3;
++		// Android 8 and later only look at the channel
++		int importance = channel != null ? channel.getImportance() : IMPORTANCE_DEFAULT + notification.priority;
++		return importance >= IMPORTANCE_HIGH ? /*HIGH*/ 2 : importance >= IMPORTANCE_DEFAULT ? /*NORMAL*/ 0 : /*LOW*/ 1;
++	}
++
++	/** small enough for the notification portal, which takes 512x512 */
++	private static byte[] png(Bitmap icon) {
++		if (icon == null || icon.isRecycled() || icon.getWidth() <= 0 || icon.getHeight() <= 0)
++			return null;
++		try {
++			int longest = Math.max(icon.getWidth(), icon.getHeight());
++			if (longest > 256)
++				icon = Bitmap.createScaledBitmap(icon, Math.max(1, icon.getWidth() * 256 / longest), Math.max(1, icon.getHeight() * 256 / longest), true);
++			ByteArrayOutputStream out = new ByteArrayOutputStream();
++			icon.compress(Bitmap.CompressFormat.PNG, 100, out);
++			return out.toByteArray();
++		} catch (Exception e) {
++			e.printStackTrace();
++			return null;
++		}
+ 	}
+ 
+ 	public void notify(int id, Notification notification) {
+ 		notify(null, id, notification);
+ 	}
+ 
+-	public void cancel(String tag, final int id) {
++	private void cancel(final String key) {
++		synchronized (active) {
++			active.remove(key);
++		}
+ 		// remove_notification doesn't work reliably when sent directly after add_notification in GNOME session.
+ 		// So we give some extra delay here.
+-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
++		handler.postDelayed(new Runnable() {
+ 			@Override
+ 			public void run() {
+-				if (mpris_notification_id == id) {
+-					mpris_notification_id = -1;
++				synchronized (active) {
++					if (active.containsKey(key)) // shown again within the delay
++						return;
++				}
++				if (key.equals(mpris_notification)) {
++					mpris_notification = null;
+ 					nativeCancelMPRIS();
+ 				} else {
+-					nativeCancel(id);
++					nativeCancel(key);
+ 				}
+ 			}
+ 		}, 100);
+ 	}
+ 
++	public void cancel(String tag, int id) {
++		cancel(key(tag, id));
++	}
++
+ 	public void cancel(int id) {
+ 		cancel(null, id);
+ 	}
+ 
+-	public void createNotificationChannel(NotificationChannel channel) {}
++	/** those of this process; what an earlier one left on the desktop stays */
++	public void cancelAll() {
++		List<String> keys = new ArrayList<>();
++		synchronized (active) {
++			for (Map.Entry<String, StatusBarNotification> entry : active.entrySet()) {
++				if ((entry.getValue().getNotification().flags & Notification.FLAG_FOREGROUND_SERVICE) == 0)
++					keys.add(entry.getKey());
++			}
++		}
++		for (String key : keys)
++			cancel(key);
++	}
+ 
+-	protected native long nativeInitBuilder();
+-	protected native void nativeAddAction(long builder, String title, int intentType, Intent intent);
+-	protected native void nativeShowNotification(long builder, int id, String title, String text, String iconPath, boolean ongoing, int intentType, Intent intent);
+-	protected native void nativeShowMPRIS(String packageName, String identiy);
+-	protected native void nativeCancel(int id);
+-	protected native void nativeCancelMPRIS();
++	public StatusBarNotification[] getActiveNotifications() {
++		synchronized (active) {
++			return active.values().toArray(new StatusBarNotification[0]);
++		}
++	}
++
++	public void createNotificationChannel(NotificationChannel channel) {
++		synchronized (channels) {
++			NotificationChannel known = channels.get(channel.getId());
++			if (known == null) {
++				channels.put(channel.getId(), channel);
++				return;
++			}
++			// the rest belongs to the user once a channel exists; an app may only make it quieter
++			known.setName(channel.getName());
++			known.setDescription(channel.getDescription());
++			if (known.getGroup() == null)
++				known.setGroup(channel.getGroup());
++			if (channel.getImportance() < known.getImportance())
++				known.setImportance(channel.getImportance());
++		}
++	}
+ 
+-	public void createNotificationChannelGroup(NotificationChannelGroup v) {}
++	public void createNotificationChannels(List<NotificationChannel> channels) {
++		for (NotificationChannel channel : channels)
++			createNotificationChannel(channel);
++	}
++
++	public NotificationChannel getNotificationChannel(String channel) {
++		synchronized (channels) {
++			return channels.get(channel);
++		}
++	}
+ 
+ 	public List<NotificationChannel> getNotificationChannels() {
+-		return Collections.emptyList();
++		synchronized (channels) {
++			return new ArrayList<>(channels.values());
++		}
+ 	}
+ 
+-	public List<NotificationChannelGroup> getNotificationChannelGroups() {
+-		return Collections.emptyList();
++	public void deleteNotificationChannel(String channelId) {
++		synchronized (channels) {
++			channels.remove(channelId);
++		}
+ 	}
+ 
+-	public boolean areNotificationsEnabled() {
+-		return true;
++	static List<NotificationChannel> channelsOf(String group) {
++		List<NotificationChannel> found = new ArrayList<>();
++		synchronized (channels) {
++			for (NotificationChannel channel : channels.values()) {
++				if (group.equals(channel.getGroup()))
++					found.add(channel);
++			}
++		}
++		return found;
++	}
++
++	public void createNotificationChannelGroup(NotificationChannelGroup group) {
++		synchronized (channels) {
++			groups.put(group.getId(), group);
++		}
+ 	}
+ 
+-	public void deleteNotificationChannel(String channelId) {}
++	public void createNotificationChannelGroups(List<NotificationChannelGroup> groups) {
++		for (NotificationChannelGroup group : groups)
++			createNotificationChannelGroup(group);
++	}
+ 
+-	public void createNotificationChannelGroups(List<NotificationChannelGroup> groups) {}
++	public NotificationChannelGroup getNotificationChannelGroup(String id) {
++		synchronized (channels) {
++			return groups.get(id);
++		}
++	}
+ 
+-	public void createNotificationChannels(List<NotificationChannel> channels) {}
++	public List<NotificationChannelGroup> getNotificationChannelGroups() {
++		synchronized (channels) {
++			return new ArrayList<>(groups.values());
++		}
++	}
+ 
+-	public StatusBarNotification[] getActiveNotifications() {
+-		return new StatusBarNotification[0];
++	public void deleteNotificationChannelGroup(String id) {
++		synchronized (channels) {
++			groups.remove(id);
++			for (NotificationChannel channel : channelsOf(id))
++				channels.remove(channel.getId());
++		}
+ 	}
+ 
+-	public NotificationChannel getNotificationChannel(String channel) {
+-		return null;
++	public boolean areNotificationsEnabled() {
++		return true;
+ 	}
++
++	protected native long nativeInitBuilder();
++	protected native void nativeAddAction(long builder, String title, int intentType, Intent intent);
++	protected native void nativeShowNotification(long builder, String key, String title, String text, String iconPath, byte[] image, boolean ongoing, int priority, int intentType, Intent intent);
++	protected native void nativeShowMPRIS(String packageName, String identiy);
++	protected native void nativeCancel(String key);
++	protected native void nativeCancelMPRIS();
++	private static native boolean nativeIsWindowShown();
+ }
 diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
 --- a/src/api-impl/android/app/PendingIntent.java
 +++ b/src/api-impl/android/app/PendingIntent.java
@@ -14346,7 +16379,7 @@ diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Se
  	private int notification_id;
  
  	public Service() {
-@@ -25,7 +34,8 @@ public abstract class Service extends ContextWrapper {
+@@ -25,18 +34,25 @@ public abstract class Service extends ContextWrapper {
  
  	public int onStartCommand(Intent intent, int flags, int startId) {
  		System.out.println("Service.onStartCommand(" + intent + ", " + flags + ", " + startId + ") called");
@@ -14356,7 +16389,25 @@ diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Se
  	}
  
  	public void startForeground(int id, Notification notification) {
-@@ -47,19 +57,26 @@ public abstract class Service extends ContextWrapper {
+ 		System.out.println("startForeground(" + id + ", " + notification + ") called");
+ 		this.notification_id = id;
++		if (notification != null) { // the app's sign that it works in the background
++			notification.flags |= Notification.FLAG_FOREGROUND_SERVICE | Notification.FLAG_ONGOING_EVENT;
++			notification.ongoing = true;
++			new NotificationManager().notify(id, notification);
++		}
+ 	}
+ 
+ 	public void stopForeground(boolean remove) {
+ 		System.out.println("stopForeground(" + remove + ") called");
+-		if (remove)
++		if (remove && notification_id != 0)
+ 			new NotificationManager().cancel(notification_id);
++		notification_id = 0;
+ 	}
+ 
+ 	public void stopForeground(int remove) {
+@@ -47,19 +63,26 @@ public abstract class Service extends ContextWrapper {
  		return this.get_atl_loaded_app().getApplication();
  	}
  
@@ -15239,7 +17290,7 @@ diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/a
  		Constructor<? extends Activity> constructor = cls.getConstructor();
  		Activity activity = constructor.newInstance();
  		intent.setComponent(new ComponentName(pkg.packageName, className));
-@@ -252,66 +258,202 @@ public final class ATLLoadedApp {
+@@ -252,66 +258,203 @@ public final class ATLLoadedApp {
  			return null;
  		}
  		final String className = component.getClassName();
@@ -15364,6 +17415,7 @@ diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/a
 +			running_services.remove(className);
 +		}
 +		running.service.onDestroy();
++		running.service.stopForeground(true); // its notification goes with it
 +	}
 +
 +	public static void unbindService(final ServiceConnection serviceConnection) {
@@ -16691,6 +18743,421 @@ new file mode 100644
 +/** From Android 12. Apps name it in methods they override; AndroidX lists those methods at start, and that fails without the class. */
 +public final class AttributionSource {
 +}
+diff --git a/src/api-impl/android/content/ClipData.java b/src/api-impl/android/content/ClipData.java
+--- a/src/api-impl/android/content/ClipData.java
++++ b/src/api-impl/android/content/ClipData.java
+@@ -1,48 +1,137 @@
+ package android.content;
+ 
+ import android.net.Uri;
++import android.os.Parcelable;
++import android.text.Html;
++import java.util.ArrayList;
++import java.util.List;
+ 
+-public class ClipData {
++public class ClipData implements Parcelable {
+ 
+ 	public static class Item {
++		private final CharSequence text;
++		private final String htmlText;
++		private final Intent intent;
++		private final Uri uri;
+ 
+-		public Item(Uri uri) {}
++		public Item(CharSequence text) {
++			this(text, null, null, null);
++		}
+ 
+-		public Item(CharSequence text, String mimeType, Intent intent, Uri uri) {}
++		public Item(CharSequence text, String htmlText) {
++			this(text, htmlText, null, null);
++		}
++
++		public Item(Intent intent) {
++			this(null, null, intent, null);
++		}
++
++		public Item(Uri uri) {
++			this(null, null, null, uri);
++		}
++
++		public Item(CharSequence text, Intent intent, Uri uri) {
++			this(text, null, intent, uri);
++		}
++
++		public Item(CharSequence text, String htmlText, Intent intent, Uri uri) {
++			if (htmlText != null && text == null)
++				throw new IllegalArgumentException("Plain text must be supplied if HTML text is supplied");
++			this.text = text;
++			this.htmlText = htmlText;
++			this.intent = intent;
++			this.uri = uri;
++		}
++
++		public CharSequence getText() {
++			return text;
++		}
++
++		public String getHtmlText() {
++			return htmlText;
++		}
++
++		public Intent getIntent() {
++			return intent;
++		}
++
++		public Uri getUri() {
++			return uri;
++		}
++
++		public CharSequence coerceToText(Context context) {
++			if (text != null)
++				return text;
++			if (uri != null)
++				return uri.toString();
++			return intent != null ? intent.toString() : "";
++		}
++
++		public CharSequence coerceToStyledText(Context context) {
++			return htmlText != null ? Html.fromHtml(htmlText) : coerceToText(context);
++		}
+ 	}
+ 
+-	String text;
++	private final ClipDescription description;
++	private final List<Item> items = new ArrayList<>();
++
++	public ClipData(CharSequence label, String[] mimeTypes, Item item) {
++		this(new ClipDescription(label, mimeTypes), item);
++	}
+ 
+-	public ClipData(ClipDescription description, Item item) {}
++	public ClipData(ClipDescription description, Item item) {
++		if (item == null)
++			throw new NullPointerException("item is null");
++		this.description = description;
++		items.add(item);
++	}
+ 
+-	public ClipData(CharSequence text, String[] mimeTypes, Item item) {}
++	public ClipData(ClipData other) {
++		description = other.description;
++		items.addAll(other.items);
++	}
+ 
+ 	public static ClipData newPlainText(CharSequence label, CharSequence text) {
+-		ClipData clip = new ClipData(new ClipDescription(label, null), null);
+-		clip.text = text.toString();
+-		return clip;
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_PLAIN}, new Item(text));
++	}
++
++	public static ClipData newHtmlText(CharSequence label, CharSequence text, String htmlText) {
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_HTML, ClipDescription.MIMETYPE_TEXT_PLAIN}, new Item(text, htmlText));
++	}
++
++	public static ClipData newIntent(CharSequence label, Intent intent) {
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_INTENT}, new Item(intent));
+ 	}
+ 
+ 	public static ClipData newRawUri(CharSequence label, Uri uri) {
+-		ClipData clip = new ClipData(new ClipDescription(label, null), new Item(uri));
+-		clip.text = uri.toString();
+-		return clip;
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_URILIST}, new Item(uri));
+ 	}
+ 
+ 	public static ClipData newUri(ContentResolver resolver, CharSequence label, Uri uri) {
+-		ClipData clip = new ClipData(new ClipDescription(label, null), new Item(uri));
+-		clip.text = uri.toString();
+-		return clip;
++		String type = "content".equals(uri.getScheme()) ? resolver.getType(uri) : null;
++		String list = ClipDescription.MIMETYPE_TEXT_URILIST;
++		return new ClipData(label, type == null ? new String[] {list} : new String[] {type, list}, new Item(uri));
++	}
++
++	public ClipDescription getDescription() {
++		return description;
++	}
++
++	public void addItem(Item item) {
++		if (item == null)
++			throw new NullPointerException("item is null");
++		items.add(item);
+ 	}
+ 
+ 	public void addItem(ContentResolver resolver, Item item) {
++		addItem(item);
+ 	}
+ 
+ 	public Item getItemAt(int index) {
+-		return null;
++		return items.get(index);
+ 	}
+ 
+ 	public int getItemCount() {
+-		return 0;
++		return items.size();
+ 	}
+ }
+diff --git a/src/api-impl/android/content/ClipDescription.java b/src/api-impl/android/content/ClipDescription.java
+--- a/src/api-impl/android/content/ClipDescription.java
++++ b/src/api-impl/android/content/ClipDescription.java
+@@ -1,6 +1,10 @@
+ package android.content;
+ 
+-public class ClipDescription /*implements Parcelable*/ {
++import android.os.Parcelable;
++import android.os.PersistableBundle;
++import java.util.Arrays;
++
++public class ClipDescription implements Parcelable {
+ 	public static final String MIMETYPE_TEXT_PLAIN = "text/plain";
+ 	public static final String MIMETYPE_TEXT_HTML = "text/html";
+ 	public static final String MIMETYPE_TEXT_URILIST = "text/uri-list";
+@@ -19,13 +23,66 @@ public class ClipDescription /*implements Parcelable*/ {
+ 	public static final int CLASSIFICATION_NOT_PERFORMED = 2;
+ 	public static final int CLASSIFICATION_COMPLETE = 3;
+ 
+-	public ClipDescription(CharSequence label, String[] mimeTypes) {}
++	private final CharSequence label;
++	private final String[] mimeTypes;
++	private final long timestamp = System.currentTimeMillis();
++	private PersistableBundle extras;
++
++	public ClipDescription(CharSequence label, String[] mimeTypes) {
++		if (mimeTypes == null)
++			throw new NullPointerException("mimeTypes is null");
++		this.label = label;
++		this.mimeTypes = mimeTypes.clone();
++	}
++
++	public ClipDescription(ClipDescription o) {
++		this(o.label, o.mimeTypes);
++		extras = o.extras;
++	}
++
++	/** the desired type may end in a star, or be all stars */
++	public static boolean compareMimeTypes(String concrete, String desired) {
++		if (desired.equals("*/*") || desired.equals(concrete))
++			return true;
++		int slash = desired.indexOf('/');
++		return slash > 0 && desired.length() == slash + 2 && desired.endsWith("*") && concrete.startsWith(desired.substring(0, slash + 1));
++	}
++
++	public CharSequence getLabel() {
++		return label;
++	}
++
++	public long getTimestamp() {
++		return timestamp;
++	}
++
++	public boolean hasMimeType(String mimeType) {
++		return filterMimeTypes(mimeType) != null;
++	}
++
++	public String[] filterMimeTypes(String mimeType) {
++		String[] found = new String[mimeTypes.length];
++		int count = 0;
++		for (String type : mimeTypes) {
++			if (compareMimeTypes(type, mimeType))
++				found[count++] = type;
++		}
++		return count == 0 ? null : Arrays.copyOf(found, count);
++	}
+ 
+ 	public int getMimeTypeCount() {
+-		return 0;
++		return mimeTypes.length;
+ 	}
+ 
+ 	public String getMimeType(int index) {
+-		return "FIXME";
++		return mimeTypes[index];
++	}
++
++	public PersistableBundle getExtras() {
++		return extras;
++	}
++
++	public void setExtras(PersistableBundle extras) {
++		this.extras = extras;
+ 	}
+ }
+diff --git a/src/api-impl/android/content/ClipboardManager.java b/src/api-impl/android/content/ClipboardManager.java
+--- a/src/api-impl/android/content/ClipboardManager.java
++++ b/src/api-impl/android/content/ClipboardManager.java
+@@ -14,14 +14,11 @@
+  * limitations under the License.
+  */
+ package android.content;
+-import android.app.Activity;
+-import android.content.Context;
++import android.atl.annotation.Export;
+ import android.os.Handler;
+-import android.os.IBinder;
+-import android.os.Message;
+-import android.os.RemoteException;
+-import android.util.Log;
++import android.text.TextUtils;
+ import java.util.ArrayList;
++import java.util.List;
+ 
+ /**
+  * Interface to the clipboard service, for placing and retrieving text in
+@@ -47,7 +44,6 @@ import java.util.ArrayList;
+  * @see android.content.Context#getSystemService
+  */
+ public class ClipboardManager extends android.text.ClipboardManager {
+-	static final int MSG_REPORT_PRIMARY_CLIP_CHANGED = 1;
+ 	/**
+ 	 * Defines a listener callback that is invoked when the primary clip on the clipboard changes.
+ 	 * Objects that want to register a listener call
+@@ -63,13 +59,28 @@ public class ClipboardManager extends android.text.ClipboardManager {
+ 		 */
+ 		void onPrimaryClipChanged();
+ 	}
++
++	// the desktop has one clipboard, so this is one for the whole app
++	private static ClipData clip;
++	private static final List<OnPrimaryClipChangedListener> listeners = new ArrayList<>();
++	private static boolean watching;
++
+ 	/**
+ 	 * {@hide}
+ 	 */
+ 	public ClipboardManager(Context context, Handler handler) {
++		this();
+ 	}
++
+ 	public ClipboardManager() {
++		synchronized (listeners) {
++			if (watching)
++				return;
++			watching = true;
++		}
++		native_watch();
+ 	}
++
+ 	/**
+ 	 * Sets the current primary clip on the clipboard.  This is the clip that
+ 	 * is involved in normal cut and paste operations.
+@@ -78,53 +89,105 @@ public class ClipboardManager extends android.text.ClipboardManager {
+ 	 */
+ 	public void setPrimaryClip(ClipData clip) {
+ 		// this is not the primary clipboard in UNIX sense (not middle click paste)
+-		native_set_clipboard(clip.text);
++		StringBuilder text = new StringBuilder();
++		for (int i = 0; i < clip.getItemCount(); i++) {
++			if (i > 0)
++				text.append('\n');
++			text.append(clip.getItemAt(i).coerceToText(null));
++		}
++		synchronized (listeners) {
++			ClipboardManager.clip = clip;
++		}
++		native_set_clipboard(text.toString(), clip.getItemCount() == 1 ? clip.getItemAt(0).getHtmlText() : null);
+ 	}
++
++	public void clearPrimaryClip() {
++		synchronized (listeners) {
++			clip = null;
++		}
++		native_set_clipboard(null, null);
++	}
++
+ 	/**
+ 	 * Returns the current primary clip on the clipboard.
+ 	 */
+ 	public ClipData getPrimaryClip() {
+-		return null;
++		synchronized (listeners) {
++			return clip;
++		}
+ 	}
++
+ 	/**
+ 	 * Returns a description of the current primary clip on the clipboard
+ 	 * but not a copy of its data.
+ 	 */
+ 	public ClipDescription getPrimaryClipDescription() {
+-		return null;
++		ClipData clip = getPrimaryClip();
++		return clip == null ? null : clip.getDescription();
+ 	}
++
+ 	/**
+ 	 * Returns true if there is currently a primary clip on the clipboard.
+ 	 */
+ 	public boolean hasPrimaryClip() {
+-		return false;
++		return getPrimaryClip() != null;
+ 	}
++
+ 	public void addPrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
++		synchronized (listeners) {
++			listeners.add(what);
++		}
+ 	}
++
+ 	public void removePrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
++		synchronized (listeners) {
++			listeners.remove(what);
++		}
+ 	}
++
+ 	/**
+ 	 * @deprecated Use {@link #getPrimaryClip()} instead.  This retrieves
+ 	 * the primary clip and tries to coerce it to a string.
+ 	 */
+ 	public CharSequence getText() {
+-		return null;
++		ClipData clip = getPrimaryClip();
++		return clip == null ? null : clip.getItemAt(0).coerceToText(null);
+ 	}
++
+ 	/**
+ 	 * @deprecated Use {@link #setPrimaryClip(ClipData)} instead.  This
+ 	 * creates a ClippedItem holding the given text and sets it as the
+ 	 * primary clip.  It has no label or icon.
+ 	 */
+ 	public void setText(CharSequence text) {
++		setPrimaryClip(ClipData.newPlainText(null, text));
+ 	}
++
+ 	/**
+ 	 * @deprecated Use {@link #hasPrimaryClip()} instead.
+ 	 */
+ 	public boolean hasText() {
+-		return false;
++		return !TextUtils.isEmpty(getText());
+ 	}
+-	void reportPrimaryClipChanged() {
++
++	/** on the main thread. ours: the clip that setPrimaryClip() left is on the clipboard now; else text is what another program copied */
++	@Export
++	private static void changed(boolean ours, String text) {
++		List<OnPrimaryClipChangedListener> told;
++		synchronized (listeners) {
++			if (!ours) {
++				if (text == null && clip == null)
++					return;
++				clip = text == null ? null : ClipData.newPlainText(null, text);
++			}
++			told = new ArrayList<>(listeners);
++		}
++		for (OnPrimaryClipChangedListener listener : told)
++			listener.onPrimaryClipChanged();
+ 	}
+ 
+-	public static native void native_set_clipboard(String text);
++	private static native void native_watch();
++
++	/** null text empties the clipboard */
++	private static native void native_set_clipboard(String text, String html);
+ }
 diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
 --- a/src/api-impl/android/content/ContentResolver.java
 +++ b/src/api-impl/android/content/ContentResolver.java
@@ -21126,6 +23593,115 @@ diff --git a/src/api-impl/android/graphics/fonts/FontStyle.java b/src/api-impl/a
  	}
  
  	public FontStyle(int weight, int slant) {
+diff --git a/src/api-impl/android/hardware/MotionFusion.java b/src/api-impl/android/hardware/MotionFusion.java
+new file mode 100644
+--- /dev/null
++++ b/src/api-impl/android/hardware/MotionFusion.java
+@@ -0,0 +1,104 @@
++package android.hardware;
++
++/**
++ * Which way up the device is and how it has turned, from its gyroscope and accelerometer. The gyroscope follows every movement but
++ * drifts; the accelerometer knows where down is, but only while nothing else pushes the device. Without a gyroscope the
++ * accelerometer does both, slower. There is no north: the direction at the start counts as 0.
++ */
++class MotionFusion {
++	private static final float G = SensorManager.GRAVITY_EARTH;
++
++	private final boolean gyroscope;
++	private double w = 1, x, y, z; // from the device's axes to the world's, as in a rotation vector
++	private final double[] bias = new double[3];
++	private final double[] up = {0, 0, 1};
++	private double[] pushed; // the latest accelerometer sample
++	private long turnedAt, pushedAt;
++
++	MotionFusion(boolean gyroscope) {
++		this.gyroscope = gyroscope;
++	}
++
++	/** rad/s about the device's axes; ns */
++	void turned(long time, double rx, double ry, double rz) {
++		double dt = (time - turnedAt) / 1e9;
++		turnedAt = time;
++		if (pushed == null || dt <= 0 || dt > 0.25)
++			return;
++		double[] rate = {rx - bias[0], ry - bias[1], rz - bias[2]};
++		// at rest, what the gyroscope still reads is its error
++		if (length(rate) < 0.03 && Math.abs(length(pushed) - G) < 0.3) {
++			for (int i = 0; i < 3; i++)
++				bias[i] += rate[i] * Math.min(1, dt);
++		}
++		turn(rate[0] * dt, rate[1] * dt, rate[2] * dt);
++	}
++
++	/** m/s² along the device's axes; ns */
++	void pushed(long time, double ax, double ay, double az) {
++		double[] now = {ax, ay, az};
++		double size = length(now), dt = (time - pushedAt) / 1e9;
++		pushedAt = time;
++		boolean first = pushed == null || dt > 1;
++		pushed = now;
++		if (size < 0.1 * G)
++			return; // falling: nothing to learn about down
++		// the turn that brings our up to the measured one
++		double[] m = {ax / size, ay / size, az / size};
++		double[] axis = {m[1] * up[2] - m[2] * up[1], m[2] * up[0] - m[0] * up[2], m[0] * up[1] - m[1] * up[0]};
++		double sin = length(axis), angle = Math.atan2(sin, m[0] * up[0] + m[1] * up[1] + m[2] * up[2]);
++		if (sin < 1e-9) {
++			if (angle < 1)
++				return;
++			// upside down: any level axis will do
++			axis = Math.abs(up[0]) < 0.9 ? new double[] {0, up[2], -up[1]} : new double[] {-up[2], 0, up[0]};
++			sin = length(axis);
++		}
++		double share = 1;
++		if (!first) {
++			// the more the device is pushed about, the less its accelerometer says about down
++			double trust = Math.max(0, 1 - Math.abs(size - G) / (0.3 * G));
++			share = Math.min(1, Math.max(0, dt) * (gyroscope ? 1 : 5) * trust);
++		}
++		double k = angle * share / sin;
++		turn(axis[0] * k, axis[1] * k, axis[2] * k);
++	}
++
++	/** a turn about the device's own axes, in radians */
++	private void turn(double a, double b, double c) {
++		double angle = Math.sqrt(a * a + b * b + c * c);
++		double s = angle < 1e-9 ? 0.5 : Math.sin(angle / 2) / angle, q = Math.cos(angle / 2);
++		a *= s;
++		b *= s;
++		c *= s;
++		double nw = w * q - x * a - y * b - z * c;
++		double nx = w * a + x * q + y * c - z * b;
++		double ny = w * b - x * c + y * q + z * a;
++		double nz = w * c + x * b - y * a + z * q;
++		double n = Math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz);
++		w = nw / n;
++		x = nx / n;
++		y = ny / n;
++		z = nz / n;
++		up[0] = 2 * (x * z - w * y);
++		up[1] = 2 * (y * z + w * x);
++		up[2] = 1 - 2 * (x * x + y * y);
++	}
++
++	float[] gravity() {
++		return new float[] {(float)(up[0] * G), (float)(up[1] * G), (float)(up[2] * G)};
++	}
++
++	float[] linearAcceleration() {
++		return new float[] {(float)(pushed[0] - up[0] * G), (float)(pushed[1] - up[1] * G), (float)(pushed[2] - up[2] * G)};
++	}
++
++	float[] rotationVector() {
++		double sign = w < 0 ? -1 : 1;
++		return new float[] {(float)(x * sign), (float)(y * sign), (float)(z * sign), (float)(w * sign)};
++	}
++
++	private static double length(double[] v) {
++		return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
++	}
++}
 diff --git a/src/api-impl/android/hardware/Sensor.java b/src/api-impl/android/hardware/Sensor.java
 --- a/src/api-impl/android/hardware/Sensor.java
 +++ b/src/api-impl/android/hardware/Sensor.java
@@ -21198,7 +23774,7 @@ new file mode 100644
 diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/android/hardware/SensorManager.java
 --- a/src/api-impl/android/hardware/SensorManager.java
 +++ b/src/api-impl/android/hardware/SensorManager.java
-@@ -1,53 +1,376 @@
+@@ -1,53 +1,421 @@
  package android.hardware;
  
 +import android.atl.annotation.Export;
@@ -21275,6 +23851,19 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +	private static final int[] running = new int[Sensor.TYPE_PROXIMITY + 1]; // the period each sensor runs at, 0: off
 +	private static final float[][] last = new float[Sensor.TYPE_PROXIMITY + 1][];
 +	private static List<Sensor> sensors;
++	private static MotionFusion fusion; // while someone listens to a sensor that is worked out from others
++
++	private static boolean isFused(int type) {
++		return type == Sensor.TYPE_GRAVITY || type == Sensor.TYPE_LINEAR_ACCELERATION || type == Sensor.TYPE_GAME_ROTATION_VECTOR;
++	}
++
++	private static boolean has(int type) {
++		for (Sensor sensor : sensors()) {
++			if (sensor.getType() == type)
++				return true;
++		}
++		return false;
++	}
 +
 +	private static synchronized List<Sensor> sensors() {
 +		if (sensors == null) {
@@ -21283,6 +23872,13 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +				found.add(new Sensor(Sensor.TYPE_ACCELEROMETER, "Accelerometer", 78.4532f, 0.0023928226f, MIN_PERIOD_US));
 +			if (nativeHas(Sensor.TYPE_GYROSCOPE))
 +				found.add(new Sensor(Sensor.TYPE_GYROSCOPE, "Gyroscope", 34.906586f, 0.0012217305f, MIN_PERIOD_US));
++			// worked out from the two above, see MotionFusion
++			if (nativeHas(Sensor.TYPE_ACCELEROMETER)) {
++				found.add(new Sensor(Sensor.TYPE_GRAVITY, "Gravity", 9.80665f, 0.0023928226f, MIN_PERIOD_US));
++				found.add(new Sensor(Sensor.TYPE_LINEAR_ACCELERATION, "Linear acceleration", 78.4532f, 0.0023928226f, MIN_PERIOD_US));
++				if (nativeHas(Sensor.TYPE_GYROSCOPE))
++					found.add(new Sensor(Sensor.TYPE_GAME_ROTATION_VECTOR, "Game rotation vector", 1, 0.00001f, MIN_PERIOD_US));
++			}
 +			if (nativeHas(Sensor.TYPE_LIGHT))
 +				found.add(new Sensor(Sensor.TYPE_LIGHT, "Ambient light", 100000, 0.01f, 0));
 +			if (nativeHas(Sensor.TYPE_PROXIMITY))
@@ -21305,10 +23901,8 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +
 +	public Sensor getDefaultSensor(int type, boolean wakeUp) {
 +		return wakeUp && type != Sensor.TYPE_PROXIMITY ? null : getDefaultSensor(type);
- 	}
- 
--	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, Handler handler) {
--		return true; // we could try saying that the sensor doesn't exist and hope the app just doesn't use it then, but as long as we never call the handler the app should leave this alone
++	}
++
 +	public List<Sensor> getSensorList(int type) {
 +		if (type == Sensor.TYPE_ALL)
 +			return sensors();
@@ -21322,8 +23916,10 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +
 +	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, int maxReportLatencyUs) {
 +		return registerListener(listener, sensor, samplingPeriodUs, null);
-+	}
-+
+ 	}
+ 
+-	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, Handler handler) {
+-		return true; // we could try saying that the sensor doesn't exist and hope the app just doesn't use it then, but as long as we never call the handler the app should leave this alone
 +	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, int maxReportLatencyUs, Handler handler) {
 +		return registerListener(listener, sensor, samplingPeriodUs, handler);
  	}
@@ -21363,7 +23959,7 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
  				return false;
 +			}
 +			// a sensor that only reports changes tells a newcomer how things are
-+			if (sensor.getMinDelay() == 0 && last[type] != null)
++			if (sensor.getMinDelay() == 0 && type < last.length && last[type] != null)
 +				registration.send(android.os.SystemClock.elapsedRealtimeNanos(), last[type]);
  		}
 +		return true;
@@ -21431,9 +24027,21 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +
 +	/** run the sensor for the fastest of its listeners, or stop it after the last */
 +	private static boolean update(int type) {
++		if (isFused(type)) {
++			boolean wanted = false;
++			for (Registration registration : registrations)
++				wanted |= isFused(registration.sensor.getType());
++			if (!wanted)
++				fusion = null;
++			else if (fusion == null)
++				fusion = new MotionFusion(has(Sensor.TYPE_GYROSCOPE));
++			return update(Sensor.TYPE_ACCELEROMETER) & (!has(Sensor.TYPE_GYROSCOPE) || update(Sensor.TYPE_GYROSCOPE));
++		}
++		boolean feeds = type == Sensor.TYPE_ACCELEROMETER || type == Sensor.TYPE_GYROSCOPE;
 +		int fastest = 0;
 +		for (Registration registration : registrations) {
-+			if (registration.sensor.getType() == type && (fastest == 0 || registration.periodUs < fastest))
++			int asked = registration.sensor.getType();
++			if ((asked == type || (feeds && isFused(asked))) && (fastest == 0 || registration.periodUs < fastest))
 +				fastest = registration.periodUs;
 +		}
 +		if (fastest == running[type])
@@ -21452,10 +24060,23 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +	/** from the main loop; timestamp in ns of elapsedRealtimeNanos() */
 +	@Export
 +	private static void sample(int type, long timestamp, float x, float y, float z) {
-+		float[] values = {x, y, z};
 +		synchronized (registrations) {
 +			if (type < last.length)
-+				last[type] = values;
++				last[type] = new float[] {x, y, z};
++			deliver(type, timestamp, new float[] {x, y, z});
++			if (fusion != null && type == Sensor.TYPE_GYROSCOPE) {
++				fusion.turned(timestamp, x, y, z);
++			} else if (fusion != null && type == Sensor.TYPE_ACCELEROMETER) {
++				fusion.pushed(timestamp, x, y, z);
++				deliver(Sensor.TYPE_GRAVITY, timestamp, fusion.gravity());
++				deliver(Sensor.TYPE_LINEAR_ACCELERATION, timestamp, fusion.linearAcceleration());
++				deliver(Sensor.TYPE_GAME_ROTATION_VECTOR, timestamp, fusion.rotationVector());
++			}
++		}
++	}
++
++	private static void deliver(int type, long timestamp, float[] values) {
++		synchronized (registrations) {
 +			for (Registration registration : registrations) {
 +				if (registration.sensor.getType() != type)
 +					continue;
@@ -21594,6 +24215,231 @@ diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/and
 +		return new float[] {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
  	}
  }
+diff --git a/src/api-impl/android/media/AudioAttributes.java b/src/api-impl/android/media/AudioAttributes.java
+--- a/src/api-impl/android/media/AudioAttributes.java
++++ b/src/api-impl/android/media/AudioAttributes.java
+@@ -1,35 +1,107 @@
+ package android.media;
+ 
+-public class AudioAttributes {
++import android.os.Parcelable;
+ 
++public class AudioAttributes implements Parcelable {
++	public static final int CONTENT_TYPE_UNKNOWN = 0;
++	public static final int CONTENT_TYPE_SPEECH = 1;
++	public static final int CONTENT_TYPE_MUSIC = 2;
++	public static final int CONTENT_TYPE_MOVIE = 3;
++	public static final int CONTENT_TYPE_SONIFICATION = 4;
++
++	public static final int USAGE_UNKNOWN = 0;
+ 	public static final int USAGE_MEDIA = 1;
++	public static final int USAGE_VOICE_COMMUNICATION = 2;
++	public static final int USAGE_VOICE_COMMUNICATION_SIGNALLING = 3;
++	public static final int USAGE_ALARM = 4;
++	public static final int USAGE_NOTIFICATION = 5;
++	public static final int USAGE_NOTIFICATION_RINGTONE = 6;
++	public static final int USAGE_NOTIFICATION_EVENT = 10;
++	public static final int USAGE_ASSISTANCE_SONIFICATION = 13;
++	public static final int USAGE_GAME = 14;
++
++	int streamType = AudioManager.STREAM_MUSIC;
++	private int usage, contentType, flags;
++
++	public int getFlags() { return flags; }
+ 
+-	int streamType;
++	public int getUsage() { return usage; }
+ 
+-	public int getFlags() { return 0; }
++	public int getContentType() { return contentType; }
++
++	public int getVolumeControlStream() { return streamType; }
++
++	private static int streamOf(int usage) {
++		switch (usage) {
++			case USAGE_VOICE_COMMUNICATION:
++			case USAGE_VOICE_COMMUNICATION_SIGNALLING:
++				return AudioManager.STREAM_VOICE_CALL;
++			case USAGE_ALARM:
++				return AudioManager.STREAM_ALARM;
++			case USAGE_NOTIFICATION_RINGTONE:
++				return AudioManager.STREAM_RING;
++			case USAGE_ASSISTANCE_SONIFICATION:
++				return AudioManager.STREAM_SYSTEM;
++			default:
++				return usage >= USAGE_NOTIFICATION && usage <= USAGE_NOTIFICATION_EVENT ? AudioManager.STREAM_NOTIFICATION : AudioManager.STREAM_MUSIC;
++		}
++	}
+ 
+-	public int getUsage() { return 0; }
++	private static int usageOf(int streamType) {
++		switch (streamType) {
++			case AudioManager.STREAM_VOICE_CALL:
++				return USAGE_VOICE_COMMUNICATION;
++			case AudioManager.STREAM_SYSTEM:
++				return USAGE_ASSISTANCE_SONIFICATION;
++			case AudioManager.STREAM_RING:
++				return USAGE_NOTIFICATION_RINGTONE;
++			case AudioManager.STREAM_ALARM:
++				return USAGE_ALARM;
++			case AudioManager.STREAM_NOTIFICATION:
++				return USAGE_NOTIFICATION;
++			default:
++				return USAGE_MEDIA;
++		}
++	}
+ 
+ 	public static class Builder {
++		private int usage, contentType, flags;
++
++		public Builder() {}
++
++		public Builder(AudioAttributes attributes) {
++			usage = attributes.usage;
++			contentType = attributes.contentType;
++			flags = attributes.flags;
++		}
+ 
+ 		public Builder setContentType(int content_type) {
++			contentType = content_type;
+ 			return this;
+ 		}
+ 
+ 		public Builder setUsage(int usage) {
++			this.usage = usage;
+ 			return this;
+ 		}
+ 
+ 		public Builder setFlags(int flags) {
++			this.flags = flags;
+ 			return this;
+ 		}
+ 
+ 		public Builder setLegacyStreamType(int legacy_stream_type) {
++			usage = usageOf(legacy_stream_type);
+ 			return this;
+ 		}
+ 
+ 		public AudioAttributes build() {
+-			return new AudioAttributes();
++			AudioAttributes attributes = new AudioAttributes();
++			attributes.usage = usage;
++			attributes.contentType = contentType;
++			attributes.flags = flags;
++			attributes.streamType = streamOf(usage);
++			return attributes;
+ 		}
+ 	}
+ }
+diff --git a/src/api-impl/android/media/AudioManager.java b/src/api-impl/android/media/AudioManager.java
+--- a/src/api-impl/android/media/AudioManager.java
++++ b/src/api-impl/android/media/AudioManager.java
+@@ -8,7 +8,37 @@ public class AudioManager {
+ 
+ 	public static final int STREAM_MUSIC = 0x3;
+ 
+-	private native void nativeSetStreamVolume(int volume);
++	public static final int STREAM_VOICE_CALL = 0;
++	public static final int STREAM_SYSTEM = 1;
++	public static final int STREAM_RING = 2;
++	public static final int STREAM_ALARM = 4;
++	public static final int STREAM_NOTIFICATION = 5;
++
++	public static final int ADJUST_LOWER = -1;
++	public static final int ADJUST_SAME = 0;
++	public static final int ADJUST_RAISE = 1;
++	public static final int ADJUST_MUTE = -100;
++	public static final int ADJUST_UNMUTE = 100;
++	public static final int ADJUST_TOGGLE_MUTE = 101;
++
++	private static final int MAX_VOLUME = 100;
++
++	// The loudness of the phone is the user's. What an app sets here only makes its own sound quieter
++	private static final int[] volumes = new int[12];
++	private static final boolean[] muted = new boolean[12];
++	static {
++		java.util.Arrays.fill(volumes, MAX_VOLUME);
++	}
++
++	private static int index(int streamType) {
++		return streamType < 0 || streamType >= volumes.length ? STREAM_MUSIC : streamType;
++	}
++
++	/** 0 to 1, for this app's players and tracks */
++	static synchronized float gain(int streamType) {
++		int stream = index(streamType);
++		return muted[stream] ? 0 : volumes[stream] / (float)MAX_VOLUME;
++	}
+ 
+ 	public boolean isBluetoothA2dpOn() {
+ 		return false;
+@@ -52,15 +82,40 @@ public class AudioManager {
+ 	public static final int GET_DEVICES_ALL = GET_DEVICES_OUTPUTS | GET_DEVICES_INPUTS;
+ 
+ 	public int getRingerMode() {
+-		return 0;
++		return /*RINGER_MODE_NORMAL*/ 2;
+ 	}
+ 
+ 	public int getStreamVolume(int streamType) {
+-		return 0; // arbitrary, shouldn't matter too much?
++		return Math.round(gain(streamType) * MAX_VOLUME);
+ 	}
+ 
+ 	public int getStreamMaxVolume(int streamType) {
+-		return 100;
++		return MAX_VOLUME;
++	}
++
++	public int getStreamMinVolume(int streamType) {
++		return 0;
++	}
++
++	public void adjustStreamVolume(int streamType, int direction, int flags) {
++		int stream = index(streamType);
++		synchronized (AudioManager.class) {
++			if (direction == ADJUST_MUTE || direction == ADJUST_UNMUTE)
++				muted[stream] = direction == ADJUST_MUTE;
++			else if (direction == ADJUST_TOGGLE_MUTE)
++				muted[stream] = !muted[stream];
++			else if (direction != ADJUST_SAME)
++				volumes[stream] = Math.max(0, Math.min(MAX_VOLUME, volumes[stream] + direction * 7));
++		}
++		MediaPlayer.volumeChanged();
++	}
++
++	public void adjustVolume(int direction, int flags) {
++		adjustStreamVolume(STREAM_MUSIC, direction, flags);
++	}
++
++	public void adjustSuggestedStreamVolume(int direction, int suggestedStreamType, int flags) {
++		adjustStreamVolume(suggestedStreamType, direction, flags);
+ 	}
+ 
+ 	public int requestAudioFocus(OnAudioFocusChangeListener listener, int streamType, int durationHint) {
+@@ -90,15 +145,19 @@ public class AudioManager {
+ 	}
+ 
+ 	public void setStreamVolume(int streamType, int index, int flags) {
+-		nativeSetStreamVolume(index);
++		synchronized (AudioManager.class) {
++			volumes[index(streamType)] = Math.max(0, Math.min(MAX_VOLUME, index));
++			muted[index(streamType)] = false;
++		}
++		MediaPlayer.volumeChanged();
+ 	}
+ 
+ 	public boolean isStreamMute(int streamType) {
+-		return false;
++		return gain(streamType) == 0;
+ 	}
+ 
+ 	public boolean isMusicActive() {
+-		return false;
++		return MediaPlayer.isAnyPlaying();
+ 	}
+ 
+ 	public void setSpeakerphoneOn(boolean on) {}
 diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
 --- a/src/api-impl/android/media/AudioTrack.java
 +++ b/src/api-impl/android/media/AudioTrack.java
@@ -21655,7 +24501,7 @@ diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/m
  
  		int framesToWrite = sizeInBytes / channels / 2; // 2 means PCM16
 -		int ret = native_write(audioData, offsetInBytes, framesToWrite, volume);
-+		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInBytes, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInBytes, framesToWrite, volume * AudioManager.gain(streamType));
  		if (ret > 0) {
  			playbackHeadPosition += ret;
  		}
@@ -21664,7 +24510,7 @@ diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/m
  
  		int framesToWrite = sizeInShorts / channels;
 -		int ret = native_write(audioData, offsetInShorts, framesToWrite, volume);
-+		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInShorts, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInShorts, framesToWrite, volume * AudioManager.gain(streamType));
  		if (ret > 0) {
  			playbackHeadPosition += ret;
  		}
@@ -22124,6 +24970,585 @@ diff --git a/src/api-impl/android/media/MediaMetadataRetriever.java b/src/api-im
 +	private static native String[] native_read_metadata(String path);
 +	private static native byte[] native_get_picture(String path);
 +	private static native int[] native_get_frame(String path, long time_us, int max_width, int max_height);
+ }
+diff --git a/src/api-impl/android/media/MediaPlayer.java b/src/api-impl/android/media/MediaPlayer.java
+--- a/src/api-impl/android/media/MediaPlayer.java
++++ b/src/api-impl/android/media/MediaPlayer.java
+@@ -1,103 +1,529 @@
+ package android.media;
+ 
+-import android.atl.annotation.Export;
+ import android.content.Context;
++import android.content.res.AssetFileDescriptor;
+ import android.net.Uri;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
++import android.view.Surface;
++import android.view.SurfaceHolder;
+ import java.io.FileDescriptor;
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
+ import java.util.Map;
++import java.util.Set;
++import java.util.WeakHashMap;
+ 
++/** Plays the sound of files, of parts of files and of addresses. The picture of a video isn't shown. */
+ public class MediaPlayer {
+-	private long gtk_media_stream;
++	private static final String TAG = "MediaPlayer";
++
++	public static final int MEDIA_ERROR_UNKNOWN = 1;
++	public static final int MEDIA_ERROR_SERVER_DIED = 100;
++	public static final int MEDIA_ERROR_IO = -1004;
++	public static final int MEDIA_INFO_VIDEO_RENDERING_START = 3;
++	public static final int SEEK_PREVIOUS_SYNC = 0;
++	public static final int SEEK_NEXT_SYNC = 1;
++	public static final int SEEK_CLOSEST_SYNC = 2;
++	public static final int SEEK_CLOSEST = 3;
++
++	// from native_run()
++	private static final int EVENT_CLOSED = 0;
++	private static final int EVENT_COMPLETED = 1;
++	private static final int EVENT_SOUGHT = 2;
++	private static final int EVENT_ERROR = 3;
+ 
+ 	public interface OnCompletionListener {
+-		@Export
+ 		void onCompletion(MediaPlayer media_player);
+ 	}
+ 	public interface OnErrorListener {
++		boolean onError(MediaPlayer mp, int what, int extra);
+ 	}
+ 	public interface OnPreparedListener {
++		void onPrepared(MediaPlayer mp);
+ 	}
+ 	public interface OnBufferingUpdateListener {
++		void onBufferingUpdate(MediaPlayer mp, int percent);
+ 	}
+ 	public interface OnInfoListener {
++		boolean onInfo(MediaPlayer mp, int what, int extra);
+ 	}
+ 	public interface OnSeekCompleteListener {
++		void onSeekComplete(MediaPlayer mp);
+ 	}
+ 	public interface OnVideoSizeChangedListener {
++		void onVideoSizeChanged(MediaPlayer mp, int width, int height);
+ 	}
+ 	public interface MediaPlayerControl {
+ 	}
+ 
+-	public static MediaPlayer create(Context context, int dummy) { return new MediaPlayer(); }
++	private static final Set<MediaPlayer> players = Collections.newSetFromMap(new WeakHashMap<MediaPlayer, Boolean>());
++
++	private final Handler handler;
++
++	// All guarded by this. A new source or a reset() makes a new session; what an older one still reports is dropped
++	private int session;
++	private long player; // 0 until prepared
++	private boolean preparing, playing, looping, released;
++	private float left = 1, right = 1;
++	private int streamType = AudioManager.STREAM_MUSIC;
++	private String url;
++	private AssetFileDescriptor file;
++	private MediaPlayer next;
++
++	private OnCompletionListener onCompletion;
++	private OnErrorListener onError;
++	private OnPreparedListener onPrepared;
++	private OnSeekCompleteListener onSeekComplete;
++
++	public MediaPlayer() {
++		Looper looper = Looper.myLooper();
++		handler = new Handler(looper != null ? looper : Looper.getMainLooper());
++		synchronized (players) {
++			players.add(this);
++		}
++	}
++
++	public MediaPlayer(Context context) {
++		this();
++	}
++
++	public static MediaPlayer create(Context context, int resId) {
++		return create(context, resId, null, 0);
++	}
++
++	public static MediaPlayer create(Context context, int resId, AudioAttributes attributes, int sessionId) {
++		AssetFileDescriptor sound = context.getResources().openRawResourceFd(resId);
++		if (sound == null)
++			return null;
++		MediaPlayer mp = new MediaPlayer();
++		try {
++			if (attributes != null)
++				mp.setAudioAttributes(attributes);
++			mp.setDataSource(sound);
++			mp.prepare();
++			return mp;
++		} catch (IOException e) {
++			Log.w(TAG, "create failed", e);
++			mp.release();
++			return null;
++		}
++	}
+ 
+-	public void setDataSource(FileDescriptor src, long offset, long length) {}
++	public static MediaPlayer create(Context context, Uri uri) {
++		return create(context, uri, null, null, 0);
++	}
+ 
+-	public void setDataSource(String path) {
+-		gtk_media_stream = native_setDataSource(path);
++	public static MediaPlayer create(Context context, Uri uri, SurfaceHolder holder) {
++		return create(context, uri, holder, null, 0);
+ 	}
+ 
+-	public void setDataSource(Context context, Uri uri) {
+-		System.out.println("setDataSource(" + uri + ") called");
+-		setDataSource(uri.getPath());
++	public static MediaPlayer create(Context context, Uri uri, SurfaceHolder holder, AudioAttributes attributes, int sessionId) {
++		MediaPlayer mp = new MediaPlayer();
++		try {
++			if (attributes != null)
++				mp.setAudioAttributes(attributes);
++			mp.setDataSource(context, uri);
++			mp.prepare();
++			return mp;
++		} catch (IOException | SecurityException | IllegalArgumentException e) {
++			Log.w(TAG, "create failed", e);
++			mp.release();
++			return null;
++		}
+ 	}
+ 
+-	public void setDataSource(Context context, Uri uri, Map<String, String> headers) {
+-		System.out.println("setDataSource(" + uri + ") called");
+-		setDataSource(uri.getPath());
++	private synchronized void setSource(String url, AssetFileDescriptor file) {
++		if (released || player != 0 || preparing || this.url != null || this.file != null)
++			throw new IllegalStateException("setDataSource called in the wrong state");
++		this.url = url;
++		this.file = file;
+ 	}
+ 
+-	public void setLooping(boolean dummy) {}
++	public void setDataSource(String path) throws IOException {
++		if (path == null)
++			throw new IllegalArgumentException("path is null");
++		setSource(path.startsWith("file://") ? Uri.parse(path).getPath() : path, null);
++	}
+ 
+-	public void setOnCompletionListener(MediaPlayer.OnCompletionListener listener) {
+-		native_setOnCompletionListener(gtk_media_stream, listener);
++	/** the caller may close fd right after this */
++	public void setDataSource(FileDescriptor fd, long offset, long length) throws IOException {
++		setSource(null, new AssetFileDescriptor(android.os.ParcelFileDescriptor.dup(fd), offset, length));
+ 	}
+ 
+-	public void setOnErrorListener(MediaPlayer.OnErrorListener dummy) {}
+-	public void setOnPreparedListener(MediaPlayer.OnPreparedListener dummy) {}
+-	public void setOnBufferingUpdateListener(MediaPlayer.OnBufferingUpdateListener dummy) {}
+-	public void setOnInfoListener(MediaPlayer.OnInfoListener dummy) {}
+-	public void setOnSeekCompleteListener(MediaPlayer.OnSeekCompleteListener dummy) {}
+-	public void setOnVideoSizeChangedListener(MediaPlayer.OnVideoSizeChangedListener dummy) {}
+-	public void setAudioAttributes(AudioAttributes attributes) {}
+-	public void setAudioStreamType(int dummy) {}
++	public void setDataSource(FileDescriptor fd) throws IOException {
++		setDataSource(fd, 0, 0x7ffffffffffffffL);
++	}
+ 
+-	public void start() {
+-		native_start(gtk_media_stream);
++	public void setDataSource(AssetFileDescriptor afd) throws IOException {
++		if (afd.getDeclaredLength() < 0)
++			setDataSource(afd.getFileDescriptor());
++		else
++			setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getDeclaredLength());
+ 	}
+ 
+-	public void stop() {}
+-	public void pause() {}
++	public void setDataSource(Context context, Uri uri) throws IOException {
++		String scheme = uri.getScheme();
++		if (scheme == null || scheme.equals("file")) {
++			setDataSource(uri.getPath());
++		} else if (scheme.equals("android.resource")) {
++			List<String> path = uri.getPathSegments();
++			int id;
++			if (path.size() == 1)
++				id = Integer.parseInt(path.get(0));
++			else
++				id = context.getResources().getIdentifier(path.get(1), path.get(0), uri.getAuthority());
++			setAndClose(context.getResources().openRawResourceFd(id), uri);
++		} else if (scheme.equals("content")) {
++			setAndClose(context.getContentResolver().openAssetFileDescriptor(uri, "r"), uri);
++		} else {
++			setDataSource(uri.toString());
++		}
++	}
+ 
+-	public void prepare() {
+-		native_prepare(gtk_media_stream);
++	private void setAndClose(AssetFileDescriptor sound, Uri uri) throws IOException {
++		if (sound == null)
++			throw new IOException("nothing at " + uri);
++		try {
++			setDataSource(sound);
++		} finally {
++			sound.close();
++		}
+ 	}
+ 
+-	public void prepareAsync() {}
+-	public void reset() {}
+-	public void release() {}
++	public void setDataSource(Context context, Uri uri, Map<String, String> headers) throws IOException {
++		setDataSource(context, uri);
++	}
+ 
+-	public boolean isPlaying() { return false; }
++	public void prepare() throws IOException {
++		int session;
++		synchronized (this) {
++			session = beginPrepare();
++		}
++		if (!open(session))
++			throw new IOException("Prepare failed.: status=0x1");
++	}
+ 
+-	public void seekTo(int dummy) {}
++	public void prepareAsync() {
++		final int session;
++		synchronized (this) {
++			session = beginPrepare();
++		}
++		new Thread("MediaPlayer open") {
++			@Override
++			public void run() {
++				final boolean ok = open(session);
++				post(session, new Runnable() {
++					@Override
++					public void run() {
++						OnPreparedListener listener = onPrepared;
++						if (!ok)
++							failed(MEDIA_ERROR_UNKNOWN, MEDIA_ERROR_IO);
++						else if (listener != null)
++							listener.onPrepared(MediaPlayer.this);
++					}
++				});
++			}
++		}.start();
++	}
++
++	private int beginPrepare() {
++		if (released || preparing || (url == null && file == null))
++			throw new IllegalStateException("prepare called in the wrong state");
++		if (player != 0) // after stop()
++			close();
++		preparing = true;
++		return ++session;
++	}
+ 
+-	public void setVolume(float leftVolume, float rightVolume) {}
++	private boolean open(final int session) {
++		String url;
++		android.os.ParcelFileDescriptor fd = null;
++		long start = 0, length = -1;
++		synchronized (this) {
++			if (this.session != session)
++				return false;
++			url = this.url;
++			if (file != null) {
++				try { // one of our own: release() may close the other while this is being read
++					fd = android.os.ParcelFileDescriptor.dup(file.getFileDescriptor());
++				} catch (IOException e) {
++					Log.w(TAG, "the source is gone", e);
++				}
++				start = file.getStartOffset();
++				length = file.getDeclaredLength();
++			}
++		}
++		final long opened = native_open(url, fd == null ? null : fd.getFileDescriptor(), start, length);
++		if (fd != null) {
++			try {
++				fd.close();
++			} catch (IOException e) {
++				Log.w(TAG, "closing the source", e);
++			}
++		}
++		synchronized (this) {
++			if (this.session != session) { // reset or released meanwhile
++				if (opened != 0)
++					native_free(opened);
++				return false;
++			}
++			preparing = false;
++			player = opened;
++			if (opened == 0)
++				return false;
++			native_set(opened, looping, left * AudioManager.gain(streamType), right * AudioManager.gain(streamType));
++		}
++		Thread thread = new Thread("MediaPlayer") {
++			@Override
++			public void run() {
++				int event;
++				while ((event = native_run(opened)) != EVENT_CLOSED)
++					report(session, event);
++				native_free(opened);
++			}
++		};
++		thread.setPriority(Thread.MAX_PRIORITY);
++		thread.start();
++		return true;
++	}
++
++	private void post(final int session, final Runnable what) {
++		handler.post(new Runnable() {
++			@Override
++			public void run() {
++				synchronized (MediaPlayer.this) {
++					if (MediaPlayer.this.session != session)
++						return;
++				}
++				what.run();
++			}
++		});
++	}
++
++	/** on the player's thread */
++	private void report(int session, final int event) {
++		MediaPlayer follower = null;
++		synchronized (this) {
++			if (this.session != session)
++				return;
++			if (event != EVENT_SOUGHT)
++				playing = false;
++			if (event == EVENT_COMPLETED)
++				follower = next;
++		}
++		if (follower != null)
++			follower.start();
++		post(session, new Runnable() {
++			@Override
++			public void run() {
++				if (event == EVENT_COMPLETED && onCompletion != null)
++					onCompletion.onCompletion(MediaPlayer.this);
++				else if (event == EVENT_SOUGHT && onSeekComplete != null)
++					onSeekComplete.onSeekComplete(MediaPlayer.this);
++				else if (event == EVENT_ERROR)
++					failed(MEDIA_ERROR_UNKNOWN, 0);
++			}
++		});
++	}
++
++	private void failed(int what, int extra) {
++		OnErrorListener error = onError;
++		OnCompletionListener completion = onCompletion;
++		if ((error == null || !error.onError(this, what, extra)) && completion != null)
++			completion.onCompletion(this);
++	}
++
++	private long prepared() {
++		if (player == 0)
++			throw new IllegalStateException();
++		return player;
++	}
++
++	public synchronized void start() {
++		native_play(prepared(), true);
++		playing = true;
++	}
++
++	public synchronized void pause() {
++		native_play(prepared(), false);
++		playing = false;
++	}
++
++	public synchronized void stop() {
++		native_play(prepared(), false);
++		native_seek(player, 0);
++		playing = false;
++	}
++
++	public void seekTo(int ms) {
++		seekTo(ms, SEEK_PREVIOUS_SYNC);
++	}
++
++	public synchronized void seekTo(long ms, int mode) {
++		native_seek(prepared(), ms);
++	}
++
++	/** the player's thread ends and frees it */
++	private void close() {
++		session++;
++		if (player != 0)
++			native_close(player);
++		player = 0;
++		preparing = playing = false;
++	}
+ 
+-	public int getDuration() {
+-		return native_getDuration(gtk_media_stream);
++	public synchronized void reset() {
++		close();
++		if (file != null) {
++			try {
++				file.close();
++			} catch (IOException e) {
++				Log.w(TAG, "closing the source", e);
++			}
++		}
++		url = null;
++		file = null;
++		looping = false;
++		left = right = 1;
++		next = null;
+ 	}
+ 
+-	public int getCurrentPosition() {
+-		return native_getCurrentPosition(gtk_media_stream);
++	public synchronized void release() {
++		reset();
++		released = true;
++		onCompletion = null;
++		onError = null;
++		onPrepared = null;
++		onSeekComplete = null;
+ 	}
+ 
++	@SuppressWarnings("deprecation")
++	@Override
++	protected void finalize() throws Throwable {
++		try {
++			release();
++		} finally {
++			super.finalize();
++		}
++	}
++
++	public synchronized boolean isPlaying() {
++		return playing;
++	}
++
++	static boolean isAnyPlaying() {
++		synchronized (players) {
++			for (MediaPlayer mp : players) {
++				if (mp.playing)
++					return true;
++			}
++		}
++		return false;
++	}
++
++	static void volumeChanged() {
++		List<MediaPlayer> all;
++		synchronized (players) {
++			all = new ArrayList<>(players);
++		}
++		for (MediaPlayer mp : all)
++			mp.update();
++	}
++
++	private synchronized void update() {
++		float gain = AudioManager.gain(streamType);
++		if (player != 0)
++			native_set(player, looping, left * gain, right * gain);
++	}
++
++	public synchronized void setLooping(boolean looping) {
++		this.looping = looping;
++		update();
++	}
++
++	public synchronized boolean isLooping() {
++		return looping;
++	}
++
++	public synchronized void setVolume(float leftVolume, float rightVolume) {
++		left = leftVolume;
++		right = rightVolume;
++		update();
++	}
++
++	public synchronized void setAudioAttributes(AudioAttributes attributes) {
++		streamType = attributes.getVolumeControlStream();
++		update();
++	}
++
++	public synchronized void setAudioStreamType(int streamType) {
++		this.streamType = streamType;
++		update();
++	}
++
++	/** in ms, -1 if unknown */
++	public synchronized int getDuration() {
++		return player == 0 ? -1 : (int)native_duration(player);
++	}
++
++	public synchronized int getCurrentPosition() {
++		return player == 0 ? 0 : (int)native_position(player);
++	}
++
++	public synchronized void setNextMediaPlayer(MediaPlayer next) {
++		this.next = next;
++	}
++
++	public void setOnCompletionListener(OnCompletionListener listener) {
++		onCompletion = listener;
++	}
++
++	public void setOnErrorListener(OnErrorListener listener) {
++		onError = listener;
++	}
++
++	public void setOnPreparedListener(OnPreparedListener listener) {
++		onPrepared = listener;
++	}
++
++	public void setOnSeekCompleteListener(OnSeekCompleteListener listener) {
++		onSeekComplete = listener;
++	}
++
++	public void setOnBufferingUpdateListener(OnBufferingUpdateListener listener) {}
++	public void setOnInfoListener(OnInfoListener listener) {}
++	public void setOnVideoSizeChangedListener(OnVideoSizeChangedListener listener) {}
++
++	public int getVideoWidth() { return 0; }
++
++	public int getVideoHeight() { return 0; }
++
++	public void setSurface(Surface surface) {}
++
++	public void setDisplay(SurfaceHolder holder) {}
++
++	public void setScreenOnWhilePlaying(boolean on) {}
++
++	public void setVideoScalingMode(int mode) {}
++
+ 	public int getAudioSessionId() { return 0; }
+ 
++	public void setAudioSessionId(int sessionId) {}
++
+ 	public void setWakeMode(Context context, int mode) {}
+ 
+-	public static native void native_prepare(long gtk_media_stream);
+-	public native long native_setDataSource(String path);
+-	public static native void native_setOnCompletionListener(long gtk_media_stream, MediaPlayer.OnCompletionListener listener);
+-	public static native void native_start(long gtk_media_stream);
+-	public static native int native_getDuration(long gtk_media_stream);
+-	public static native int native_getCurrentPosition(long gtk_media_stream);
++	/** url or fd, the other is null. 0 if it can't be played */
++	private static native long native_open(String url, FileDescriptor fd, long start, long length);
++	private static native int native_run(long player);
++	private static native void native_play(long player, boolean playing);
++	private static native void native_set(long player, boolean looping, float left, float right);
++	private static native void native_seek(long player, long ms);
++	private static native long native_position(long player);
++	private static native long native_duration(long player);
++	private static native void native_close(long player);
++	private static native void native_free(long player);
  }
 diff --git a/src/api-impl/android/media/MediaRouter.java b/src/api-impl/android/media/MediaRouter.java
 --- a/src/api-impl/android/media/MediaRouter.java
@@ -22971,16 +26396,23 @@ new file mode 100644
 diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/media/Ringtone.java
 --- a/src/api-impl/android/media/Ringtone.java
 +++ b/src/api-impl/android/media/Ringtone.java
-@@ -1,9 +1,20 @@
+@@ -1,9 +1,83 @@
  package android.media;
  
  import android.content.Context;
 +import android.net.Uri;
++import android.util.Log;
  
  public class Ringtone {
++	private final Context context;
 +	private final Uri uri;
++	private AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build();
++	private MediaPlayer player;
++	private boolean looping;
++	private float volume = 1;
 +
-+	Ringtone(Uri uri) {
++	Ringtone(Context context, Uri uri) {
++		this.context = context;
 +		this.uri = uri;
 +	}
 +
@@ -22991,21 +26423,106 @@ diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/med
 +			return "Default";
 +		int dot = name.lastIndexOf('.');
 +		return dot > 0 ? name.substring(0, dot) : name;
++	}
++
++	public synchronized void play() {
++		if (player == null && uri != null && uri.getPath() != null && !uri.toString().isEmpty())
++			player = MediaPlayer.create(context, uri, null, attributes, 0);
++		if (player == null) {
++			Log.w("Ringtone", "nothing to play: " + uri);
++			return;
++		}
++		player.setLooping(looping);
++		player.setVolume(volume, volume);
++		player.start();
++	}
++
++	public synchronized void stop() {
++		if (player != null)
++			player.release();
++		player = null;
++	}
++
++	public synchronized boolean isPlaying() {
++		return player != null && player.isPlaying();
++	}
++
++	public synchronized void setLooping(boolean looping) {
++		this.looping = looping;
++		if (player != null)
++			player.setLooping(looping);
++	}
++
++	public synchronized boolean isLooping() {
++		return looping;
++	}
++
++	public synchronized void setVolume(float volume) {
++		this.volume = volume;
++		if (player != null)
++			player.setVolume(volume, volume);
++	}
++
++	public synchronized void setAudioAttributes(AudioAttributes attributes) {
++		this.attributes = attributes;
++		if (player != null)
++			player.setAudioAttributes(attributes);
++	}
++
++	public AudioAttributes getAudioAttributes() {
++		return attributes;
++	}
++
++	public void setStreamType(int streamType) {
++		setAudioAttributes(new AudioAttributes.Builder().setLegacyStreamType(streamType).build());
++	}
++
++	public int getStreamType() {
++		return attributes.getVolumeControlStream();
  	}
 -};
 +}
 diff --git a/src/api-impl/android/media/RingtoneManager.java b/src/api-impl/android/media/RingtoneManager.java
 --- a/src/api-impl/android/media/RingtoneManager.java
 +++ b/src/api-impl/android/media/RingtoneManager.java
-@@ -5,7 +5,7 @@ import android.net.Uri;
+@@ -2,13 +2,35 @@ package android.media;
+ 
+ import android.content.Context;
+ import android.net.Uri;
++import java.io.File;
  
  public class RingtoneManager {
++	public static final int TYPE_RINGTONE = 1;
++	public static final int TYPE_NOTIFICATION = 2;
++	public static final int TYPE_ALARM = 4;
++	public static final int TYPE_ALL = TYPE_RINGTONE | TYPE_NOTIFICATION | TYPE_ALARM;
++
++	private static final String SOUNDS = "/usr/share/sounds/freedesktop/stereo/";
++
  	public static Ringtone getRingtone(Context context, Uri uri) {
 -		return new Ringtone();
-+		return new Ringtone(uri);
++		return uri == null ? null : new Ringtone(context, uri);
  	}
  
++	/** the desktop's own sounds; empty if there are none */
  	public static Uri getDefaultUri(int type) {
+-		return new Uri.Builder().build();
++		String name = (type & TYPE_RINGTONE) != 0 ? "phone-incoming-call.oga" : (type & TYPE_ALARM) != 0 ? "alarm-clock-elapsed.oga"
++		            : (type & TYPE_NOTIFICATION) != 0 ? "message.oga" : null;
++		if (name == null)
++			return null;
++		File file = new File(SOUNDS + name);
++		return file.exists() ? Uri.fromFile(file) : new Uri.Builder().build();
++	}
++
++	public static Uri getActualDefaultRingtoneUri(Context context, int type) {
++		return getDefaultUri(type);
++	}
++
++	public static boolean isDefault(Uri uri) {
++		return uri != null && (uri.equals(getDefaultUri(TYPE_RINGTONE)) || uri.equals(getDefaultUri(TYPE_NOTIFICATION)) || uri.equals(getDefaultUri(TYPE_ALARM)));
+ 	}
+ }
 diff --git a/src/api-impl/android/net/ConnectivityManager.java b/src/api-impl/android/net/ConnectivityManager.java
 --- a/src/api-impl/android/net/ConnectivityManager.java
 +++ b/src/api-impl/android/net/ConnectivityManager.java
@@ -24805,6 +28322,56 @@ diff --git a/src/api-impl/android/security/keystore/KeyGenerator.java b/src/api-
  			} catch (NoSuchAlgorithmException | NoSuchProviderException e) {
  				e.printStackTrace();
  				throw new UnsupportedOperationException("Unimplemented method 'engineInit'");
+diff --git a/src/api-impl/android/service/notification/StatusBarNotification.java b/src/api-impl/android/service/notification/StatusBarNotification.java
+--- a/src/api-impl/android/service/notification/StatusBarNotification.java
++++ b/src/api-impl/android/service/notification/StatusBarNotification.java
+@@ -1,4 +1,45 @@
+ package android.service.notification;
+ 
+-public class StatusBarNotification {
++import android.app.Notification;
++import android.os.Parcelable;
++
++public class StatusBarNotification implements Parcelable {
++	private final String packageName;
++	private final String tag;
++	private final int id;
++	private final Notification notification;
++	private final long postTime = System.currentTimeMillis();
++
++	/** @hide */
++	public StatusBarNotification(String packageName, String tag, int id, Notification notification) {
++		this.packageName = packageName;
++		this.tag = tag;
++		this.id = id;
++		this.notification = notification;
++	}
++
++	public String getPackageName() { return packageName; }
++
++	public String getTag() { return tag; }
++
++	public int getId() { return id; }
++
++	public Notification getNotification() { return notification; }
++
++	public long getPostTime() { return postTime; }
++
++	public String getKey() { return "0|" + packageName + "|" + id + "|" + tag + "|0"; }
++
++	public String getGroupKey() {
++		String group = notification.getGroup();
++		return group == null ? getKey() : "0|" + packageName + "|g:" + group;
++	}
++
++	public boolean isGroup() { return notification.getGroup() != null; }
++
++	public boolean isOngoing() { return (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0; }
++
++	public boolean isClearable() {
++		return (notification.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) == 0;
++	}
+ }
 diff --git a/src/api-impl/android/text/Editable.java b/src/api-impl/android/text/Editable.java
 --- a/src/api-impl/android/text/Editable.java
 +++ b/src/api-impl/android/text/Editable.java
@@ -37534,7 +41101,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  static char *uri_option = NULL;
  
  static void parse_string_extras(JNIEnv *env, char **extra_string_keys, jobject intent)
-@@ -335,6 +392,26 @@ static gboolean install_dbus_service_file(const char *package_name, const char *
+@@ -335,6 +392,50 @@ static gboolean install_dbus_service_file(const char *package_name, const char *
  	return TRUE;
  }
  
@@ -37558,10 +41125,34 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
 +	return G_SOURCE_REMOVE;
 +}
 +
++/* The app is opened again while it runs: whoever opens it leaves the file atl-show in its data folder. Without a window so far, the
++ * app starts its main activity now; with one it comes to the front. */
++static void show_if_asked(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonitorEvent event, struct jni_callback_data *d)
++{
++	char *path = g_build_filename(get_app_data_dir(), "atl-show", NULL);
++	gboolean asked = !unlink(path);
++	g_free(path);
++	if (!asked)
++		return;
++	if (gtk_widget_get_visible(window)) {
++		gtk_window_present(GTK_WINDOW(window));
++		return;
++	}
++	JNIEnv *env = get_jni_env();
++	jobject activity = J__Activity__createMainActivity(env, _JSTRING(d->apk_main_activity_class), _INTPTR(window), NULL);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++		return;
++	}
++	activity_start(env, activity); // shows the window
++	g_timeout_add(10, G_SOURCE_FUNC(hacky_on_window_focus_changed_callback), env);
++}
++
  static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *hint, struct jni_callback_data *d)
  {
  	if (window) { // this is not the first launch, but a DBus request to open an URI in the running app
-@@ -450,8 +527,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -450,8 +551,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	free(app_lib_dir);
  
  	jclass display_class = _CACHED_CLASS(Display);
@@ -37581,7 +41172,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  
  	/* -- register our JNI library under the appropriate classloader -- */
  
-@@ -473,7 +559,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -473,7 +583,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	window = gtk_application_window_new(app);
  	GtkWidget *stack = gtk_stack_new();
  	gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
@@ -37593,7 +41184,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  
  	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
  	gboolean decorated;
-@@ -538,7 +627,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -538,7 +651,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  	}
  
  	// construct main Activity
@@ -37602,7 +41193,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  		activity_object = J__Activity__createMainActivity(env, _JSTRING(d->apk_main_activity_class),
  		                                                  _INTPTR(window), (uri_option && *uri_option) ? _JSTRING(uri_option) : NULL);
  		if ((*env)->ExceptionCheck(env))
-@@ -676,18 +765,25 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -676,18 +789,30 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  
  	if (!d->apk_instrumentation_class)
  		gtk_window_set_title(GTK_WINDOW(window), package_name);
@@ -37621,6 +41212,11 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
  	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));
 -	gtk_window_present(GTK_WINDOW(window));
++	GFile *data_dir = g_file_new_for_path(get_app_data_dir());
++	GFileMonitor *show = g_file_monitor_directory(data_dir, G_FILE_MONITOR_NONE, NULL, NULL); // kept as long as the app runs
++	g_object_unref(data_dir);
++	if (show)
++		g_signal_connect(show, "changed", G_CALLBACK(show_if_asked), d);
 +	if (d->background) {
 +		gtk_widget_realize(window); // activity_start() shows it if the app opens an activity
 +		g_timeout_add_seconds(5, G_SOURCE_FUNC(end_when_idle), GINT_TO_POINTER((int)(g_get_monotonic_time() / G_USEC_PER_SEC)));
@@ -37630,7 +41226,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  
  	// set package name as application id for window icon on Wayland. Needs a {package_name}.desktop file defining the icon
  	const char *app_id = g_application_get_application_id(G_APPLICATION(app));
-@@ -715,7 +811,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+@@ -715,7 +840,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
  		g_signal_connect_after(window, "realize", G_CALLBACK(icon_override), icon_list);
  	}
  
@@ -37639,7 +41235,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  		activity_start(env, activity_object);
  
  		g_timeout_add(10, G_SOURCE_FUNC(hacky_on_window_focus_changed_callback), env);
-@@ -775,6 +871,7 @@ void init_cmd_parameters(GApplication *app, struct jni_callback_data *d)
+@@ -775,6 +900,7 @@ void init_cmd_parameters(GApplication *app, struct jni_callback_data *d)
  		{ "extra-jvm-option", 'X', 0, G_OPTION_ARG_STRING_ARRAY, &d->extra_jvm_options,         "pass an additional option directly to art (e.g -X \"-verbose:jni\")",                          "\"OPTION\""    },
  		{ "extra-string-key", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &d->extra_string_keys,         "pass a string extra (-e key=value)",                                                           "\"KEY=VALUE\"" },
  		{ "sdk-int",           0 , 0, G_OPTION_ARG_STRING,       &d->sdk_int,                   "shorthand for -X \"-DBuild.VERSION.SDK_INT=<version>\"",                                                           "SDK_INT" },
@@ -37647,7 +41243,7 @@ diff --git a/src/main-executable/main.c b/src/main-executable/main.c
  		/* long_name | short_name | flags                     | arg                  | arg_data     | description                                                                              | arg_desc */
  		{ "uri",              'u', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, option_uri_cb, "open the given URI inside the application",                                               "URI"           },
  		{NULL}
-@@ -836,14 +933,15 @@ int main(int argc, char **argv)
+@@ -836,14 +962,15 @@ int main(int argc, char **argv)
  	struct jni_callback_data *callback_data = malloc(sizeof(struct jni_callback_data));
  	callback_data->apk_main_activity_class = NULL;
  	callback_data->apk_instrumentation_class = NULL;

@@ -4,7 +4,7 @@
   fake-phone.py [--charger SECONDS] [--no-sensors] [--network SECONDS]
 It lies still on its back at 57 %, unplugged; the charger goes in after so many seconds. --network: a portal
 that reports Wi-Fi, and after so many seconds mobile data, 4 s later nothing, 4 s later Wi-Fi again. An accelerometer, light and proximity;
-no gyroscope. Vibration (feedbackd) is written to stdout. Streams as Omamobile's omamobile-sensors describes them (org.omamobile.SensorProxy.Accel1).
+no gyroscope. Vibration (feedbackd) and notifications are written to stdout; one titled "tap me" is tapped, "press me" gets its first button pressed. Streams as Omamobile's omamobile-sensors describes them (org.omamobile.SensorProxy.Accel1).
 """
 import argparse, socket, struct, time
 from gi.repository import Gio, GLib
@@ -79,6 +79,24 @@ def feedback(bus, name):
         app, steps = a.unpack(); print(f'{time.monotonic():.2f} vibrate {app} ' + (' '.join(f'{s:.2f}x{ms}ms' for s, ms in steps) or 'stop'), flush=True)
         inv.return_value(GLib.Variant('(b)', (True,)))
     bus.register_object_with_closures2('/org/sigxcpu/Feedback', Gio.DBusNodeInfo.new_for_xml('<node><interface name="org.sigxcpu.Feedback.Haptic"><method name="Vibrate"><arg type="s" direction="in"/><arg type="a(du)" direction="in"/><arg type="b" direction="out"/></method></interface></node>').interfaces[0], on_call, None, None)
+def notifications(bus, name):
+    NN = 'org.freedesktop.Notifications'; last = [0]
+    def on_call(c, sender, p, i, method, a, inv):
+        if method == 'GetCapabilities': return inv.return_value(GLib.Variant('(as)', (['actions', 'body'],)))
+        if method == 'GetServerInformation': return inv.return_value(GLib.Variant('(ssss)', ('fake-phone', 'test', '1', '1.2')))
+        if method == 'CloseNotification':
+            print('notification closed', a.unpack()[0], flush=True); inv.return_value(None)
+            return bus.emit_signal(sender, p, NN, 'NotificationClosed', GLib.Variant('(uu)', (a.unpack()[0], 3)))
+        app, old, icon, title, body, actions, hints, time = a.unpack(); n = old or last[0] + 1; last[0] = max(n, last[0])
+        picture = next((f' picture {v[0]}x{v[1]}' for k, v in hints.items() if k in ('image-data', 'image_data', 'icon_data')), ' picture' if hints.get('image-path') else '')
+        print(f'notification {n}{" again" if old else ""}: {title!r} {body!r} urgency {hints.get("urgency")} actions {actions[1::2]}{picture}', flush=True)
+        inv.return_value(GLib.Variant('(u)', (n,)))
+        for word, key in (('tap me', 'default'), ('press me', None)): # what a user does a second later
+            if word in title: GLib.timeout_add(1000, lambda key=key: bus.emit_signal(sender, p, NN, 'ActionInvoked', GLib.Variant('(us)', (n, key or [k for k in actions[::2] if k != 'default'][0]))) and False)
+    s = lambda *names: ''.join(f'<arg type="{t}" direction="{d}"/>' for d, t in names)
+    x = f'<node><interface name="{NN}"><method name="Notify">' + s(*(('in', t) for t in ('s', 'u', 's', 's', 's', 'as', 'a{sv}', 'i')), ('out', 'u')) + '</method><method name="CloseNotification">' + s(('in', 'u')) + '</method><method name="GetCapabilities">' + s(('out', 'as')) + '</method><method name="GetServerInformation">' + s(*[('out', 's')] * 4) + '</method></interface></node>'
+    bus.register_object_with_closures2('/org/freedesktop/Notifications', Gio.DBusNodeInfo.new_for_xml(x).interfaces[0], on_call, None, None)
+Gio.bus_own_name(Gio.BusType.SESSION, 'org.freedesktop.Notifications', Gio.BusNameOwnerFlags.NONE, notifications, None, None)
 Gio.bus_own_name(Gio.BusType.SESSION, 'org.sigxcpu.Feedback', Gio.BusNameOwnerFlags.NONE, feedback, None, None)
 Gio.bus_own_name(Gio.BusType.SESSION, N, Gio.BusNameOwnerFlags.NONE, on_bus, None, None)
 GLib.MainLoop().run()
