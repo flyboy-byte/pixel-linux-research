@@ -1,0 +1,11 @@
+[Unit]
+Description=Set timers for the alarms of closed Android apps
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/atl-alarm all
+
+[Install]
+WantedBy=graphical-session.target

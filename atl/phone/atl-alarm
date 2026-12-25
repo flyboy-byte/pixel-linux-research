@@ -1,0 +1,35 @@
+#!/bin/bash
+# Opens closed Android apps for their alarms. An app chooses when, never what: only the times in its list are read here, and the
+# command is built from the name of its folder and from what atl-open wrote down, which the app can't reach.
+#   atl-alarm set NAME    a user timer for the app's next alarm (atl-open does this when the app ends)
+#   atl-alarm all         the same for every app, after logging in
+#   atl-alarm ring NAME   what the timer runs: the app without a window, unless it is open and rings by itself
+set -u
+apps=$HOME/.local/share/atl-apps; me=$(realpath "$0")
+good() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && -d $apps/$1/data ]]; }
+
+next() { # the soonest time in the app's lists, in seconds
+  find "$apps/$1/data" -mindepth 2 -maxdepth 2 -name atl-alarms -type f -size -1024k -exec cut -d' ' -f1 {} + 2>/dev/null | grep -xE '[0-9]{12,14}' | sort -n | head -1 | sed 's/...$//'
+}
+
+set_timer() {
+  local unit=atl-alarm-$1 at now last
+  systemctl --user stop "$unit.timer" 2>/dev/null
+  [ -f "$apps/$1/no-alarms" ] && return 0          # the user's switch: touch ~/.local/share/atl-apps/NAME/no-alarms
+  [ -f "$apps/$1/launch" ] || return 0
+  at=$(next "$1"); [ -n "$at" ] || return 0
+  now=$(date +%s); last=$(stat -c %Y "$apps/$1/rang" 2>/dev/null || echo 0)
+  [ "$at" -ge $((now + 2)) ] || at=$((now + 2))
+  [ "$at" -ge $((last + 60)) ] || at=$((last + 60)) # an app can't start itself over and over
+  systemd-run --user --quiet --collect --unit="$unit" --on-calendar="@$at" --timer-property=AccuracySec=1s "$me" ring "$1"
+}
+
+case ${1:-} in
+  set) good "${2:-}" && set_timer "$2";;
+  all) for d in "$apps"/*/; do n=$(basename "$d"); good "$n" && set_timer "$n"; done; true;;
+  ring) good "${2:-}" || exit 1; d=$apps/$2
+    exec 8>>"$d/lock"; flock -n 8 || exit 0; exec 8>&-   # it is open
+    mapfile -t l < "$d/launch"; [ "${#l[@]}" -ge 4 ] && [ -f "${l[0]}" ] || exit 1
+    touch "$d/rang"; ATL_ARGS="${l[3]} --background" GMS=${l[2]} exec atl-open "$2" "${l[0]}" "${l[1]}";;
+  *) sed -n '2,6s/^# //p' "$0"; exit 1;;
+esac

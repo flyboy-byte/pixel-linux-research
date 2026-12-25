@@ -1,6 +1,6 @@
 # Alarms and jobs while the app is closed
 
-Status: PROPOSED (Claude), 2026-12-25. Parts 1, 2 and 4 are written and pass on the laptop and the 7a; 3, 5 and 6 are a design, nothing built.
+Status: PROPOSED (Claude), 2026-12-25. Parts 1, 2 and 4 pass on the laptop and the 7a; 3 is written and passes with stand-ins; 5 and 6 are a design, nothing built.
 
 ## What an Android app expects
 
@@ -33,9 +33,11 @@ that is part 3. Jobs still end with the process.
 2. **A list outside the process.** `atl-alarms` in the app's own data folder, one line per alarm: time, wakes the phone or not,
    interval, and the intent. The next start takes them up before the app's own code runs. One that is more than 10 minutes late is
    dropped (yesterday's wake-up call must not ring today); a repeating one goes on with its next turn.
-3. **The one who waits.** A user service reads those files, and only the times from them. At the time it runs `atl-open` for the app
-   that owns the file, with `--alarm`. The app can choose when, never what: the command is built from the folder's name.
-   Limits: at most one start a minute per app, and at least a minute ahead.
+3. **The one who waits is systemd.** When an app ends, `atl-open` sets one user timer for its next alarm (`phone/atl-alarm`); after a
+   login the timers are set again for all apps. No process waits and nothing polls. The app can choose when, never what: only the
+   times are read from its list, and the command is built from the folder's name and a note the app can't reach. At most one start a
+   minute per app; an app that is open rings by itself. `touch ~/.local/share/atl-apps/NAME/no-alarms` switches it off for one app.
+   Tested with stand-ins (`phone/test/alarm.sh`), with real timers on the phone next.
 4. **Start without a window.** `android-translation-layer --background app.apk`: the app's code starts, alarms that are due reach their
    receivers, and it ends when no service runs and no alarm comes within a minute (10 seconds at least). If the app opens a screen, as
    an alarm clock does, the window appears and it goes on like any other app.
@@ -45,8 +47,8 @@ that is part 3. Jobs still end with the process.
 
 ## Risks
 
-- An app that starts itself over and over: the limits in part 3, and a way to switch it off per app.
-- Two processes of one app at once: `atl-open` must hand the alarm to a running one instead of starting a second.
+- An app that starts itself over and over: part 3 limits it to once a minute and can be switched off per app.
+- Two processes of one app at once: a lock that `atl-open` holds. Opening the app by hand during a background start isn't handled yet.
 - Battery: every start costs a few seconds of processor time. Measure before switching it on by default.
 
 ## How each part is checked
