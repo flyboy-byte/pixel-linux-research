@@ -2,6 +2,17 @@ package probe.system;
 
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.hardware.fingerprint.FingerprintManager;
+import android.content.ContentUris;
+import android.database.Cursor;
+import android.media.RingtoneManager;
+import android.net.Uri;
+import java.io.InputStream;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Picture;
+import android.graphics.Rect;
+import android.widget.EdgeEffect;
 import android.widget.TextView;
 import android.text.style.URLSpan;
 import android.text.style.ClickableSpan;
@@ -181,6 +192,127 @@ public class MainActivity extends Activity {
 		registerReceiver(receiver, new IntentFilter("probe.PREPARED"));
 		PendingIntent prepared = PendingIntent.getBroadcast(this, 1, new Intent("probe.PREPARED").putExtra("first", 1), PendingIntent.FLAG_UPDATE_CURRENT);
 		prepared.getIntentSender().sendIntent(this, 0, new Intent().putExtra("second", 2), null, null);
+	}
+
+	private void edge() throws Exception {
+		EdgeEffect glow = new EdgeEffect(this);
+		glow.setColor(Color.RED);
+		glow.setSize(100, 40);
+		Bitmap b = Bitmap.createBitmap(100, 40, Bitmap.Config.ARGB_8888);
+		boolean before = glow.draw(new Canvas(b));
+		glow.onPull(0.5f, 0.5f);
+		boolean pulled = glow.draw(new Canvas(b));
+		int top = Color.alpha(b.getPixel(50, 1)), below = Color.alpha(b.getPixel(50, 35));
+		glow.onRelease();
+		Thread.sleep(700);
+		boolean after = glow.draw(new Canvas(b));
+		check(!before && pulled && top > 20 && below == 0 && !after && glow.isFinished(), "the end of a list glows while pulled and fades: " + top + " " + below);
+	}
+
+	/** text of different lengths and alphabets, against a comparison letter by letter */
+	private void sorting() {
+		String[] words = {"window-question", "bell", "dialog-warning", "trash-empty", "dialog", "service-login", "service-logout", "", "\u00e9t\u00e9", "\u4e2d", "bell-window-system-long", "bell-window-system-lonh", "message", "message-new-instant"};
+		int wrong = 0;
+		for (String a : words) {
+			for (String b : words) {
+				int byHand = 0;
+				for (int i = 0; byHand == 0 && i < Math.min(a.length(), b.length()); i++)
+					byHand = a.charAt(i) - b.charAt(i);
+				if (byHand == 0)
+					byHand = a.length() - b.length();
+				if (a.compareTo(b) != byHand || new java.io.File("/x/" + a).compareTo(new java.io.File("/x/" + b)) != byHand && !a.isEmpty() && !b.isEmpty()) {
+					wrong++;
+					Log.i("PROBE", "     " + a + " | " + b + ": " + a.compareTo(b) + ", by hand " + byHand);
+				}
+			}
+		}
+		java.util.Arrays.sort(words);
+		check(wrong == 0 && words[words.length - 1].equals("\u4e2d") && words[1].equals("bell"), "text is compared right: " + java.util.Arrays.toString(words));
+	}
+
+	/** as an alarm clock does it: address = third column + number */
+	private void ringtones() throws Exception {
+		RingtoneManager manager = new RingtoneManager(this);
+		manager.setType(RingtoneManager.TYPE_ALARM);
+		Cursor cursor = manager.getCursor();
+		if (cursor.getCount() == 0) {
+			Log.i("PROBE", "     no sounds installed here");
+			return;
+		}
+		int opened = 0;
+		Uri last = null;
+		StringBuilder names = new StringBuilder();
+		while (cursor.moveToNext()) {
+			last = ContentUris.withAppendedId(Uri.parse(cursor.getString(RingtoneManager.URI_COLUMN_INDEX)), cursor.getLong(RingtoneManager.ID_COLUMN_INDEX));
+			String listed = cursor.getString(RingtoneManager.TITLE_COLUMN_INDEX), chosen = RingtoneManager.getRingtone(this, last).getTitle(this);
+			if (!listed.equals(chosen))
+				names.append(listed).append(" is called ").append(chosen).append("; ");
+			try (InputStream in = getContentResolver().openInputStream(last)) {
+				if (in.read() == 'O' && in.read() == 'g')
+					opened++;
+			}
+		}
+		String title = RingtoneManager.getRingtone(this, last).getTitle(this);
+		check(opened == cursor.getCount() && manager.getRingtonePosition(last) == opened - 1 && names.length() == 0,
+		      "every sound in the list opens: " + opened + " of " + cursor.getCount() + ", the last is " + title + " " + names);
+	}
+
+	private String opens(Intent intent) {
+		ResolveInfo info = getPackageManager().resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+		return info == null ? "nobody" : info.activityInfo.packageName.equals(getPackageName()) ? info.activityInfo.name.replaceAll(".*[.]", "") : "another app";
+	}
+
+	private void intents() {
+		Intent view = new Intent(Intent.ACTION_VIEW);
+		String[][] asked = {
+			{opens(new Intent(view).setData(Uri.parse("probe://a.example.org/open/1"))), "OtherActivity", "own address"},
+			{opens(new Intent(view).setData(Uri.parse("probe://a.example.org/closed"))), "another app", "other path"},
+			{opens(new Intent(view).setData(Uri.parse("probe://example.com/open/1"))), "another app", "other host"},
+			{opens(new Intent(view).setData(Uri.parse("https://example.org/"))), "another app", "a web page"},
+			{opens(new Intent(view).setDataAndType(Uri.parse("content://x/1"), "image/png")), "OtherActivity", "a picture"},
+			{opens(new Intent(view).setType("video/mp4")), "nobody", "a film"},
+			{opens(new Intent(view).setType("image/png").addCategory("probe.ELSE")), "nobody", "a category it lacks"},
+			{opens(new Intent("android.intent.action.PICK")), "nobody", "an action it lacks"},
+			{opens(new Intent("probe.NO_DEFAULT")), "nobody", "not marked as default"},
+		};
+		StringBuilder wrong = new StringBuilder();
+		for (String[] one : asked) {
+			if (!one[0].equals(one[1]))
+				wrong.append(one[2]).append(" opens ").append(one[0]).append("; ");
+		}
+		check(wrong.length() == 0, "who opens what, " + asked.length + " cases: " + wrong);
+		Intent marked = new Intent().addCategory("a");
+		check(marked.hasCategory("a") && new Intent(marked).hasCategory("a") && new Intent().getCategories() == null, "an intent keeps its categories");
+		startActivity(new Intent(view).setData(Uri.parse("probe://a.example.org/open/2")));
+		new Handler(Looper.getMainLooper()).postDelayed(() -> check("probe://a.example.org/open/2".equals(OtherActivity.openedWith), "its own address opens inside the app: " + OtherActivity.openedWith), 1500);
+	}
+
+	private void padding() throws Exception {
+		TextView view = new TextView(this);
+		view.setText("word");
+		view.setPadding(30, 20, 10, 5);
+		check(view.getTotalPaddingLeft() == 30 && view.getCompoundPaddingRight() == 10 && view.getExtendedPaddingTop() == 20, "a text knows its padding");
+		Picture picture = new Picture();
+		picture.beginRecording(10, 10).drawColor(Color.GREEN);
+		picture.endRecording();
+		Bitmap b = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888);
+		new Canvas(b).drawPicture(picture, new Rect(20, 20, 40, 40));
+		check(b.getPixel(30, 30) == Color.GREEN && b.getPixel(10, 10) == 0, "a recorded picture is drawn where it should be");
+	}
+
+	private void fingerprint() {
+		FingerprintManager manager = (FingerprintManager)getSystemService(FINGERPRINT_SERVICE);
+		if (manager == null) {
+			Log.i("PROBE", "     no fingerprint service");
+			return;
+		}
+		manager.authenticate(null, null, 0, new FingerprintManager.AuthenticationCallback() {
+			@Override
+			public void onAuthenticationError(int code, CharSequence why) { check(code == 12, "a fingerprint prompt says there is no reader: " + why); }
+
+			@Override
+			public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult result) { check(false, "a fingerprint was accepted without a reader"); }
+		}, null);
 	}
 
 	/** the page runs in WebKit's own sandbox inside ours, which needs parts of the system to be there */
@@ -363,6 +495,12 @@ public class MainActivity extends Activity {
 		check(view.getUniqueDrawingId() == view.getUniqueDrawingId() && view.getUniqueDrawingId() != other.getUniqueDrawingId(), "every view has its own number");
 		part("touch", this::touch);
 		part("links", this::links);
+		part("edge", this::edge);
+		part("fingerprint", this::fingerprint);
+		part("intents", this::intents);
+		part("padding", this::padding);
+		part("sorting", this::sorting);
+		part("ringtones", this::ringtones);
 		part("web", this::web);
 		part("music", this::music);
 		part("pictures", this::pictures);

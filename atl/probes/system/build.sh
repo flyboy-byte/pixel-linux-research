@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
 bt=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
-jar=$(ls -d "$sdk"/platforms/android-*/android.jar | sort -V | tail -1)
+jar=$(ls -d "$sdk"/platforms/android-3[0-5]/android.jar | sort -V | tail -1)   # newer ones no longer have FingerprintManager
 javac=${JAVAC:-/usr/lib/jvm/java-21-openjdk/bin/javac}
 rm -rf out && mkdir -p out/classes out/dex
 "$javac" --release 8 -nowarn -cp "$jar" -d out/classes src/probe/system/*.java

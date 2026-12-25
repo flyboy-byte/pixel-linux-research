@@ -3,7 +3,7 @@
 Status: 2026-12-25. Sorted and compiled; nothing has been offered to the ATL project. That needs Logan's word, one fix at a time, each tried
 with a real app and with a message Logan writes: the project's own rules (small fixes, no bulk AI patches).
 
-On that day the patch was 93 commits on ATL's `2db8158` (104 now). Each was tried alone on that commit:
+On that day the patch was 93 commits on ATL's `2db8158` (106 now). Each was tried alone on that commit:
 
 | | Commits |
 |---|---|

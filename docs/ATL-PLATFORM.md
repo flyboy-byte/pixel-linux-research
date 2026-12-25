@@ -39,6 +39,13 @@ switching test (`atl/phone/soak.py`) taps at random through six apps for an hour
 not an app fix. First result, 2026-12-25: Calendar crashed on "go to date" because ATL had no number wheels. The fix gave
 all apps `NumberPicker`, `CalendarView` and working date and time dialogs.
 
+Second, 2026-12-25: **who opens what.** ATL looked at an intent's action only, and in one place threw even that answer away; of the
+manifest it read the scheme but not the host, path or media type, and categories were dropped. So an app could open its picture screen for
+a film, and its own addresses (`myapp://...`) went to the desktop, which can't open them. Now action, address, type and categories all have
+to fit, by Android's documented rules, and the best fit wins. Web pages, mail addresses and shared text still go to the desktop.
+One difference is on purpose: when nothing fits, Android stops the app with an error unless it is caught; here the call is logged and
+nothing opens, because apps rightly expect system screens (settings, for one) that don't exist here.
+
 **2. System bridge: the phone's own services behind Android's names.** One rule: **say what is true.** ATL used to claim
 that every sensor exists and that the battery is at -1 %. An app can handle "no barometer"; it can't handle one that never
 answers.
