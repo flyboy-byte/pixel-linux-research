@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Turns each main switch off and on N times, with the commands of the Connections page, and checks what really happened.
+  phone-switchtest N [wifi bluetooth speaker mic data]     as root, with somebody logged in; results also in /var/log/phone-switchtest.log
+Each switch ends in the position it started in. "data" needs the modem and uses a few KB each time."""
+import json, os, pwd, subprocess, sys, threading, time
+
+USER = pwd.getpwuid(1000)
+ENV = dict(os.environ, HOME=USER.pw_dir, XDG_RUNTIME_DIR="/run/user/1000", DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/1000/bus")
+LOG = open("/var/log/phone-switchtest.log", "a")
+
+
+def sh(*a, timeout=60):
+    try:
+        return subprocess.run(a, capture_output=True, text=True, timeout=timeout, env=ENV)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(a, 124, "", "timeout")
+
+
+def user(*a, **k):
+    return sh("runuser", "-u", USER.pw_name, "--", *a, **k)
+
+
+def press(name, value):
+    """Runs the page's command inside the logged-in session: NetworkManager lets nobody else switch Wi-Fi. Returns its exit code."""
+    done = f"/run/user/1000/switchtest-{name}"
+    if os.path.exists(done):
+        os.remove(done)
+    ENV["HYPRLAND_INSTANCE_SIGNATURE"] = max(os.scandir("/run/user/1000/hypr"), key=lambda e: e.stat().st_mtime).name
+    user("hyprctl", "dispatch", f'hl.dsp.exec_cmd([[sh -c "phone-connections {name} {value}; echo $? > {done}"]])')
+    for _ in range(450):
+        if os.path.exists(done) and os.path.getsize(done):
+            return int(open(done).read())
+        time.sleep(0.1)
+    return 124
+
+
+def say(*a):
+    print(*a, flush=True)
+    print(time.strftime("%F %T"), *a, file=LOG, flush=True)
+
+
+def address(dev):
+    out = sh("ip", "-j", "addr", "show", "dev", dev, "scope", "global").stdout
+    return bool(out.strip()) and any(d.get("addr_info") for d in json.loads(out))
+
+
+def ping(dev):
+    return sh("ping", "-c1", "-W2", "-I", dev, "1.1.1.1", timeout=5).returncode == 0
+
+
+def muted(target):
+    return "[MUTED]" in user("wpctl", "get-volume", target).stdout
+
+
+def powered():
+    return "Powered: yes" in user("bluetoothctl", "show", timeout=8).stdout
+
+
+# name: (is it really on?, is it really off?, how long it may take)
+CHECKS = {
+    "wifi": (lambda: address("wlp1s0") and ping("wlp1s0"), lambda: not address("wlp1s0"), 40),
+    "bluetooth": (powered, lambda: not powered(), 15),
+    "speaker": (lambda: not muted("@DEFAULT_AUDIO_SINK@"), lambda: muted("@DEFAULT_AUDIO_SINK@"), 5),
+    "mic": (lambda: not muted("@DEFAULT_AUDIO_SOURCE@"), lambda: muted("@DEFAULT_AUDIO_SOURCE@"), 5),
+    "data": (lambda: address("rmnet0") and ping("rmnet0"), lambda: not address("rmnet0"), 45),
+}
+
+
+def turn(name, value):
+    """Seconds until the switch did what it says, or None."""
+    on, off, limit = CHECKS[name]
+    t = time.monotonic()
+    rc = press(name, value)
+    while time.monotonic() - t < limit:
+        if (on if value == "on" else off)():
+            return time.monotonic() - t if rc == 0 else None
+        time.sleep(0.3)
+    return None
+
+
+def test(name, n, result):
+    was_on = CHECKS[name][0]()
+    good, slowest = 0, 0.0
+    for i in range(1, n + 1):
+        a = turn(name, "off")
+        b = turn(name, "on")
+        if a is None or b is None:
+            say(f"{name} round {i}: FAILED ({'off' if a is None else ''}{' on' if b is None else ''})")
+        else:
+            good += 1
+            slowest = max(slowest, a, b)
+    if not was_on:
+        turn(name, "off")
+    result[name] = good == n
+    say(f"{'PASS' if good == n else 'FAIL'} {name}: {good} of {n}, slowest {slowest:.1f} s, left {'on' if was_on else 'off'}")
+
+
+n = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else sys.exit(__doc__)
+names = sys.argv[2:] or ["wifi", "bluetooth", "speaker", "mic"]
+if set(names) - set(CHECKS):
+    sys.exit(__doc__)
+result = {}
+# Wi-Fi and Bluetooth share a chip and mobile data shares the network list, so these go one after another; sound runs beside them
+sound = [threading.Thread(target=test, args=(x, n, result)) for x in names if x in ("speaker", "mic")]
+[t.start() for t in sound]
+for x in names:
+    if x not in ("speaker", "mic"):
+        test(x, n, result)
+[t.join() for t in sound]
+sys.exit(0 if result and all(result.values()) else 1)
