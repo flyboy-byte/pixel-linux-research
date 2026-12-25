@@ -4,6 +4,8 @@ Aim: the phone's main functions work and can be switched on and off in one app (
 packages and kernel stay current with upstream, and what works well goes upstream. This table is tracked to completion:
 update the State column, strike nothing without saying what happened.
 
+Everything is driven and checked over USB or Wi-Fi from the laptop unless the table says otherwise.
+
 **Safety gate, before and after every package update, kernel or upstream test:** `phone test` must be no worse.
 1. **USB never breaks.** Every kernel carries the USB tuning and reboot-reason commits (`scripts/build-set` refuses otherwise).
 2. **Cellular, Wi-Fi, speaker protection and mics** are checked by the gate. Anything worse: put the old package or kernel back first, then look.
@@ -14,14 +16,14 @@ update the State column, strike nothing without saying what happened.
 | P0 | Safety gate covers USB, modem, speaker protection | `phone test` fails when one of them is down | no | started |
 | P1 | Controls page in the dashboard: Wi-Fi, Bluetooth, mobile data and its limits, speaker, mic, battery and power profile, service states | every switch tried by touch on the 7a and the state on screen matches the system | no | started |
 | P2 | Remove the dashboard's "Start" buttons for mic and Wi-Fi | gone. One of them switched speaker protection off (found 2026-12-24) | no | open |
-| P3 | Wi-Fi | gate, sleep and reconnect tests pass after P5 | no; a walk for range | working |
-| P4 | Bluetooth | switch on the page; a headset plays after an update | pairing and listening | working |
+| P3 | Wi-Fi | gate, sleep and reconnect tests pass after P5 | no (range needs a walk, later) | working |
+| P4 | Bluetooth | pairs with the laptop and plays audio to it after an update | no: pair with the laptop and record what arrives | working |
 | P5 | Package update to upstream's current versions | rollback copy kept, gate no worse, our local fixes re-applied or merged upstream | no | open (93 updates waiting) |
-| P6 | Sound and mic | protection always on after boot and after using the page; a recording has signal | hearing it | working, speakers muted by default |
-| P7 | Cellular | data on and off from the page, limits hold | a call both ways and a text each way | data works; calls untested |
-| P8 | Battery life | the page shows draw and time left; idle drain measured | on-battery measurements | open |
+| P6 | Sound and mic | protection on after boot and after using the page; the tone is found in the recording | no: play a quiet tone, record it with the phone's mic | working, speakers muted by default |
+| P7 | Cellular | data on and off from the page, limits hold | the other end of a call: asked when we get there | data works; calls untested |
+| P8 | Battery life | the page shows draw and time left; idle drain measured | unplugging the cable | open |
 | P9 | Kernel rebased on `omamobile`, flashed, gate passes | weekly; last 2026-12-22 | no | open |
-| P10 | Android apps (ATL): typing and tap faults, then the 25-app panel | `docs/ATL-READY.md` on `atl/probe` | trying them | 9 of 25 on the phone |
+| P10 | Android apps (ATL): typing and tap faults, then the 25-app panel | `docs/ATL-READY.md` on `atl/probe` | no: driven by touch over USB | 9 of 25 on the phone |
 | P11 | Offer the Controls page upstream | compared with `omamobile-settings` and the open settings PRs, then a PR | your go before posting | waits for P1 |
 | P12 | Upstream follow-up | #473, #474, #429 answered; #254 merged, then rebase the board node | only to disagree or sign off | waiting on the maintainer |
 
