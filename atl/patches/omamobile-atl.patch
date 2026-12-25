@@ -4932,22 +4932,23 @@ diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/
  /*
   * Class:     android_widget_TextView
   * Method:    native_constructor
-@@ -237,6 +247,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
- JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup
-   (JNIEnv *, jobject, jint);
+@@ -231,11 +241,11 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
  
-+/*
-+ * Class:     android_widget_TextView
-+ * Method:    native_set_styles
-+ * Signature: (J)V
-+ */
-+JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles
-+  (JNIEnv *, jobject, jlong);
-+
  /*
   * Class:     android_widget_TextView
-  * Method:    native_setText
-@@ -247,10 +265,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText
+- * Method:    native_set_markup
+- * Signature: (I)V
++ * Method:    native_set_styles
++ * Signature: (J)V
+  */
+-JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup
+-  (JNIEnv *, jobject, jint);
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles
++  (JNIEnv *, jobject, jlong);
+ 
+ /*
+  * Class:     android_widget_TextView
+@@ -247,10 +257,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText
  
  /*
   * Class:     android_widget_TextView
@@ -4960,7 +4961,7 @@ diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/
    (JNIEnv *, jobject, jfloat);
  
  /*
-@@ -261,6 +279,38 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
+@@ -261,6 +271,38 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor
    (JNIEnv *, jobject, jint);
  
@@ -12108,7 +12109,7 @@ diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-j
  
  	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
  	if (old_attrs)
-@@ -83,23 +102,77 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
+@@ -83,23 +102,70 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
  	else
  		attrs = pango_attr_list_new();
  
@@ -12120,9 +12121,11 @@ diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-j
  	pango_attr_list_unref(attrs);
  }
  
+-JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *env, jobject this, jint value)
 +/* x and y: 0 is left or top, 1 is right or bottom */
 +JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position(JNIEnv *env, jobject this, jfloat x, jfloat y)
-+{
+ {
+-	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
 +	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
 +	if (!GTK_IS_BOX(widget)) // buttons and text fields place their text themselves
 +		return;
@@ -12130,14 +12133,6 @@ diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-j
 +	gtk_label_set_xalign(label, x);
 +	gtk_label_set_yalign(label, y);
 +	gtk_label_set_justify(label, x == 0.5f ? GTK_JUSTIFY_CENTER : x == 1.f ? GTK_JUSTIFY_RIGHT : GTK_JUSTIFY_LEFT);
-+}
-+
- JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *env, jobject this, jint value)
- {
--	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
-+	GtkLabel *label = get_label(env, this);
-+	if (label)
-+		gtk_label_set_use_markup(label, value);
 +}
  
 -	gtk_label_set_use_markup(label, value);
@@ -12189,7 +12184,7 @@ diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-j
  	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), (left || right) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
  
  	GdkPaintable *paintable = _PTR(left ?: top); // paintable before text
-@@ -107,7 +180,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+@@ -107,7 +173,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
  	if (GTK_IS_PICTURE(picture)) {
  		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
  	} else if (paintable) {
@@ -12198,7 +12193,7 @@ diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-j
  		gtk_widget_insert_after(picture, box, NULL);
  	}
  
-@@ -116,7 +189,93 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+@@ -116,7 +182,93 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
  	if (GTK_IS_PICTURE(picture)) {
  		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
  	} else if (paintable) {
@@ -12811,17 +12806,69 @@ diff --git a/src/api-impl/android/animation/LayoutTransition.java b/src/api-impl
 diff --git a/src/api-impl/android/animation/TimeAnimator.java b/src/api-impl/android/animation/TimeAnimator.java
 --- a/src/api-impl/android/animation/TimeAnimator.java
 +++ b/src/api-impl/android/animation/TimeAnimator.java
-@@ -2,7 +2,9 @@ package android.animation;
+@@ -1,43 +1,34 @@
+ package android.animation;
  
- public class TimeAnimator extends Animator {
+-public class TimeAnimator extends Animator {
++/** says at every frame how much time has gone by; it runs until it is stopped */
++public class TimeAnimator extends ValueAnimator {
++	private TimeListener listener;
++	private long previous = -1;
  
 -	public interface TimeListener {}
+-
+-	public void setTimeListener(TimeListener listener) {}
+-
+-	@Override
+-	public long getStartDelay() {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'getStartDelay'");
 +	public interface TimeListener {
-+		void onTimeUpdate(android.animation.TimeAnimator timeAnimator, long time, long time2);
-+	}
++		void onTimeUpdate(TimeAnimator animation, long totalTime, long deltaTime);
+ 	}
  
- 	public void setTimeListener(TimeListener listener) {}
+-	@Override
+-	public void setStartDelay(long startDelay) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'setStartDelay'");
+-	}
++	public TimeAnimator() { setValues(PropertyValuesHolder.ofFloat("", 0f, 1f)); }
  
+-	@Override
+-	public Animator setDuration(long duration) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'setDuration'");
+-	}
++	public void setTimeListener(TimeListener listener) { this.listener = listener; }
+ 
+ 	@Override
+-	public long getDuration() {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'getDuration'");
++	public void start() {
++		previous = -1;
++		super.start();
+ 	}
+ 
+ 	@Override
+-	public void setInterpolator(TimeInterpolator value) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'setInterpolator'");
++	boolean animateBasedOnTime(long currentTime) {
++		if (listener != null) {
++			long total = currentTime - mStartTime, delta = previous < 0 ? 0 : currentTime - previous;
++			previous = currentTime;
++			listener.onTimeUpdate(this, total, delta);
++		}
++		return false;
+ 	}
+ 
+ 	@Override
+-	public boolean isRunning() {
+-		return false;
+-	}
++	void animateValue(float fraction) {}
+ }
 diff --git a/src/api-impl/android/animation/TypeConverter.java b/src/api-impl/android/animation/TypeConverter.java
 new file mode 100644
 --- /dev/null
@@ -21571,6 +21618,50 @@ new file mode 100644
 +public interface SyncStatusObserver {
 +	void onStatusChanged(int which);
 +}
+diff --git a/src/api-impl/android/content/pm/ComponentInfo.java b/src/api-impl/android/content/pm/ComponentInfo.java
+--- a/src/api-impl/android/content/pm/ComponentInfo.java
++++ b/src/api-impl/android/content/pm/ComponentInfo.java
+@@ -75,30 +75,16 @@ public class ComponentInfo extends PackageItemInfo {
+ 	}
+ 
+ 	@Override
+-	public CharSequence loadLabel(PackageManager pm) { /*
+-   if (nonLocalizedLabel != null) {
+-       return nonLocalizedLabel;
+-   }
+-   ApplicationInfo ai = applicationInfo;
+-   CharSequence label;
+-   if (labelRes != 0) {
+-       label = pm.getText(packageName, labelRes, ai);
+-       if (label != null) {
+-	   return label;
+-       }
+-   }
+-   if (ai.nonLocalizedLabel != null) {
+-       return ai.nonLocalizedLabel;
+-   }
+-   if (ai.labelRes != 0) {
+-       label = pm.getText(packageName, ai.labelRes, ai);
+-       if (label != null) {
+-	   return label;
+-       }
+-   }
+-   return name;
+-*/
+-		return null;
++	public CharSequence loadLabel(PackageManager pm) {
++		if (nonLocalizedLabel != null)
++			return nonLocalizedLabel;
++		CharSequence label = labelRes == 0 ? null : pm.getText(packageName, labelRes, applicationInfo);
++		if (label == null && applicationInfo != null) { // the app's own name
++			label = applicationInfo.nonLocalizedLabel;
++			if (label == null && applicationInfo.labelRes != 0)
++				label = pm.getText(packageName, applicationInfo.labelRes, applicationInfo);
++		}
++		return label != null ? label : name;
+ 	}
+ 
+ 	/**
 diff --git a/src/api-impl/android/content/pm/PackageInstaller.java b/src/api-impl/android/content/pm/PackageInstaller.java
 --- a/src/api-impl/android/content/pm/PackageInstaller.java
 +++ b/src/api-impl/android/content/pm/PackageInstaller.java
@@ -24763,6 +24854,96 @@ diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api
 +			}
 +		};
  	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java b/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java
+--- a/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java
++++ b/src/api-impl/android/graphics/drawable/ColorStateListDrawable.java
+@@ -1,18 +1,81 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.ColorStateList;
+ import android.graphics.Canvas;
++import android.graphics.ColorFilter;
+ 
++/** one colour, which may change with the state */
+ public class ColorStateListDrawable extends Drawable implements Drawable.Callback {
+-	@Override
+-	public void draw(Canvas c) {
++	private final ColorDrawable current = new ColorDrawable();
++	private ColorStateList colors;
++	private int alpha = -1;
++
++	public ColorStateListDrawable() { this(ColorStateList.valueOf(0)); }
++
++	public ColorStateListDrawable(ColorStateList colors) {
++		current.setCallback(this);
++		setColorStateList(colors);
+ 	}
++
++	public void setColorStateList(ColorStateList colors) {
++		this.colors = colors;
++		onStateChange(getState());
++	}
++
++	public ColorStateList getColorStateList() { return colors; }
++
+ 	@Override
+-	public void unscheduleDrawable(Drawable who, Runnable what) {
++	public void draw(Canvas canvas) {
++		current.setBounds(getBounds());
++		current.draw(canvas);
+ 	}
++
+ 	@Override
+-	public void scheduleDrawable(Drawable who, Runnable what, long when) {
++	protected boolean onStateChange(int[] state) {
++		if (colors == null)
++			return false;
++		int color = colors.getColorForState(state, colors.getDefaultColor());
++		if (alpha >= 0)
++			color = color & 0xffffff | alpha << 24;
++		if (color == current.getColor())
++			return false;
++		current.setColor(color);
++		invalidateSelf();
++		return true;
+ 	}
++
++	@Override
++	public boolean isStateful() { return colors != null && colors.isStateful(); }
++
+ 	@Override
+-	public void invalidateDrawable(Drawable who) {
++	public void setAlpha(int alpha) {
++		this.alpha = alpha;
++		onStateChange(getState());
+ 	}
++
++	public void clearAlpha() { setAlpha(-1); }
++
++	@Override
++	public int getAlpha() { return current.getAlpha(); }
++
++	@Override
++	public void setColorFilter(ColorFilter filter) { current.setColorFilter(filter); }
++
++	@Override
++	public void setTintList(ColorStateList tint) { current.setTintList(tint); }
++
++	@Override
++	public int getOpacity() { return current.getOpacity(); }
++
++	@Override
++	public Drawable getCurrent() { return current; }
++
++	@Override
++	public void invalidateDrawable(Drawable who) { invalidateSelf(); }
++
++	@Override
++	public void scheduleDrawable(Drawable who, Runnable what, long when) { scheduleSelf(what, when); }
++
++	@Override
++	public void unscheduleDrawable(Drawable who, Runnable what) { unscheduleSelf(what); }
  }
 diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
 --- a/src/api-impl/android/graphics/drawable/Drawable.java
@@ -35301,7 +35482,32 @@ diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/tex
  	}
  
  	/**
-@@ -82,7 +82,4 @@ public class TextPaint extends Paint {
+@@ -58,7 +58,7 @@ public class TextPaint extends Paint {
+ 	 * fields inherited from Paint.
+ 	 */
+ 	public void set(TextPaint tp) {
+-		//super.set(tp);
++		super.set(tp);
+ 
+ 		bgColor = tp.bgColor;
+ 		baselineShift = tp.baselineShift;
+@@ -69,7 +69,14 @@ public class TextPaint extends Paint {
+ 		underlineThickness = tp.underlineThickness;
+ 	}
+ 
+-	public void reset() {}
++	@Override
++	public void reset() {
++		super.reset();
++		bgColor = baselineShift = linkColor = underlineColor = 0;
++		drawableState = null;
++		density = 1;
++		underlineThickness = 0;
++	}
+ 
+ 	/**
+ 	 * Defines a custom underline for this Paint.
+@@ -82,7 +89,4 @@ public class TextPaint extends Paint {
  		underlineThickness = thickness;
  	}
  
@@ -35312,7 +35518,7 @@ diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/tex
 diff --git a/src/api-impl/android/text/TextUtils.java b/src/api-impl/android/text/TextUtils.java
 --- a/src/api-impl/android/text/TextUtils.java
 +++ b/src/api-impl/android/text/TextUtils.java
-@@ -24,6 +24,21 @@ import java.util.Locale;
+@@ -24,6 +24,17 @@ import java.util.Locale;
  import java.util.regex.Pattern;
  
  public class TextUtils {
@@ -35327,13 +35533,64 @@ diff --git a/src/api-impl/android/text/TextUtils.java b/src/api-impl/android/tex
 +		public CharSequence[] newArray(int size) { return new CharSequence[size]; }
 +	};
 +
+ 	public static int getLayoutDirectionFromLocale(Locale locale) {
+ 		return 0 /*LTR*/; // FIXME
+ 	}
+@@ -320,9 +331,53 @@ public class TextUtils {
+ 	 * copy with ellipsis character added at the specified edge or center.
+ 	 */
+ 	public static CharSequence ellipsize(CharSequence text, TextPaint p, float avail, TruncateAt where) {
+-		return text;
++		return ellipsize(text, p, avail, where, false, null);
+ 	}
+ 
 +	public interface EllipsizeCallback {
 +		void ellipsized(int start, int end);
 +	}
 +
- 	public static int getLayoutDirectionFromLocale(Locale locale) {
- 		return 0 /*LTR*/; // FIXME
- 	}
++	/** the callback hears which part had to go; preserveLength fills up with characters that take no room */
++	public static CharSequence ellipsize(CharSequence text, TextPaint p, float avail, TruncateAt where, boolean preserveLength, EllipsizeCallback callback) {
++		int n = text.length();
++		if (where == null || where == TruncateAt.MARQUEE || p.measureText(text, 0, n) <= avail) {
++			if (callback != null)
++				callback.ellipsized(0, 0);
++			return text;
++		}
++		String dots = where == TruncateAt.END_SMALL ? "\u2025" : "\u2026";
++		float room = avail - p.measureText(dots);
++		if (room < 0) {
++			if (callback != null)
++				callback.ellipsized(0, n);
++			return "";
++		}
++		int low = 0, high = n; // how many characters stay
++		while (low < high) {
++			int keep = (low + high + 1) / 2, left = left(where, keep);
++			if (p.measureText(text, 0, left) + p.measureText(text, n - (keep - left), n) <= room)
++				low = keep;
++			else
++				high = keep - 1;
++		}
++		int start = left(where, low), end = n - (low - start);
++		if (start > 0 && Character.isHighSurrogate(text.charAt(start - 1)))
++			start--;
++		if (end < n && Character.isLowSurrogate(text.charAt(end)))
++			end++;
++		if (callback != null)
++			callback.ellipsized(start, end);
++		StringBuilder fill = new StringBuilder(dots);
++		while (preserveLength && fill.length() < end - start)
++			fill.append('\ufeff');
++		if (text instanceof Spanned)
++			return new SpannableStringBuilder(text, 0, start).append(fill).append(text, end, n);
++		return text.toString().substring(0, start) + fill + text.toString().substring(end);
++	}
++
++	private static int left(TruncateAt where, int keep) { return where == TruncateAt.START ? 0 : where == TruncateAt.MIDDLE ? (keep + 1) / 2 : keep; }
++
+ 	public static void getChars(CharSequence s, int start, int end, char[] dest, int destoff) {
+ 		Class<? extends CharSequence> c = s.getClass();
+ 		if (c == String.class)
 diff --git a/src/api-impl/android/text/format/DateUtils.java b/src/api-impl/android/text/format/DateUtils.java
 --- a/src/api-impl/android/text/format/DateUtils.java
 +++ b/src/api-impl/android/text/format/DateUtils.java
@@ -36999,7 +37256,20 @@ diff --git a/src/api-impl/android/view/MotionEvent.java b/src/api-impl/android/v
  	}
  
  	/**
-@@ -2820,7 +2832,14 @@ public final class MotionEvent extends InputEvent {
+@@ -2039,7 +2051,11 @@ public final class MotionEvent extends InputEvent {
+ 	 * that pointer identifier.
+ 	 */
+ 	public final int findPointerIndex(int pointerId) {
+-		return 0 /*nativeFindPointerIndex(mNativePtr, pointerId)*/;
++		for (int i = 0; i < getPointerCount(); i++) {
++			if (getPointerId(i) == pointerId)
++				return i;
++		}
++		return -1;
+ 	}
+ 
+ 	/**
+@@ -2820,7 +2836,14 @@ public final class MotionEvent extends InputEvent {
  			throw new IllegalArgumentException("matrix must not be null");
  		}
  
@@ -37881,7 +38151,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  import java.lang.CharSequence;
  import java.lang.ref.WeakReference;
  import java.lang.reflect.Field;
-@@ -60,6 +66,275 @@ import java.util.concurrent.atomic.AtomicInteger;
+@@ -60,6 +66,279 @@ import java.util.concurrent.atomic.AtomicInteger;
  class WindowId {}
  
  public class View implements Drawable.Callback {
@@ -38048,7 +38318,11 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
 +
 +	protected void onRestoreInstanceState(android.os.Parcelable state) {}
 +
-+	protected void dispatchRestoreInstanceState(SparseArray<android.os.Parcelable> container) {}
++	protected void dispatchRestoreInstanceState(SparseArray<android.os.Parcelable> container) {
++		android.os.Parcelable state = id == NO_ID ? null : container.get(id);
++		if (state != null)
++			onRestoreInstanceState(state);
++	}
 +
 +	public int getMeasuredHeightAndState() { return getMeasuredHeight(); }
 +
@@ -38157,7 +38431,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	// --- constants from android source
  
-@@ -699,11 +974,11 @@ public class View implements Drawable.Callback {
+@@ -699,11 +978,11 @@ public class View implements Drawable.Callback {
  	}
  
  	public interface OnGenericMotionListener {
@@ -38171,7 +38445,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public static interface OnKeyListener {
-@@ -715,11 +990,11 @@ public class View implements Drawable.Callback {
+@@ -715,11 +994,11 @@ public class View implements Drawable.Callback {
  	}
  
  	public interface OnHoverListener {
@@ -38185,7 +38459,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public interface OnLayoutChangeListener {
-@@ -727,11 +1002,11 @@ public class View implements Drawable.Callback {
+@@ -727,11 +1006,11 @@ public class View implements Drawable.Callback {
  	}
  
  	public interface OnUnhandledKeyEventListener {
@@ -38199,7 +38473,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public interface OnCreateContextMenuListener {
-@@ -748,7 +1023,9 @@ public class View implements Drawable.Callback {
+@@ -748,7 +1027,9 @@ public class View implements Drawable.Callback {
  		//void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo);
  	}
  
@@ -38210,7 +38484,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	// --- end of interfaces
  
  	// --- subclasses
-@@ -961,6 +1238,8 @@ public class View implements Drawable.Callback {
+@@ -961,6 +1242,8 @@ public class View implements Drawable.Callback {
  
  	private int visibility = View.VISIBLE;
  	private float alpha = 1.0f;
@@ -38219,7 +38493,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	private static final int PFLAG_SELECTED = 0x00000004;
  	private static final int PFLAG_DRAWABLE_STATE_DIRTY = 0x00000400;
  	private static final int PFLAG_PRESSED = 0x00004000;
-@@ -971,7 +1250,8 @@ public class View implements Drawable.Callback {
+@@ -971,7 +1254,8 @@ public class View implements Drawable.Callback {
  	private boolean duplicateParentState = false;
  
  	private Drawable background;
@@ -38229,7 +38503,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	private int mForegroundGravity = Gravity.START | Gravity.TOP;
  
  	private int minWidth = 0;
-@@ -1063,7 +1343,9 @@ public class View implements Drawable.Callback {
+@@ -1063,7 +1347,9 @@ public class View implements Drawable.Callback {
  		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.View, defStyle, defStyleRes);
  		this.id = a.getResourceId(com.android.internal.R.styleable.View_id, View.NO_ID);
  		if (a.hasValue(com.android.internal.R.styleable.View_backgroundTint))
@@ -38240,7 +38514,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		if (a.hasValue(com.android.internal.R.styleable.View_background)) {
  			try {
  				Drawable background = a.getDrawable(com.android.internal.R.styleable.View_background);
-@@ -1075,12 +1357,19 @@ public class View implements Drawable.Callback {
+@@ -1075,12 +1361,19 @@ public class View implements Drawable.Callback {
  				e.printStackTrace();
  			}
  		}
@@ -38261,7 +38535,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		}
  		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
  			clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, true);
-@@ -1110,16 +1399,16 @@ public class View implements Drawable.Callback {
+@@ -1110,16 +1403,16 @@ public class View implements Drawable.Callback {
  				paddingTop = paddingVertical;
  				paddingBottom = paddingVertical;
  			} else {
@@ -38282,7 +38556,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  				if (paddingStart >= 0)
  					paddingLeft = paddingStart;
-@@ -1148,6 +1437,38 @@ public class View implements Drawable.Callback {
+@@ -1148,6 +1441,38 @@ public class View implements Drawable.Callback {
  			setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, resId));
  		}
  		duplicateParentState = a.getBoolean(com.android.internal.R.styleable.View_duplicateParentState, false);
@@ -38321,7 +38595,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		a.recycle();
  	}
  
-@@ -1224,6 +1545,10 @@ public class View implements Drawable.Callback {
+@@ -1224,6 +1549,10 @@ public class View implements Drawable.Callback {
  
  	@Export
  	public void draw(Canvas canvas) {
@@ -38332,7 +38606,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		if (canvas instanceof GskCanvas)
  			native_drawBackground(widget, ((GskCanvas)canvas).snapshot);
  		onDraw(canvas);
-@@ -1233,6 +1558,8 @@ public class View implements Drawable.Callback {
+@@ -1233,6 +1562,8 @@ public class View implements Drawable.Callback {
  		} catch (IllegalArgumentException e) {
  			e.printStackTrace();
  		}
@@ -38341,7 +38615,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public View(Context context) {
-@@ -1264,6 +1591,7 @@ public class View implements Drawable.Callback {
+@@ -1264,6 +1595,7 @@ public class View implements Drawable.Callback {
  		native_setLayoutParams(widget, params.width, params.height, leftMargin, topMargin, rightMargin, bottomMargin);
  
  		layout_params = params;
@@ -38349,7 +38623,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public ViewGroup.LayoutParams getLayoutParams() {
-@@ -1311,6 +1639,8 @@ public class View implements Drawable.Callback {
+@@ -1311,6 +1643,8 @@ public class View implements Drawable.Callback {
  
  	@Export
  	public boolean onTouchEvent(MotionEvent event) {
@@ -38358,7 +38632,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		if (isClickable() || isLongClickable()) {
  			switch (event.getActionMasked()) {
  				case MotionEvent.ACTION_DOWN:
-@@ -1354,7 +1684,7 @@ public class View implements Drawable.Callback {
+@@ -1354,7 +1688,7 @@ public class View implements Drawable.Callback {
  	protected native void nativeSetOnClickListener(long widget);
  
  	private OnScrollChangeListener on_scroll_change_listener = null;
@@ -38367,7 +38641,16 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public /*native*/ void setOnSystemUiVisibilityChangeListener(OnSystemUiVisibilityChangeListener l) {}
  	public final int getWidth() {
-@@ -1400,7 +1730,20 @@ public class View implements Drawable.Callback {
+@@ -1394,13 +1728,28 @@ public class View implements Drawable.Callback {
+ 
+ 	// --- stubs
+ 
+-	public void setContentDescription(CharSequence contentDescription) {}
++	private CharSequence contentDescription;
++
++	public void setContentDescription(CharSequence contentDescription) { this.contentDescription = contentDescription; }
+ 
+ 	public void setId(int id) {
  		this.id = id;
  	}
  
@@ -38389,7 +38672,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public void setFocusable(boolean focusable) {
  		atl_focusable = focusable;
-@@ -1442,8 +1785,19 @@ public class View implements Drawable.Callback {
+@@ -1442,8 +1791,19 @@ public class View implements Drawable.Callback {
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		if (haveCustomMeasure) // calling native_measure here would create infinite loop
  			setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
@@ -38410,7 +38693,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	/* Copyright (C) 2006 The Android Open Source Project */
-@@ -1542,7 +1896,8 @@ public class View implements Drawable.Callback {
+@@ -1542,7 +1902,8 @@ public class View implements Drawable.Callback {
  				window.view_tree_observer = new ViewTreeObserver(window);
  			return window.view_tree_observer;
  		} else {
@@ -38420,7 +38703,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  			return floating_observer;
  		}
  	}
-@@ -1550,7 +1905,10 @@ public class View implements Drawable.Callback {
+@@ -1550,7 +1911,10 @@ public class View implements Drawable.Callback {
  	protected void onFinishInflate() {}
  
  	public void invalidateDrawable(Drawable drawable) {
@@ -38432,7 +38715,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public void scheduleDrawable(Drawable drawable, Runnable runnable, long time) {
-@@ -1564,12 +1922,15 @@ public class View implements Drawable.Callback {
+@@ -1564,12 +1928,15 @@ public class View implements Drawable.Callback {
  	public void unscheduleDrawable(Drawable drawable) {}
  
  	public void invalidate(Rect dirty) {
@@ -38450,7 +38733,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		propagateInvalidation();
  		nativeInvalidate(widget);
  	}
-@@ -1584,8 +1945,7 @@ public class View implements Drawable.Callback {
+@@ -1584,8 +1951,7 @@ public class View implements Drawable.Callback {
  
  	protected native void native_setBackgroundColor(long widget, int color);
  	public void setBackgroundColor(int color) {
@@ -38460,7 +38743,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
-@@ -1604,7 +1964,7 @@ public class View implements Drawable.Callback {
+@@ -1604,7 +1970,7 @@ public class View implements Drawable.Callback {
  			((ViewGroup)parent).requestLayout();
  		}
  		this.visibility = visibility;
@@ -38469,7 +38752,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		dispatchVisibilityChanged(this, visibility);
  	}
  
-@@ -1622,9 +1982,37 @@ public class View implements Drawable.Callback {
+@@ -1622,9 +1988,37 @@ public class View implements Drawable.Callback {
  	}
  
  	public void getHitRect(Rect outRect) {
@@ -38509,7 +38792,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	@Export
  	public final int getScrollX() {
-@@ -1637,20 +2025,42 @@ public class View implements Drawable.Callback {
+@@ -1637,20 +2031,42 @@ public class View implements Drawable.Callback {
  	}
  
  	public void scrollTo(int x, int y) {
@@ -38556,7 +38839,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		location[0] = rect.left;
  		location[1] = rect.top;
  	}
-@@ -1662,7 +2072,7 @@ public class View implements Drawable.Callback {
+@@ -1662,7 +2078,7 @@ public class View implements Drawable.Callback {
  	public boolean performHapticFeedback(int feedbackConstant, int flags) {
  		// arbitrary; TODO: better mimic what AOSP does
  		Vibrator vibrator = (Vibrator)getContext().getSystemService("vibrator");
@@ -38565,7 +38848,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		return true; // FIXME why is it not void
  	}
  
-@@ -1710,8 +2120,11 @@ public class View implements Drawable.Callback {
+@@ -1710,8 +2126,11 @@ public class View implements Drawable.Callback {
  
  	public void setOnGenericMotionListener(View.OnGenericMotionListener l) {}
  
@@ -38578,7 +38861,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public void getLocationInWindow(int[] location) {
-@@ -1736,8 +2149,25 @@ public class View implements Drawable.Callback {
+@@ -1736,8 +2155,25 @@ public class View implements Drawable.Callback {
  
  	public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
  
@@ -38605,7 +38888,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public Drawable getBackground() {
-@@ -1752,7 +2182,7 @@ public class View implements Drawable.Callback {
+@@ -1752,12 +2188,12 @@ public class View implements Drawable.Callback {
  		if (atl_enabled == enabled)
  			return;
  		atl_enabled = enabled;
@@ -38614,7 +38897,13 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		refreshDrawableState();
  	}
  
-@@ -1868,9 +2298,19 @@ public class View implements Drawable.Callback {
+ 	public CharSequence getContentDescription() {
+-		return null;
++		return contentDescription;
+ 	}
+ 
+ 	private OnLongClickListener on_long_click_listener = null;
+@@ -1868,9 +2304,19 @@ public class View implements Drawable.Callback {
  
  	private boolean layouted = false;
  	private boolean in_layout = false;
@@ -38634,7 +38923,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		this.left = l;
  		this.top = t;
  		this.right = r;
-@@ -1879,11 +2319,40 @@ public class View implements Drawable.Callback {
+@@ -1879,11 +2325,40 @@ public class View implements Drawable.Callback {
  			native_queueAllocate(widget); // GTK is not re-entrant-safe. Queue allocation
  		else
  			native_layout(widget, l, t, r, b);
@@ -38675,7 +38964,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		in_layout = true;
  		// if the layout is triggered from a native widget, we might not have measured yet
  		if (!(parent instanceof ViewGroup) && (width != getMeasuredWidth() || height != getMeasuredHeight())) {
-@@ -1891,10 +2360,15 @@ public class View implements Drawable.Callback {
+@@ -1891,10 +2366,15 @@ public class View implements Drawable.Callback {
  			measure(width | MeasureSpec.EXACTLY, height | MeasureSpec.EXACTLY);
  		}
  		boolean changed = oldWidth != width || oldHeight != height;
@@ -38693,7 +38982,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		if (this instanceof ViewGroup) {
  			for (View child : ((ViewGroup)this).children)
  				child.layouted = false;
-@@ -1914,6 +2388,7 @@ public class View implements Drawable.Callback {
+@@ -1914,6 +2394,7 @@ public class View implements Drawable.Callback {
  		oldWidth = width;
  		oldHeight = height;
  		in_layout = false;
@@ -38701,7 +38990,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	/** Prefill the measureSpec cache, so that AndroidLayout can use it from native code if GTK measure spec is incomplete */
-@@ -1946,16 +2421,30 @@ public class View implements Drawable.Callback {
+@@ -1946,16 +2427,30 @@ public class View implements Drawable.Callback {
  
  	public void setBackgroundDrawable(Drawable backgroundDrawable) {
  		this.background = backgroundDrawable;
@@ -38734,7 +39023,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public int getOverScrollMode() { return 0; }
-@@ -1972,6 +2461,12 @@ public class View implements Drawable.Callback {
+@@ -1972,6 +2467,12 @@ public class View implements Drawable.Callback {
  	}
  
  	public void requestLayout() {
@@ -38747,7 +39036,22 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		native_requestLayout(widget);
  		View view = this;
  		while (!view.layoutRequested) {
-@@ -2085,9 +2580,12 @@ public class View implements Drawable.Callback {
+@@ -2025,7 +2526,13 @@ public class View implements Drawable.Callback {
+ 		return true;
+ 	}
+ 
+-	public void setSaveFromParentEnabled(boolean enabled) {}
++	private boolean saves = true, savesFromParent = true;
++
++	public void setSaveFromParentEnabled(boolean enabled) { savesFromParent = enabled; }
++
++	public boolean isSaveFromParentEnabled() { return savesFromParent; }
++
++	public boolean isSaveEnabled() { return saves; }
+ 
+ 	public void setTag(int key, Object tag) {
+ 		tags.put(key, tag);
+@@ -2085,9 +2592,12 @@ public class View implements Drawable.Callback {
  		}
  	}
  
@@ -38762,7 +39066,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean isEnabled() { return atl_enabled; }
  	private static native boolean nativeHasFocus(long widget);
-@@ -2102,7 +2600,35 @@ public class View implements Drawable.Callback {
+@@ -2102,7 +2612,35 @@ public class View implements Drawable.Callback {
  		return nativeIsFocused(widget);
  	}
  
@@ -38799,7 +39103,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	private ViewPropertyAnimator viewPropertyAnimator;
  	public ViewPropertyAnimator animate() {
-@@ -2120,15 +2646,17 @@ public class View implements Drawable.Callback {
+@@ -2120,15 +2658,17 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setTranslationX(float translationX) {
@@ -38821,7 +39125,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public void setX(float x) {
-@@ -2140,8 +2668,8 @@ public class View implements Drawable.Callback {
+@@ -2140,8 +2680,8 @@ public class View implements Drawable.Callback {
  	}
  
  	public void setAlpha(float alpha) {
@@ -38831,7 +39135,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	@Export
-@@ -2156,7 +2684,14 @@ public class View implements Drawable.Callback {
+@@ -2156,7 +2696,14 @@ public class View implements Drawable.Callback {
  
  	protected native boolean native_getMatrix(long widget, long matrix);
  	public Matrix getMatrix() {
@@ -38847,7 +39151,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	protected static final int[] EMPTY_STATE_SET = new int[0];
-@@ -2193,6 +2728,22 @@ public class View implements Drawable.Callback {
+@@ -2193,6 +2740,22 @@ public class View implements Drawable.Callback {
  	}
  
  	public static class BaseSavedState extends AbsSavedState {
@@ -38870,7 +39174,25 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public void clearFocus() {}
-@@ -2220,7 +2771,25 @@ public class View implements Drawable.Callback {
+@@ -2202,7 +2765,16 @@ public class View implements Drawable.Callback {
+ 		return factory.inflate(resource, root);
+ 	}
+ 
+-	public void saveHierarchyState(SparseArray<Parcelable> array) {}
++	public void saveHierarchyState(SparseArray<Parcelable> array) { dispatchSaveInstanceState(array); }
++
++	/** only a view with a number can find its state again */
++	protected void dispatchSaveInstanceState(SparseArray<Parcelable> container) {
++		if (id == NO_ID || !saves)
++			return;
++		Parcelable state = onSaveInstanceState();
++		if (state != null)
++			container.put(id, state);
++	}
+ 
+ 	public void setDuplicateParentStateEnabled(boolean enabled) {
+ 		duplicateParentState = enabled;
+@@ -2220,11 +2792,29 @@ public class View implements Drawable.Callback {
  
  	public void jumpDrawablesToCurrentState() {}
  
@@ -38897,7 +39219,12 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean hasWindowFocus() { return true; }
  
-@@ -2237,9 +2806,8 @@ public class View implements Drawable.Callback {
+-	public void setSaveEnabled(boolean enabled) {}
++	public void setSaveEnabled(boolean enabled) { saves = enabled; }
+ 
+ 	public boolean willNotDraw() { return false; }
+ 
+@@ -2237,9 +2827,8 @@ public class View implements Drawable.Callback {
  	public void startAnimation(Animation animation) {
  		if (animation == null)
  			return;
@@ -38909,7 +39236,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	public void getDrawingRect(Rect rect) {
-@@ -2283,7 +2851,8 @@ public class View implements Drawable.Callback {
+@@ -2283,7 +2872,8 @@ public class View implements Drawable.Callback {
  		return elevation;
  	}
  
@@ -38919,7 +39246,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public void postOnAnimation(Runnable action) {
  		postDelayed(action, 1000 / 60);
-@@ -2303,7 +2872,9 @@ public class View implements Drawable.Callback {
+@@ -2303,7 +2893,9 @@ public class View implements Drawable.Callback {
  		postInvalidate();
  	}
  
@@ -38930,7 +39257,23 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	private native boolean nativeIsAttachedToWindow(long widget);
  	public boolean isAttachedToWindow() {
-@@ -2326,14 +2897,44 @@ public class View implements Drawable.Callback {
+@@ -2320,20 +2912,59 @@ public class View implements Drawable.Callback {
+ 		return view;
+ 	}
+ 
+-	public boolean isShown() { return true; }
++	/** it and everything around it visible, and in a window */
++	public boolean isShown() {
++		View view = this;
++		while (view.getVisibility() == VISIBLE) {
++			if (!(view.parent instanceof View))
++				return view.isAttachedToWindow();
++			view = (View)view.parent;
++		}
++		return false;
++	}
+ 
+ 	public int getWindowVisibility() { return VISIBLE; }
  
  	public float getAlpha() { return alpha; }
  
@@ -38977,7 +39320,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean hasTransientState() { return false; }
  
-@@ -2341,8 +2942,11 @@ public class View implements Drawable.Callback {
+@@ -2341,8 +2972,11 @@ public class View implements Drawable.Callback {
  		cancelLongPress();
  	}
  
@@ -38991,7 +39334,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public void setStateListAnimator(StateListAnimator stateListAnimator) {
  		if (stateListAnimator != null && stateListAnimator.enabledAnimator != null) {
-@@ -2377,13 +2981,33 @@ public class View implements Drawable.Callback {
+@@ -2377,13 +3011,33 @@ public class View implements Drawable.Callback {
  
  	public boolean isPaddingRelative() { return false; }
  
@@ -39027,7 +39370,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean isInTouchMode() { return false; }
  
-@@ -2420,6 +3044,7 @@ public class View implements Drawable.Callback {
+@@ -2420,6 +3074,7 @@ public class View implements Drawable.Callback {
  
  	@Export
  	protected void onDetachedFromWindow() {
@@ -39035,7 +39378,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		if (onAttachStateChangeListener != null) {
  			onAttachStateChangeListener.onViewDetachedFromWindow(this);
  		}
-@@ -2427,7 +3052,18 @@ public class View implements Drawable.Callback {
+@@ -2427,7 +3082,18 @@ public class View implements Drawable.Callback {
  			native_keep_screen_on(widget, false);
  	}
  
@@ -39055,7 +39398,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public float getZ() {
  		return elevation;
-@@ -2435,7 +3071,32 @@ public class View implements Drawable.Callback {
+@@ -2435,7 +3101,32 @@ public class View implements Drawable.Callback {
  
  	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
  
@@ -39089,7 +39432,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	protected int computeHorizontalScrollRange() {
  		return getWidth();
-@@ -2455,7 +3116,6 @@ public class View implements Drawable.Callback {
+@@ -2455,7 +3146,6 @@ public class View implements Drawable.Callback {
  
  	public void setAccessibilityLiveRegion(int mode) {}
  
@@ -39097,7 +39440,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public int getMeasuredWidthAndState() {
  		return measuredWidth;
-@@ -2491,19 +3151,26 @@ public class View implements Drawable.Callback {
+@@ -2491,19 +3181,26 @@ public class View implements Drawable.Callback {
  		return onTouchEvent(event);
  	}
  
@@ -39118,16 +39461,17 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean onCheckIsTextEditor() { return false; }
  
- 	public boolean hasOnClickListeners() { return false; }
- 
-+	private int textAlignment = TEXT_ALIGNMENT_GRAVITY;
+-	public boolean hasOnClickListeners() { return false; }
++	public boolean hasOnClickListeners() { return on_click_listener != null; }
 +
++	private int textAlignment = TEXT_ALIGNMENT_GRAVITY;
+ 
  	public void setTextAlignment(int textAlignment) {
 +		this.textAlignment = textAlignment;
  		String[] classesToRemove = {"ATL-text-align-left", "ATL-text-align-center", "ATL-text-align-right"};
  		native_removeClasses(widget, classesToRemove);
  
-@@ -2530,24 +3197,83 @@ public class View implements Drawable.Callback {
+@@ -2530,24 +3227,83 @@ public class View implements Drawable.Callback {
  
  	public native void getWindowVisibleDisplayFrame(Rect rect);
  
@@ -39154,9 +39498,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
 +		if (!place && parent instanceof View)
 +			((View)parent).native_queueAllocate(((View)parent).widget);
 +	}
- 
--	public float getRotationX() { return 0.f; }
--	public float getRotationY() { return 0.f; }
++
 +	public void setRotation(float rotation) {
 +		if (rotation == this.rotation)
 +			return;
@@ -39175,7 +39517,9 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
 +		rotationY = deg;
 +		updateTransform();
 +	}
-+
+ 
+-	public float getRotationX() { return 0.f; }
+-	public float getRotationY() { return 0.f; }
 +	public float getRotationX() { return rotationX; }
 +	public float getRotationY() { return rotationY; }
  
@@ -39224,7 +39568,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public float getTranslationZ() { return 0.f; }
  
-@@ -2561,10 +3287,6 @@ public class View implements Drawable.Callback {
+@@ -2561,10 +3317,6 @@ public class View implements Drawable.Callback {
  
  	public void setLayoutDirection(int layoutDirection) {}
  
@@ -39235,7 +39579,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	public String getTransitionName() { return null; }
  
  	public WindowId getWindowId() { return null; }
-@@ -2575,23 +3297,29 @@ public class View implements Drawable.Callback {
+@@ -2575,23 +3327,29 @@ public class View implements Drawable.Callback {
  
  	public void setTextDirection(int textDirection) {}
  
@@ -39269,7 +39613,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public ViewOverlay getOverlay() {
  		return new ViewOverlay();
-@@ -2602,7 +3330,7 @@ public class View implements Drawable.Callback {
+@@ -2602,7 +3360,7 @@ public class View implements Drawable.Callback {
  		pendingLongClick = null;
  	}
  
@@ -39278,7 +39622,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public View findViewWithTag(Object tag) {
  		if (Objects.equals(tag, this.tag))
-@@ -2611,7 +3339,6 @@ public class View implements Drawable.Callback {
+@@ -2611,7 +3369,6 @@ public class View implements Drawable.Callback {
  			return null;
  	}
  
@@ -39286,7 +39630,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public int getImportantForAutofill() { return 0; }
  
-@@ -2631,9 +3358,7 @@ public class View implements Drawable.Callback {
+@@ -2631,9 +3388,7 @@ public class View implements Drawable.Callback {
  		return false;
  	}
  
@@ -39296,7 +39640,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public void setLeft(int left) {
  		layout(left, top, right, bottom);
-@@ -2651,7 +3376,12 @@ public class View implements Drawable.Callback {
+@@ -2651,7 +3406,12 @@ public class View implements Drawable.Callback {
  		layout(left, top, right, bottom);
  	}
  
@@ -39310,7 +39654,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) { return false; }
  
-@@ -2683,6 +3413,11 @@ public class View implements Drawable.Callback {
+@@ -2683,6 +3443,11 @@ public class View implements Drawable.Callback {
  
  	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
  
@@ -39322,7 +39666,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	public final View requireViewById(int id) {
  		View view = findViewById(id);
  		if (view == null)
-@@ -2695,7 +3430,19 @@ public class View implements Drawable.Callback {
+@@ -2695,7 +3460,19 @@ public class View implements Drawable.Callback {
  
  	public void onWindowFocusChanged(boolean hasFocus) {}
  
@@ -39343,7 +39687,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
  
-@@ -2709,7 +3456,7 @@ public class View implements Drawable.Callback {
+@@ -2709,26 +3486,28 @@ public class View implements Drawable.Callback {
  	}
  
  	public boolean getGlobalVisibleRect(Rect visibleRect, Point globalOffset) {
@@ -39352,7 +39696,11 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  		globalOffset.set(visibleRect.left, visibleRect.top);
  		return result;
  	}
-@@ -2720,15 +3467,17 @@ public class View implements Drawable.Callback {
+ 
+-	public void restoreHierarchyState(SparseArray<Parcelable> container) {}
++	public void restoreHierarchyState(SparseArray<Parcelable> container) { dispatchRestoreInstanceState(container); }
+ 
+ 	public void scrollBy(int x, int y) {
  		scrollTo(scrollX + x, scrollY + y);
  	}
  
@@ -39373,7 +39721,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public void setNextFocusLeftId(int id) {}
  
-@@ -2765,10 +3514,10 @@ public class View implements Drawable.Callback {
+@@ -2765,10 +3544,10 @@ public class View implements Drawable.Callback {
  	public AccessibilityDelegate getAccessibilityDelegate() { return null; }
  
  	public void setScrollX(int value) {
@@ -39386,7 +39734,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  	}
  
  	@Export
-@@ -2878,17 +3627,17 @@ public class View implements Drawable.Callback {
+@@ -2878,17 +3657,17 @@ public class View implements Drawable.Callback {
  
  	public void setAccessibilityTraversalBefore(int id) {}
  
@@ -39408,7 +39756,7 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
  
  	public void setZ(float z) {}
  
-@@ -2900,7 +3649,11 @@ public class View implements Drawable.Callback {
+@@ -2900,7 +3679,11 @@ public class View implements Drawable.Callback {
  		final Drawable bg = background;
  		if (bg != null && bg.isStateful()) {
  			changed |= bg.setState(state);
@@ -39423,23 +39771,90 @@ diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/Vie
 diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
 --- a/src/api-impl/android/view/ViewConfiguration.java
 +++ b/src/api-impl/android/view/ViewConfiguration.java
-@@ -6,6 +6,8 @@ import android.content.Context;
+@@ -6,21 +6,32 @@ import android.content.Context;
   * default values are mainly based on AOSPs defaults. Does not account for scaling yet.
   */
  public class ViewConfiguration {
 +	public int getScaledHoverSlop() { return getScaledTouchSlop() / 2; }
 +
++
++	private final float density;
++
++	/** for those who don't give a context */
++	public ViewConfiguration() { this(1); }
++
++	private ViewConfiguration(float density) { this.density = density; }
  
  	public static ViewConfiguration get(Context context) {
- 		return new ViewConfiguration();
-@@ -86,4 +88,8 @@ public class ViewConfiguration {
- 	public int getScaledEdgeSlop() {
- 		return 8;
+-		return new ViewConfiguration();
++		return new ViewConfiguration(context == null ? 1 : context.getResources().getDisplayMetrics().density);
  	}
+ 
++	private int scaled(int dp) { return Math.round(dp * density); }
++
+ 	public int getScaledTouchSlop() {
+-		return 8;
++		return scaled(8);
+ 	}
+ 
+ 	public int getScaledMaximumFlingVelocity() {
+-		return 8000;
++		return scaled(8000);
+ 	}
+ 
+ 	public int getScaledMinimumFlingVelocity() {
+-		return 50;
++		return scaled(50);
+ 	}
+ 
+ 	public static int getTapTimeout() {
+@@ -32,7 +43,7 @@ public class ViewConfiguration {
+ 	}
+ 
+ 	public int getScaledPagingTouchSlop() {
+-		return 16;
++		return scaled(16);
+ 	}
+ 
+ 	public boolean hasPermanentMenuKey() {
+@@ -44,7 +55,7 @@ public class ViewConfiguration {
+ 	}
+ 
+ 	public int getScaledDoubleTapSlop() {
+-		return 100;
++		return scaled(100);
+ 	}
+ 
+ 	public static float getScrollFriction() {
+@@ -52,7 +63,7 @@ public class ViewConfiguration {
+ 	}
+ 
+ 	public int getScaledWindowTouchSlop() {
+-		return 8;
++		return scaled(16);
+ 	}
+ 
+ 	public float getScaledHorizontalScrollFactor() {
+@@ -60,7 +71,7 @@ public class ViewConfiguration {
+ 	}
+ 
+ 	public float getScaledVerticalScrollFactor() {
+-		return 64; // matching android.R.attr.listPreferredItemHeight which androidx uses as scroll factor when sdk_int < 26
++		return 64 * density; // matching android.R.attr.listPreferredItemHeight which androidx uses as scroll factor when sdk_int < 26
+ 	}
+ 
+ 	public static int getScrollBarFadeDuration() {
+@@ -84,6 +95,10 @@ public class ViewConfiguration {
+ 	}
+ 
+ 	public int getScaledEdgeSlop() {
+-		return 8;
++		return scaled(12);
++	}
 +
 +	public int getScaledMinimumScalingSpan() {
 +		return 27 * getScaledTouchSlop() / 8; // 27 mm-based dp in Android, against a touch slop of 8 dp
-+	}
+ 	}
  }
 diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
 --- a/src/api-impl/android/view/ViewGroup.java
@@ -39459,7 +39874,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  import android.graphics.Rect;
  import android.util.AttributeSet;
  import android.util.Log;
-@@ -18,6 +20,76 @@ import java.util.Iterator;
+@@ -18,6 +20,94 @@ import java.util.Iterator;
  import java.util.Objects;
  
  public class ViewGroup extends View implements ViewParent, ViewManager {
@@ -39529,14 +39944,32 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
 +
 +	public ActionMode startActionModeForChild(View originalView, ActionMode.Callback callback, int type) { return null; }
 +
-+	protected void dispatchFreezeSelfOnly(SparseArray<android.os.Parcelable> container) {}
++	protected void dispatchFreezeSelfOnly(SparseArray<android.os.Parcelable> container) { super.dispatchSaveInstanceState(container); }
 +
-+	protected void dispatchThawSelfOnly(SparseArray<android.os.Parcelable> container) {}
++	@Override
++	protected void dispatchSaveInstanceState(SparseArray<android.os.Parcelable> container) {
++		super.dispatchSaveInstanceState(container);
++		for (int i = 0; i < getChildCount(); i++) {
++			if (getChildAt(i).isSaveFromParentEnabled())
++				getChildAt(i).dispatchSaveInstanceState(container);
++		}
++	}
++
++	@Override
++	protected void dispatchRestoreInstanceState(SparseArray<android.os.Parcelable> container) {
++		super.dispatchRestoreInstanceState(container);
++		for (int i = 0; i < getChildCount(); i++) {
++			if (getChildAt(i).isSaveFromParentEnabled())
++				getChildAt(i).dispatchRestoreInstanceState(container);
++		}
++	}
++
++	protected void dispatchThawSelfOnly(SparseArray<android.os.Parcelable> container) { super.dispatchRestoreInstanceState(container); }
 +
  	/* clang-format off */
  	static final int FLAG_CLIP_CHILDREN        = (1 << 0);
  	static final int FLAG_INVALIDATE_REQUIRED  = (1 << 2);
-@@ -63,6 +135,9 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -63,6 +153,9 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  
  		children = new ArrayList<View>();
  		detachedChildren = new ArrayList<View>();
@@ -39546,7 +39979,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  	}
  
  	public void addView(View child) {
-@@ -123,6 +198,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -123,6 +216,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  			}
  		}
  		native_addView(widget, child.widget, sortedIndex, params);
@@ -39554,7 +39987,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  		if (callOnViewAdded) {
  			onViewAdded(child);
  			if (onHierarchyChangeListener != null)
-@@ -136,8 +212,18 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -136,8 +230,18 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	private boolean isTouchPointInView(float x, float y, View child) {
  		if (child.getVisibility() != View.VISIBLE)
  			return false;
@@ -39575,7 +40008,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  		return localX >= 0 && localX <= child.getWidth() && localY >= 0 && localY <= child.getHeight();
  	}
  
-@@ -146,10 +232,21 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -146,10 +250,21 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  		if (cancel)
  			event.setAction(MotionEvent.ACTION_CANCEL);
  
@@ -39599,7 +40032,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  		event.offsetLocation(-offsetX, -offsetY);
  
  		if (cancel)
-@@ -312,6 +409,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -312,6 +427,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	@Override
  	protected native void native_drawChildren(long widget, long snapshot);
  	protected native void native_drawChild(long widget, long child, long snapshot);
@@ -39607,7 +40040,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  	@Override
  	protected void native_drawContent(long widget, long snapshot) {}
  
-@@ -340,7 +438,12 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -340,7 +456,12 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	}
  
  	public void bringChildToFront(View child) {
@@ -39621,7 +40054,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  	}
  
  	/**
-@@ -471,14 +574,36 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -471,14 +592,36 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  
  	public void focusableViewAvailable(View v) {}
  
@@ -39660,7 +40093,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  
  	@Override
  	public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {
-@@ -533,7 +658,19 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -533,7 +676,19 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  
  	public void setTouchscreenBlocksFocus(boolean touchscreenBlocksFocus) {}
  
@@ -39681,7 +40114,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  
  	@Override
  	/* Copyright (C) 2006 The Android Open Source Project */
-@@ -644,6 +781,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -644,6 +799,11 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  			// FIXME
  		}
  
@@ -39693,7 +40126,7 @@ diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/vie
  		public LayoutParams(int width, int height) {
  			this.width = width;
  			this.height = height;
-@@ -782,34 +924,19 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+@@ -782,34 +942,19 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
  	}
  
  	@Override
@@ -43162,6 +43595,23 @@ diff --git a/src/api-impl/android/widget/AbsSeekBar.java b/src/api-impl/android/
 -	public void setThumb(Drawable thumb) {}
 +	public int getKeyProgressIncrement() { return keyProgressIncrement; }
  }
+diff --git a/src/api-impl/android/widget/AdapterView.java b/src/api-impl/android/widget/AdapterView.java
+--- a/src/api-impl/android/widget/AdapterView.java
++++ b/src/api-impl/android/widget/AdapterView.java
+@@ -39,6 +39,13 @@ import android.view.ViewGroup;
+  * developer guide.</p></div>
+  */
+ public abstract class AdapterView<T extends Adapter> extends ViewGroup {
++	/** its rows are made anew by the adapter */
++	@Override
++	protected void dispatchSaveInstanceState(android.util.SparseArray<android.os.Parcelable> container) { dispatchFreezeSelfOnly(container); }
++
++	@Override
++	protected void dispatchRestoreInstanceState(android.util.SparseArray<android.os.Parcelable> container) { dispatchThawSelfOnly(container); }
++
+ 
+ 	/**
+ 	 * The item view type returned by {@link Adapter#getItemViewType(int)} when
 diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
 --- a/src/api-impl/android/widget/Button.java
 +++ b/src/api-impl/android/widget/Button.java
@@ -43832,13 +44282,56 @@ new file mode 100644
 diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
 --- a/src/api-impl/android/widget/CompoundButton.java
 +++ b/src/api-impl/android/widget/CompoundButton.java
-@@ -9,9 +9,16 @@ import android.graphics.drawable.Drawable;
+@@ -9,9 +9,59 @@ import android.graphics.drawable.Drawable;
  import android.util.AttributeSet;
  import com.android.internal.R;
  
 +/** Text with a mark before it, drawn with the android:button drawable. {@link Switch} draws its own. */
  public abstract class CompoundButton extends Button implements Checkable {
 -	Drawable button_drawable = null;
++	static class Saved extends BaseSavedState {
++		int checked;
++
++		Saved(android.os.Parcelable superState) { super(superState); }
++
++		Saved(android.os.Parcel in) {
++			super(in);
++			checked = in.readInt();
++		}
++
++		@Override
++		public void writeToParcel(android.os.Parcel out, int flags) {
++			super.writeToParcel(out, flags);
++			out.writeInt(checked);
++		}
++
++		public static final android.os.Parcelable.Creator<Saved> CREATOR = new android.os.Parcelable.Creator<Saved>() {
++			@Override
++			public Saved createFromParcel(android.os.Parcel in) { return new Saved(in); }
++
++			@Override
++			public Saved[] newArray(int size) { return new Saved[size]; }
++		};
++	}
++
++	@Override
++	public android.os.Parcelable onSaveInstanceState() {
++		Saved saved = new Saved(super.onSaveInstanceState());
++		saved.checked = isChecked() ? 1 : 0;
++		return saved;
++	}
++
++	@Override
++	public void onRestoreInstanceState(android.os.Parcelable state) {
++		if (!(state instanceof Saved)) {
++			super.onRestoreInstanceState(state);
++			return;
++		}
++		final Saved saved = (Saved)state;
++		super.onRestoreInstanceState(saved.getSuperState());
++		setChecked(saved.checked != 0);
++	}
++
 +	// no initializers: the constructors of the parents call into here
 +	private boolean checked;
 +	private boolean broadcasting;
@@ -43850,7 +44343,7 @@ diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/andr
  
  	private static final int[] CHECKED_STATE_SET = {R.attr.state_checked};
  
-@@ -29,31 +36,72 @@ public abstract class CompoundButton extends Button implements Checkable {
+@@ -29,31 +79,72 @@ public abstract class CompoundButton extends Button implements Checkable {
  
  	public CompoundButton(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
  		super(context, attrs, defStyleAttr, defStyleRes);
@@ -43896,8 +44389,9 @@ diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/andr
 +	void setOnCheckedChangeWidgetListener(OnCheckedChangeListener listener) {
 +		onCheckedChangeWidgetListener = listener;
 +	}
-+
-+	@Override
+ 
+ 	@Override
+-	public native void setChecked(boolean checked);
 +	public void setChecked(boolean checked) {
 +		if (this.checked == checked)
 +			return;
@@ -43914,7 +44408,7 @@ diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/andr
 +	}
  
  	@Override
--	public native void setChecked(boolean checked);
+-	public native boolean isChecked();
 +	public boolean isChecked() {
 +		return checked;
 +	}
@@ -43922,9 +44416,8 @@ diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/andr
 +	public void toggle() {
 +		setChecked(!checked);
 +	}
- 
- 	@Override
--	public native boolean isChecked();
++
++	@Override
 +	public boolean performClick() {
 +		toggle();
 +		super.performClick();
@@ -43933,7 +44426,7 @@ diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/andr
  
  	@Override
  	/* Copyright (C) 2007 The Android Open Source Project */
-@@ -70,48 +118,83 @@ public abstract class CompoundButton extends Button implements Checkable {
+@@ -70,48 +161,83 @@ public abstract class CompoundButton extends Button implements Checkable {
  	protected void drawableStateChanged() {
  		super.drawableStateChanged();
  
@@ -43960,9 +44453,9 @@ diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/andr
 -	public void setOnClickListener(final OnClickListener l) {}
 -	@Override
 -	public void setTextColor(int color) {}
--	@Override
--	public void setTextSize(float size) {}
  	@Override
+-	public void setTextSize(float size) {}
+-	@Override
 -	public CharSequence getText() {
 -		return "FIXME CompoundButton.getText()";
 +	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
@@ -44438,7 +44931,7 @@ diff --git a/src/api-impl/android/widget/EdgeEffect.java b/src/api-impl/android/
 diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
 --- a/src/api-impl/android/widget/EditText.java
 +++ b/src/api-impl/android/widget/EditText.java
-@@ -1,64 +1,430 @@
+@@ -1,64 +1,485 @@
  package android.widget;
  
 +import android.atl.annotation.Export;
@@ -44459,6 +44952,61 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
  
 +/** The text is kept here, in an Editable that apps may change; GTK edits a copy of it. */
  public class EditText extends TextView {
++	static class Saved extends BaseSavedState {
++		String text;
++		int start;
++		int end;
++
++		Saved(android.os.Parcelable superState) { super(superState); }
++
++		Saved(android.os.Parcel in) {
++			super(in);
++			text = in.readString();
++			start = in.readInt();
++			end = in.readInt();
++		}
++
++		@Override
++		public void writeToParcel(android.os.Parcel out, int flags) {
++			super.writeToParcel(out, flags);
++			out.writeString(text);
++			out.writeInt(start);
++			out.writeInt(end);
++		}
++
++		public static final android.os.Parcelable.Creator<Saved> CREATOR = new android.os.Parcelable.Creator<Saved>() {
++			@Override
++			public Saved createFromParcel(android.os.Parcel in) { return new Saved(in); }
++
++			@Override
++			public Saved[] newArray(int size) { return new Saved[size]; }
++		};
++	}
++
++	@Override
++	public android.os.Parcelable onSaveInstanceState() {
++		Saved saved = new Saved(super.onSaveInstanceState());
++		saved.text = getText().toString();
++		saved.start = getSelectionStart();
++		saved.end = getSelectionEnd();
++		return saved;
++	}
++
++	@Override
++	public void onRestoreInstanceState(android.os.Parcelable state) {
++		if (!(state instanceof Saved)) {
++			super.onRestoreInstanceState(state);
++			return;
++		}
++		final Saved saved = (Saved)state;
++		super.onRestoreInstanceState(saved.getSuperState());
++		if (!saved.text.contentEquals(getText()))
++			setText(saved.text);
++		int length = getText().length();
++		if (saved.start >= 0 && saved.end >= 0 && saved.start <= length && saved.end <= length)
++			setSelection(saved.start, saved.end);
++	}
++
 +	private ColorStateList hintTextColors;
 +
 +	@Override
@@ -44634,26 +45182,22 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
  	public Editable getEditableText() {
 -		return new SpannableStringBuilder(native_getText(widget));
 +		return content();
- 	}
- 
- 	@Override
--	public void setText(CharSequence text) {
--		native_setText(widget, text == null ? "" : text.toString());
++	}
++
++	@Override
 +	public void setText(CharSequence text, BufferType type) {
 +		if (text == null)
 +			text = "";
 +		content().replace(0, content().length(), text, 0, text.length());
 +		setSelection(0);
- 	}
++	}
 +
- 	@Override
--	public void setTextSize(float size) {}
++	@Override
 +	public void append(CharSequence text, int start, int end) {
 +		content().append(text, start, end);
 +	}
- 
- 	@Override
--	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
++
++	@Override
 +	public void setFilters(InputFilter[] filters) {
 +		if (keyListener instanceof InputFilter && !java.util.Arrays.asList(filters).contains(keyListener)) {
 +			filters = java.util.Arrays.copyOf(filters, filters.length + 1);
@@ -44666,10 +45210,8 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +	public InputFilter[] getFilters() {
 +		return content().getFilters();
 +	}
- 
- 	@Override
--	public void setHint(CharSequence s) {
--		native_setHint(widget, s == null ? "" : s.toString());
++
++	@Override
 +	void applyTextSize(float size) {
 +		native_setFontSize(widget, size);
 +	}
@@ -44713,8 +45255,8 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +		int maxLines = getMaxLines();
 +		native_setMode(widget, isMultiLine() && !password, password, purpose, (inputType & TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0 && !password,
 +		               maxLines > 0 && maxLines < 1000 ? maxLines * getLineHeight() : -1);
-+	}
-+
+ 	}
+ 
 +	private static boolean isPassword(int type) {
 +		int kind = type & 0xfff;
 +		return kind == 0x81 || kind == 0xe1 || kind == 0x12;
@@ -44723,7 +45265,9 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +	private KeyListener keyListener;
 +
 +	/** decides the keyboard and, like DigitsKeyListener, the characters that get in */
-+	@Override
+ 	@Override
+-	public void setText(CharSequence text) {
+-		native_setText(widget, text == null ? "" : text.toString());
 +	public void setKeyListener(KeyListener listener) {
 +		java.util.ArrayList<InputFilter> filters = new java.util.ArrayList<>(java.util.Arrays.asList(getFilters()));
 +		filters.remove(keyListener);
@@ -44731,12 +45275,14 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +		setFilters(filters.toArray(new InputFilter[0]));
 +		if (listener != null)
 +			setRawInputType(listener.getInputType());
-+	}
+ 	}
 +
-+	@Override
+ 	@Override
+-	public void setTextSize(float size) {}
 +	public KeyListener getKeyListener() { return keyListener; }
-+
-+	@Override
+ 
+ 	@Override
+-	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
 +	public void setInputType(int type) {
 +		boolean was = isPassword(inputType);
 +		inputType = type;
@@ -44747,8 +45293,10 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +			setTransformationMethod(null);
 +		updateMode();
 +	}
-+
-+	@Override
+ 
+ 	@Override
+-	public void setHint(CharSequence s) {
+-		native_setHint(widget, s == null ? "" : s.toString());
 +	public void setRawInputType(int type) {
 +		inputType = type;
 +		inputTypeSet = true;
@@ -44837,9 +45385,8 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +		hintTextColors = colors;
 +		if (colors != null)
 +			setHintTextColor(colors.getDefaultColor());
- 	}
- 
--	public void selectAll() {}
++	}
++
 +	@Override
 +	public void setHintTextColor(int color) {
 +		native_setHintColor(widget, color);
@@ -44854,8 +45401,9 @@ diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/wi
 +	public void setSelection(int start, int end) {
 +		int length = content().length();
 +		native_select(widget, Math.max(0, Math.min(start, length)), Math.max(0, Math.min(end, length)));
-+	}
-+
+ 	}
+ 
+-	public void selectAll() {}
 +	@Override
 +	public int getSelectionStart() {
 +		return (int)(native_getSelection(widget) >> 32);
@@ -44900,7 +45448,7 @@ diff --git a/src/api-impl/android/widget/GridView.java b/src/api-impl/android/wi
 diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-impl/android/widget/HorizontalScrollView.java
 --- a/src/api-impl/android/widget/HorizontalScrollView.java
 +++ b/src/api-impl/android/widget/HorizontalScrollView.java
-@@ -1,21 +1,123 @@
+@@ -1,21 +1,171 @@
  package android.widget;
  
 +import android.atl.annotation.Export;
@@ -44912,6 +45460,54 @@ diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-imp
 +import android.view.ViewGroup;
  
  public class HorizontalScrollView extends FrameLayout {
++	static class Saved extends BaseSavedState {
++		int position;
++
++		Saved(android.os.Parcelable superState) { super(superState); }
++
++		Saved(android.os.Parcel in) {
++			super(in);
++			position = in.readInt();
++		}
++
++		@Override
++		public void writeToParcel(android.os.Parcel out, int flags) {
++			super.writeToParcel(out, flags);
++			out.writeInt(position);
++		}
++
++		public static final android.os.Parcelable.Creator<Saved> CREATOR = new android.os.Parcelable.Creator<Saved>() {
++			@Override
++			public Saved createFromParcel(android.os.Parcel in) { return new Saved(in); }
++
++			@Override
++			public Saved[] newArray(int size) { return new Saved[size]; }
++		};
++	}
++
++	@Override
++	public android.os.Parcelable onSaveInstanceState() {
++		Saved saved = new Saved(super.onSaveInstanceState());
++		saved.position = getScrollX();
++		return saved;
++	}
++
++	@Override
++	public void onRestoreInstanceState(android.os.Parcelable state) {
++		if (!(state instanceof Saved)) {
++			super.onRestoreInstanceState(state);
++			return;
++		}
++		final Saved saved = (Saved)state;
++		super.onRestoreInstanceState(saved.getSuperState());
++		if (saved.position != 0) {
++			post(new Runnable() { // there is nothing to scroll before the layout
++				@Override
++				public void run() { scrollTo(saved.position, getScrollY()); }
++			});
++		}
++	}
++
 +	private boolean smoothScrolling = true;
 +
 +	public void setSmoothScrollingEnabled(boolean enabled) { smoothScrolling = enabled; }
@@ -44985,8 +45581,7 @@ diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-imp
  
 -	public void smoothScrollTo(int x, int y) {}
 +	private boolean fillViewport = false;
- 
--	public void setFillViewport(boolean fillViewport) {}
++
 +	public void setFillViewport(boolean fillViewport) {
 +		if (this.fillViewport == fillViewport)
 +			return;
@@ -45001,7 +45596,8 @@ diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-imp
 +	private void onWidgetScrolled(int x, int y) {
 +		scrolledTo(x, y);
 +	}
-+
+ 
+-	public void setFillViewport(boolean fillViewport) {}
 +	@Override
 +	public void scrollTo(int x, int y) {
 +		int range = computeHorizontalScrollRange() - getWidth();
@@ -47435,7 +48031,7 @@ new file mode 100644
 diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/widget/ScrollView.java
 --- a/src/api-impl/android/widget/ScrollView.java
 +++ b/src/api-impl/android/widget/ScrollView.java
-@@ -1,14 +1,33 @@
+@@ -1,14 +1,81 @@
  package android.widget;
  
 +import android.atl.annotation.Export;
@@ -47447,6 +48043,54 @@ diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/
  import android.view.ViewGroup;
  
  public class ScrollView extends FrameLayout {
++	static class Saved extends BaseSavedState {
++		int position;
++
++		Saved(android.os.Parcelable superState) { super(superState); }
++
++		Saved(android.os.Parcel in) {
++			super(in);
++			position = in.readInt();
++		}
++
++		@Override
++		public void writeToParcel(android.os.Parcel out, int flags) {
++			super.writeToParcel(out, flags);
++			out.writeInt(position);
++		}
++
++		public static final android.os.Parcelable.Creator<Saved> CREATOR = new android.os.Parcelable.Creator<Saved>() {
++			@Override
++			public Saved createFromParcel(android.os.Parcel in) { return new Saved(in); }
++
++			@Override
++			public Saved[] newArray(int size) { return new Saved[size]; }
++		};
++	}
++
++	@Override
++	public android.os.Parcelable onSaveInstanceState() {
++		Saved saved = new Saved(super.onSaveInstanceState());
++		saved.position = getScrollY();
++		return saved;
++	}
++
++	@Override
++	public void onRestoreInstanceState(android.os.Parcelable state) {
++		if (!(state instanceof Saved)) {
++			super.onRestoreInstanceState(state);
++			return;
++		}
++		final Saved saved = (Saved)state;
++		super.onRestoreInstanceState(saved.getSuperState());
++		if (saved.position != 0) {
++			post(new Runnable() { // there is nothing to scroll before the layout
++				@Override
++				public void run() { scrollTo(getScrollX(), saved.position); }
++			});
++		}
++	}
++
 +	private boolean smoothScrolling = true;
 +
 +	public void setSmoothScrollingEnabled(boolean enabled) { smoothScrolling = enabled; }
@@ -47469,7 +48113,7 @@ diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/
  	}
  
  	public ScrollView(Context context) {
-@@ -32,6 +51,10 @@ public class ScrollView extends FrameLayout {
+@@ -32,6 +99,10 @@ public class ScrollView extends FrameLayout {
  		return native_gtkEventPropagation();
  	}
  
@@ -47480,7 +48124,7 @@ diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/
  	@Override
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		int width = 0;
-@@ -39,18 +62,66 @@ public class ScrollView extends FrameLayout {
+@@ -39,18 +110,66 @@ public class ScrollView extends FrameLayout {
  		if (getChildCount() > 0) {
  			View child = getChildAt(0);
  			ViewGroup.LayoutParams lp = child.getLayoutParams();
@@ -48677,7 +49321,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  		haveCustomMeasure = false;
  	}
  
-@@ -115,11 +322,27 @@ public class TextView extends View {
+@@ -115,11 +322,26 @@ public class TextView extends View {
  	}
  
  	public void setText(CharSequence text, BufferType type) {
@@ -48691,17 +49335,15 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
 +		}
  		this.text = text == null ? "" : text;
 -		native_setText(text != null ? text.toString() : null);
--
++		native_setText(textForLabel());
+ 
 -		if (text instanceof android.text.Spanned)
 -			native_set_markup(1);
-+		native_setText(textForLabel());
-+
 +		long styles = 0;
 +		if (text instanceof android.text.Spanned) {
 +			android.text.Spanned spanned = (android.text.Spanned)text;
 +			if (spanned.getSpans(0, spanned.length(), android.text.style.CharacterStyle.class).length > 0)
 +				styles = Layout.create_styles(text, paint);
-+			native_set_markup(styles == 0 ? 1 : 0);
 +		}
 +		native_set_styles(styles);
 +		if (styles != 0)
@@ -48709,10 +49351,11 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  		if (!isLayoutRequested())
  			requestLayout();
  	}
-@@ -137,15 +360,34 @@ public class TextView extends View {
+@@ -136,16 +358,34 @@ public class TextView extends View {
+ 		setText(SpannableStringBuilder.valueOf(this.text).append(text, start, end));
  	}
  
- 	private native final void native_set_markup(int bool);
+-	private native final void native_set_markup(int bool);
 +	private native final void native_set_styles(long layout);
  
  	public native final void native_setText(String text);
@@ -48736,19 +49379,19 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
 +
 +	public void setTextSize(float size) {
 +		setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
- 	}
--	public native void setTextSize(float size);
++	}
 +
 +	/** in pixels; views without a label of their own override this */
 +	void applyTextSize(float size) {
 +		native_setTextSize(size);
-+	}
+ 	}
+-	public native void setTextSize(float size);
 +
 +	private native final void native_setTextSize(float size);
  
  	public native final void native_setTextColor(int color);
  	public void setTextColor(int color) {
-@@ -185,33 +427,290 @@ public class TextView extends View {
+@@ -185,33 +425,297 @@ public class TextView extends View {
  			}
  		}
  	}
@@ -48930,7 +49573,10 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
 +
 +	public void setSingleLine() {
 +		setSingleLine(true);
-+	}
+ 	}
+-	public void setTypeface(Typeface tf) {}
+-	public void setLineSpacing(float add, float mult) {}
+-	public final void setLinksClickable(boolean whether) {}
 +
 +	public void setSingleLine(boolean singleLine) {
 +		if (this.singleLine == singleLine)
@@ -48978,10 +49624,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
 +	public void setMinWidth(int minWidth) {
 +		setMinimumWidth(minWidth);
 +		requestLayout();
- 	}
--	public void setTypeface(Typeface tf) {}
--	public void setLineSpacing(float add, float mult) {}
--	public final void setLinksClickable(boolean whether) {}
++	}
 +
 +	public int getMinWidth() { return getMinimumWidth(); }
 +
@@ -49047,7 +49690,15 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
 +	public final void setLinksClickable(boolean whether) { linksClickable = whether; }
  
  	public void setInputType(int type) {}
- 	public void setFilters(InputFilter[] filters) {}
+-	public void setFilters(InputFilter[] filters) {}
++	private InputFilter[] filters = new InputFilter[0]; // only what is typed is filtered, so EditText uses its own
++
++	public void setFilters(InputFilter[] filters) {
++		if (filters == null)
++			throw new IllegalArgumentException();
++		this.filters = filters;
++	}
++
  	public void setCursorVisible(boolean visible) {}
 -	public void setImeOptions(int imeOptions) {}
 +	private int imeOptions;
@@ -49058,7 +49709,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  
  	public final ColorStateList getTextColors() { return colors; }
  	public static ColorStateList getTextColors(Context context, TypedArray attrs) { return new ColorStateList(new int[][] {new int[0]}, new int[1]); }
-@@ -235,33 +734,53 @@ public class TextView extends View {
+@@ -235,33 +739,53 @@ public class TextView extends View {
  		onEditorActionListener = l;
  	}
  
@@ -49125,7 +49776,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  	public void setSelection(int i) {}
  	public void setSelection(int i, int j) {}
  
-@@ -273,31 +792,75 @@ public class TextView extends View {
+@@ -273,31 +797,75 @@ public class TextView extends View {
  		return 0;
  	}
  
@@ -49211,7 +49862,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  
  	protected native void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom);
  
-@@ -308,15 +871,15 @@ public class TextView extends View {
+@@ -308,15 +876,15 @@ public class TextView extends View {
  	private Drawable drawableBottom = null;
  
  	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
@@ -49231,49 +49882,57 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  	}
  
  	public void setAllCaps(boolean allCaps) {
-@@ -330,7 +893,7 @@ public class TextView extends View {
+@@ -328,9 +896,8 @@ public class TextView extends View {
+ 		}
+ 	}
  
- 	public void setSaveEnabled(boolean enabled) {}
+-	public void setSaveEnabled(boolean enabled) {}
  
 -	public final void setAutoLinkMask(int mask) {}
 +	public final void setAutoLinkMask(int mask) { autoLinkMask = mask; }
  
  	public void setEditableFactory(Editable.Factory factory) {}
  
-@@ -338,34 +901,51 @@ public class TextView extends View {
+@@ -338,34 +905,55 @@ public class TextView extends View {
  
  	public int getInputType() { return 0; }
  
 -	public final void setTransformationMethod(TransformationMethod method) {}
+-
+-	public InputFilter[] getFilters() { return new InputFilter[0]; }
 +	public final void setTransformationMethod(TransformationMethod method) {
 +		transformationMethod = method;
 +		transformationChanged();
 +	}
  
- 	public InputFilter[] getFilters() { return new InputFilter[0]; }
- 
 -	public int getMaxLines() { return -1; }
--
++	public InputFilter[] getFilters() { return filters; }
+ 
  	public void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
  		setCompoundDrawables(start, top, end, bottom);
  	}
  
- 	public int getLineCount() { return 1; }
- 
--	public URLSpan[] getUrls() { return new URLSpan[0]; }
+-	public int getLineCount() { return 1; }
++	/** 0 before there is a layout, as on Android */
++	public int getLineCount() {
++		Layout layout = getLayout();
++		return layout == null ? 0 : layout.getLineCount();
++	}
++
 +	public URLSpan[] getUrls() { return text instanceof android.text.Spanned ? ((android.text.Spanned)text).getSpans(0, text.length(), URLSpan.class) : new URLSpan[0]; }
- 
--	public void setMovementMethod(MovementMethod method) {}
++
 +	private MovementMethod movementMethod;
 +	private int autoLinkMask;
 +	private boolean linksClickable = true;
-+
+ 
+-	public URLSpan[] getUrls() { return new URLSpan[0]; }
 +	public void setMovementMethod(MovementMethod method) {
 +		movementMethod = method;
 +		if (method != null)
 +			nativeSetOnTouchListener(widget);
 +	}
-+
+ 
+-	public void setMovementMethod(MovementMethod method) {}
 +	/** a tap on a link in the text goes to the link */
 +	@Override
 +	public boolean onTouchEvent(android.view.MotionEvent event) {
@@ -49303,7 +49962,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  
  	public void setHorizontallyScrolling(boolean whether) {}
  	public boolean getHorizontallyScrolling() {
-@@ -391,37 +971,47 @@ public class TextView extends View {
+@@ -391,37 +979,47 @@ public class TextView extends View {
  		return curTextColor;
  	}
  
@@ -49365,7 +50024,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  
  	public int length() {
  		return getText().length();
-@@ -433,53 +1023,118 @@ public class TextView extends View {
+@@ -433,53 +1031,118 @@ public class TextView extends View {
  		return new SpannableStringBuilder(getText());
  	}
  
@@ -49510,7 +50169,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  
  	public int getHyphenationFrequency() {
  		return hyphenation_frequency;
-@@ -495,10 +1150,6 @@ public class TextView extends View {
+@@ -495,10 +1158,6 @@ public class TextView extends View {
  		include_padding = includePadding;
  	}
  
@@ -49521,7 +50180,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  	public TextDirectionHeuristic getTextDirectionHeuristic() {
  		return TextDirectionHeuristics.LTR;
  	}
-@@ -507,19 +1158,22 @@ public class TextView extends View {
+@@ -507,19 +1166,22 @@ public class TextView extends View {
  		return new Bundle();
  	}
  
@@ -49552,7 +50211,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  
  	public void setShadowLayer(float radius, float dx, float dy, int color) {}
  
-@@ -535,15 +1189,11 @@ public class TextView extends View {
+@@ -535,15 +1197,11 @@ public class TextView extends View {
  
  	public void setKeyListener(KeyListener keyListener) {}
  
@@ -49569,7 +50228,7 @@ diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/wi
  	public void setMarqueeRepeatLimit(int marqueeLimit) {}
  
  	public void setShowSoftInputOnFocus(boolean showSoftInputOnFocus) {}
-@@ -556,7 +1206,7 @@ public class TextView extends View {
+@@ -556,7 +1214,7 @@ public class TextView extends View {
  
  	public void setImeActionLabel(CharSequence label, int actionId) {}
  

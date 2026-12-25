@@ -46,6 +46,21 @@ to fit, by Android's documented rules, and the best fit wins. Web pages, mail ad
 One difference is on purpose: when nothing fits, Android stops the app with an error unless it is caught; here the call is logged and
 nothing opens, because apps rightly expect system screens (settings, for one) that don't exist here.
 
+Third, 2026-12-25: **methods that exist and do nothing.** A missing method stops the app and gets noticed. An empty one gives a wrong
+answer and doesn't. `atl/stubs.py` lists the empty ones that apps really refer to: 330 that 20 or more of our 25 apps share. Many are right
+as they are (no home screen widgets here), so the list says where to look. Fixed from it so far, each with a check that fails on the
+build before:
+- How far a finger may move before a tap becomes a scroll, and the limits for flings, now follow the screen's density. **No difference on the
+  7a:** the desktop scales by 3 there and ATL works in scaled units, at density 1. It matters only where ATL is given another density.
+- With two fingers down, asking for one by its number always gave the first.
+- What was typed, ticked or scrolled is kept when an app puts a screen away and brings it back, except where the app says not to.
+- Long text is shortened with "…", a text knows how many lines it has, a copied text style keeps its size and colour.
+- A text with "&" or "<" in it could be taken for markup and stay empty. A leftover from before ATL could read HTML; gone.
+- A view knows its spoken name, whether it can be tapped and whether it is shown.
+
+Next from the list: fake bold, slanted and shadowed text, cancelling a prepared intent, drawing over a view (`ViewOverlay`), telling apps that
+the screen turned (`registerComponentCallbacks`), right-to-left layout.
+
 **2. System bridge: the phone's own services behind Android's names.** One rule: **say what is true.** ATL used to claim
 that every sensor exists and that the battery is at -1 %. An app can handle "no barometer"; it can't handle one that never
 answers.
@@ -104,6 +119,7 @@ Each bridge opens one narrow way out of the sandbox, and only that:
 
     atl/probes/system/test.sh OUT       # touch, links, pictures, saved states, intents, a web page, media keys, speech
     atl/structure.py, atl/gaps.py       # what apps refer to and ATL lacks: parents and listeners, methods and fields
+    atl/stubs.py                        # what apps refer to and ATL has, but empty
 
 `atl/fake-phone.py` is a phone that lies still at 57 %, with its own bus, so the laptop can test what needs a phone:
 

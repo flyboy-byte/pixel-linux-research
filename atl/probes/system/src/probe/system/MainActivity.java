@@ -12,6 +12,17 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Picture;
 import android.graphics.Rect;
+import android.os.Parcelable;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.util.SparseArray;
+import android.view.ViewConfiguration;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.animation.TimeAnimator;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.ColorStateListDrawable;
 import android.widget.EdgeEffect;
 import android.widget.TextView;
 import android.text.style.URLSpan;
@@ -287,6 +298,106 @@ public class MainActivity extends Activity {
 		new Handler(Looper.getMainLooper()).postDelayed(() -> check("probe://a.example.org/open/2".equals(OtherActivity.openedWith), "its own address opens inside the app: " + OtherActivity.openedWith), 1500);
 	}
 
+	private void touchLimits() {
+		float density = getResources().getDisplayMetrics().density;
+		ViewConfiguration limits = ViewConfiguration.get(this);
+		check(Math.abs(limits.getScaledTouchSlop() - 8 * density) <= 1 && Math.abs(limits.getScaledMaximumFlingVelocity() - 8000 * density) <= 1,
+		      "a finger may move 8 dp before it scrolls: " + limits.getScaledTouchSlop() + " pixels at " + density);
+		MotionEvent.PointerProperties[] fingers = {new MotionEvent.PointerProperties(), new MotionEvent.PointerProperties()};
+		fingers[0].id = 4;
+		fingers[1].id = 7;
+		MotionEvent.PointerCoords[] at = {new MotionEvent.PointerCoords(), new MotionEvent.PointerCoords()};
+		MotionEvent event = MotionEvent.obtain(0, 0, MotionEvent.ACTION_MOVE, 2, fingers, at, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+		check(event.findPointerIndex(7) == 1 && event.findPointerIndex(4) == 0 && event.findPointerIndex(5) == -1, "each finger is found by its number: " + event.findPointerIndex(7) + event.findPointerIndex(4) + event.findPointerIndex(5));
+	}
+
+	private void shortening() {
+		TextPaint paint = new TextPaint();
+		paint.setTextSize(20);
+		String text = "The quick brown fox jumps over the lazy dog";
+		float half = paint.measureText(text) / 2;
+		String end = TextUtils.ellipsize(text, paint, half, TextUtils.TruncateAt.END).toString(), start = TextUtils.ellipsize(text, paint, half, TextUtils.TruncateAt.START).toString(),
+		       middle = TextUtils.ellipsize(text, paint, half, TextUtils.TruncateAt.MIDDLE).toString();
+		boolean fits = paint.measureText(end) <= half && paint.measureText(start) <= half && paint.measureText(middle) <= half;
+		check(fits && end.startsWith("The quick") && end.endsWith("\u2026") && start.startsWith("\u2026") && start.endsWith("lazy dog") && middle.startsWith("The") && middle.endsWith("dog") && middle.contains("\u2026")
+		      && TextUtils.ellipsize(text, paint, half * 3, TextUtils.TruncateAt.END) == text, "long text is shortened: " + end + " | " + start + " | " + middle);
+	}
+
+	private void states() {
+		LinearLayout[] forms = new LinearLayout[2];
+		for (int i = 0; i < 2; i++) {
+			forms[i] = new LinearLayout(this);
+			EditText field = new EditText(this);
+			field.setId(101);
+			CheckBox box = new CheckBox(this);
+			box.setId(102);
+			EditText unsaved = new EditText(this);
+			unsaved.setId(103);
+			unsaved.setSaveEnabled(false);
+			forms[i].addView(field);
+			forms[i].addView(box);
+			forms[i].addView(unsaved);
+		}
+		((EditText)forms[0].getChildAt(0)).setText("typed");
+		((CheckBox)forms[0].getChildAt(1)).setChecked(true);
+		((EditText)forms[0].getChildAt(2)).setText("secret");
+		SparseArray<Parcelable> saved = new SparseArray<>();
+		forms[0].saveHierarchyState(saved);
+		forms[1].restoreHierarchyState(saved);
+		String text = ((EditText)forms[1].getChildAt(0)).getText().toString(), unsaved = ((EditText)forms[1].getChildAt(2)).getText().toString();
+		check(text.equals("typed") && ((CheckBox)forms[1].getChildAt(1)).isChecked() && unsaved.isEmpty(), "a form keeps what was typed and ticked: " + text + unsaved);
+		View button = new View(this);
+		boolean before = button.hasOnClickListeners();
+		button.setOnClickListener(v -> {});
+		button.setContentDescription("Close");
+		check(!before && button.hasOnClickListeners() && "Close".contentEquals(button.getContentDescription()) && !button.isShown(), "a view knows its name and whether it can be tapped");
+		new Handler(Looper.getMainLooper()).postDelayed(() -> check(getWindow().getDecorView().isShown(), "the window's view is shown once it is there"), 1500);
+	}
+
+	private int width(TextView view, CharSequence text) {
+		view.setText(text);
+		view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+		return view.getMeasuredWidth();
+	}
+
+	private void signs() {
+		String text = "Songs & <b>Learning</b> 1 < 2";
+		int plain = width(new TextView(this), text);
+		TextView view = new TextView(this);
+		int unstyled = width(view, new SpannableString(text)), after = width(view, text);
+		check(plain > 0 && unstyled == plain && after == plain, "a text with & and < measures the same with and without spans: " + plain + " " + unstyled + " " + after);
+	}
+
+	private void copies() throws Exception {
+		TextPaint big = new TextPaint(), copy = new TextPaint();
+		big.setTextSize(40);
+		big.setColor(Color.RED);
+		copy.set(big);
+		check(copy.getTextSize() == 40 && copy.getColor() == Color.RED, "a copied text style keeps size and colour");
+		ColorStateListDrawable colors = new ColorStateListDrawable(new ColorStateList(new int[][] {{android.R.attr.state_pressed}, {}}, new int[] {Color.RED, Color.BLUE}));
+		colors.setBounds(0, 0, 10, 10);
+		Bitmap b = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888);
+		colors.draw(new Canvas(b));
+		int calm = b.getPixel(5, 5);
+		colors.setState(new int[] {android.R.attr.state_pressed});
+		colors.draw(new Canvas(b));
+		check(calm == Color.BLUE && b.getPixel(5, 5) == Color.RED, "a colour changes with the state");
+		CharSequence label = getPackageManager().getActivityInfo(getComponentName(), 0).loadLabel(getPackageManager());
+		check("System probe".contentEquals(label), "an activity without a name of its own has the app's: " + label);
+		long[] seen = new long[2];
+		TimeAnimator clock = new TimeAnimator();
+		clock.setTimeListener((animation, total, delta) -> {
+			seen[0]++;
+			seen[1] = total;
+		});
+		clock.start();
+		new Handler(Looper.getMainLooper()).postDelayed(() -> {
+			boolean ran = clock.isRunning();
+			clock.cancel();
+			check(ran && !clock.isRunning() && seen[0] > 10 && seen[1] > 500, "a clock ticks with every frame: " + seen[0] + " times in " + seen[1] + " ms");
+		}, 1500);
+	}
+
 	private void padding() throws Exception {
 		TextView view = new TextView(this);
 		view.setText("word");
@@ -499,6 +610,11 @@ public class MainActivity extends Activity {
 		part("fingerprint", this::fingerprint);
 		part("intents", this::intents);
 		part("padding", this::padding);
+		part("touch limits", this::touchLimits);
+		part("shortening", this::shortening);
+		part("states", this::states);
+		part("copies", this::copies);
+		part("signs", this::signs);
 		part("sorting", this::sorting);
 		part("ringtones", this::ringtones);
 		part("web", this::web);

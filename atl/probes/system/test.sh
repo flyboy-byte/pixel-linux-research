@@ -3,8 +3,10 @@
 #   env: IMAGE (speech needs one with a voice: pacman -S espeak-ng)
 set -u; out=$(realpath -m "${1:?output directory}"); cd "$(dirname "$0")/../.." || exit 1; mkdir -p "$out"
 export IMAGE=${IMAGE:-atl-test-patched} NET=none JOBS=1 GMS=
-SECS=26 ./test-apks.sh "$out/parts" probes/system/out/system.apk >/dev/null 2>&1
+SECS=36 ./test-apks.sh "$out/parts" probes/system/out/system.apk >/dev/null 2>&1
 tr -d '\0' <"$out/parts/system/log" | grep -a PROBE | cut -d: -f2-
+n=$(tr -d '\0' <"$out/parts/system/log" | grep -ac 'from markup due') # the text above has & and <; GTK complains if it is given it as markup
+[[ $n == 0 ]] && echo "ok   & and < are drawn as they are" || echo "bad  text with & or < was taken for markup, $n times"
 SECS=18 ATL_ARGS="--sdk-int=29 -e keys=1" ./test-apks.sh "$out/keys" probes/system/out/system.apk >/dev/null 2>&1 & run=$!
 for ((i = 0; i < 60; i++)); do c=$(docker ps -q --filter "ancestor=$IMAGE" --filter "volume=$out/keys/system" | head -1); [[ $c ]] && break; sleep 0.3; done
 docker exec "$c" bash -c 'for i in $(seq 40); do p=$(pgrep -f "^android-translation-layer" | head -1); [ "$p" ] && export "$(tr "\0" "\n" </proc/$p/environ | grep ^DBUS_SESSION)" && busctl --user --list 2>/dev/null | grep -q mpris && break; sleep 0.4; done
