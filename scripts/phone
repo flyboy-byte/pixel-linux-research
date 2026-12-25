@@ -96,7 +96,7 @@ elif grep -q '^Services : [1-9]' $aoc/services 2>/dev/null; then say ok "audio c
 grep -q '\[' /proc/asound/cards 2>/dev/null && say ok "microphone card (speakers muted)" || say FAIL "microphone: no sound card"
 w=$(nmcli -t -f DEVICE,TYPE,STATE dev 2>/dev/null | grep ':wifi:')
 if [[ -z $w ]]; then say FAIL "Wi-Fi: no interface"
-elif ping -I "${w%%:*}" -c1 -W3 1.1.1.1 &>/dev/null; then say ok "Wi-Fi: online, $(iw dev "${w%%:*}" link | awk '/signal/{print $2" dBm"}')"
+elif got=$(ping -I "${w%%:*}" -c3 -i0.3 -W2 1.1.1.1 2>/dev/null | sed -n 's/.* \([0-9]*\) received.*/\1/p'); [[ ${got:-0} -gt 0 ]]; then say ok "Wi-Fi: online, $got of 3 pings, $(iw dev "${w%%:*}" link | awk '/signal/{print $2" dBm"}')"
 else say FAIL "Wi-Fi: ${w##*:}, no internet"; fi
 bluetoothctl show 2>/dev/null | grep -q 'Powered: yes' && say ok Bluetooth || say FAIL "Bluetooth: no controller, or it is off"
 grep -qx "$VIB" /sys/class/input/input*/name && say ok "vibration driver" || say FAIL "vibration driver"

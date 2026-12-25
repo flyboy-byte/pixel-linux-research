@@ -139,7 +139,7 @@ class Dash(Adw.Application):
     def controls_page(self):
         box = self.column()
         def group(title, about=""): g = Adw.PreferencesGroup(title=title, description=about); box.append(g); return g
-        self.ctl = {}; self.quiet = False; self.busy = False; self.state = {}
+        self.ctl = {}; self.quiet = False; self.busy = False; self.touched = 0; self.state = {}
         self.headline = Gtk.Label(label="Reading the phone...", xalign=0, wrap=True); self.headline.add_css_class("heading"); box.append(self.headline)
 
         def toggle(g, key, title, verb):
@@ -163,6 +163,7 @@ class Dash(Adw.Application):
             s.set_size_request(-1, 48); s.set_margin_start(8); s.set_margin_end(8); row.set_child(s); g.add(row); self.ctl[key] = s
             def moved(_):
                 if self.quiet: return
+                self.touched += 1
                 if key in self.timers: GLib.source_remove(self.timers[key])
                 def apply():
                     self.timers.pop(key, None); self.change(["phone-connections", verb, str(int(s.get_value()))]); return False
@@ -186,21 +187,27 @@ class Dash(Adw.Application):
         return self.scroll(box)
 
     def change(self, argv):
-        self.command(argv, lambda _ok, _msg: self.read_state())
+        self.touched += 1 # a reading that started before this shows the old value
+        def done(*_): self.touched += 1; self.read_state()
+        self.command(argv, done)
 
     def read_state(self):
         if self.busy: return True
-        self.busy = True
+        self.busy = True; touched = self.touched
         def work():
             try: state = json.loads(out("phone-connections", "status") or "{}")
             except ValueError: state = {}
             state["profile"] = out("powerprofilesctl", "get")
-            GLib.idle_add(self.show_state, state)
+            GLib.idle_add(self.show_state, state, touched)
         threading.Thread(target=work, daemon=True).start()
         return True
 
-    def show_state(self, s):
-        self.busy = False; self.quiet = True
+    def show_state(self, s, touched):
+        self.busy = False
+        if touched != self.touched: # changed meanwhile: read again, once nothing is being dragged
+            if not self.timers: self.read_state()
+            return False
+        self.quiet = True
         wifi, bt, m, lim = (s.get(k) or {} for k in ("wifi", "bluetooth", "mobile", "limit"))
         def switch(key, on, text, usable=True):
             row = self.ctl[key]; row.set_active(bool(on)); row.set_subtitle(GLib.markup_escape_text(text)); row.set_sensitive(bool(usable))
