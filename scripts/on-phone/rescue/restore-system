@@ -1,0 +1,16 @@
+#!/bin/sh
+# Put a saved system back. Runs in the boot image's rescue system (busybox), over ssh from `phone rescue restore`.
+#   restore-system NAME    swap /usr, /etc, /opt and pacman's records with /var/lib/rollback/NAME
+# Renames only, so it takes a second and nothing is lost: what was there goes to /var/lib/rollback/NAME-replaced.
+set -eu
+root=${ROOT:-/newroot}; name=${1:?name}
+[ -x "$root/usr" ] || { dev=$(blkid | sed -n 's/^\([^:]*\):.*LABEL="omamobile-root".*/\1/p' | head -1); [ -n "$dev" ]; mkdir -p "$root"; mount -t ext4 "$dev" "$root"; }
+b=$root/var/lib/rollback/$name; old=$b-replaced
+[ -e "$b/COMPLETE" ] || { echo "no complete copy named $name"; exit 1; }
+[ ! -e "$old" ] || { echo "$old exists: restored before"; exit 1; }
+mkdir -p "$old/var-lib"
+for d in usr etc opt; do mv "$root/$d" "$old/$d"; mv "$b/$d" "$root/$d"; done
+mv "$root/var/lib/pacman" "$old/var-lib/pacman"; mv "$b/var-lib/pacman" "$root/var/lib/pacman"
+mv "$b/COMPLETE" "$b/RESTORED"
+rm -f "$root/var/lib/omamobile/root-boot-pending"; sync
+echo "restored $name; restart to use it"

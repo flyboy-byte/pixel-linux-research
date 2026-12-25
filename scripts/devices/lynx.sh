@@ -19,3 +19,6 @@ KNOWN_FAILED="omamobile-boot-success.service"  # fails on this bootloader until 
 BUILD_ROOT=$repo/upstream/wt-omamobile-tonight
 BUILD_KERNEL_BASE=$repo/upstream/kernel-tonight
 BUILD_OVERLAYS="torch display aoc wifi wifi-pool gnss-pmic gnss-test modem-link-test modem-cpif-test modem-cpif-pktproc mif fingerprint"
+# The boot image's rescue mode: a start that never reached SSH is followed by one that stays in the initramfs, with USB
+# and SSH up. Needs phone-boot-ok.service on the phone and the disk label omamobile-root.
+BUILD_CONF_EXTRA=("INITRAMFS_ROOT_LABEL=omamobile-root" "INITRAMFS_ROOT_MODE=persistent-development")

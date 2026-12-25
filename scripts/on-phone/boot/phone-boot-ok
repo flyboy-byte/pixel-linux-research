@@ -1,0 +1,17 @@
+#!/bin/bash
+# Tells the boot image that this start reached SSH. The image (INITRAMFS_ROOT_MODE=persistent-development) writes the
+# marker before it hands over; if it is still there at the next start, the phone stays in the small rescue system, with
+# USB and SSH up. So: remove it once SSH answers, and restart into the rescue if it doesn't within 4 minutes.
+marker=/var/lib/omamobile/root-boot-pending
+answers() { timeout 3 bash -c "exec 3<>/dev/tcp/$1/22 && read -r -t 2 l <&3 && [[ \$l == SSH-* ]]" 2>/dev/null; }
+reachable() {
+  answers 127.0.0.1 || return 1
+  # started without a cable: there is no USB network to check
+  [[ $(cat /sys/class/udc/*/state 2>/dev/null) == "not attached" ]] || answers 172.16.42.1
+}
+[[ -e $marker ]] || { echo "no marker: this boot image doesn't use the rescue mode"; exit 0; }
+until reachable; do
+  ((SECONDS < 240)) || { echo "SSH didn't come up in 4 minutes: restarting into the rescue system"; sync; systemctl reboot; exit 1; }
+  sleep 2
+done
+rm -f "$marker"; sync; echo "SSH is up after ${SECONDS} s: this start is good"

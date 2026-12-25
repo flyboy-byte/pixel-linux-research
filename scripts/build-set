@@ -22,8 +22,9 @@ log=$WORK/build-$name.log; mkdir -p "$TMPDIR"; cd "$BUILD_ROOT"
 trap 'git -C "$BUILD_ROOT" checkout -q -- "$conf"' EXIT
 sed -i "s/^DTB_OVERLAYS=.*/DTB_OVERLAYS=\"$over\"/" "$conf"
 grep -qxF "DTB_OVERLAYS=\"$over\"" "$conf" || { echo "couldn't set the overlays in device.conf"; exit 1; }
+for line in "${BUILD_CONF_EXTRA[@]:-}"; do [[ -z $line ]] || echo "$line" >> "$conf"; done
 echo "building $(git -C "$KERNEL_DIR" log -1 --format='%h %s'); overlays: $over; log: $log"
-for step in kernel modules images; do
+for step in kernel modules initramfs images; do
   echo "$step..."; nice -n 10 bin/omamobile $step >> "$log" 2>&1 || { echo "$step failed:"; tail -15 "$log"; exit 1; }
 done
 rel=$(cat "$KERNEL_OUT/include/config/kernel.release")

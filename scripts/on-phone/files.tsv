@@ -34,3 +34,5 @@ connections/plugin/manifest.json	/usr/local/share/phone-connections/plugin/manif
 connections/plugin/Connections.qml	/usr/local/share/phone-connections/plugin/Connections.qml	644
 connections/plugin/ConnectionsModel.js	/usr/local/share/phone-connections/plugin/ConnectionsModel.js	644
 connections/plugin/Readable.js	/usr/local/share/phone-connections/plugin/Readable.js	644
+boot/phone-boot-ok	/usr/local/bin/phone-boot-ok	755
+boot/phone-boot-ok.service	/etc/systemd/system/phone-boot-ok.service	644
