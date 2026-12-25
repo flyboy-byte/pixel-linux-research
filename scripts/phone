@@ -110,6 +110,8 @@ if systemctl -q is-active omamobile-modem; then
 else say off "cellular: modem not started"; fi
 if systemctl -q is-enabled omamobile-speaker-protection 2>/dev/null; then
   systemctl -q is-active omamobile-speaker-protection omamobile-speaker-watch && say ok "speaker protection" || say FAIL "speaker protection: not running"
+  # An omamobile-audio update puts the packaged list back, and calls lose their sound.
+  grep -qE '^EAR_SYSTEMS=.*lynx' /usr/bin/omamobile-speaker-protection && say ok "call sound: earpiece allowed" || say FAIL "call sound: earpiece refused (add lynx to EAR_SYSTEMS)"
 fi
 if [[ -e /dev/goodix_fp ]]; then
   if ! systemctl -q is-active omamobile-fp; then say FAIL "fingerprint: service not running"
