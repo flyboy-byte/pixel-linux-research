@@ -140,7 +140,7 @@ Fresh boot, kernel `7.3.0-rc6-omamobile-push1-g307c6e892976`, `omamobile-modem` 
 
 ### A real eSIM line on the 7a (2026-12-24, MEASURED)
 With the owner's own line on the phone's eSIM: LTE registration, data, and voice plus text registration over IMS on three boots, the last on set 28.
-- An outgoing call connected. An incoming call was answered and heard in the earpiece. **The other side could not hear the 7a.**
+- An outgoing call connected. An incoming call was answered and heard in the earpiece. **The other side could not hear the 7a.** Later kernels carry a microphone fix, and the other side reported hearing the 7a on 2026-12-25.
 - Likely cause (HYPOTHESIS until a call proves it): the call uses microphones 0 and 2 in the default order, and stock asks for 0, 3, 2. The fix is on the local branch `lynx-call-mics`.
 - `sim_slot = esim` could start on the empty tray's SIM when the chip answered the slot question too early. Fixed on the local branch `esim-slot-1207`: it asks again, and never goes on with another SIM.
 - The modem and call service are started by hand after each restart. Emergency calls are untested and the Phone app says so. Text messages are not tested yet.
