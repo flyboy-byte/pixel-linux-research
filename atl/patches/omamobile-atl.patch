@@ -1,5 +1,4 @@
 diff --git a/meson.build b/meson.build
-index c68eead..d523443 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -109,8 +109,11 @@ shared_includes_dir = include_directories('src/api-impl-jni/')
@@ -14,7 +13,7 @@ index c68eead..d523443 100644
                                            	'src/libandroid/configuration.c',
                                            	'src/libandroid/egl.c',
                                            	'src/libandroid/input.c',
-@@ -148,6 +151,8 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -148,12 +151,15 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/android_os_MemoryFile.c',
                                                                    	'src/api-impl-jni/android_os_MessageQueue.c',
                                                                    	'src/api-impl-jni/android_os_SystemClock.c',
@@ -23,7 +22,14 @@ index c68eead..d523443 100644
                                                                    	'src/api-impl-jni/android_os_Vibrator.c',
                                                                    	'src/api-impl-jni/android_speech_tts_TextToSpeech.c',
                                                                    	'src/api-impl-jni/android_util_Log.c',
-@@ -183,6 +188,9 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/android_view_Window.c',
+                                                                   	'src/api-impl-jni/accounts/android_accounts_AccountManager.c',
+                                                                   	'src/api-impl-jni/app/android_app_Activity.c',
++                                                                  	'src/api-impl-jni/app/android_app_AlarmManager.c',
+                                                                   	'src/api-impl-jni/app/android_app_AlertDialog.c',
+                                                                   	'src/api-impl-jni/app/android_app_Dialog.c',
+                                                                   	'src/api-impl-jni/app/android_app_NotificationManager.c',
+@@ -183,6 +189,9 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/graphics/android_graphics_Matrix.c',
                                                                    	'src/api-impl-jni/graphics/android_graphics_Paint.c',
                                                                    	'src/api-impl-jni/graphics/android_graphics_Path.c',
@@ -33,7 +39,7 @@ index c68eead..d523443 100644
                                                                    	'src/api-impl-jni/graphics/android_graphics_Region.c',
                                                                    	'src/api-impl-jni/graphics/android_view_RenderNode.c',
                                                                    	'src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c',
-@@ -190,6 +198,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -190,6 +199,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c',
                                                                    	'src/api-impl-jni/location/android_location_LocationManager.c',
                                                                    	'src/api-impl-jni/media/android_media_MediaCodec.c',
@@ -41,7 +47,7 @@ index c68eead..d523443 100644
                                                                    	'src/api-impl-jni/media/android_media_MediaPlayer.c',
                                                                    	'src/api-impl-jni/media/android_media_session_MediaSession.c',
                                                                    	'src/api-impl-jni/net/android_net_ConnectivityManager.c',
-@@ -211,21 +220,15 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -211,21 +221,15 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    	'src/api-impl-jni/widgets/android_view_SurfaceView.c',
                                                                    	'src/api-impl-jni/widgets/android_webkit_WebView.c',
                                                                    	'src/api-impl-jni/widgets/android_widget_Button.c',
@@ -65,7 +71,7 @@ index c68eead..d523443 100644
                                                                    	mpris,
                                                                    	portal_openuri,
                                                                    	portal_email,
-@@ -242,7 +245,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+@@ -242,7 +246,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                    dependencies: [
                                                                          extra_deps,
                                                                    	dependency('gtk4', version: '>=4.14'), dependency('gl'), dependency('egl'), dependency('wayland-client'), dependency('jni'),
@@ -74,7 +80,7 @@ index c68eead..d523443 100644
                                                                    	dependency('gudev-1.0'), dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'), dependency('speech-dispatcher'),
                                                                          libart_dep, wayland_protos_dep, upcalls_header
                                                                    ],
-@@ -268,7 +271,7 @@ executable('android-translation-layer', [
+@@ -268,7 +272,7 @@ executable('android-translation-layer', [
                                          include_directories: shared_includes_dir,
                                          install: true,
                                          dependencies: [
@@ -84,7 +90,6 @@ index c68eead..d523443 100644
                                          link_args: [
                                          	'-rdynamic'
 diff --git a/src/api-impl-jni/android_content_res_AssetManager.c b/src/api-impl-jni/android_content_res_AssetManager.c
-index 53c5dcf..d29bafb 100644
 --- a/src/api-impl-jni/android_content_res_AssetManager.c
 +++ b/src/api-impl-jni/android_content_res_AssetManager.c
 @@ -194,6 +194,7 @@ JNIEXPORT jint JNICALL Java_android_content_res_AssetManager_loadResourceValue(J
@@ -97,7 +102,6 @@ index 53c5dcf..d29bafb 100644
  			size_t len;
 diff --git a/src/api-impl-jni/android_os_BatteryManager.c b/src/api-impl-jni/android_os_BatteryManager.c
 new file mode 100644
-index 0000000..af84a3d
 --- /dev/null
 +++ b/src/api-impl-jni/android_os_BatteryManager.c
 @@ -0,0 +1,113 @@
@@ -216,7 +220,6 @@ index 0000000..af84a3d
 +}
 diff --git a/src/api-impl-jni/android_os_PowerManager.c b/src/api-impl-jni/android_os_PowerManager.c
 new file mode 100644
-index 0000000..53ea132
 --- /dev/null
 +++ b/src/api-impl-jni/android_os_PowerManager.c
 @@ -0,0 +1,20 @@
@@ -241,7 +244,6 @@ index 0000000..53ea132
 +	}
 +}
 diff --git a/src/api-impl-jni/android_os_Vibrator.c b/src/api-impl-jni/android_os_Vibrator.c
-index b3cf6c9..4302d66 100644
 --- a/src/api-impl-jni/android_os_Vibrator.c
 +++ b/src/api-impl-jni/android_os_Vibrator.c
 @@ -1,3 +1,4 @@
@@ -312,7 +314,6 @@ index b3cf6c9..4302d66 100644
  	/* FIXME: not thread-safe */
  	static struct ff_effect effect = {.id = -1};
 diff --git a/src/api-impl-jni/android_view_Window.c b/src/api-impl-jni/android_view_Window.c
-index 427cede..6933e7e 100644
 --- a/src/api-impl-jni/android_view_Window.c
 +++ b/src/api-impl-jni/android_view_Window.c
 @@ -52,6 +52,9 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1jobject(JNIEnv *env, jclass
@@ -326,7 +327,6 @@ index 427cede..6933e7e 100644
  
  #define FLOAT_TO_POINTER(f) GINT_TO_POINTER(*(uint32_t *)(&f))
 diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
-index d2aa5d0..4bf8641 100644
 --- a/src/api-impl-jni/app/android_app_Activity.c
 +++ b/src/api-impl-jni/app/android_app_Activity.c
 @@ -14,6 +14,7 @@ extern GtkWindow *window;
@@ -447,7 +447,6 @@ index d2aa5d0..4bf8641 100644
  
  	activity_update_current(env);
 diff --git a/src/api-impl-jni/app/android_app_Activity.h b/src/api-impl-jni/app/android_app_Activity.h
-index fc12333..97616df 100644
 --- a/src/api-impl-jni/app/android_app_Activity.h
 +++ b/src/api-impl-jni/app/android_app_Activity.h
 @@ -2,5 +2,6 @@
@@ -457,8 +456,54 @@ index fc12333..97616df 100644
 +void activity_window_visible(bool visible);
  void activity_close_all(void);
  void current_activity_back_pressed(void);
+diff --git a/src/api-impl-jni/app/android_app_AlarmManager.c b/src/api-impl-jni/app/android_app_AlarmManager.c
+new file mode 100644
+--- /dev/null
++++ b/src/api-impl-jni/app/android_app_AlarmManager.c
+@@ -0,0 +1,42 @@
++#include <errno.h>
++#include <glib-unix.h>
++#include <sys/timerfd.h>
++#include <unistd.h>
++
++#include "../defines.h"
++#include "../util.h"
++
++#include "../generated_headers/android_app_AlarmManager.h"
++
++static int timers[2] = {-1, -1}; /* wall clock, time since boot; both go on while the machine sleeps */
++
++static gboolean on_timer(gint fd, GIOCondition condition, gpointer elapsed)
++{
++	uint64_t count;
++	/* ECANCELED: the wall clock was set. The timer has to be armed again, which due() does */
++	if (read(fd, &count, sizeof(count)) < 0 && errno != ECANCELED)
++		return G_SOURCE_CONTINUE;
++	JNIEnv *env = get_jni_env();
++	J__AlarmManager__due(env, GPOINTER_TO_INT(elapsed));
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	return G_SOURCE_CONTINUE;
++}
++
++/* called with the alarms locked; time in ms on that clock, 0 for none */
++JNIEXPORT void JNICALL Java_android_app_AlarmManager_nativeArm(JNIEnv *env, jclass this, jboolean elapsed, jlong time)
++{
++	int *timer = &timers[elapsed ? 1 : 0];
++	if (*timer < 0) {
++		*timer = timerfd_create(elapsed ? CLOCK_BOOTTIME : CLOCK_REALTIME, TFD_CLOEXEC | TFD_NONBLOCK);
++		if (*timer < 0) {
++			g_warning("no timer for alarms: %s", g_strerror(errno));
++			return;
++		}
++		g_unix_fd_add(*timer, G_IO_IN, on_timer, GINT_TO_POINTER(elapsed ? 1 : 0));
++	}
++	struct itimerspec at = {.it_value = {.tv_sec = time / 1000, .tv_nsec = (time % 1000) * 1000000}};
++	timerfd_settime(*timer, TFD_TIMER_ABSTIME | (elapsed ? 0 : TFD_TIMER_CANCEL_ON_SET), &at, NULL);
++}
 diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
-index bc6b0a7..ea9a0be 100644
 --- a/src/api-impl-jni/app/android_app_AlertDialog.c
 +++ b/src/api-impl-jni/app/android_app_AlertDialog.c
 @@ -5,6 +5,9 @@
@@ -652,7 +697,6 @@ index bc6b0a7..ea9a0be 100644
 +		gtk_widget_add_css_class(content_area, "ATL-dark");
  }
 diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
-index 3eb505c..8c7917e 100644
 --- a/src/api-impl-jni/app/android_app_Dialog.c
 +++ b/src/api-impl-jni/app/android_app_Dialog.c
 @@ -3,6 +3,7 @@
@@ -1007,7 +1051,6 @@ index 3eb505c..8c7917e 100644
  
  	struct touch_outside *outside = g_new0(struct touch_outside, 1);
 diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
-index 78d094f..d8946d6 100644
 --- a/src/api-impl-jni/audio/android_media_AudioTrack.c
 +++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
 @@ -27,6 +27,11 @@ JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1constructor(JNIEnv
@@ -1036,7 +1079,6 @@ index 78d094f..d8946d6 100644
  	snd_pcm_hw_params_alloca(&params);
  	helper_hw_params_init(pcm_handle, params, sampleRateInHz, channelConfig, SND_PCM_FORMAT_S16_LE, &num_channels); // FIXME: a switch?
 diff --git a/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c b/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c
-index e7c6aac..c07db50 100644
 --- a/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c
 +++ b/src/api-impl-jni/content/android_atl_ATLMediaContentProvider.c
 @@ -1,26 +1,29 @@
@@ -1086,7 +1128,6 @@ index e7c6aac..c07db50 100644
 +	return ((jlong)width << 32) | (uint32_t)height;
  }
 diff --git a/src/api-impl-jni/content/android_content_Context.c b/src/api-impl-jni/content/android_content_Context.c
-index 8fa402c..a601413 100644
 --- a/src/api-impl-jni/content/android_content_Context.c
 +++ b/src/api-impl-jni/content/android_content_Context.c
 @@ -29,6 +29,14 @@ static void monitor_changed_cb(GdkSurface *surface, GdkMonitor *monitor, jobject
@@ -1105,7 +1146,6 @@ index 8fa402c..a601413 100644
  		_SET_INT_FIELD(configuration, "screenLayout", /*SCREENLAYOUT_SIZE_LARGE*/ 0x03);
  	else
 diff --git a/src/api-impl-jni/defines.h b/src/api-impl-jni/defines.h
-index 4abfa32..d011cf5 100644
 --- a/src/api-impl-jni/defines.h
 +++ b/src/api-impl-jni/defines.h
 @@ -39,6 +39,7 @@
@@ -1117,7 +1157,6 @@ index 4abfa32..d011cf5 100644
  #define _SET_STATIC_BOOL_FIELD(class, field, value)       ((*env)->SetStaticBooleanField(env, class, _STATIC_FIELD_ID(class, field, "Z"), value))
  #define _SET_STATIC_OBJ_FIELD(class, field, type, value)  ((*env)->SetStaticObjectField(env, class, _STATIC_FIELD_ID(class, field, type), value))
 diff --git a/src/api-impl-jni/generated_headers/android_app_Activity.h b/src/api-impl-jni/generated_headers/android_app_Activity.h
-index 6c87454..0bb01f8 100644
 --- a/src/api-impl-jni/generated_headers/android_app_Activity.h
 +++ b/src/api-impl-jni/generated_headers/android_app_Activity.h
 @@ -7,6 +7,10 @@
@@ -1131,8 +1170,41 @@ index 6c87454..0bb01f8 100644
  #undef android_app_Activity_MODE_PRIVATE
  #define android_app_Activity_MODE_PRIVATE 0L
  #undef android_app_Activity_CONTEXT_INCLUDE_CODE
+diff --git a/src/api-impl-jni/generated_headers/android_app_AlarmManager.h b/src/api-impl-jni/generated_headers/android_app_AlarmManager.h
+new file mode 100644
+--- /dev/null
++++ b/src/api-impl-jni/generated_headers/android_app_AlarmManager.h
+@@ -0,0 +1,29 @@
++/* DO NOT EDIT THIS FILE - it is machine generated */
++#include <jni.h>
++/* Header for class android_app_AlarmManager */
++
++#ifndef _Included_android_app_AlarmManager
++#define _Included_android_app_AlarmManager
++#ifdef __cplusplus
++extern "C" {
++#endif
++#undef android_app_AlarmManager_RTC
++#define android_app_AlarmManager_RTC 1L
++#undef android_app_AlarmManager_RTC_WAKEUP
++#define android_app_AlarmManager_RTC_WAKEUP 0L
++#undef android_app_AlarmManager_ELAPSED_REALTIME
++#define android_app_AlarmManager_ELAPSED_REALTIME 3L
++#undef android_app_AlarmManager_ELAPSED_REALTIME_WAKEUP
++#define android_app_AlarmManager_ELAPSED_REALTIME_WAKEUP 2L
++/*
++ * Class:     android_app_AlarmManager
++ * Method:    nativeArm
++ * Signature: (ZJ)V
++ */
++JNIEXPORT void JNICALL Java_android_app_AlarmManager_nativeArm
++  (JNIEnv *, jclass, jboolean, jlong);
++
++#ifdef __cplusplus
++}
++#endif
++#endif
 diff --git a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
-index 3f1f70f..1073941 100644
 --- a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
 +++ b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
 @@ -15,6 +15,14 @@ extern "C" {
@@ -1189,7 +1261,6 @@ index 3f1f70f..1073941 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_app_Dialog.h b/src/api-impl-jni/generated_headers/android_app_Dialog.h
-index 0307627..1cef413 100644
 --- a/src/api-impl-jni/generated_headers/android_app_Dialog.h
 +++ b/src/api-impl-jni/generated_headers/android_app_Dialog.h
 @@ -39,6 +39,14 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetContentView
@@ -1208,7 +1279,6 @@ index 0307627..1cef413 100644
   * Class:     android_app_Dialog
   * Method:    nativeClose
 diff --git a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h b/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
-index 9844e48..0091889 100644
 --- a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
 +++ b/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
 @@ -7,6 +7,10 @@
@@ -1223,7 +1293,6 @@ index 9844e48..0091889 100644
  #define android_app_NativeActivity_MODE_PRIVATE 0L
  #undef android_app_NativeActivity_CONTEXT_INCLUDE_CODE
 diff --git a/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h b/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
-index a195058..f5b8673 100644
 --- a/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
 +++ b/src/api-impl-jni/generated_headers/android_atl_ATLMediaContentProvider.h
 @@ -7,13 +7,35 @@
@@ -1267,7 +1336,6 @@ index a195058..f5b8673 100644
  #ifdef __cplusplus
  }
 diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
-index 68f2d0e..0c182e6 100644
 --- a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
 +++ b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
 @@ -7,6 +7,20 @@
@@ -1292,7 +1360,6 @@ index 68f2d0e..0c182e6 100644
   * Class:     android_atl_GVariantBuilderParcel
   * Method:    native_writeByte
 diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
-index fc7962c..93a82b2 100644
 --- a/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
 +++ b/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
 @@ -7,6 +7,20 @@
@@ -1317,7 +1384,6 @@ index fc7962c..93a82b2 100644
   * Class:     android_atl_GVariantIterParcel
   * Method:    native_readByte
 diff --git a/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h b/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h
-index 003ca9f..4b0805d 100644
 --- a/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h
 +++ b/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h
 @@ -9,6 +9,8 @@ extern "C" {
@@ -1369,7 +1435,6 @@ index 003ca9f..4b0805d 100644
   * Class:     android_atl_GskCanvas
   * Method:    native_pop
 diff --git a/src/api-impl-jni/generated_headers/android_content_Context.h b/src/api-impl-jni/generated_headers/android_content_Context.h
-index ef20117..ed2c3b9 100644
 --- a/src/api-impl-jni/generated_headers/android_content_Context.h
 +++ b/src/api-impl-jni/generated_headers/android_content_Context.h
 @@ -7,6 +7,10 @@
@@ -1384,7 +1449,6 @@ index ef20117..ed2c3b9 100644
  #define android_content_Context_MODE_PRIVATE 0L
  #undef android_content_Context_CONTEXT_INCLUDE_CODE
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
-index 5c4623b..03177a0 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 +++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
 @@ -33,6 +33,14 @@ extern "C" {
@@ -1456,7 +1520,6 @@ index 5c4623b..03177a0 100644
   * Class:     android_graphics_Paint
   * Method:    native_get_text_size
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Path.h b/src/api-impl-jni/generated_headers/android_graphics_Path.h
-index c53f46f..32429f6 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_Path.h
 +++ b/src/api-impl-jni/generated_headers/android_graphics_Path.h
 @@ -138,18 +138,18 @@ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1path
@@ -1484,7 +1547,6 @@ index c53f46f..32429f6 100644
   * Class:     android_graphics_Path
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_PathMeasure.h b/src/api-impl-jni/generated_headers/android_graphics_PathMeasure.h
 new file mode 100644
-index 0000000..ff66e19
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_graphics_PathMeasure.h
 @@ -0,0 +1,73 @@
@@ -1563,7 +1625,6 @@ index 0000000..ff66e19
 +#endif
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Shader.h b/src/api-impl-jni/generated_headers/android_graphics_Shader.h
 new file mode 100644
-index 0000000..2d647ca
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_graphics_Shader.h
 @@ -0,0 +1,43 @@
@@ -1612,7 +1673,6 @@ index 0000000..2d647ca
 +#endif
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_Typeface.h b/src/api-impl-jni/generated_headers/android_graphics_Typeface.h
 new file mode 100644
-index 0000000..7f86fba
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_graphics_Typeface.h
 @@ -0,0 +1,29 @@
@@ -1646,7 +1706,6 @@ index 0000000..7f86fba
 +#endif
 +#endif
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h b/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h
-index 3004ae5..54ab42c 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h
 +++ b/src/api-impl-jni/generated_headers/android_graphics_drawable_Drawable.h
 @@ -15,6 +15,14 @@ extern "C" {
@@ -1665,7 +1724,6 @@ index 3004ae5..54ab42c 100644
   * Class:     android_graphics_drawable_Drawable
   * Method:    native_constructor
 diff --git a/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h b/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
-index d82ca88..959e75b 100644
 --- a/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
 +++ b/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
 @@ -23,6 +23,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeC
@@ -1692,7 +1750,6 @@ index d82ca88..959e75b 100644
   * Class:     android_graphics_drawable_NinePatchDrawable
   * Method:    nativeSetTint
 diff --git a/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h b/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h
-index bbca4fd..b2f0a18 100644
 --- a/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h
 +++ b/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h
 @@ -7,13 +7,59 @@
@@ -1760,7 +1817,6 @@ index bbca4fd..b2f0a18 100644
  #ifdef __cplusplus
  }
 diff --git a/src/api-impl-jni/generated_headers/android_media_MediaCodec.h b/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
-index 8e855fe..f67b936 100644
 --- a/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
 +++ b/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
 @@ -33,6 +33,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1audio
@@ -1780,7 +1836,6 @@ index 8e855fe..f67b936 100644
   * Method:    native_start
 diff --git a/src/api-impl-jni/generated_headers/android_media_MediaMetadataRetriever.h b/src/api-impl-jni/generated_headers/android_media_MediaMetadataRetriever.h
 new file mode 100644
-index 0000000..e957326
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_media_MediaMetadataRetriever.h
 @@ -0,0 +1,37 @@
@@ -1821,9 +1876,68 @@ index 0000000..e957326
 +}
 +#endif
 +#endif
+diff --git a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
+--- a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
++++ b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
+@@ -7,29 +7,45 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_net_ConnectivityManager_TYPE_MOBILE
++#define android_net_ConnectivityManager_TYPE_MOBILE 0L
++#undef android_net_ConnectivityManager_TYPE_WIFI
++#define android_net_ConnectivityManager_TYPE_WIFI 1L
++#undef android_net_ConnectivityManager_PORTAL
++#define android_net_ConnectivityManager_PORTAL 3L
++#undef android_net_ConnectivityManager_FULL
++#define android_net_ConnectivityManager_FULL 4L
+ /*
+  * Class:     android_net_ConnectivityManager
+- * Method:    registerNetworkCallback
+- * Signature: (Landroid/net/NetworkRequest;Landroid/net/ConnectivityManager/NetworkCallback;)V
++ * Method:    nativeAvailable
++ * Signature: ()Z
+  */
+-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_registerNetworkCallback
+-  (JNIEnv *, jobject, jobject, jobject);
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeAvailable
++  (JNIEnv *, jclass);
+ 
+ /*
+  * Class:     android_net_ConnectivityManager
+- * Method:    isActiveNetworkMetered
++ * Method:    nativeMetered
+  * Signature: ()Z
+  */
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_isActiveNetworkMetered
+-  (JNIEnv *, jobject);
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeMetered
++  (JNIEnv *, jclass);
+ 
+ /*
+  * Class:     android_net_ConnectivityManager
+- * Method:    nativeGetNetworkAvailable
+- * Signature: ()Z
++ * Method:    nativeConnectivity
++ * Signature: ()I
++ */
++JNIEXPORT jint JNICALL Java_android_net_ConnectivityManager_nativeConnectivity
++  (JNIEnv *, jclass);
++
++/*
++ * Class:     android_net_ConnectivityManager
++ * Method:    nativeWatch
++ * Signature: ()V
+  */
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeGetNetworkAvailable
+-  (JNIEnv *, jobject);
++JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch
++  (JNIEnv *, jclass);
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/src/api-impl-jni/generated_headers/android_os_BatteryManager.h b/src/api-impl-jni/generated_headers/android_os_BatteryManager.h
 new file mode 100644
-index 0000000..9e6b9a0
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_os_BatteryManager.h
 @@ -0,0 +1,75 @@
@@ -1904,7 +2018,6 @@ index 0000000..9e6b9a0
 +#endif
 diff --git a/src/api-impl-jni/generated_headers/android_os_PowerManager.h b/src/api-impl-jni/generated_headers/android_os_PowerManager.h
 new file mode 100644
-index 0000000..27bd70b
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_os_PowerManager.h
 @@ -0,0 +1,31 @@
@@ -1940,7 +2053,6 @@ index 0000000..27bd70b
 +#endif
 +#endif
 diff --git a/src/api-impl-jni/generated_headers/android_os_Vibrator.h b/src/api-impl-jni/generated_headers/android_os_Vibrator.h
-index 31964a2..b33e1de 100644
 --- a/src/api-impl-jni/generated_headers/android_os_Vibrator.h
 +++ b/src/api-impl-jni/generated_headers/android_os_Vibrator.h
 @@ -7,13 +7,31 @@
@@ -1986,7 +2098,6 @@ index 31964a2..b33e1de 100644
  #ifdef __cplusplus
  }
 diff --git a/src/api-impl-jni/generated_headers/android_security_keystore_AndroidKeyStore.h b/src/api-impl-jni/generated_headers/android_security_keystore_AndroidKeyStore.h
-index ce2c785..77d8990 100644
 --- a/src/api-impl-jni/generated_headers/android_security_keystore_AndroidKeyStore.h
 +++ b/src/api-impl-jni/generated_headers/android_security_keystore_AndroidKeyStore.h
 @@ -23,6 +23,22 @@ JNIEXPORT void JNICALL Java_android_security_keystore_AndroidKeyStore_nativeSetK
@@ -2013,7 +2124,6 @@ index ce2c785..77d8990 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_text_Layout.h b/src/api-impl-jni/generated_headers/android_text_Layout.h
-index a7c69bc..d1ca184 100644
 --- a/src/api-impl-jni/generated_headers/android_text_Layout.h
 +++ b/src/api-impl-jni/generated_headers/android_text_Layout.h
 @@ -23,6 +23,22 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor
@@ -2040,7 +2150,6 @@ index a7c69bc..d1ca184 100644
   * Class:     android_text_Layout
   * Method:    native_get_width
 diff --git a/src/api-impl-jni/generated_headers/android_view_RenderNode.h b/src/api-impl-jni/generated_headers/android_view_RenderNode.h
-index 44bbb9a..67da54c 100644
 --- a/src/api-impl-jni/generated_headers/android_view_RenderNode.h
 +++ b/src/api-impl-jni/generated_headers/android_view_RenderNode.h
 @@ -34,18 +34,42 @@ JNIEXPORT jlong JNICALL Java_android_view_RenderNode_nativePatchNode
@@ -2106,7 +2215,6 @@ index 44bbb9a..67da54c 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_view_SurfaceView.h b/src/api-impl-jni/generated_headers/android_view_SurfaceView.h
-index 81176d1..9b9d6ba 100644
 --- a/src/api-impl-jni/generated_headers/android_view_SurfaceView.h
 +++ b/src/api-impl-jni/generated_headers/android_view_SurfaceView.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -2123,7 +2231,6 @@ index 81176d1..9b9d6ba 100644
   * Class:     android_view_SurfaceView
   * Method:    native_constructor
 diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
-index b36097f..78d3067 100644
 --- a/src/api-impl-jni/generated_headers/android_view_View.h
 +++ b/src/api-impl-jni/generated_headers/android_view_View.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -2237,7 +2344,6 @@ index b36097f..78d3067 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
-index d0a0954..ce1a3da 100644
 --- a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
 +++ b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -2269,7 +2375,6 @@ index d0a0954..ce1a3da 100644
   * Class:     android_view_ViewGroup
   * Method:    native_offsetRect
 diff --git a/src/api-impl-jni/generated_headers/android_webkit_WebView.h b/src/api-impl-jni/generated_headers/android_webkit_WebView.h
-index 7ed73cc..f71c6ee 100644
 --- a/src/api-impl-jni/generated_headers/android_webkit_WebView.h
 +++ b/src/api-impl-jni/generated_headers/android_webkit_WebView.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -2396,7 +2501,6 @@ index 7ed73cc..f71c6ee 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_Button.h b/src/api-impl-jni/generated_headers/android_widget_Button.h
-index bcbf46a..3ec711c 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_Button.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_Button.h
 @@ -221,6 +221,16 @@ extern "C" {
@@ -2431,7 +2535,6 @@ index bcbf46a..3ec711c 100644
  #ifdef __cplusplus
 diff --git a/src/api-impl-jni/generated_headers/android_widget_CheckBox.h b/src/api-impl-jni/generated_headers/android_widget_CheckBox.h
 deleted file mode 100644
-index 612bc37..0000000
 --- a/src/api-impl-jni/generated_headers/android_widget_CheckBox.h
 +++ /dev/null
 @@ -1,267 +0,0 @@
@@ -2703,7 +2806,6 @@ index 612bc37..0000000
 -#endif
 -#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
-index 6af8412..29d350f 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
 @@ -221,6 +221,16 @@ extern "C" {
@@ -2773,7 +2875,6 @@ index 6af8412..29d350f 100644
  }
 diff --git a/src/api-impl-jni/generated_headers/android_widget_DatePicker.h b/src/api-impl-jni/generated_headers/android_widget_DatePicker.h
 deleted file mode 100644
-index 88ba0c2..0000000
 --- a/src/api-impl-jni/generated_headers/android_widget_DatePicker.h
 +++ /dev/null
 @@ -1,307 +0,0 @@
@@ -3085,7 +3186,6 @@ index 88ba0c2..0000000
 -#endif
 -#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_EditText.h b/src/api-impl-jni/generated_headers/android_widget_EditText.h
-index e712854..4d221e6 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_EditText.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_EditText.h
 @@ -221,6 +221,28 @@ extern "C" {
@@ -3233,7 +3333,6 @@ index e712854..4d221e6 100644
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h b/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h
 new file mode 100644
-index 0000000..8045ac1
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h
 @@ -0,0 +1,289 @@
@@ -3527,7 +3626,6 @@ index 0000000..8045ac1
 +#endif
 +#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_ImageButton.h b/src/api-impl-jni/generated_headers/android_widget_ImageButton.h
-index 5a93077..7e7162f 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_ImageButton.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_ImageButton.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -3544,7 +3642,6 @@ index 5a93077..7e7162f 100644
   * Class:     android_widget_ImageButton
   * Method:    native_constructor
 diff --git a/src/api-impl-jni/generated_headers/android_widget_ImageView.h b/src/api-impl-jni/generated_headers/android_widget_ImageView.h
-index 52f0683..03d921a 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_ImageView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_ImageView.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -3585,7 +3682,6 @@ index 52f0683..03d921a 100644
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_RadioButton.h b/src/api-impl-jni/generated_headers/android_widget_RadioButton.h
 deleted file mode 100644
-index 9b2c732..0000000
 --- a/src/api-impl-jni/generated_headers/android_widget_RadioButton.h
 +++ /dev/null
 @@ -1,267 +0,0 @@
@@ -3857,7 +3953,6 @@ index 9b2c732..0000000
 -#endif
 -#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_ScrollView.h b/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
-index 2bb1102..ad51aa0 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
 @@ -221,6 +221,12 @@ extern "C" {
@@ -3889,7 +3984,6 @@ index 2bb1102..ad51aa0 100644
  }
  #endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
-index c73343b..730dc04 100644
 --- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
 +++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
 @@ -221,6 +221,16 @@ extern "C" {
@@ -3978,7 +4072,6 @@ index c73343b..730dc04 100644
   * Method:    native_setCompoundDrawables
 diff --git a/src/api-impl-jni/generated_headers/android_widget_TimePicker.h b/src/api-impl-jni/generated_headers/android_widget_TimePicker.h
 deleted file mode 100644
-index aeb33aa..0000000
 --- a/src/api-impl-jni/generated_headers/android_widget_TimePicker.h
 +++ /dev/null
 @@ -1,291 +0,0 @@
@@ -4275,7 +4368,6 @@ index aeb33aa..0000000
 -#endif
 diff --git a/src/api-impl-jni/generated_headers/android_widget_Toast.h b/src/api-impl-jni/generated_headers/android_widget_Toast.h
 new file mode 100644
-index 0000000..c1d1f9c
 --- /dev/null
 +++ b/src/api-impl-jni/generated_headers/android_widget_Toast.h
 @@ -0,0 +1,33 @@
@@ -4313,7 +4405,6 @@ index 0000000..c1d1f9c
 +#endif
 +#endif
 diff --git a/src/api-impl-jni/graphics/AndroidPaint.h b/src/api-impl-jni/graphics/AndroidPaint.h
-index 0841da1..b69ae20 100644
 --- a/src/api-impl-jni/graphics/AndroidPaint.h
 +++ b/src/api-impl-jni/graphics/AndroidPaint.h
 @@ -1,8 +1,11 @@
@@ -4348,7 +4439,6 @@ index 0841da1..b69ae20 100644
 +void atl_snapshot_append_layout(GtkSnapshot *snapshot, PangoLayout *layout, struct AndroidPaint *paint, float x, float y);
 +void atl_snapshot_transform_matrix(GtkSnapshot *snapshot, const graphene_matrix_t *matrix);
 diff --git a/src/api-impl-jni/graphics/NinePatchPaintable.c b/src/api-impl-jni/graphics/NinePatchPaintable.c
-index 616d42a..0cca539 100644
 --- a/src/api-impl-jni/graphics/NinePatchPaintable.c
 +++ b/src/api-impl-jni/graphics/NinePatchPaintable.c
 @@ -17,6 +17,10 @@ static void ninepatch_paintable_snapshot(GdkPaintable *paintable, GdkSnapshot *s
@@ -4389,7 +4479,6 @@ index 616d42a..0cca539 100644
  	return GDK_PAINTABLE(ninepatch);
  }
 diff --git a/src/api-impl-jni/graphics/NinePatchPaintable.h b/src/api-impl-jni/graphics/NinePatchPaintable.h
-index f342182..fe06d5b 100644
 --- a/src/api-impl-jni/graphics/NinePatchPaintable.h
 +++ b/src/api-impl-jni/graphics/NinePatchPaintable.h
 @@ -28,6 +28,7 @@ struct _NinePatchPaintable {
@@ -4401,7 +4490,6 @@ index f342182..fe06d5b 100644
  G_DECLARE_FINAL_TYPE(NinePatchPaintable, ninepatch_paintable, NINEPATCH, PAINTABLE, GObject)
  
 diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
-index c228691..b587f33 100644
 --- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 +++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
 @@ -1,23 +1,55 @@
@@ -4690,7 +4778,6 @@ index c228691..b587f33 100644
 +	gsk_render_node_unref(node);
 +}
 diff --git a/src/api-impl-jni/graphics/android_graphics_Bitmap.c b/src/api-impl-jni/graphics/android_graphics_Bitmap.c
-index ccfbf23..56958de 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Bitmap.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Bitmap.c
 @@ -106,14 +106,17 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Bitmap_native_1ref_1texture(JNIEnv
@@ -4737,7 +4824,6 @@ index ccfbf23..56958de 100644
  	gtk_snapshot_append_texture(snapshot, texture, &GRAPHENE_RECT_INIT(x, y, width, height));
  	g_object_unref(texture);
 diff --git a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
-index 71bd89c..b9c5567 100644
 --- a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
 +++ b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
 @@ -60,6 +60,8 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(J
@@ -4750,7 +4836,6 @@ index 71bd89c..b9c5567 100644
  	g_object_unref(pixbuf);
  	return _INTPTR(texture);
 diff --git a/src/api-impl-jni/graphics/android_graphics_Matrix.c b/src/api-impl-jni/graphics/android_graphics_Matrix.c
-index 029728d..d8f219d 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Matrix.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Matrix.c
 @@ -8,7 +8,12 @@
@@ -4798,7 +4883,6 @@ index 029728d..d8f219d 100644
  }
  
 diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
-index b7a12a3..4da947b 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Paint.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
 @@ -1,9 +1,12 @@
@@ -5108,7 +5192,6 @@ index b7a12a3..4da947b 100644
  	int height = ceil((float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE);
  	if (metrics) {
 diff --git a/src/api-impl-jni/graphics/android_graphics_Path.c b/src/api-impl-jni/graphics/android_graphics_Path.c
-index 791cab1..74c06e5 100644
 --- a/src/api-impl-jni/graphics/android_graphics_Path.c
 +++ b/src/api-impl-jni/graphics/android_graphics_Path.c
 @@ -195,12 +195,31 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1transform(JNIEnv *env
@@ -5158,7 +5241,6 @@ index 791cab1..74c06e5 100644
  JNIEXPORT void JNICALL Java_android_graphics_Path_native_1get_1bounds(JNIEnv *env, jclass this, jlong path_ptr, jobject bounds)
 diff --git a/src/api-impl-jni/graphics/android_graphics_PathMeasure.c b/src/api-impl-jni/graphics/android_graphics_PathMeasure.c
 new file mode 100644
-index 0000000..c5f6d93
 --- /dev/null
 +++ b/src/api-impl-jni/graphics/android_graphics_PathMeasure.c
 @@ -0,0 +1,145 @@
@@ -5309,7 +5391,6 @@ index 0000000..c5f6d93
 +}
 diff --git a/src/api-impl-jni/graphics/android_graphics_Shader.c b/src/api-impl-jni/graphics/android_graphics_Shader.c
 new file mode 100644
-index 0000000..be69920
 --- /dev/null
 +++ b/src/api-impl-jni/graphics/android_graphics_Shader.c
 @@ -0,0 +1,176 @@
@@ -5491,7 +5572,6 @@ index 0000000..be69920
 +}
 diff --git a/src/api-impl-jni/graphics/android_graphics_Typeface.c b/src/api-impl-jni/graphics/android_graphics_Typeface.c
 new file mode 100644
-index 0000000..e454c5e
 --- /dev/null
 +++ b/src/api-impl-jni/graphics/android_graphics_Typeface.c
 @@ -0,0 +1,58 @@
@@ -5554,7 +5634,6 @@ index 0000000..e454c5e
 +	return result;
 +}
 diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
-index ff85b00..05d8136 100644
 --- a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
 +++ b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
 @@ -12,6 +12,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_Drawable_native_1paintabl
@@ -5600,7 +5679,6 @@ index ff85b00..05d8136 100644
  	return G_SOURCE_REMOVE;
  }
 diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c
-index cd36bc5..6dbe841 100644
 --- a/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c
 +++ b/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c
 @@ -80,3 +80,21 @@ JNIEXPORT void JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeSe
@@ -5626,7 +5704,6 @@ index cd36bc5..6dbe841 100644
 +	}
 +}
 diff --git a/src/api-impl-jni/graphics/android_view_RenderNode.c b/src/api-impl-jni/graphics/android_view_RenderNode.c
-index 915bb93..009cc8b 100644
 --- a/src/api-impl-jni/graphics/android_view_RenderNode.c
 +++ b/src/api-impl-jni/graphics/android_view_RenderNode.c
 @@ -1,4 +1,6 @@
@@ -5831,7 +5908,6 @@ index 915bb93..009cc8b 100644
  
  JNIEXPORT void JNICALL Java_android_view_RenderNode_nativeUnref(JNIEnv *env, jobject this, jlong node_ptr)
 diff --git a/src/api-impl-jni/media/android_media_MediaCodec.c b/src/api-impl-jni/media/android_media_MediaCodec.c
-index 5cca29d..09516a2 100644
 --- a/src/api-impl-jni/media/android_media_MediaCodec.c
 +++ b/src/api-impl-jni/media/android_media_MediaCodec.c
 @@ -37,7 +37,7 @@ struct ATL_codec_context {
@@ -5963,7 +6039,6 @@ index 5cca29d..09516a2 100644
  	avcodec_free_context(&ctx->codec);
 diff --git a/src/api-impl-jni/media/android_media_MediaMetadataRetriever.c b/src/api-impl-jni/media/android_media_MediaMetadataRetriever.c
 new file mode 100644
-index 0000000..7d74361
 --- /dev/null
 +++ b/src/api-impl-jni/media/android_media_MediaMetadataRetriever.c
 @@ -0,0 +1,224 @@
@@ -6191,8 +6266,101 @@ index 0000000..7d74361
 +	avformat_close_input(&format);
 +	return result;
 +}
+diff --git a/src/api-impl-jni/net/android_net_ConnectivityManager.c b/src/api-impl-jni/net/android_net_ConnectivityManager.c
+--- a/src/api-impl-jni/net/android_net_ConnectivityManager.c
++++ b/src/api-impl-jni/net/android_net_ConnectivityManager.c
+@@ -1,33 +1,77 @@
+ #include <gio/gio.h>
++#include <string.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
+ 
+ #include "../generated_headers/android_net_ConnectivityManager.h"
+ 
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_isActiveNetworkMetered(JNIEnv *env, jobject this)
++/* what the portal answered at the start; its monitor takes over with the first change */
++static struct {
++	gboolean valid, available, metered;
++	jint connectivity;
++} first;
++
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeAvailable(JNIEnv *env, jclass this)
+ {
+-	return g_network_monitor_get_network_metered(g_network_monitor_get_default());
++	return first.valid ? first.available : g_network_monitor_get_network_available(g_network_monitor_get_default());
+ }
+ 
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeGetNetworkAvailable(JNIEnv *env, jobject this)
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeMetered(JNIEnv *env, jclass this)
+ {
+-	return g_network_monitor_get_network_available(g_network_monitor_get_default());
++	return first.valid ? first.metered : g_network_monitor_get_network_metered(g_network_monitor_get_default());
+ }
+ 
+-static void on_network_changed(GNetworkMonitor *self, gboolean network_available, jobject callback)
++JNIEXPORT jint JNICALL Java_android_net_ConnectivityManager_nativeConnectivity(JNIEnv *env, jclass this)
+ {
++	return first.valid ? first.connectivity : g_network_monitor_get_connectivity(g_network_monitor_get_default());
++}
++
++static void on_network_changed(void)
++{
++	first.valid = FALSE;
+ 	JNIEnv *env = get_jni_env();
+-	if (network_available) {
+-		J__ConnectivityManager__NetworkCallback__onAvailable(env, callback, NULL);
+-	} else {
+-		J__ConnectivityManager__NetworkCallback__onLost(env, callback, NULL);
+-	}
+-	if ((*env)->ExceptionCheck(env))
++	J__ConnectivityManager__changed(env);
++	if ((*env)->ExceptionCheck(env)) {
+ 		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++}
++
++/* The portal's monitor says "offline" until its first answer has come through the main loop; an app asks before that */
++static void wait_for_portal(GNetworkMonitor *monitor)
++{
++	if (strcmp(G_OBJECT_TYPE_NAME(monitor), "GNetworkMonitorPortal"))
++		return;
++	GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++	if (!bus)
++		return;
++	GVariant *reply = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
++	                                              "org.freedesktop.portal.NetworkMonitor", "GetStatus", NULL, G_VARIANT_TYPE("(a{sv})"),
++	                                              G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
++	if (reply) {
++		GVariant *status = g_variant_get_child_value(reply, 0);
++		gboolean available = FALSE, metered = FALSE;
++		guint32 connectivity = G_NETWORK_CONNECTIVITY_LOCAL;
++		g_variant_lookup(status, "available", "b", &available);
++		g_variant_lookup(status, "metered", "b", &metered);
++		g_variant_lookup(status, "connectivity", "u", &connectivity);
++		first.available = available;
++		first.metered = metered;
++		first.connectivity = connectivity;
++		first.valid = TRUE;
++		g_variant_unref(status);
++		g_variant_unref(reply);
++	}
++	g_object_unref(bus);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_registerNetworkCallback(JNIEnv *env, jobject this, jobject request, jobject callback)
++JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch(JNIEnv *env, jclass this)
+ {
+-	g_signal_connect(g_network_monitor_get_default(), "network-changed", G_CALLBACK(on_network_changed), _REF(callback));
++	GNetworkMonitor *monitor = g_network_monitor_get_default();
++	wait_for_portal(monitor);
++	g_signal_connect(monitor, "network-changed", G_CALLBACK(on_network_changed), NULL);
++	/* these change without that signal */
++	g_signal_connect(monitor, "notify::connectivity", G_CALLBACK(on_network_changed), NULL);
++	g_signal_connect(monitor, "notify::network-metered", G_CALLBACK(on_network_changed), NULL);
+ }
 diff --git a/src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c b/src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c
-index bc4bf0b..520ce92 100644
 --- a/src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c
 +++ b/src/api-impl-jni/security/android_security_keystore_AndroidKeyStore.c
 @@ -5,6 +5,18 @@
@@ -6264,7 +6432,6 @@ index bc4bf0b..520ce92 100644
 +	return result;
 +}
 diff --git a/src/api-impl-jni/sensors/android_hardware_SensorManager.c b/src/api-impl-jni/sensors/android_hardware_SensorManager.c
-index f423f06..1b6d53e 100644
 --- a/src/api-impl-jni/sensors/android_hardware_SensorManager.c
 +++ b/src/api-impl-jni/sensors/android_hardware_SensorManager.c
 @@ -1,11 +1,250 @@
@@ -6707,7 +6874,6 @@ index f423f06..1b6d53e 100644
 +	g_mutex_unlock(&lock);
  }
 diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
-index 98e33a9..6547a3d 100644
 --- a/src/api-impl-jni/text/android_text_Layout.c
 +++ b/src/api-impl-jni/text/android_text_Layout.c
 @@ -1,18 +1,133 @@
@@ -7135,7 +7301,6 @@ index 98e33a9..6547a3d 100644
 +}
 diff --git a/src/api-impl-jni/text/text_lock.h b/src/api-impl-jni/text/text_lock.h
 new file mode 100644
-index 0000000..61e12b7
 --- /dev/null
 +++ b/src/api-impl-jni/text/text_lock.h
 @@ -0,0 +1,19 @@
@@ -7159,7 +7324,6 @@ index 0000000..61e12b7
 +
 +#define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
 diff --git a/src/api-impl-jni/util.c b/src/api-impl-jni/util.c
-index f0011c8..1a8c458 100644
 --- a/src/api-impl-jni/util.c
 +++ b/src/api-impl-jni/util.c
 @@ -6,6 +6,7 @@
@@ -7192,7 +7356,6 @@ index f0011c8..1a8c458 100644
 +	return GTK_STACK(gtk_overlay_get_child(GTK_OVERLAY(gtk_window_get_child(window))));
 +}
 diff --git a/src/api-impl-jni/util.h b/src/api-impl-jni/util.h
-index 7e54c15..806bcc3 100644
 --- a/src/api-impl-jni/util.h
 +++ b/src/api-impl-jni/util.h
 @@ -51,6 +51,7 @@ void *get_nio_buffer(JNIEnv *env, jobject buffer, jarray *array_ref, jbyte **arr
@@ -7204,7 +7367,6 @@ index 7e54c15..806bcc3 100644
  void atl_safe_gtk_label_set_text(GtkLabel *label, const char *str);
  void atl_safe_gtk_widget_set_visible(GtkWidget *widget, gboolean visible);
 diff --git a/src/api-impl-jni/views/AndroidLayout.c b/src/api-impl-jni/views/AndroidLayout.c
-index 9774694..0111669 100644
 --- a/src/api-impl-jni/views/AndroidLayout.c
 +++ b/src/api-impl-jni/views/AndroidLayout.c
 @@ -2,6 +2,7 @@
@@ -7275,7 +7437,6 @@ index 9774694..0111669 100644
  	if ((*env)->ExceptionCheck(env))
  		(*env)->ExceptionDescribe(env);
 diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
-index 9275010..fc8cc14 100644
 --- a/src/api-impl-jni/views/android_view_View.c
 +++ b/src/api-impl-jni/views/android_view_View.c
 @@ -12,6 +12,8 @@
@@ -7795,7 +7956,6 @@ index 9275010..fc8cc14 100644
 +	queue_redraw(wrapper);
 +}
 diff --git a/src/api-impl-jni/views/android_view_ViewGroup.c b/src/api-impl-jni/views/android_view_ViewGroup.c
-index bf35361..031977b 100644
 --- a/src/api-impl-jni/views/android_view_ViewGroup.c
 +++ b/src/api-impl-jni/views/android_view_ViewGroup.c
 @@ -64,6 +64,12 @@ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChild(JNIEnv *env
@@ -7812,7 +7972,6 @@ index bf35361..031977b 100644
  {
  	GtkWidget *from_widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(from_widget_ptr)));
 diff --git a/src/api-impl-jni/views/android_view_ViewTreeObserver.c b/src/api-impl-jni/views/android_view_ViewTreeObserver.c
-index 199fbf4..93b25c1 100644
 --- a/src/api-impl-jni/views/android_view_ViewTreeObserver.c
 +++ b/src/api-impl-jni/views/android_view_ViewTreeObserver.c
 @@ -38,7 +38,7 @@ JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1set_1have_1glo
@@ -7834,7 +7993,6 @@ index 199fbf4..93b25c1 100644
  	if (have_listeners && !signal_handle) {
  		/* Unlike AOSP, our hook gets invoked after all widgets have been drawn. */
 diff --git a/src/api-impl-jni/views/android_view_WindowManagerImpl.c b/src/api-impl-jni/views/android_view_WindowManagerImpl.c
-index 560084b..d82eba8 100644
 --- a/src/api-impl-jni/views/android_view_WindowManagerImpl.c
 +++ b/src/api-impl-jni/views/android_view_WindowManagerImpl.c
 @@ -1,6 +1,7 @@
@@ -7856,7 +8014,6 @@ index 560084b..d82eba8 100644
  	gtk_popover_present(popover);
 diff --git a/src/api-impl-jni/widgets/ImageWidget.c b/src/api-impl-jni/widgets/ImageWidget.c
 new file mode 100644
-index 0000000..b1eab1f
 --- /dev/null
 +++ b/src/api-impl-jni/widgets/ImageWidget.c
 @@ -0,0 +1,162 @@
@@ -8024,7 +8181,6 @@ index 0000000..b1eab1f
 +}
 diff --git a/src/api-impl-jni/widgets/ImageWidget.h b/src/api-impl-jni/widgets/ImageWidget.h
 new file mode 100644
-index 0000000..64d8fb0
 --- /dev/null
 +++ b/src/api-impl-jni/widgets/ImageWidget.h
 @@ -0,0 +1,15 @@
@@ -8044,7 +8200,6 @@ index 0000000..64d8fb0
 +
 +#endif
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
-index baa8d00..f4eff15 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.c
 +++ b/src/api-impl-jni/widgets/WrapperWidget.c
 @@ -1,3 +1,5 @@
@@ -8330,7 +8485,6 @@ index baa8d00..f4eff15 100644
  {
  	switch (gdk_event_get_event_type(event)) {
 diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
-index 0599b5d..846f0ef 100644
 --- a/src/api-impl-jni/widgets/WrapperWidget.h
 +++ b/src/api-impl-jni/widgets/WrapperWidget.h
 @@ -10,6 +10,7 @@ struct _WrapperWidget {
@@ -8386,7 +8540,6 @@ index 0599b5d..846f0ef 100644
  void wrapper_widget_register_invalidation_listener(WrapperWidget *wrapper);
  
 diff --git a/src/api-impl-jni/widgets/android_view_SurfaceView.c b/src/api-impl-jni/widgets/android_view_SurfaceView.c
-index 11b6564..184a60d 100644
 --- a/src/api-impl-jni/widgets/android_view_SurfaceView.c
 +++ b/src/api-impl-jni/widgets/android_view_SurfaceView.c
 @@ -47,6 +47,7 @@ static void surface_view_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapsho
@@ -8406,7 +8559,6 @@ index 11b6564..184a60d 100644
  		g_object_unref(surface_view_widget->texture);
  	surface_view_widget->texture = texture;
 diff --git a/src/api-impl-jni/widgets/android_webkit_WebView.c b/src/api-impl-jni/widgets/android_webkit_WebView.c
-index ef0513d..5d8f3e4 100644
 --- a/src/api-impl-jni/widgets/android_webkit_WebView.c
 +++ b/src/api-impl-jni/widgets/android_webkit_WebView.c
 @@ -1,4 +1,3 @@
@@ -8815,7 +8967,6 @@ index ef0513d..5d8f3e4 100644
 +	g_free(encoding);
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
-index 07c7605..b51a98d 100644
 --- a/src/api-impl-jni/widgets/android_widget_Button.c
 +++ b/src/api-impl-jni/widgets/android_widget_Button.c
 @@ -22,8 +22,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_Button_native_1constructor(JNIEnv *e
@@ -8867,7 +9018,6 @@ index 07c7605..b51a98d 100644
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_CheckBox.c b/src/api-impl-jni/widgets/android_widget_CheckBox.c
 deleted file mode 100644
-index 52cec24..0000000
 --- a/src/api-impl-jni/widgets/android_widget_CheckBox.c
 +++ /dev/null
 @@ -1,62 +0,0 @@
@@ -8934,7 +9084,6 @@ index 52cec24..0000000
 -	(*env)->ReleaseStringUTFChars(env, text, text_str);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_CompoundButton.c b/src/api-impl-jni/widgets/android_widget_CompoundButton.c
-index 730db24..e61a223 100644
 --- a/src/api-impl-jni/widgets/android_widget_CompoundButton.c
 +++ b/src/api-impl-jni/widgets/android_widget_CompoundButton.c
 @@ -1,65 +1,32 @@
@@ -9018,7 +9167,6 @@ index 730db24..e61a223 100644
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_DatePicker.c b/src/api-impl-jni/widgets/android_widget_DatePicker.c
 deleted file mode 100644
-index 0a8b7ce..0000000
 --- a/src/api-impl-jni/widgets/android_widget_DatePicker.c
 +++ /dev/null
 @@ -1,64 +0,0 @@
@@ -9087,7 +9235,6 @@ index 0a8b7ce..0000000
 -	gtk_calendar_set_day(calendar, day);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_EditText.c b/src/api-impl-jni/widgets/android_widget_EditText.c
-index af3cbf4..482f6aa 100644
 --- a/src/api-impl-jni/widgets/android_widget_EditText.c
 +++ b/src/api-impl-jni/widgets/android_widget_EditText.c
 @@ -7,65 +7,452 @@
@@ -9571,7 +9718,6 @@ index af3cbf4..482f6aa 100644
 +	show_error(edit);
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_ImageButton.c b/src/api-impl-jni/widgets/android_widget_ImageButton.c
-index de0b6ea..106ab17 100644
 --- a/src/api-impl-jni/widgets/android_widget_ImageButton.c
 +++ b/src/api-impl-jni/widgets/android_widget_ImageButton.c
 @@ -3,6 +3,7 @@
@@ -9603,7 +9749,6 @@ index de0b6ea..106ab17 100644
  	gtk_widget_add_css_class(GTK_WIDGET(button), "ATL-no-border");
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_ImageView.c b/src/api-impl-jni/widgets/android_widget_ImageView.c
-index 93753b9..72c135f 100644
 --- a/src/api-impl-jni/widgets/android_widget_ImageView.c
 +++ b/src/api-impl-jni/widgets/android_widget_ImageView.c
 @@ -3,23 +3,22 @@
@@ -9681,7 +9826,6 @@ index 93753b9..72c135f 100644
  }
 diff --git a/src/api-impl-jni/widgets/android_widget_PopupMenu.c b/src/api-impl-jni/widgets/android_widget_PopupMenu.c
 deleted file mode 100644
-index 9c6299d..0000000
 --- a/src/api-impl-jni/widgets/android_widget_PopupMenu.c
 +++ /dev/null
 @@ -1,67 +0,0 @@
@@ -9753,7 +9897,6 @@ index 9c6299d..0000000
 -	gtk_popover_popup(popover);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_PopupWindow.c b/src/api-impl-jni/widgets/android_widget_PopupWindow.c
-index 765db8c..70e8d82 100644
 --- a/src/api-impl-jni/widgets/android_widget_PopupWindow.c
 +++ b/src/api-impl-jni/widgets/android_widget_PopupWindow.c
 @@ -11,6 +11,8 @@ JNIEXPORT jlong JNICALL Java_android_widget_PopupWindow_native_1constructor(JNIE
@@ -9776,7 +9919,6 @@ index 765db8c..70e8d82 100644
  
 diff --git a/src/api-impl-jni/widgets/android_widget_Progressbar.c b/src/api-impl-jni/widgets/android_widget_Progressbar.c
 deleted file mode 100644
-index d63ac3a..0000000
 --- a/src/api-impl-jni/widgets/android_widget_Progressbar.c
 +++ /dev/null
 @@ -1,41 +0,0 @@
@@ -9823,7 +9965,6 @@ index d63ac3a..0000000
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_RadioButton.c b/src/api-impl-jni/widgets/android_widget_RadioButton.c
 deleted file mode 100644
-index 2641acf..0000000
 --- a/src/api-impl-jni/widgets/android_widget_RadioButton.c
 +++ /dev/null
 @@ -1,61 +0,0 @@
@@ -9889,7 +10030,6 @@ index 2641acf..0000000
 -		(*env)->ReleaseStringUTFChars(env, text, text_str);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_ScrollView.c b/src/api-impl-jni/widgets/android_widget_ScrollView.c
-index 78f5eb8..4a291a0 100644
 --- a/src/api-impl-jni/widgets/android_widget_ScrollView.c
 +++ b/src/api-impl-jni/widgets/android_widget_ScrollView.c
 @@ -5,20 +5,136 @@
@@ -10048,7 +10188,6 @@ index 78f5eb8..4a291a0 100644
 +}
 diff --git a/src/api-impl-jni/widgets/android_widget_SeekBar.c b/src/api-impl-jni/widgets/android_widget_SeekBar.c
 deleted file mode 100644
-index 38f0804..0000000
 --- a/src/api-impl-jni/widgets/android_widget_SeekBar.c
 +++ /dev/null
 @@ -1,57 +0,0 @@
@@ -10111,7 +10250,6 @@ index 38f0804..0000000
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_Spinner.c b/src/api-impl-jni/widgets/android_widget_Spinner.c
 deleted file mode 100644
-index f4ccfd4..0000000
 --- a/src/api-impl-jni/widgets/android_widget_Spinner.c
 +++ /dev/null
 @@ -1,121 +0,0 @@
@@ -10237,7 +10375,6 @@ index f4ccfd4..0000000
 -	Java_android_view_View_native_1setBackgroundColor(env, this, _INTPTR(gtk_widget_get_first_child(widget)), color);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
-index e59b652..c0803e4 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
 +++ b/src/api-impl-jni/widgets/android_widget_TextView.c
 @@ -1,4 +1,5 @@
@@ -10499,7 +10636,6 @@ index e59b652..c0803e4 100644
 +}
 diff --git a/src/api-impl-jni/widgets/android_widget_TimePicker.c b/src/api-impl-jni/widgets/android_widget_TimePicker.c
 deleted file mode 100644
-index 17f4260..0000000
 --- a/src/api-impl-jni/widgets/android_widget_TimePicker.c
 +++ /dev/null
 @@ -1,101 +0,0 @@
@@ -10606,7 +10742,6 @@ index 17f4260..0000000
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_Toast.c b/src/api-impl-jni/widgets/android_widget_Toast.c
 new file mode 100644
-index 0000000..dcaff4b
 --- /dev/null
 +++ b/src/api-impl-jni/widgets/android_widget_Toast.c
 @@ -0,0 +1,40 @@
@@ -10651,7 +10786,6 @@ index 0000000..dcaff4b
 +	g_object_unref(toast);
 +}
 diff --git a/src/api-impl/android/animation/AnimatorInflater.java b/src/api-impl/android/animation/AnimatorInflater.java
-index 95aac21..c9897cf 100644
 --- a/src/api-impl/android/animation/AnimatorInflater.java
 +++ b/src/api-impl/android/animation/AnimatorInflater.java
 @@ -1051,14 +1051,8 @@ public class AnimatorInflater {
@@ -10673,7 +10807,6 @@ index 95aac21..c9897cf 100644
  		if (arrayObjectAnimator != null) {
 diff --git a/src/api-impl/android/animation/BidirectionalTypeConverter.java b/src/api-impl/android/animation/BidirectionalTypeConverter.java
 new file mode 100644
-index 0000000..960650e
 --- /dev/null
 +++ b/src/api-impl/android/animation/BidirectionalTypeConverter.java
 @@ -0,0 +1,73 @@
@@ -10752,7 +10885,6 @@ index 0000000..960650e
 +}
 diff --git a/src/api-impl/android/animation/IntEvaluator.java b/src/api-impl/android/animation/IntEvaluator.java
 new file mode 100644
-index 0000000..1de2ae7
 --- /dev/null
 +++ b/src/api-impl/android/animation/IntEvaluator.java
 @@ -0,0 +1,42 @@
@@ -10799,7 +10931,6 @@ index 0000000..1de2ae7
 +    }
 +}
 diff --git a/src/api-impl/android/animation/Keyframe.java b/src/api-impl/android/animation/Keyframe.java
-index 60d8231..9609953 100644
 --- a/src/api-impl/android/animation/Keyframe.java
 +++ b/src/api-impl/android/animation/Keyframe.java
 @@ -16,6 +16,12 @@ public class Keyframe {
@@ -10817,7 +10948,6 @@ index 60d8231..9609953 100644
  	}
 diff --git a/src/api-impl/android/animation/TypeConverter.java b/src/api-impl/android/animation/TypeConverter.java
 new file mode 100644
-index 0000000..9ead2ad
 --- /dev/null
 +++ b/src/api-impl/android/animation/TypeConverter.java
 @@ -0,0 +1,56 @@
@@ -10878,7 +11008,6 @@ index 0000000..9ead2ad
 +    public abstract V convert(T value);
 +}
 diff --git a/src/api-impl/android/app/ActionBar.java b/src/api-impl/android/app/ActionBar.java
-index b7a9485..6e264a2 100644
 --- a/src/api-impl/android/app/ActionBar.java
 +++ b/src/api-impl/android/app/ActionBar.java
 @@ -1,3 +1,106 @@
@@ -10990,7 +11119,6 @@ index b7a9485..6e264a2 100644
 +	}
 +}
 diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
-index 9c7d4b8..b336395 100644
 --- a/src/api-impl/android/app/Activity.java
 +++ b/src/api-impl/android/app/Activity.java
 @@ -11,6 +11,7 @@ import android.content.SharedPreferences;
@@ -11395,7 +11523,6 @@ index 9c7d4b8..b336395 100644
  
  	@Override
 diff --git a/src/api-impl/android/app/ActivityManager.java b/src/api-impl/android/app/ActivityManager.java
-index 4fe0d85..0881c3c 100644
 --- a/src/api-impl/android/app/ActivityManager.java
 +++ b/src/api-impl/android/app/ActivityManager.java
 @@ -22,15 +22,27 @@ public class ActivityManager {
@@ -11464,95 +11591,217 @@ index 4fe0d85..0881c3c 100644
 +	public static boolean isRunningInUserTestHarness() { return false; }
  }
 diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/app/AlarmManager.java
-index 5568c13..0bfa8f3 100644
 --- a/src/api-impl/android/app/AlarmManager.java
 +++ b/src/api-impl/android/app/AlarmManager.java
-@@ -7,6 +7,9 @@ import android.os.SystemClock;
- import android.text.format.DateUtils;
+@@ -1,12 +1,15 @@
+ package android.app;
+ 
++import android.atl.annotation.Export;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.Parcelable;
+ import android.os.SystemClock;
+-import android.text.format.DateUtils;
  import android.util.Slog;
  
-+import java.util.HashMap;
-+import java.util.Map;
++import java.util.ArrayList;
++import java.util.List;
 +
  public class AlarmManager {
  	private static final String TAG = "AlarmManager";
  
-@@ -20,8 +23,26 @@ public class AlarmManager {
- 		setInexactRepeating(type, triggerTime, interval, operation);
- 	}
+@@ -15,60 +18,158 @@ public class AlarmManager {
+ 	public static final int ELAPSED_REALTIME = 3;
+ 	public static final int ELAPSED_REALTIME_WAKEUP = 2;
  
-+	// one alarm per operation: setting it again replaces the earlier one
-+	private static final Map<PendingIntent, Runnable> pending = new HashMap<>();
-+	private static final Handler handler = new Handler(Looper.getMainLooper());
+-	public void setRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
+-		Slog.i(TAG, "setRepeating(" + type + ", " + triggerTime + ", " + interval + ", " + operation + ") called");
+-		setInexactRepeating(type, triggerTime, interval, operation);
++	/** The app's alarms, soonest first by the time left. One kernel timer per clock waits for the next one: a Handler's delay stands still while the machine sleeps */
++	private static final class Alarm {
++		final int type;
++		final Object operation; // a PendingIntent or an OnAlarmListener; setting an alarm for it again replaces the earlier one
++		final long interval;
++		final Handler handler; // of a listener
++		long time;
 +
-+	private static void schedule(PendingIntent operation, Runnable alarm, long delay) {
-+		synchronized (pending) {
-+			Runnable old = pending.put(operation, alarm);
-+			if (old != null)
-+				handler.removeCallbacks(old);
-+			handler.postDelayed(alarm, delay);
++		Alarm(int type, long time, long interval, Object operation, Handler handler) {
++			this.type = type;
++			this.time = time;
++			this.interval = interval;
++			this.operation = operation;
++			this.handler = handler;
++		}
++
++		boolean elapsed() {
++			return type == ELAPSED_REALTIME || type == ELAPSED_REALTIME_WAKEUP;
 +		}
 +	}
 +
- 	public void cancel(PendingIntent operation) {
- 		Slog.i(TAG, "cancel(" + operation + ") called");
-+		synchronized (pending) {
-+			Runnable old = pending.remove(operation);
-+			if (old != null)
-+				handler.removeCallbacks(old);
++	private static final List<Alarm> alarms = new ArrayList<>();
++	private static final Handler main = new Handler(Looper.getMainLooper());
++
++	private static long now(boolean elapsed) {
++		return elapsed ? SystemClock.elapsedRealtime() : System.currentTimeMillis();
++	}
++
++	private static void schedule(Alarm alarm) {
++		Slog.i(TAG, "alarm in " + (alarm.time - now(alarm.elapsed())) + " ms, then every " + alarm.interval + ": " + alarm.operation);
++		synchronized (alarms) {
++			remove(alarm.operation);
++			alarms.add(alarm);
++			arm(alarm.elapsed());
++		}
++	}
++
++	private static void remove(Object operation) {
++		for (int i = alarms.size() - 1; i >= 0; i--) {
++			Object other = alarms.get(i).operation;
++			if (operation instanceof PendingIntent ? operation.equals(other) : operation == other)
++				alarms.remove(i);
++		}
++	}
++
++	private static void arm(boolean elapsed) {
++		long next = Long.MAX_VALUE;
++		for (Alarm alarm : alarms) {
++			if (alarm.elapsed() == elapsed)
++				next = Math.min(next, alarm.time);
++		}
++		nativeArm(elapsed, next == Long.MAX_VALUE ? 0 : Math.max(next, 1));
++	}
++
++	/** from the main loop: a timer has run out, or somebody has set the clock */
++	@Export
++	private static void due(boolean elapsed) {
++		List<Alarm> ringing = new ArrayList<>();
++		synchronized (alarms) {
++			long now = now(elapsed);
++			for (int i = 0; i < alarms.size(); i++) {
++				Alarm alarm = alarms.get(i);
++				if (alarm.elapsed() != elapsed || alarm.time > now)
++					continue;
++				ringing.add(alarm);
++				if (alarm.interval > 0) // missed turns are made up for with one
++					alarm.time += ((now - alarm.time) / alarm.interval + 1) * alarm.interval;
++				else
++					alarms.remove(i--);
++			}
++			arm(elapsed);
++		}
++		for (final Alarm alarm : ringing) {
++			Slog.i(TAG, "delivering alarm: " + alarm.operation);
++			if (alarm.operation instanceof PendingIntent) {
++				main.post(new Runnable() {
++					@Override
++					public void run() {
++						((PendingIntent)alarm.operation).send();
++					}
++				});
++			} else {
++				(alarm.handler != null ? alarm.handler : main).post(new Runnable() {
++					@Override
++					public void run() {
++						((OnAlarmListener)alarm.operation).onAlarm();
++					}
++				});
++			}
 +		}
  	}
  
++	private static native void nativeArm(boolean elapsed, long time);
++
+ 	public void cancel(PendingIntent operation) {
+-		Slog.i(TAG, "cancel(" + operation + ") called");
++		cancel((Object)operation);
+ 	}
+ 
  	public void cancel(OnAlarmListener listener) {
-@@ -31,14 +52,17 @@ public class AlarmManager {
+-		Slog.i(TAG, "cancel(" + listener + ") called");
++		cancel((Object)listener);
++	}
++
++	private static void cancel(Object operation) {
++		synchronized (alarms) {
++			remove(operation);
++			arm(false);
++			arm(true);
++		}
++	}
++
++	public void setRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
++		schedule(new Alarm(type, triggerTime, interval, operation, null));
+ 	}
+ 
  	public void setInexactRepeating(int type, long triggerTime, long interval, PendingIntent operation) {
- 		Slog.i(TAG, "setInexactRepeating(" + type + ", " + triggerTime + ", " + interval + ", " + operation + ") called");
- 		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
+-		Slog.i(TAG, "setInexactRepeating(" + type + ", " + triggerTime + ", " + interval + ", " + operation + ") called");
+-		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
 -		Slog.i(TAG, "setInexactRepeating() delay: " + DateUtils.formatElapsedTime(delay) + " interval: " + DateUtils.formatElapsedTime(interval));
 -		Handler handler = new Handler(Looper.getMainLooper());
 -		handler.postDelayed(new Runnable() {
-+		Slog.i(TAG, "setInexactRepeating() delay: " + DateUtils.formatElapsedTime(delay / 1000) + " interval: " + DateUtils.formatElapsedTime(interval / 1000));
-+		schedule(operation, new Runnable() {
- 			@Override
- 			public void run() {
-+				synchronized (pending) {
-+					if (pending.get(operation) != this)
-+						return;
-+					handler.postDelayed(this, interval);
-+				}
- 				Slog.i(TAG, "delivering repeating alarm: " + operation);
- 				operation.send();
+-			@Override
+-			public void run() {
+-				Slog.i(TAG, "delivering repeating alarm: " + operation);
+-				operation.send();
 -				handler.postDelayed(this, interval);
- 			}
- 		}, delay);
- 	}
-@@ -46,10 +70,14 @@ public class AlarmManager {
- 	public void setExact(int type, long triggerTime, PendingIntent operation) {
- 		Slog.i(TAG, "setExact(" + type + ", " + triggerTime + ", " + operation + ") called");
- 		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
--		Slog.i(TAG, "setExact() delay: " + DateUtils.formatElapsedTime(delay));
--		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-+		Slog.i(TAG, "setExact() delay: " + DateUtils.formatElapsedTime(delay / 1000));
-+		schedule(operation, new Runnable() {
- 			@Override
- 			public void run() {
-+				synchronized (pending) {
-+					if (!pending.remove(operation, this))
-+						return;
-+				}
- 				Slog.i(TAG, "delivering alarm: " + operation);
- 				operation.send();
- 			}
-@@ -65,6 +93,7 @@ public class AlarmManager {
+-			}
+-		}, delay);
++		setRepeating(type, triggerTime, interval, operation);
  	}
  
- 	public void setAlarmClock(AlarmClockInfo info, PendingIntent operation) {
+ 	public void setExact(int type, long triggerTime, PendingIntent operation) {
+-		Slog.i(TAG, "setExact(" + type + ", " + triggerTime + ", " + operation + ") called");
+-		long delay = triggerTime - ((type == 2 || type == 3) ? SystemClock.elapsedRealtime() : System.currentTimeMillis());
+-		Slog.i(TAG, "setExact() delay: " + DateUtils.formatElapsedTime(delay));
+-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+-			@Override
+-			public void run() {
+-				Slog.i(TAG, "delivering alarm: " + operation);
+-				operation.send();
+-			}
+-		}, delay);
++		schedule(new Alarm(type, triggerTime, 0, operation, null));
++	}
++
++	public void setExact(int type, long triggerTime, String tag, OnAlarmListener listener, Handler handler) {
++		schedule(new Alarm(type, triggerTime, 0, listener, handler));
+ 	}
+ 
+ 	public void set(int type, long triggerTime, PendingIntent operation) {
+ 		setExact(type, triggerTime, operation);
+ 	}
+ 
+-	public void setExactAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent operation) {
+-		setExact(type, triggerAtMillis, operation);
++	public void set(int type, long triggerTime, String tag, OnAlarmListener listener, Handler handler) {
++		setExact(type, triggerTime, tag, listener, handler);
+ 	}
+ 
+-	public void setAlarmClock(AlarmClockInfo info, PendingIntent operation) {
++	public void setWindow(int type, long windowStart, long windowLength, PendingIntent operation) {
++		setExact(type, windowStart, operation);
++	}
++
++	public void setWindow(int type, long windowStart, long windowLength, String tag, OnAlarmListener listener, Handler handler) {
++		setExact(type, windowStart, tag, listener, handler);
+ 	}
+ 
+-	public void setAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent operation) {
+-		setExact(type, triggerAtMillis, operation);
++	public void setExactAndAllowWhileIdle(int type, long triggerTime, PendingIntent operation) {
++		setExact(type, triggerTime, operation);
++	}
++
++	public void setAndAllowWhileIdle(int type, long triggerTime, PendingIntent operation) {
++		setExact(type, triggerTime, operation);
++	}
++
++	public void setAlarmClock(AlarmClockInfo info, PendingIntent operation) {
 +		setExact(RTC_WAKEUP, info.getTriggerTime(), operation);
  	}
  
- 	public void setAndAllowWhileIdle(int type, long triggerAtMillis, PendingIntent operation) {
+ 	public boolean canScheduleExactAlarms() {
 diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
-index 83dedb6..d460a76 100644
 --- a/src/api-impl/android/app/AlertDialog.java
 +++ b/src/api-impl/android/app/AlertDialog.java
 @@ -3,8 +3,20 @@ package android.app;
@@ -11826,7 +12075,6 @@ index 83dedb6..d460a76 100644
  		}
  
 diff --git a/src/api-impl/android/app/AppOpsManager.java b/src/api-impl/android/app/AppOpsManager.java
-index 57a65da..b72ca54 100644
 --- a/src/api-impl/android/app/AppOpsManager.java
 +++ b/src/api-impl/android/app/AppOpsManager.java
 @@ -1,12 +1,76 @@
@@ -11909,7 +12157,6 @@ index 57a65da..b72ca54 100644
  	}
  }
 diff --git a/src/api-impl/android/app/Application.java b/src/api-impl/android/app/Application.java
-index 26643a2..343eff0 100644
 --- a/src/api-impl/android/app/Application.java
 +++ b/src/api-impl/android/app/Application.java
 @@ -8,6 +8,8 @@ import android.content.ContextWrapper;
@@ -11956,7 +12203,6 @@ index 26643a2..343eff0 100644
  	}
 diff --git a/src/api-impl/android/app/ComponentCaller.java b/src/api-impl/android/app/ComponentCaller.java
 new file mode 100644
-index 0000000..1d2fdfe
 --- /dev/null
 +++ b/src/api-impl/android/app/ComponentCaller.java
 @@ -0,0 +1,5 @@
@@ -11966,7 +12212,6 @@ index 0000000..1d2fdfe
 +public final class ComponentCaller {
 +}
 diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
-index ee1870f..a835730 100644
 --- a/src/api-impl/android/app/ContextImpl.java
 +++ b/src/api-impl/android/app/ContextImpl.java
 @@ -39,6 +39,7 @@ import android.view.accessibility.CaptioningManager;
@@ -12022,7 +12267,6 @@ index ee1870f..a835730 100644
  	public void startActivity(Intent intent) {
  		Slog.i(TAG, "startActivity(" + intent + ") called");
 diff --git a/src/api-impl/android/app/DatePickerDialog.java b/src/api-impl/android/app/DatePickerDialog.java
-index 05143ec..3205bcd 100644
 --- a/src/api-impl/android/app/DatePickerDialog.java
 +++ b/src/api-impl/android/app/DatePickerDialog.java
 @@ -1,53 +1,69 @@
@@ -12115,7 +12359,6 @@ index 05143ec..3205bcd 100644
  	}
  
 diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
-index 507b9c0..20af2eb 100644
 --- a/src/api-impl/android/app/Dialog.java
 +++ b/src/api-impl/android/app/Dialog.java
 @@ -3,6 +3,7 @@ package android.app;
@@ -12415,7 +12658,6 @@ index 507b9c0..20af2eb 100644
  }
 diff --git a/src/api-impl/android/app/DialogFragment.java b/src/api-impl/android/app/DialogFragment.java
 new file mode 100644
-index 0000000..4821fd0
 --- /dev/null
 +++ b/src/api-impl/android/app/DialogFragment.java
 @@ -0,0 +1,136 @@
@@ -12556,7 +12798,6 @@ index 0000000..4821fd0
 +	}
 +}
 diff --git a/src/api-impl/android/app/Fragment.java b/src/api-impl/android/app/Fragment.java
-index 05b1e0b..212b142 100644
 --- a/src/api-impl/android/app/Fragment.java
 +++ b/src/api-impl/android/app/Fragment.java
 @@ -1,67 +1,218 @@
@@ -12797,7 +13038,6 @@ index 05b1e0b..212b142 100644
  	}
  }
 diff --git a/src/api-impl/android/app/FragmentManager.java b/src/api-impl/android/app/FragmentManager.java
-index 0a14d3c..c29ae2a 100644
 --- a/src/api-impl/android/app/FragmentManager.java
 +++ b/src/api-impl/android/app/FragmentManager.java
 @@ -1,22 +1,546 @@
@@ -13350,7 +13590,6 @@ index 0a14d3c..c29ae2a 100644
  	}
  }
 diff --git a/src/api-impl/android/app/FragmentTransaction.java b/src/api-impl/android/app/FragmentTransaction.java
-index 0af56b0..56c652b 100644
 --- a/src/api-impl/android/app/FragmentTransaction.java
 +++ b/src/api-impl/android/app/FragmentTransaction.java
 @@ -1,85 +1,218 @@
@@ -13628,7 +13867,6 @@ index 0af56b0..56c652b 100644
 +	public CharSequence getBreadCrumbShortTitle() { return shortTitle; }
  }
 diff --git a/src/api-impl/android/app/IntentService.java b/src/api-impl/android/app/IntentService.java
-index e7e5034..2a4ec5b 100644
 --- a/src/api-impl/android/app/IntentService.java
 +++ b/src/api-impl/android/app/IntentService.java
 @@ -1,16 +1,60 @@
@@ -13696,7 +13934,6 @@ index e7e5034..2a4ec5b 100644
  	@Override
 diff --git a/src/api-impl/android/app/ListFragment.java b/src/api-impl/android/app/ListFragment.java
 new file mode 100644
-index 0000000..e4a63e7
 --- /dev/null
 +++ b/src/api-impl/android/app/ListFragment.java
 @@ -0,0 +1,91 @@
@@ -13792,7 +14029,6 @@ index 0000000..e4a63e7
 +	public void setListShownNoAnimation(boolean shown) { setListShown(shown); }
 +}
 diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
-index 2aa51f6..4ac31c7 100644
 --- a/src/api-impl/android/app/PendingIntent.java
 +++ b/src/api-impl/android/app/PendingIntent.java
 @@ -52,6 +52,21 @@ public class PendingIntent implements Parcelable {
@@ -13819,7 +14055,6 @@ index 2aa51f6..4ac31c7 100644
  		     + new String[] {"activity", "service", "broadcast"}[type] + "]";
 diff --git a/src/api-impl/android/app/PictureInPictureUiState.java b/src/api-impl/android/app/PictureInPictureUiState.java
 new file mode 100644
-index 0000000..1edfcc3
 --- /dev/null
 +++ b/src/api-impl/android/app/PictureInPictureUiState.java
 @@ -0,0 +1,5 @@
@@ -13829,7 +14064,6 @@ index 0000000..1edfcc3
 +public final class PictureInPictureUiState {
 +}
 diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Service.java
-index a3a52cd..cc909ec 100644
 --- a/src/api-impl/android/app/Service.java
 +++ b/src/api-impl/android/app/Service.java
 @@ -7,6 +7,15 @@ import android.os.IBinder;
@@ -13893,7 +14127,6 @@ index a3a52cd..cc909ec 100644
  		super.attachBaseContext(newBase);
  		System.out.println("Service.attachBaseContext(" + newBase + ") called");
 diff --git a/src/api-impl/android/app/TimePickerDialog.java b/src/api-impl/android/app/TimePickerDialog.java
-index 5336235..7ee2658 100644
 --- a/src/api-impl/android/app/TimePickerDialog.java
 +++ b/src/api-impl/android/app/TimePickerDialog.java
 @@ -1,14 +1,19 @@
@@ -13964,7 +14197,6 @@ index 5336235..7ee2658 100644
  
  	/* function ported from AOSP - Copyright 2007, The Android Open Source Project */
 diff --git a/src/api-impl/android/app/backup/BackupManager.java b/src/api-impl/android/app/backup/BackupManager.java
-index b09d0d3..85c9ae3 100644
 --- a/src/api-impl/android/app/backup/BackupManager.java
 +++ b/src/api-impl/android/app/backup/BackupManager.java
 @@ -7,4 +7,6 @@ public class BackupManager {
@@ -13975,7 +14207,6 @@ index b09d0d3..85c9ae3 100644
 +	public static void dataChanged(String packageName) {}
  }
 diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
-index 1966125..b27f63f 100644
 --- a/src/api-impl/android/app/job/JobInfo.java
 +++ b/src/api-impl/android/app/job/JobInfo.java
 @@ -3,17 +3,25 @@ package android.app.job;
@@ -14098,7 +14329,6 @@ index 1966125..b27f63f 100644
  	}
  }
 diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/android/app/job/JobParameters.java
-index 4031bda..cccee32 100644
 --- a/src/api-impl/android/app/job/JobParameters.java
 +++ b/src/api-impl/android/app/job/JobParameters.java
 @@ -1,28 +1,57 @@
@@ -14166,7 +14396,6 @@ index 4031bda..cccee32 100644
  	}
  }
 diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
-index 97eea92..8f44ae4 100644
 --- a/src/api-impl/android/app/job/JobScheduler.java
 +++ b/src/api-impl/android/app/job/JobScheduler.java
 @@ -1,17 +1,125 @@
@@ -14466,7 +14695,6 @@ index 97eea92..8f44ae4 100644
 +	}
  }
 diff --git a/src/api-impl/android/app/job/JobService.java b/src/api-impl/android/app/job/JobService.java
-index 403c284..c2a96b5 100644
 --- a/src/api-impl/android/app/job/JobService.java
 +++ b/src/api-impl/android/app/job/JobService.java
 @@ -1,31 +1,37 @@
@@ -14527,7 +14755,6 @@ index 403c284..c2a96b5 100644
  }
 diff --git a/src/api-impl/android/app/job/JobServiceEngine.java b/src/api-impl/android/app/job/JobServiceEngine.java
 new file mode 100644
-index 0000000..df6e6e8
 --- /dev/null
 +++ b/src/api-impl/android/app/job/JobServiceEngine.java
 @@ -0,0 +1,32 @@
@@ -14564,7 +14791,6 @@ index 0000000..df6e6e8
 +	}
 +}
 diff --git a/src/api-impl/android/app/job/JobWorkItem.java b/src/api-impl/android/app/job/JobWorkItem.java
-index 4347861..371bb8a 100644
 --- a/src/api-impl/android/app/job/JobWorkItem.java
 +++ b/src/api-impl/android/app/job/JobWorkItem.java
 @@ -3,6 +3,22 @@ package android.app.job;
@@ -14592,7 +14818,6 @@ index 4347861..371bb8a 100644
  }
 diff --git a/src/api-impl/android/app/usage/NetworkStats.java b/src/api-impl/android/app/usage/NetworkStats.java
 new file mode 100644
-index 0000000..82e1d9d
 --- /dev/null
 +++ b/src/api-impl/android/app/usage/NetworkStats.java
 @@ -0,0 +1,41 @@
@@ -14639,7 +14864,6 @@ index 0000000..82e1d9d
 +}
 diff --git a/src/api-impl/android/app/usage/NetworkStatsManager.java b/src/api-impl/android/app/usage/NetworkStatsManager.java
 new file mode 100644
-index 0000000..b238e05
 --- /dev/null
 +++ b/src/api-impl/android/app/usage/NetworkStatsManager.java
 @@ -0,0 +1,45 @@
@@ -14690,7 +14914,6 @@ index 0000000..b238e05
 +}
 diff --git a/src/api-impl/android/atl/ATLFill.java b/src/api-impl/android/atl/ATLFill.java
 new file mode 100644
-index 0000000..74959c8
 --- /dev/null
 +++ b/src/api-impl/android/atl/ATLFill.java
 @@ -0,0 +1,15 @@
@@ -14710,7 +14933,6 @@ index 0000000..74959c8
 +	}
 +}
 diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
-index 6ca40db..821d238 100644
 --- a/src/api-impl/android/atl/ATLLoadedApp.java
 +++ b/src/api-impl/android/atl/ATLLoadedApp.java
 @@ -40,7 +40,9 @@ public final class ATLLoadedApp {
@@ -14931,7 +15153,6 @@ index 6ca40db..821d238 100644
  		for (PackageParser.Activity receiver : pkg.receivers) {
  			if (receiver.intents == null)
 diff --git a/src/api-impl/android/atl/ATLMediaContentProvider.java b/src/api-impl/android/atl/ATLMediaContentProvider.java
-index 8de05e5..bc1f602 100644
 --- a/src/api-impl/android/atl/ATLMediaContentProvider.java
 +++ b/src/api-impl/android/atl/ATLMediaContentProvider.java
 @@ -1,151 +1,556 @@
@@ -15593,7 +15814,6 @@ index 8de05e5..bc1f602 100644
  }
 diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
 new file mode 100644
-index 0000000..f2431a5
 --- /dev/null
 +++ b/src/api-impl/android/atl/ATLViewDump.java
 @@ -0,0 +1,140 @@
@@ -15738,7 +15958,6 @@ index 0000000..f2431a5
 +	}
 +}
 diff --git a/src/api-impl/android/atl/GskCanvas.java b/src/api-impl/android/atl/GskCanvas.java
-index c4b02a6..6187d06 100644
 --- a/src/api-impl/android/atl/GskCanvas.java
 +++ b/src/api-impl/android/atl/GskCanvas.java
 @@ -15,19 +15,77 @@ public class GskCanvas extends DisplayListCanvas {
@@ -16137,7 +16356,6 @@ index c4b02a6..6187d06 100644
  }
 diff --git a/src/api-impl/android/content/AttributionSource.java b/src/api-impl/android/content/AttributionSource.java
 new file mode 100644
-index 0000000..11967dc
 --- /dev/null
 +++ b/src/api-impl/android/content/AttributionSource.java
 @@ -0,0 +1,5 @@
@@ -16147,7 +16365,6 @@ index 0000000..11967dc
 +public final class AttributionSource {
 +}
 diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
-index c9ac9d0..1528868 100644
 --- a/src/api-impl/android/content/ContentResolver.java
 +++ b/src/api-impl/android/content/ContentResolver.java
 @@ -25,11 +25,67 @@ public class ContentResolver {
@@ -16262,7 +16479,6 @@ index c9ac9d0..1528868 100644
  	}
  
 diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
-index 88fed48..1684eb2 100644
 --- a/src/api-impl/android/content/Context.java
 +++ b/src/api-impl/android/content/Context.java
 @@ -78,6 +78,8 @@ import java.util.Map;
@@ -16336,30 +16552,31 @@ index 88fed48..1684eb2 100644
  		ATLLoadedApp primary_application = ATLLoadedApp.getPrimaryApplication();
  
  		ApplicationInfo application_info = primary_application.pkg.applicationInfo;
-@@ -181,9 +228,21 @@ public abstract class Context {
+@@ -181,9 +228,22 @@ public abstract class Context {
  	public abstract Object getSystemService(Class<?> serviceClass) throws InstantiationException, IllegalAccessException, InvocationTargetException;
  
  	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
-+		// the one broadcast that stays: whoever comes later gets the last one, also without a receiver
-+		Intent battery = filter.matchAction(Intent.ACTION_BATTERY_CHANGED) ? android.os.BatteryManager.watch(this) : null;
++		// broadcasts that stay: whoever comes later gets the last one, also without a receiver
++		final Intent last = filter.matchAction(Intent.ACTION_BATTERY_CHANGED) ? android.os.BatteryManager.watch(this)
++		                  : filter.matchAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION) ? android.net.ConnectivityManager.watch(this) : null;
  		if (receiver == null)
 -			return null;
-+			return battery;
++			return last;
  		receiverMap.put(filter, receiver);
-+		if (battery != null) {
++		if (last != null) {
 +			new Handler(Looper.getMainLooper()).post(new Runnable() {
 +				@Override
 +				public void run() {
 +					if (receiverMap.get(filter) == receiver)
-+						receiver.onReceive(Context.this, battery);
++						receiver.onReceive(Context.this, last);
 +				}
 +			});
-+			return battery;
++			return last;
 +		}
  		return new Intent();
  	}
  
-@@ -201,7 +260,7 @@ public abstract class Context {
+@@ -201,7 +261,7 @@ public abstract class Context {
  	}
  
  	public int getColor(int resId) {
@@ -16368,7 +16585,7 @@ index 88fed48..1684eb2 100644
  	}
  
  	public final String getString(int resId) {
-@@ -396,7 +455,7 @@ public abstract class Context {
+@@ -396,7 +456,7 @@ public abstract class Context {
  	public FileOutputStream openFileOutput(String name, int mode) throws java.io.FileNotFoundException {
  		if (Log.isLoggable(TAG, Log.VERBOSE))
  			Slog.v(TAG, "openFileOutput called for: '" + name + "'");
@@ -16377,7 +16594,7 @@ index 88fed48..1684eb2 100644
  	}
  
  	public int checkCallingOrSelfPermission(String permission) {
-@@ -466,7 +525,7 @@ public abstract class Context {
+@@ -466,7 +526,7 @@ public abstract class Context {
  	}
  
  	public final ColorStateList getColorStateList(int id) {
@@ -16386,7 +16603,7 @@ index 88fed48..1684eb2 100644
  	}
  
  	public final Drawable getDrawable(int resId) {
-@@ -509,7 +568,7 @@ public abstract class Context {
+@@ -509,7 +569,7 @@ public abstract class Context {
  
  	public abstract boolean stopService(Intent intent);
  
@@ -16395,7 +16612,7 @@ index 88fed48..1684eb2 100644
  
  	public void unregisterReceiver(BroadcastReceiver receiver) {
  		while (receiverMap.values().remove(receiver))
-@@ -616,4 +675,45 @@ public abstract class Context {
+@@ -616,4 +676,45 @@ public abstract class Context {
  	public abstract int getThemeResId();
  
  	public abstract ATLLoadedApp get_atl_loaded_app();
@@ -16443,7 +16660,6 @@ index 88fed48..1684eb2 100644
  }
 diff --git a/src/api-impl/android/content/ContextParams.java b/src/api-impl/android/content/ContextParams.java
 new file mode 100644
-index 0000000..0d4a909
 --- /dev/null
 +++ b/src/api-impl/android/content/ContextParams.java
 @@ -0,0 +1,5 @@
@@ -16453,7 +16669,6 @@ index 0000000..0d4a909
 +public final class ContextParams {
 +}
 diff --git a/src/api-impl/android/content/ContextWrapper.java b/src/api-impl/android/content/ContextWrapper.java
-index 1dfe508..d67fcb7 100644
 --- a/src/api-impl/android/content/ContextWrapper.java
 +++ b/src/api-impl/android/content/ContextWrapper.java
 @@ -71,6 +71,11 @@ public class ContextWrapper extends Context {
@@ -16469,7 +16684,6 @@ index 1dfe508..d67fcb7 100644
  	public void startActivity(Intent intent) {
  		this.baseContext.startActivity(intent);
 diff --git a/src/api-impl/android/content/DialogInterface.java b/src/api-impl/android/content/DialogInterface.java
-index df33dbd..3bc8d40 100644
 --- a/src/api-impl/android/content/DialogInterface.java
 +++ b/src/api-impl/android/content/DialogInterface.java
 @@ -26,9 +26,12 @@ public interface DialogInterface {
@@ -16486,7 +16700,6 @@ index df33dbd..3bc8d40 100644
  	}
  }
 diff --git a/src/api-impl/android/content/IntentFilter.java b/src/api-impl/android/content/IntentFilter.java
-index ebe639d..3e684dd 100644
 --- a/src/api-impl/android/content/IntentFilter.java
 +++ b/src/api-impl/android/content/IntentFilter.java
 @@ -100,4 +100,8 @@ public class IntentFilter {
@@ -16499,7 +16712,6 @@ index ebe639d..3e684dd 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/ServiceConnection.java b/src/api-impl/android/content/ServiceConnection.java
-index 1579e64..6a058e9 100644
 --- a/src/api-impl/android/content/ServiceConnection.java
 +++ b/src/api-impl/android/content/ServiceConnection.java
 @@ -4,4 +4,10 @@ import android.os.IBinder;
@@ -16514,7 +16726,6 @@ index 1579e64..6a058e9 100644
 +	public default void onNullBinding(ComponentName name) {}
  }
 diff --git a/src/api-impl/android/content/pm/PackageInstaller.java b/src/api-impl/android/content/pm/PackageInstaller.java
-index a953cc5..b261054 100644
 --- a/src/api-impl/android/content/pm/PackageInstaller.java
 +++ b/src/api-impl/android/content/pm/PackageInstaller.java
 @@ -22,4 +22,8 @@ public class PackageInstaller {
@@ -16527,7 +16738,6 @@ index a953cc5..b261054 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
-index 82e5453..cf59544 100644
 --- a/src/api-impl/android/content/pm/PackageManager.java
 +++ b/src/api-impl/android/content/pm/PackageManager.java
 @@ -1878,6 +1878,12 @@ public class PackageManager {
@@ -16564,7 +16774,6 @@ index 82e5453..cf59544 100644
  			case FEATURE_AUTOMOTIVE:
  				return System.getenv("ATL_IS_AUTOMOTIVE") != null;
 diff --git a/src/api-impl/android/content/pm/PackageParser.java b/src/api-impl/android/content/pm/PackageParser.java
-index 4304c94..5d9a37f 100644
 --- a/src/api-impl/android/content/pm/PackageParser.java
 +++ b/src/api-impl/android/content/pm/PackageParser.java
 @@ -460,6 +460,10 @@ public class PackageParser {
@@ -16579,7 +16788,6 @@ index 4304c94..5d9a37f 100644
  	}
  
 diff --git a/src/api-impl/android/content/pm/ShortcutManager.java b/src/api-impl/android/content/pm/ShortcutManager.java
-index 0ca39a3..75de985 100644
 --- a/src/api-impl/android/content/pm/ShortcutManager.java
 +++ b/src/api-impl/android/content/pm/ShortcutManager.java
 @@ -25,4 +25,32 @@ public class ShortcutManager {
@@ -16616,7 +16824,6 @@ index 0ca39a3..75de985 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/pm/SigningInfo.java b/src/api-impl/android/content/pm/SigningInfo.java
-index 11e1c30..7614ea5 100644
 --- a/src/api-impl/android/content/pm/SigningInfo.java
 +++ b/src/api-impl/android/content/pm/SigningInfo.java
 @@ -1,8 +1,10 @@
@@ -16641,7 +16848,6 @@ index 11e1c30..7614ea5 100644
  
  	public boolean hasPastSigningCertificates() {
 diff --git a/src/api-impl/android/content/res/Configuration.java b/src/api-impl/android/content/res/Configuration.java
-index 257bef6..0c7aa1a 100644
 --- a/src/api-impl/android/content/res/Configuration.java
 +++ b/src/api-impl/android/content/res/Configuration.java
 @@ -1593,4 +1593,8 @@ public final class Configuration implements Comparable<Configuration> {
@@ -16654,7 +16860,6 @@ index 257bef6..0c7aa1a 100644
 +	}
  }
 diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
-index 0f7091f..ea8cc88 100644
 --- a/src/api-impl/android/content/res/Resources.java
 +++ b/src/api-impl/android/content/res/Resources.java
 @@ -1004,6 +1004,13 @@ public class Resources {
@@ -16728,7 +16933,6 @@ index 0f7091f..ea8cc88 100644
  					if (isColorDrawable) {
 diff --git a/src/api-impl/android/database/CursorIndexOutOfBoundsException.java b/src/api-impl/android/database/CursorIndexOutOfBoundsException.java
 new file mode 100644
-index 0000000..1f77d00
 --- /dev/null
 +++ b/src/api-impl/android/database/CursorIndexOutOfBoundsException.java
 @@ -0,0 +1,31 @@
@@ -16764,7 +16968,6 @@ index 0000000..1f77d00
 +    }
 +}
 diff --git a/src/api-impl/android/graphics/Bitmap.java b/src/api-impl/android/graphics/Bitmap.java
-index 89ac5e6..0067534 100644
 --- a/src/api-impl/android/graphics/Bitmap.java
 +++ b/src/api-impl/android/graphics/Bitmap.java
 @@ -5,6 +5,7 @@ import android.os.Parcelable;
@@ -16913,7 +17116,6 @@ index 89ac5e6..0067534 100644
  	public void setPremultiplied(boolean premultiplied) {}
  
 diff --git a/src/api-impl/android/graphics/BitmapFactory.java b/src/api-impl/android/graphics/BitmapFactory.java
-index ca354ae..756df8c 100644
 --- a/src/api-impl/android/graphics/BitmapFactory.java
 +++ b/src/api-impl/android/graphics/BitmapFactory.java
 @@ -446,7 +446,14 @@ public class BitmapFactory {
@@ -16933,7 +17135,6 @@ index ca354ae..756df8c 100644
  			throw new IllegalArgumentException("Problem decoding into existing bitmap");
  		}
 diff --git a/src/api-impl/android/graphics/BitmapShader.java b/src/api-impl/android/graphics/BitmapShader.java
-index 79192ce..838223c 100644
 --- a/src/api-impl/android/graphics/BitmapShader.java
 +++ b/src/api-impl/android/graphics/BitmapShader.java
 @@ -8,5 +8,18 @@ public class BitmapShader extends Shader {
@@ -16957,7 +17158,6 @@ index 79192ce..838223c 100644
 +	}
  }
 diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
-index 2e67a5b..aaef145 100644
 --- a/src/api-impl/android/graphics/Canvas.java
 +++ b/src/api-impl/android/graphics/Canvas.java
 @@ -23,7 +23,7 @@ public class Canvas {
@@ -17077,7 +17277,6 @@ index 2e67a5b..aaef145 100644
  		outRect.set(0, 0, Resources.getSystem().getDisplayMetrics().widthPixels, Resources.getSystem().getDisplayMetrics().heightPixels);
  		return true;
 diff --git a/src/api-impl/android/graphics/Color.java b/src/api-impl/android/graphics/Color.java
-index e2ca0bb..e14c84b 100644
 --- a/src/api-impl/android/graphics/Color.java
 +++ b/src/api-impl/android/graphics/Color.java
 @@ -203,4 +203,26 @@ public class Color {
@@ -17108,7 +17307,6 @@ index e2ca0bb..e14c84b 100644
 +	}
  }
 diff --git a/src/api-impl/android/graphics/FontFamily.java b/src/api-impl/android/graphics/FontFamily.java
-index f992d6f..48e6658 100644
 --- a/src/api-impl/android/graphics/FontFamily.java
 +++ b/src/api-impl/android/graphics/FontFamily.java
 @@ -3,20 +3,32 @@ package android.graphics;
@@ -17152,7 +17350,6 @@ index f992d6f..48e6658 100644
 +	public void abortCreation() { faces.clear(); }
  }
 diff --git a/src/api-impl/android/graphics/LinearGradient.java b/src/api-impl/android/graphics/LinearGradient.java
-index ae614a9..0975ab4 100644
 --- a/src/api-impl/android/graphics/LinearGradient.java
 +++ b/src/api-impl/android/graphics/LinearGradient.java
 @@ -2,7 +2,19 @@ package android.graphics;
@@ -17179,7 +17376,6 @@ index ae614a9..0975ab4 100644
 +	}
  }
 diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
-index 61f5e8a..76729b5 100644
 --- a/src/api-impl/android/graphics/Paint.java
 +++ b/src/api-impl/android/graphics/Paint.java
 @@ -1,6 +1,7 @@
@@ -17524,7 +17720,6 @@ index 61f5e8a..76729b5 100644
  	private static native void native_set_color_filter(long paint, int mode, int color);
  	private static native void native_get_text_bounds(long paint, String text, Rect bounds);
 diff --git a/src/api-impl/android/graphics/Path.java b/src/api-impl/android/graphics/Path.java
-index 9f9ed6d..4c2a591 100644
 --- a/src/api-impl/android/graphics/Path.java
 +++ b/src/api-impl/android/graphics/Path.java
 @@ -53,7 +53,7 @@ public class Path {
@@ -17591,7 +17786,6 @@ index 9f9ed6d..4c2a591 100644
  	private static native long native_transform(long path, long matrix);
  	private static native boolean native_contains(long path, int fill_rule, boolean inverse, float x, float y);
 diff --git a/src/api-impl/android/graphics/PathMeasure.java b/src/api-impl/android/graphics/PathMeasure.java
-index 97c7fe2..3d12b7b 100644
 --- a/src/api-impl/android/graphics/PathMeasure.java
 +++ b/src/api-impl/android/graphics/PathMeasure.java
 @@ -1,27 +1,85 @@
@@ -17688,7 +17882,6 @@ index 97c7fe2..3d12b7b 100644
 +	private static native boolean native_next_contour(long measure);
  }
 diff --git a/src/api-impl/android/graphics/RadialGradient.java b/src/api-impl/android/graphics/RadialGradient.java
-index d5ff7f4..2ccab1b 100644
 --- a/src/api-impl/android/graphics/RadialGradient.java
 +++ b/src/api-impl/android/graphics/RadialGradient.java
 @@ -2,5 +2,22 @@ package android.graphics;
@@ -17717,7 +17910,6 @@ index d5ff7f4..2ccab1b 100644
  }
 diff --git a/src/api-impl/android/graphics/RecordingCanvas.java b/src/api-impl/android/graphics/RecordingCanvas.java
 new file mode 100644
-index 0000000..82c3cab
 --- /dev/null
 +++ b/src/api-impl/android/graphics/RecordingCanvas.java
 @@ -0,0 +1,18 @@
@@ -17741,7 +17933,6 @@ index 0000000..82c3cab
 +}
 diff --git a/src/api-impl/android/graphics/RenderNode.java b/src/api-impl/android/graphics/RenderNode.java
 new file mode 100644
-index 0000000..8a84e98
 --- /dev/null
 +++ b/src/api-impl/android/graphics/RenderNode.java
 @@ -0,0 +1,141 @@
@@ -17887,7 +18078,6 @@ index 0000000..8a84e98
 +	public int getSpotShadowColor() { return atl_node.getSpotShadowColor(); }
 +}
 diff --git a/src/api-impl/android/graphics/Shader.java b/src/api-impl/android/graphics/Shader.java
-index 37526c6..f6c6746 100644
 --- a/src/api-impl/android/graphics/Shader.java
 +++ b/src/api-impl/android/graphics/Shader.java
 @@ -8,10 +8,61 @@ public class Shader {
@@ -17955,7 +18145,6 @@ index 37526c6..f6c6746 100644
 +	private static native void native_unref(long gradient);
  }
 diff --git a/src/api-impl/android/graphics/SweepGradient.java b/src/api-impl/android/graphics/SweepGradient.java
-index 62b6d77..f4f8282 100644
 --- a/src/api-impl/android/graphics/SweepGradient.java
 +++ b/src/api-impl/android/graphics/SweepGradient.java
 @@ -62,7 +62,7 @@ public class SweepGradient extends Shader {
@@ -17985,7 +18174,6 @@ index 62b6d77..f4f8282 100644
 -	private static native long nativeCreate2(float x, float y, int color0, int color1);
  }
 diff --git a/src/api-impl/android/graphics/Typeface.java b/src/api-impl/android/graphics/Typeface.java
-index 462f767..f84ef2b 100644
 --- a/src/api-impl/android/graphics/Typeface.java
 +++ b/src/api-impl/android/graphics/Typeface.java
 @@ -1,7 +1,23 @@
@@ -18377,7 +18565,6 @@ index 462f767..f84ef2b 100644
 +	private static native String native_load_font(String path, int[] info);
  }
 diff --git a/src/api-impl/android/graphics/drawable/BitmapDrawable.java b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
-index 50fd3f1..e342f75 100644
 --- a/src/api-impl/android/graphics/drawable/BitmapDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
 @@ -1,16 +1,21 @@
@@ -18607,7 +18794,6 @@ index 50fd3f1..e342f75 100644
 +	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/ClipDrawable.java b/src/api-impl/android/graphics/drawable/ClipDrawable.java
-index a51feed..17de1d2 100644
 --- a/src/api-impl/android/graphics/drawable/ClipDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/ClipDrawable.java
 @@ -29,6 +29,7 @@ import android.util.AttributeSet;
@@ -18671,7 +18857,6 @@ index a51feed..17de1d2 100644
  		if (w > 0 && h > 0) {
  			canvas.save();
 diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api-impl/android/graphics/drawable/ColorDrawable.java
-index d539015..80afbd5 100644
 --- a/src/api-impl/android/graphics/drawable/ColorDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/ColorDrawable.java
 @@ -1,20 +1,25 @@
@@ -18795,7 +18980,6 @@ index d539015..80afbd5 100644
  	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
-index dd55692..232681f 100644
 --- a/src/api-impl/android/graphics/drawable/Drawable.java
 +++ b/src/api-impl/android/graphics/drawable/Drawable.java
 @@ -14,6 +14,7 @@ import android.graphics.BlendModeColorFilter;
@@ -18988,7 +19172,6 @@ index dd55692..232681f 100644
  	protected native void native_invalidate(long paintable);
  	protected native void native_draw(long paintable, long snapshot, int width, int height);
 diff --git a/src/api-impl/android/graphics/drawable/DrawableContainer.java b/src/api-impl/android/graphics/drawable/DrawableContainer.java
-index 92440fb..d6b5267 100644
 --- a/src/api-impl/android/graphics/drawable/DrawableContainer.java
 +++ b/src/api-impl/android/graphics/drawable/DrawableContainer.java
 @@ -18,6 +18,8 @@ public class DrawableContainer extends Drawable {
@@ -19073,7 +19256,6 @@ index 92440fb..d6b5267 100644
  
  	public void setExitFadeDuration(int duration) {}
 diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
-index d98a2e2..b13f4f1 100644
 --- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
 +++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
 @@ -27,7 +27,7 @@ import android.content.res.TypedArray;
@@ -19141,7 +19323,6 @@ index d98a2e2..b13f4f1 100644
  	/*@Override
  	@Nullable
 diff --git a/src/api-impl/android/graphics/drawable/GradientDrawable.java b/src/api-impl/android/graphics/drawable/GradientDrawable.java
-index 81ab119..1137ba3 100644
 --- a/src/api-impl/android/graphics/drawable/GradientDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/GradientDrawable.java
 @@ -268,6 +268,7 @@ public class GradientDrawable extends Drawable {
@@ -19314,7 +19495,6 @@ index 81ab119..1137ba3 100644
  			mFillPaint.setColor(state.mSolidColor);
  		} else if (state.mColors == null) {
 diff --git a/src/api-impl/android/graphics/drawable/Icon.java b/src/api-impl/android/graphics/drawable/Icon.java
-index 66b93cc..6e3f539 100644
 --- a/src/api-impl/android/graphics/drawable/Icon.java
 +++ b/src/api-impl/android/graphics/drawable/Icon.java
 @@ -1,19 +1,189 @@
@@ -19512,7 +19692,6 @@ index 66b93cc..6e3f539 100644
  	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/InsetDrawable.java b/src/api-impl/android/graphics/drawable/InsetDrawable.java
-index 526ffb9..cee3eb6 100644
 --- a/src/api-impl/android/graphics/drawable/InsetDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/InsetDrawable.java
 @@ -1,23 +1,98 @@
@@ -19616,7 +19795,6 @@ index 526ffb9..cee3eb6 100644
  	static final class InsetState extends DrawableWrapper.DrawableWrapperState {
  
 diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
-index cb4d5c9..a9f2ec5 100644
 --- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
 @@ -25,6 +25,7 @@ import android.graphics.PixelFormat;
@@ -19970,7 +20148,6 @@ index cb4d5c9..a9f2ec5 100644
  				}
  
 diff --git a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
-index 3d3f345..bc7b191 100644
 --- a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
 @@ -1,8 +1,14 @@
@@ -20100,7 +20277,6 @@ index 3d3f345..bc7b191 100644
  }
 diff --git a/src/api-impl/android/graphics/drawable/PaintDrawable.java b/src/api-impl/android/graphics/drawable/PaintDrawable.java
 new file mode 100644
-index 0000000..415a4bd
 --- /dev/null
 +++ b/src/api-impl/android/graphics/drawable/PaintDrawable.java
 @@ -0,0 +1,32 @@
@@ -20137,7 +20313,6 @@ index 0000000..415a4bd
 +	}
 +}
 diff --git a/src/api-impl/android/graphics/drawable/RippleDrawable.java b/src/api-impl/android/graphics/drawable/RippleDrawable.java
-index 204d609..51681c2 100644
 --- a/src/api-impl/android/graphics/drawable/RippleDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/RippleDrawable.java
 @@ -25,7 +25,7 @@ public class RippleDrawable extends LayerDrawable {
@@ -20150,7 +20325,6 @@ index 204d609..51681c2 100644
  		}
  	}
 diff --git a/src/api-impl/android/graphics/drawable/ScaleDrawable.java b/src/api-impl/android/graphics/drawable/ScaleDrawable.java
-index ab92a12..7b1a0fd 100644
 --- a/src/api-impl/android/graphics/drawable/ScaleDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/ScaleDrawable.java
 @@ -1,12 +1,120 @@
@@ -20278,7 +20452,6 @@ index ab92a12..7b1a0fd 100644
  	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/StateListDrawable.java b/src/api-impl/android/graphics/drawable/StateListDrawable.java
-index 57c7cd6..f8e3bc0 100644
 --- a/src/api-impl/android/graphics/drawable/StateListDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/StateListDrawable.java
 @@ -104,7 +104,7 @@ public class StateListDrawable extends DrawableContainer {
@@ -20301,7 +20474,6 @@ index 57c7cd6..f8e3bc0 100644
  			a.recycle();
  
 diff --git a/src/api-impl/android/graphics/drawable/TransitionDrawable.java b/src/api-impl/android/graphics/drawable/TransitionDrawable.java
-index 71252ab..9a79611 100644
 --- a/src/api-impl/android/graphics/drawable/TransitionDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/TransitionDrawable.java
 @@ -1,20 +1,77 @@
@@ -20387,7 +20559,6 @@ index 71252ab..9a79611 100644
  	}
  }
 diff --git a/src/api-impl/android/graphics/drawable/VectorDrawable.java b/src/api-impl/android/graphics/drawable/VectorDrawable.java
-index 41b75fd..b9c6386 100644
 --- a/src/api-impl/android/graphics/drawable/VectorDrawable.java
 +++ b/src/api-impl/android/graphics/drawable/VectorDrawable.java
 @@ -808,6 +808,11 @@ class PathParser {
@@ -20425,7 +20596,6 @@ index 41b75fd..b9c6386 100644
  		final ColorStateList tint = a.getColorStateList(R.styleable.VectorDrawable_tint);
 diff --git a/src/api-impl/android/graphics/fonts/Font.java b/src/api-impl/android/graphics/fonts/Font.java
 new file mode 100644
-index 0000000..3073b8b
 --- /dev/null
 +++ b/src/api-impl/android/graphics/fonts/Font.java
 @@ -0,0 +1,71 @@
@@ -20502,7 +20672,6 @@ index 0000000..3073b8b
 +}
 diff --git a/src/api-impl/android/graphics/fonts/FontFamily.java b/src/api-impl/android/graphics/fonts/FontFamily.java
 new file mode 100644
-index 0000000..90105e4
 --- /dev/null
 +++ b/src/api-impl/android/graphics/fonts/FontFamily.java
 @@ -0,0 +1,38 @@
@@ -20545,7 +20714,6 @@ index 0000000..90105e4
 +	}
 +}
 diff --git a/src/api-impl/android/graphics/fonts/FontStyle.java b/src/api-impl/android/graphics/fonts/FontStyle.java
-index f372da6..9412381 100644
 --- a/src/api-impl/android/graphics/fonts/FontStyle.java
 +++ b/src/api-impl/android/graphics/fonts/FontStyle.java
 @@ -19,7 +19,7 @@ public class FontStyle {
@@ -20558,7 +20726,6 @@ index f372da6..9412381 100644
  
  	public FontStyle(int weight, int slant) {
 diff --git a/src/api-impl/android/hardware/Sensor.java b/src/api-impl/android/hardware/Sensor.java
-index 6dda6d3..f60ecc0 100644
 --- a/src/api-impl/android/hardware/Sensor.java
 +++ b/src/api-impl/android/hardware/Sensor.java
 @@ -327,8 +327,14 @@ public final class Sensor {
@@ -20578,7 +20745,6 @@ index 6dda6d3..f60ecc0 100644
  
  	/**
 diff --git a/src/api-impl/android/hardware/SensorEvent.java b/src/api-impl/android/hardware/SensorEvent.java
-index cd528a9..825ad45 100644
 --- a/src/api-impl/android/hardware/SensorEvent.java
 +++ b/src/api-impl/android/hardware/SensorEvent.java
 @@ -1,15 +1,17 @@
@@ -20604,7 +20770,6 @@ index cd528a9..825ad45 100644
  		this.sensor = sensor;
  	}
 diff --git a/src/api-impl/android/hardware/SensorEventListener.java b/src/api-impl/android/hardware/SensorEventListener.java
-index a949cfd..1d4ba76 100644
 --- a/src/api-impl/android/hardware/SensorEventListener.java
 +++ b/src/api-impl/android/hardware/SensorEventListener.java
 @@ -1,9 +1,8 @@
@@ -20621,7 +20786,6 @@ index a949cfd..1d4ba76 100644
  }
 diff --git a/src/api-impl/android/hardware/SensorEventListener2.java b/src/api-impl/android/hardware/SensorEventListener2.java
 new file mode 100644
-index 0000000..bd7ba24
 --- /dev/null
 +++ b/src/api-impl/android/hardware/SensorEventListener2.java
 @@ -0,0 +1,5 @@
@@ -20631,7 +20795,6 @@ index 0000000..bd7ba24
 +	public void onFlushCompleted(Sensor sensor);
 +}
 diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/android/hardware/SensorManager.java
-index 5c3d752..80f3765 100644
 --- a/src/api-impl/android/hardware/SensorManager.java
 +++ b/src/api-impl/android/hardware/SensorManager.java
 @@ -1,53 +1,376 @@
@@ -21031,7 +21194,6 @@ index 5c3d752..80f3765 100644
  	}
  }
 diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
-index c0faa79..b0059a5 100644
 --- a/src/api-impl/android/media/AudioTrack.java
 +++ b/src/api-impl/android/media/AudioTrack.java
 @@ -37,6 +37,29 @@ public class AudioTrack {
@@ -21192,7 +21354,6 @@ index c0faa79..b0059a5 100644
  			return this;
  		}
 diff --git a/src/api-impl/android/media/MediaCodec.java b/src/api-impl/android/media/MediaCodec.java
-index 6aaa9c4..91dff7f 100644
 --- a/src/api-impl/android/media/MediaCodec.java
 +++ b/src/api-impl/android/media/MediaCodec.java
 @@ -37,6 +37,34 @@ public class MediaCodec {
@@ -21257,7 +21418,6 @@ index 6aaa9c4..91dff7f 100644
  	private native int native_queueInputBuffer(long codec, ByteBuffer buffer, long presentationTimeUs);
  	private native int native_dequeueOutputBuffer(long codec, ByteBuffer buffer, BufferInfo info);
 diff --git a/src/api-impl/android/media/MediaCodecInfo.java b/src/api-impl/android/media/MediaCodecInfo.java
-index ecc4b09..42f4611 100644
 --- a/src/api-impl/android/media/MediaCodecInfo.java
 +++ b/src/api-impl/android/media/MediaCodecInfo.java
 @@ -1,5 +1,7 @@
@@ -21401,7 +21561,6 @@ index ecc4b09..42f4611 100644
  			return true;
  		}
 diff --git a/src/api-impl/android/media/MediaMetadataRetriever.java b/src/api-impl/android/media/MediaMetadataRetriever.java
-index c444dc5..b51f531 100644
 --- a/src/api-impl/android/media/MediaMetadataRetriever.java
 +++ b/src/api-impl/android/media/MediaMetadataRetriever.java
 @@ -1,46 +1,140 @@
@@ -21566,7 +21725,6 @@ index c444dc5..b51f531 100644
 +	private static native int[] native_get_frame(String path, long time_us, int max_width, int max_height);
  }
 diff --git a/src/api-impl/android/media/MediaRouter.java b/src/api-impl/android/media/MediaRouter.java
-index 2a7fb4f..59baf72 100644
 --- a/src/api-impl/android/media/MediaRouter.java
 +++ b/src/api-impl/android/media/MediaRouter.java
 @@ -1,17 +1,217 @@
@@ -21791,7 +21949,6 @@ index 2a7fb4f..59baf72 100644
  	}
  }
 diff --git a/src/api-impl/android/media/MediaScannerConnection.java b/src/api-impl/android/media/MediaScannerConnection.java
-index e1aeb21..1a90b8d 100644
 --- a/src/api-impl/android/media/MediaScannerConnection.java
 +++ b/src/api-impl/android/media/MediaScannerConnection.java
 @@ -1,10 +1,63 @@
@@ -21862,7 +22019,6 @@ index e1aeb21..1a90b8d 100644
  }
 diff --git a/src/api-impl/android/media/PlaybackParams.java b/src/api-impl/android/media/PlaybackParams.java
 new file mode 100644
-index 0000000..ecad2a6
 --- /dev/null
 +++ b/src/api-impl/android/media/PlaybackParams.java
 @@ -0,0 +1,237 @@
@@ -22105,7 +22261,6 @@ index 0000000..ecad2a6
 +}
 diff --git a/src/api-impl/android/media/Rating.java b/src/api-impl/android/media/Rating.java
 new file mode 100644
-index 0000000..1f75f26
 --- /dev/null
 +++ b/src/api-impl/android/media/Rating.java
 @@ -0,0 +1,303 @@
@@ -22413,7 +22568,6 @@ index 0000000..1f75f26
 +    }
 +}
 diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/media/Ringtone.java
-index d4fe91c..431f66c 100644
 --- a/src/api-impl/android/media/Ringtone.java
 +++ b/src/api-impl/android/media/Ringtone.java
 @@ -1,9 +1,20 @@
@@ -22440,7 +22594,6 @@ index d4fe91c..431f66c 100644
 -};
 +}
 diff --git a/src/api-impl/android/media/RingtoneManager.java b/src/api-impl/android/media/RingtoneManager.java
-index 042f6bb..1587af4 100644
 --- a/src/api-impl/android/media/RingtoneManager.java
 +++ b/src/api-impl/android/media/RingtoneManager.java
 @@ -5,7 +5,7 @@ import android.net.Uri;
@@ -22453,38 +22606,452 @@ index 042f6bb..1587af4 100644
  
  	public static Uri getDefaultUri(int type) {
 diff --git a/src/api-impl/android/net/ConnectivityManager.java b/src/api-impl/android/net/ConnectivityManager.java
-index dd9dd7e..fcd1c59 100644
 --- a/src/api-impl/android/net/ConnectivityManager.java
 +++ b/src/api-impl/android/net/ConnectivityManager.java
-@@ -7,7 +7,7 @@ class ProxyInfo {}
+@@ -1,69 +1,307 @@
+ package android.net;
  
+ import android.atl.annotation.Export;
++import android.content.Context;
++import android.content.Intent;
+ import android.os.Handler;
++import android.os.HandlerThread;
++import java.util.ArrayList;
++import java.util.List;
+ 
+ class ProxyInfo {}
+ 
++/**
++ * The network as GLib's network monitor sees it: whether there is one, whether the internet was reached through it, and
++ * whether it costs by the byte. It doesn't say what kind it is; one that costs is called mobile data here, any other Wi-Fi.
++ */
  public class ConnectivityManager {
++	public static final String CONNECTIVITY_ACTION = "android.net.conn.CONNECTIVITY_CHANGE";
++	public static final String EXTRA_NO_CONNECTIVITY = "noConnectivity";
  
 -	public class NetworkCallback {
+-		@Export
+-		public void onAvailable(Network network) {}
++	public static final int TYPE_MOBILE = 0;
++	public static final int TYPE_WIFI = 1;
++
 +	public static class NetworkCallback {
- 		@Export
- 		public void onAvailable(Network network) {}
++		public static final int FLAG_NONE = 0;
++		public static final int FLAG_INCLUDE_LOCATION_INFO = 1;
++
++		public NetworkCallback() {}
++		public NetworkCallback(int flags) {}
  
-@@ -25,6 +25,14 @@ public class ConnectivityManager {
+-		@Export
++		public void onAvailable(Network network) {}
++		public void onLosing(Network network, int maxMsToLive) {}
+ 		public void onLost(Network network) {}
++		public void onUnavailable() {}
++		public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {}
++		public void onLinkPropertiesChanged(Network network, LinkProperties properties) {}
++		public void onBlockedStatusChanged(Network network, boolean blocked) {}
+ 	}
  
- 	public native void registerNetworkCallback(NetworkRequest request, NetworkCallback callback);
+-	public NetworkInfo getNetworkInfo(int networkType) {
+-		return new NetworkInfo(nativeGetNetworkAvailable());
++	/** android.net's GNetworkConnectivity */
++	private static final int PORTAL = 3, FULL = 4;
++
++	private static class State {
++		final Network network; // null: none
++		final boolean metered;
++		final int connectivity;
++
++		State(Network network, boolean metered, int connectivity) {
++			this.network = network;
++			this.metered = metered;
++			this.connectivity = connectivity;
++		}
++
++		NetworkCapabilities capabilities() {
++			NetworkCapabilities capabilities = new NetworkCapabilities();
++			capabilities.addTransportType(metered ? NetworkCapabilities.TRANSPORT_CELLULAR : NetworkCapabilities.TRANSPORT_WIFI);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
++			if (!metered)
++				capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
++			if (connectivity == FULL)
++				capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
++			else if (connectivity == PORTAL)
++				capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
++			return capabilities;
++		}
+ 	}
  
+-	public NetworkInfo getActiveNetworkInfo() {
+-		return new NetworkInfo(nativeGetNetworkAvailable());
++	private static class Registration {
++		final NetworkRequest request; // null: whatever is the default
++		final NetworkCallback callback;
++		final Handler handler;
++		State told;
++		boolean answered;
++		volatile boolean ended;
++
++		Registration(NetworkRequest request, NetworkCallback callback, Handler handler) {
++			this.request = request;
++			this.callback = callback;
++			this.handler = handler;
++		}
++
++		void tell(State now) {
++			final State before = told;
++			final State after = now.network != null && (request == null || request.matches(now.capabilities())) ? now : null;
++			told = after;
++			answered |= after != null;
++			if (before == null && after == null)
++				return;
++			handler.post(new Runnable() {
++				@Override
++				public void run() {
++					if (ended)
++						return;
++					boolean fresh = before == null || after == null || !before.network.equals(after.network);
++					if (before != null && fresh)
++						callback.onLost(before.network);
++					if (after == null || ended)
++						return;
++					if (fresh)
++						callback.onAvailable(after.network);
++					callback.onCapabilitiesChanged(after.network, after.capabilities());
++					if (fresh) {
++						callback.onLinkPropertiesChanged(after.network, new LinkProperties());
++						callback.onBlockedStatusChanged(after.network, false);
++					}
++				}
++			});
++		}
++	}
++
++	// All guarded by registrations
++	private static final List<Registration> registrations = new ArrayList<>();
++	private static State state;
++	private static long lastId = 100;
++	private static Handler thread; // Android calls back on a thread of its own too
++	private static Context broadcaster;
++
++	private static State state() {
++		synchronized (registrations) {
++			if (state == null) {
++				HandlerThread own = new HandlerThread("ConnectivityThread");
++				own.start();
++				thread = new Handler(own.getLooper());
++				nativeWatch();
++				read();
++			}
++			return state;
++		}
++	}
++
++	private static void read() {
++		boolean available = nativeAvailable();
++		boolean metered = nativeMetered();
++		Network network = null;
++		if (available) // moving between Wi-Fi and mobile data is a new network
++			network = state != null && state.network != null && state.metered == metered ? state.network : new Network(++lastId);
++		state = new State(network, metered, nativeConnectivity());
++	}
++
++	/** from the main loop */
++	@Export
++	private static void changed() {
++		Context context;
++		Intent intent;
++		synchronized (registrations) {
++			if (state == null)
++				return;
++			State before = state;
++			read();
++			boolean sameNetwork = before.network == null ? state.network == null : before.network.equals(state.network);
++			if (sameNetwork && (state.network == null || before.connectivity == state.connectivity))
++				return;
++			for (Registration registration : registrations)
++				registration.tell(state);
++			context = sameNetwork ? null : broadcaster;
++			intent = intent();
++		}
++		if (context != null)
++			context.sendBroadcast(intent);
+ 	}
+ 
+-	public native void registerNetworkCallback(NetworkRequest request, NetworkCallback callback);
++	private static Intent intent() {
++		Intent intent = new Intent(CONNECTIVITY_ACTION);
++		if (state.network == null)
++			intent.putExtra(EXTRA_NO_CONNECTIVITY, true);
++		intent.putExtra("networkType", state.metered ? TYPE_MOBILE : TYPE_WIFI);
++		return intent;
++	}
+ 
+-	public void unregisterNetworkCallback(NetworkCallback callback) {}
++	/**
++	 * For a receiver of CONNECTIVITY_ACTION: how things are now, and changes from here on
++	 * @hide
++	 */
++	public static Intent watch(Context context) {
++		synchronized (registrations) {
++			state();
++			if (broadcaster == null)
++				broadcaster = context.getApplicationContext() != null ? context.getApplicationContext() : context;
++			return intent();
++		}
++	}
+ 
+-	public native boolean isActiveNetworkMetered();
++	private Registration register(NetworkRequest request, NetworkCallback callback, Handler handler) {
++		if (callback == null)
++			throw new IllegalArgumentException("Invalid NetworkCallback");
++		synchronized (registrations) {
++			State now = state();
++			for (Registration other : registrations) {
++				if (other.callback == callback)
++					throw new IllegalArgumentException("NetworkCallback was already registered");
++			}
++			Registration registration = new Registration(request, callback, handler != null ? handler : thread);
++			registrations.add(registration);
++			registration.tell(now);
++			return registration;
++		}
++	}
+ 
+-	protected native boolean nativeGetNetworkAvailable();
++	public void registerNetworkCallback(NetworkRequest request, NetworkCallback callback) {
++		register(request, callback, null);
++	}
+ 
+-	public NetworkInfo[] getAllNetworkInfo() {
+-		return new NetworkInfo[] {getActiveNetworkInfo()};
 +	public void registerNetworkCallback(NetworkRequest request, NetworkCallback callback, Handler handler) {
-+		registerNetworkCallback(request, callback);
++		register(request, callback, handler);
 +	}
 +
-+	public NetworkInfo getNetworkInfo(Network network) {
-+		return network == null ? null : getActiveNetworkInfo();
++	public void registerDefaultNetworkCallback(NetworkCallback callback) {
++		register(null, callback, null);
 +	}
 +
- 	public void unregisterNetworkCallback(NetworkCallback callback) {}
++	public void registerDefaultNetworkCallback(NetworkCallback callback, Handler handler) {
++		register(null, callback, handler);
++	}
++
++	/** nothing can be switched on for an app; it hears when a network that fits is there */
++	public void requestNetwork(NetworkRequest request, NetworkCallback callback) {
++		register(request, callback, null);
++	}
++
++	public void requestNetwork(NetworkRequest request, NetworkCallback callback, Handler handler) {
++		register(request, callback, handler);
++	}
++
++	public void requestNetwork(NetworkRequest request, NetworkCallback callback, int timeoutMs) {
++		requestNetwork(request, callback, null, timeoutMs);
++	}
++
++	public void requestNetwork(NetworkRequest request, final NetworkCallback callback, Handler handler, int timeoutMs) {
++		final Registration registration = register(request, callback, handler);
++		registration.handler.postDelayed(new Runnable() {
++			@Override
++			public void run() {
++				synchronized (registrations) {
++					if (registration.ended || registration.answered)
++						return;
++					registration.ended = true;
++					registrations.remove(registration);
++				}
++				callback.onUnavailable();
++			}
++		}, timeoutMs);
++	}
++
++	public void unregisterNetworkCallback(NetworkCallback callback) {
++		synchronized (registrations) {
++			for (int i = registrations.size() - 1; i >= 0; i--) {
++				if (registrations.get(i).callback == callback)
++					registrations.remove(i).ended = true;
++			}
++		}
+ 	}
  
- 	public native boolean isActiveNetworkMetered();
+ 	public Network getActiveNetwork() {
+-		return new Network();
++		return state().network;
+ 	}
+ 
+ 	public Network[] getAllNetworks() {
+-		return new Network[] {getActiveNetwork()};
++		Network network = getActiveNetwork();
++		return network == null ? new Network[0] : new Network[] {network};
+ 	}
+ 
+ 	public NetworkCapabilities getNetworkCapabilities(Network network) {
+-		// as in getActiveNetworkInfo, a null network means there is none to report on
+-		if (network == null || !nativeGetNetworkAvailable())
+-			return null;
++		State now = state();
++		return network != null && network.equals(now.network) ? now.capabilities() : null;
++	}
+ 
+-		NetworkCapabilities capabilities = new NetworkCapabilities();
+-		capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
++	public LinkProperties getLinkProperties(Network network) {
++		return network != null && network.equals(state().network) ? new LinkProperties() : null;
++	}
+ 
+-		if (!isActiveNetworkMetered())
+-			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
++	/** null without a network, as on Android */
++	public NetworkInfo getActiveNetworkInfo() {
++		State now = state();
++		return now.network == null ? null : new NetworkInfo(now.metered ? TYPE_MOBILE : TYPE_WIFI, true);
++	}
+ 
+-		capabilities.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
++	public NetworkInfo getNetworkInfo(int networkType) {
++		if (networkType != TYPE_MOBILE && networkType != TYPE_WIFI)
++			return null;
++		State now = state();
++		return new NetworkInfo(networkType, now.network != null && now.metered == (networkType == TYPE_MOBILE));
++	}
+ 
+-		return capabilities;
++	public NetworkInfo getNetworkInfo(Network network) {
++		return network != null && network.equals(state().network) ? getActiveNetworkInfo() : null;
+ 	}
+ 
+-	public void registerDefaultNetworkCallback(NetworkCallback cb, Handler hdl) {}
++	public NetworkInfo[] getAllNetworkInfo() {
++		return new NetworkInfo[] {getNetworkInfo(TYPE_MOBILE), getNetworkInfo(TYPE_WIFI)};
++	}
+ 
+-	public void registerDefaultNetworkCallback(NetworkCallback cb) {}
++	public boolean isActiveNetworkMetered() {
++		State now = state();
++		return now.network == null || now.metered;
++	}
+ 
+ 	public ProxyInfo getDefaultProxy() { return null; }
+ 
+-	public LinkProperties getLinkProperties(Network network) { return null; }
++	private static native boolean nativeAvailable();
++	private static native boolean nativeMetered();
++	private static native int nativeConnectivity();
++	private static native void nativeWatch();
+ }
+diff --git a/src/api-impl/android/net/Network.java b/src/api-impl/android/net/Network.java
+--- a/src/api-impl/android/net/Network.java
++++ b/src/api-impl/android/net/Network.java
+@@ -1,7 +1,29 @@
+ package android.net;
+ 
+ public class Network {
++	private final long id;
++
++	/** @hide */
++	public Network(long id) {
++		this.id = id;
++	}
++
+ 	public long getNetworkHandle() {
+-		return 1L;
++		return id;
++	}
++
++	@Override
++	public boolean equals(Object other) {
++		return other instanceof Network && ((Network)other).id == id;
++	}
++
++	@Override
++	public int hashCode() {
++		return (int)id;
++	}
++
++	@Override
++	public String toString() {
++		return Long.toString(id);
+ 	}
+ }
+diff --git a/src/api-impl/android/net/NetworkInfo.java b/src/api-impl/android/net/NetworkInfo.java
+--- a/src/api-impl/android/net/NetworkInfo.java
++++ b/src/api-impl/android/net/NetworkInfo.java
+@@ -10,12 +10,29 @@ public class NetworkInfo {
+ 		UNKNOWN
+ 	}
+ 
+-	public enum DetailedState {}
++	public enum DetailedState {
++		IDLE,
++		SCANNING,
++		CONNECTING,
++		AUTHENTICATING,
++		OBTAINING_IPADDR,
++		CONNECTED,
++		SUSPENDED,
++		DISCONNECTING,
++		DISCONNECTED,
++		FAILED,
++		BLOCKED,
++		VERIFYING_POOR_LINK,
++		CAPTIVE_PORTAL_CHECK
++	}
+ 
+-	private State state = State.DISCONNECTED;
++	private final int type;
++	private final State state;
+ 
+-	public NetworkInfo(boolean available) {
+-		state = available ? State.CONNECTED : State.DISCONNECTED;
++	/** @hide */
++	public NetworkInfo(int type, boolean connected) {
++		this.type = type;
++		state = connected ? State.CONNECTED : State.DISCONNECTED;
+ 	}
+ 
+ 	public NetworkInfo.State getState() {
+@@ -23,7 +40,7 @@ public class NetworkInfo {
+ 	}
+ 
+ 	public int getType() {
+-		return state == State.CONNECTED ? /*TYPE_WIFI*/ 0x1 : 0x0;
++		return type;
+ 	}
+ 
+ 	public boolean isConnected() {
+@@ -47,19 +64,19 @@ public class NetworkInfo {
+ 	}
+ 
+ 	public String getTypeName() {
+-		return "UNKNOWN";
++		return type == ConnectivityManager.TYPE_MOBILE ? "MOBILE" : "WIFI";
+ 	}
+ 
+ 	public String getSubtypeName() {
+-		return "UNKNOWN";
++		return "";
+ 	}
+ 
+ 	public boolean isAvailable() {
+-		return false;
++		return state == State.CONNECTED;
+ 	}
+ 
+ 	public DetailedState getDetailedState() {
+-		return null;
++		return state == State.CONNECTED ? DetailedState.CONNECTED : DetailedState.DISCONNECTED;
+ 	}
+ 
+ 	public String getExtraInfo() {
 diff --git a/src/api-impl/android/net/NetworkRequest.java b/src/api-impl/android/net/NetworkRequest.java
-index 1aa9af2..730b052 100644
 --- a/src/api-impl/android/net/NetworkRequest.java
 +++ b/src/api-impl/android/net/NetworkRequest.java
-@@ -1,14 +1,50 @@
+@@ -1,14 +1,68 @@
  package android.net;
  
 +import java.util.HashSet;
@@ -22505,6 +23072,19 @@ index 1aa9af2..730b052 100644
 +
 +	public boolean hasTransport(int transportType) {
 +		return transports.contains(transportType);
++	}
++
++	/** all of the capabilities, and one of the kinds of network if it names any */
++	boolean matches(NetworkCapabilities network) {
++		for (int capability : capabilities) {
++			if (!network.hasCapability(capability))
++				return false;
++		}
++		for (int transport : transports) {
++			if (network.hasTransport(transport))
++				return true;
++		}
++		return transports.isEmpty();
 +	}
  
 -	public class Builder {
@@ -22527,6 +23107,11 @@ index 1aa9af2..730b052 100644
 +			return this;
 +		}
 +
++		public Builder clearCapabilities() {
++			capabilities.clear();
++			return this;
++		}
++
 +		public Builder addTransportType(int transportType) {
 +			transports.add(transportType);
 +			return this;
@@ -22538,7 +23123,6 @@ index 1aa9af2..730b052 100644
  		}
  	}
 diff --git a/src/api-impl/android/net/wifi/WifiInfo.java b/src/api-impl/android/net/wifi/WifiInfo.java
-index 85a6c14..2c7fe8f 100644
 --- a/src/api-impl/android/net/wifi/WifiInfo.java
 +++ b/src/api-impl/android/net/wifi/WifiInfo.java
 @@ -12,4 +12,9 @@ public class WifiInfo {
@@ -22552,7 +23136,6 @@ index 85a6c14..2c7fe8f 100644
 +	}
  }
 diff --git a/src/api-impl/android/os/BatteryManager.java b/src/api-impl/android/os/BatteryManager.java
-index 10d720a..c9aaad2 100644
 --- a/src/api-impl/android/os/BatteryManager.java
 +++ b/src/api-impl/android/os/BatteryManager.java
 @@ -1,12 +1,164 @@
@@ -22723,7 +23306,6 @@ index 10d720a..c9aaad2 100644
 +	private static native void nativeWatch();
  }
 diff --git a/src/api-impl/android/os/Binder.java b/src/api-impl/android/os/Binder.java
-index 5235956..9eb1b1d 100644
 --- a/src/api-impl/android/os/Binder.java
 +++ b/src/api-impl/android/os/Binder.java
 @@ -5,6 +5,8 @@ import android.content.Context;
@@ -22766,7 +23348,6 @@ index 5235956..9eb1b1d 100644
 +	public boolean unlinkToDeath(DeathRecipient recipient, int flags) { return true; }
  }
 diff --git a/src/api-impl/android/os/Handler.java b/src/api-impl/android/os/Handler.java
-index 0036335..26f9f04 100644
 --- a/src/api-impl/android/os/Handler.java
 +++ b/src/api-impl/android/os/Handler.java
 @@ -701,6 +701,10 @@ public class Handler {
@@ -22781,7 +23362,6 @@ index 0036335..26f9f04 100644
  		Message m = Message.obtain();
  		m.callback = r;
 diff --git a/src/api-impl/android/os/IBinder.java b/src/api-impl/android/os/IBinder.java
-index da626df..955a5b4 100644
 --- a/src/api-impl/android/os/IBinder.java
 +++ b/src/api-impl/android/os/IBinder.java
 @@ -2,11 +2,27 @@ package android.os;
@@ -22814,7 +23394,6 @@ index da626df..955a5b4 100644
 +	public default boolean unlinkToDeath(DeathRecipient recipient, int flags) { return true; }
  }
 diff --git a/src/api-impl/android/os/Messenger.java b/src/api-impl/android/os/Messenger.java
-index 7690935..8ea89c1 100644
 --- a/src/api-impl/android/os/Messenger.java
 +++ b/src/api-impl/android/os/Messenger.java
 @@ -58,23 +58,24 @@ public final class Messenger implements Parcelable {
@@ -22892,7 +23471,6 @@ index 7690935..8ea89c1 100644
  			@Override
  			public void send(Message msg) throws RemoteException {
 diff --git a/src/api-impl/android/os/Parcel.java b/src/api-impl/android/os/Parcel.java
-index 7dbc5c6..c99adca 100644
 --- a/src/api-impl/android/os/Parcel.java
 +++ b/src/api-impl/android/os/Parcel.java
 @@ -37,13 +37,13 @@ public class Parcel {
@@ -23121,7 +23699,6 @@ index 7dbc5c6..c99adca 100644
  				return readSerializable();
  			default:
 diff --git a/src/api-impl/android/os/PowerManager.java b/src/api-impl/android/os/PowerManager.java
-index d80a778..f1533b3 100644
 --- a/src/api-impl/android/os/PowerManager.java
 +++ b/src/api-impl/android/os/PowerManager.java
 @@ -1,55 +1,88 @@
@@ -23249,7 +23826,6 @@ index d80a778..f1533b3 100644
  	}
  }
 diff --git a/src/api-impl/android/os/Process.java b/src/api-impl/android/os/Process.java
-index 24b9ace..e34c116 100644
 --- a/src/api-impl/android/os/Process.java
 +++ b/src/api-impl/android/os/Process.java
 @@ -840,4 +840,9 @@ public class Process {
@@ -23263,7 +23839,6 @@ index 24b9ace..e34c116 100644
 +	}
  }
 diff --git a/src/api-impl/android/os/StrictMode.java b/src/api-impl/android/os/StrictMode.java
-index fd605a6..65536d0 100644
 --- a/src/api-impl/android/os/StrictMode.java
 +++ b/src/api-impl/android/os/StrictMode.java
 @@ -19,6 +19,11 @@ public final class StrictMode {
@@ -23309,7 +23884,6 @@ index fd605a6..65536d0 100644
  				return this;
  			}
 diff --git a/src/api-impl/android/os/Trace.java b/src/api-impl/android/os/Trace.java
-index 5db8890..c7c1c44 100644
 --- a/src/api-impl/android/os/Trace.java
 +++ b/src/api-impl/android/os/Trace.java
 @@ -330,4 +330,16 @@ public final class Trace {
@@ -23330,7 +23904,6 @@ index 5db8890..c7c1c44 100644
 +	}
  }
 diff --git a/src/api-impl/android/os/UserManager.java b/src/api-impl/android/os/UserManager.java
-index f45ca94..6a8f484 100644
 --- a/src/api-impl/android/os/UserManager.java
 +++ b/src/api-impl/android/os/UserManager.java
 @@ -11,4 +11,20 @@ public class UserManager {
@@ -23355,7 +23928,6 @@ index f45ca94..6a8f484 100644
 +	}
  }
 diff --git a/src/api-impl/android/os/VibrationEffect.java b/src/api-impl/android/os/VibrationEffect.java
-index 116f734..84925f4 100644
 --- a/src/api-impl/android/os/VibrationEffect.java
 +++ b/src/api-impl/android/os/VibrationEffect.java
 @@ -1,12 +1,61 @@
@@ -23424,7 +23996,6 @@ index 116f734..84925f4 100644
  	}
  }
 diff --git a/src/api-impl/android/os/Vibrator.java b/src/api-impl/android/os/Vibrator.java
-index f0588f9..8d754df 100644
 --- a/src/api-impl/android/os/Vibrator.java
 +++ b/src/api-impl/android/os/Vibrator.java
 @@ -1,54 +1,138 @@
@@ -23597,7 +24168,6 @@ index f0588f9..8d754df 100644
  }
 diff --git a/src/api-impl/android/os/strictmode/Violation.java b/src/api-impl/android/os/strictmode/Violation.java
 new file mode 100644
-index 0000000..8fadf37
 --- /dev/null
 +++ b/src/api-impl/android/os/strictmode/Violation.java
 @@ -0,0 +1,7 @@
@@ -23609,7 +24179,6 @@ index 0000000..8fadf37
 +	}
 +}
 diff --git a/src/api-impl/android/provider/MediaStore.java b/src/api-impl/android/provider/MediaStore.java
-index 0570688..50bfb13 100644
 --- a/src/api-impl/android/provider/MediaStore.java
 +++ b/src/api-impl/android/provider/MediaStore.java
 @@ -1,9 +1,12 @@
@@ -23677,7 +24246,6 @@ index 0570688..50bfb13 100644
  	}
  }
 diff --git a/src/api-impl/android/security/keystore/AndroidKeyStore.java b/src/api-impl/android/security/keystore/AndroidKeyStore.java
-index 0243d69..ca501cf 100644
 --- a/src/api-impl/android/security/keystore/AndroidKeyStore.java
 +++ b/src/api-impl/android/security/keystore/AndroidKeyStore.java
 @@ -8,9 +8,11 @@ import java.io.OutputStream;
@@ -23808,7 +24376,6 @@ index 0243d69..ca501cf 100644
  
  	@Override
 diff --git a/src/api-impl/android/security/keystore/KeyGenParameterSpec.java b/src/api-impl/android/security/keystore/KeyGenParameterSpec.java
-index 4f0690b..42bb8ad 100644
 --- a/src/api-impl/android/security/keystore/KeyGenParameterSpec.java
 +++ b/src/api-impl/android/security/keystore/KeyGenParameterSpec.java
 @@ -1,10 +1,11 @@
@@ -23825,7 +24392,6 @@ index 4f0690b..42bb8ad 100644
  	private String keystoreAlias;
  	private int purposes;
 diff --git a/src/api-impl/android/security/keystore/KeyGenerator.java b/src/api-impl/android/security/keystore/KeyGenerator.java
-index 0d17a34..80c8d20 100644
 --- a/src/api-impl/android/security/keystore/KeyGenerator.java
 +++ b/src/api-impl/android/security/keystore/KeyGenerator.java
 @@ -20,7 +20,8 @@ public abstract class KeyGenerator extends KeyGeneratorSpi {
@@ -23839,7 +24405,6 @@ index 0d17a34..80c8d20 100644
  				e.printStackTrace();
  				throw new UnsupportedOperationException("Unimplemented method 'engineInit'");
 diff --git a/src/api-impl/android/text/Editable.java b/src/api-impl/android/text/Editable.java
-index a0eb4ac..c7a58c0 100644
 --- a/src/api-impl/android/text/Editable.java
 +++ b/src/api-impl/android/text/Editable.java
 @@ -1,6 +1,6 @@
@@ -23866,7 +24431,6 @@ index a0eb4ac..c7a58c0 100644
 +	public void clearSpans();
  }
 diff --git a/src/api-impl/android/text/Html.java b/src/api-impl/android/text/Html.java
-index 1745539..f147ae0 100644
 --- a/src/api-impl/android/text/Html.java
 +++ b/src/api-impl/android/text/Html.java
 @@ -1,31 +1,57 @@
@@ -24316,7 +24880,6 @@ index 1745539..f147ae0 100644
  	}
  }
 diff --git a/src/api-impl/android/text/InputFilter.java b/src/api-impl/android/text/InputFilter.java
-index 095ee32..edc8fbe 100644
 --- a/src/api-impl/android/text/InputFilter.java
 +++ b/src/api-impl/android/text/InputFilter.java
 @@ -2,14 +2,38 @@ package android.text;
@@ -24361,7 +24924,6 @@ index 095ee32..edc8fbe 100644
  	}
  }
 diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
-index ccc543a..a4a14fc 100644
 --- a/src/api-impl/android/text/Layout.java
 +++ b/src/api-impl/android/text/Layout.java
 @@ -4,6 +4,7 @@ import android.atl.GskCanvas;
@@ -24561,7 +25123,6 @@ index ccc543a..a4a14fc 100644
  	protected native int native_get_height(long layout);
  	protected native int native_get_line_count(long layout);
 diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/text/TextPaint.java
-index c8e094f..b73192d 100644
 --- a/src/api-impl/android/text/TextPaint.java
 +++ b/src/api-impl/android/text/TextPaint.java
 @@ -46,11 +46,11 @@ public class TextPaint extends Paint {
@@ -24587,7 +25148,6 @@ index c8e094f..b73192d 100644
 -	}
  }
 diff --git a/src/api-impl/android/text/format/DateUtils.java b/src/api-impl/android/text/format/DateUtils.java
-index b945fd3..837e5f5 100644
 --- a/src/api-impl/android/text/format/DateUtils.java
 +++ b/src/api-impl/android/text/format/DateUtils.java
 @@ -22,20 +22,11 @@ public class DateUtils {
@@ -24616,7 +25176,6 @@ index b945fd3..837e5f5 100644
  
  	public static String formatDateTime(Context context, long millis, int flags) {
 diff --git a/src/api-impl/android/text/style/AbsoluteSizeSpan.java b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
-index d3f3b28..a1adb99 100644
 --- a/src/api-impl/android/text/style/AbsoluteSizeSpan.java
 +++ b/src/api-impl/android/text/style/AbsoluteSizeSpan.java
 @@ -1,7 +1,35 @@
@@ -24659,7 +25218,6 @@ index d3f3b28..a1adb99 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/BackgroundColorSpan.java b/src/api-impl/android/text/style/BackgroundColorSpan.java
-index 791e954..d94ef37 100644
 --- a/src/api-impl/android/text/style/BackgroundColorSpan.java
 +++ b/src/api-impl/android/text/style/BackgroundColorSpan.java
 @@ -1,5 +1,20 @@
@@ -24685,7 +25243,6 @@ index 791e954..d94ef37 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/CharacterStyle.java b/src/api-impl/android/text/style/CharacterStyle.java
-index fadd1d4..ba8eca4 100644
 --- a/src/api-impl/android/text/style/CharacterStyle.java
 +++ b/src/api-impl/android/text/style/CharacterStyle.java
 @@ -1,4 +1,7 @@
@@ -24697,7 +25254,6 @@ index fadd1d4..ba8eca4 100644
 +	public void updateDrawState(TextPaint paint) {}
  }
 diff --git a/src/api-impl/android/text/style/ClickableSpan.java b/src/api-impl/android/text/style/ClickableSpan.java
-index afbf534..89eed84 100644
 --- a/src/api-impl/android/text/style/ClickableSpan.java
 +++ b/src/api-impl/android/text/style/ClickableSpan.java
 @@ -1,4 +1,12 @@
@@ -24714,7 +25270,6 @@ index afbf534..89eed84 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/ForegroundColorSpan.java b/src/api-impl/android/text/style/ForegroundColorSpan.java
-index 9f76d2a..d255ec9 100644
 --- a/src/api-impl/android/text/style/ForegroundColorSpan.java
 +++ b/src/api-impl/android/text/style/ForegroundColorSpan.java
 @@ -1,5 +1,20 @@
@@ -24740,7 +25295,6 @@ index 9f76d2a..d255ec9 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/MetricAffectingSpan.java b/src/api-impl/android/text/style/MetricAffectingSpan.java
-index 62130c1..bfa8167 100644
 --- a/src/api-impl/android/text/style/MetricAffectingSpan.java
 +++ b/src/api-impl/android/text/style/MetricAffectingSpan.java
 @@ -3,6 +3,5 @@ package android.text.style;
@@ -24751,7 +25305,6 @@ index 62130c1..bfa8167 100644
  	public void updateMeasureState(TextPaint paint) {}
  }
 diff --git a/src/api-impl/android/text/style/RelativeSizeSpan.java b/src/api-impl/android/text/style/RelativeSizeSpan.java
-index a758c75..70a55b0 100644
 --- a/src/api-impl/android/text/style/RelativeSizeSpan.java
 +++ b/src/api-impl/android/text/style/RelativeSizeSpan.java
 @@ -1,5 +1,25 @@
@@ -24782,7 +25335,6 @@ index a758c75..70a55b0 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/StrikethroughSpan.java b/src/api-impl/android/text/style/StrikethroughSpan.java
-index a05d255..b824244 100644
 --- a/src/api-impl/android/text/style/StrikethroughSpan.java
 +++ b/src/api-impl/android/text/style/StrikethroughSpan.java
 @@ -1,4 +1,10 @@
@@ -24797,7 +25349,6 @@ index a05d255..b824244 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/StyleSpan.java b/src/api-impl/android/text/style/StyleSpan.java
-index 5d8a30b..c16172e 100644
 --- a/src/api-impl/android/text/style/StyleSpan.java
 +++ b/src/api-impl/android/text/style/StyleSpan.java
 @@ -1,6 +1,8 @@
@@ -24827,7 +25378,6 @@ index 5d8a30b..c16172e 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/TypefaceSpan.java b/src/api-impl/android/text/style/TypefaceSpan.java
-index d91961b..7a3eddc 100644
 --- a/src/api-impl/android/text/style/TypefaceSpan.java
 +++ b/src/api-impl/android/text/style/TypefaceSpan.java
 @@ -1,5 +1,42 @@
@@ -24875,7 +25425,6 @@ index d91961b..7a3eddc 100644
 +	}
  }
 diff --git a/src/api-impl/android/text/style/UnderlineSpan.java b/src/api-impl/android/text/style/UnderlineSpan.java
-index 17b84c0..66b32c0 100644
 --- a/src/api-impl/android/text/style/UnderlineSpan.java
 +++ b/src/api-impl/android/text/style/UnderlineSpan.java
 @@ -1,4 +1,10 @@
@@ -24891,7 +25440,6 @@ index 17b84c0..66b32c0 100644
  }
 diff --git a/src/api-impl/android/util/Range.java b/src/api-impl/android/util/Range.java
 new file mode 100644
-index 0000000..c4c177a
 --- /dev/null
 +++ b/src/api-impl/android/util/Range.java
 @@ -0,0 +1,357 @@
@@ -25253,7 +25801,6 @@ index 0000000..c4c177a
 +    private final T mUpper;
 +};
 diff --git a/src/api-impl/android/view/InputDevice.java b/src/api-impl/android/view/InputDevice.java
-index 535d3b1..cbcec8b 100644
 --- a/src/api-impl/android/view/InputDevice.java
 +++ b/src/api-impl/android/view/InputDevice.java
 @@ -1,5 +1,7 @@
@@ -25285,7 +25832,6 @@ index 535d3b1..cbcec8b 100644
  		return 2 | 4098 /* SOURCE_CLASS_POINTER | SOURCE_TOUCHSCREEN */; // FIXME
  	}
 diff --git a/src/api-impl/android/view/LayoutInflater.java b/src/api-impl/android/view/LayoutInflater.java
-index 1aa81d3..6dc70ee 100644
 --- a/src/api-impl/android/view/LayoutInflater.java
 +++ b/src/api-impl/android/view/LayoutInflater.java
 @@ -324,6 +324,12 @@ public class LayoutInflater {
@@ -25327,7 +25873,6 @@ index 1aa81d3..6dc70ee 100644
  
  			group.addView(view);
 diff --git a/src/api-impl/android/view/MenuItem.java b/src/api-impl/android/view/MenuItem.java
-index e0e2b41..7fa4f3f 100644
 --- a/src/api-impl/android/view/MenuItem.java
 +++ b/src/api-impl/android/view/MenuItem.java
 @@ -5,6 +5,11 @@ import android.content.res.ColorStateList;
@@ -25343,7 +25888,6 @@ index e0e2b41..7fa4f3f 100644
  	public interface OnMenuItemClickListener {
  		public boolean onMenuItemClick(MenuItem item);
 diff --git a/src/api-impl/android/view/MotionEvent.java b/src/api-impl/android/view/MotionEvent.java
-index 442d7b1..74d417c 100644
 --- a/src/api-impl/android/view/MotionEvent.java
 +++ b/src/api-impl/android/view/MotionEvent.java
 @@ -2820,7 +2820,14 @@ public final class MotionEvent extends InputEvent {
@@ -25363,7 +25907,6 @@ index 442d7b1..74d417c 100644
  
  	/**
 diff --git a/src/api-impl/android/view/RenderNode.java b/src/api-impl/android/view/RenderNode.java
-index 170d6a0..e37d230 100644
 --- a/src/api-impl/android/view/RenderNode.java
 +++ b/src/api-impl/android/view/RenderNode.java
 @@ -1,13 +1,11 @@
@@ -25775,7 +26318,6 @@ index 170d6a0..e37d230 100644
  	}
  }
 diff --git a/src/api-impl/android/view/SurfaceView.java b/src/api-impl/android/view/SurfaceView.java
-index 44ac5fb..f2914ad 100644
 --- a/src/api-impl/android/view/SurfaceView.java
 +++ b/src/api-impl/android/view/SurfaceView.java
 @@ -205,7 +205,7 @@ public class SurfaceView extends View {
@@ -25788,7 +26330,6 @@ index 44ac5fb..f2914ad 100644
  
  		/**
 diff --git a/src/api-impl/android/view/VelocityTracker.java b/src/api-impl/android/view/VelocityTracker.java
-index be2ff15..fe0c9c9 100644
 --- a/src/api-impl/android/view/VelocityTracker.java
 +++ b/src/api-impl/android/view/VelocityTracker.java
 @@ -1,54 +1,84 @@
@@ -25904,7 +26445,6 @@ index be2ff15..fe0c9c9 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
-index 1c32191..7afb106 100644
 --- a/src/api-impl/android/view/View.java
 +++ b/src/api-impl/android/view/View.java
 @@ -20,6 +20,7 @@ import android.graphics.Paint;
@@ -27033,7 +27573,6 @@ index 1c32191..7afb106 100644
  		if (changed) {
  			invalidate();
 diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
-index db88ba3..c1641ef 100644
 --- a/src/api-impl/android/view/ViewConfiguration.java
 +++ b/src/api-impl/android/view/ViewConfiguration.java
 @@ -86,4 +86,8 @@ public class ViewConfiguration {
@@ -27046,7 +27585,6 @@ index db88ba3..c1641ef 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
-index d1aa152..c95c5fd 100644
 --- a/src/api-impl/android/view/ViewGroup.java
 +++ b/src/api-impl/android/view/ViewGroup.java
 @@ -8,6 +8,7 @@ import android.atl.annotation.Export;
@@ -27225,7 +27763,6 @@ index d1aa152..c95c5fd 100644
  	@Override
  	public void onDescendantInvalidated(View child, View target) {}
 diff --git a/src/api-impl/android/view/ViewOutlineProvider.java b/src/api-impl/android/view/ViewOutlineProvider.java
-index 2a9873f..9348244 100644
 --- a/src/api-impl/android/view/ViewOutlineProvider.java
 +++ b/src/api-impl/android/view/ViewOutlineProvider.java
 @@ -1,7 +1,34 @@
@@ -27268,7 +27805,6 @@ index 2a9873f..9348244 100644
 +	public abstract void getOutline(View view, Outline outline);
  }
 diff --git a/src/api-impl/android/view/ViewPropertyAnimator.java b/src/api-impl/android/view/ViewPropertyAnimator.java
-index 240e8c0..c8bcc56 100644
 --- a/src/api-impl/android/view/ViewPropertyAnimator.java
 +++ b/src/api-impl/android/view/ViewPropertyAnimator.java
 @@ -14,6 +14,7 @@ public class ViewPropertyAnimator {
@@ -27388,7 +27924,6 @@ index 240e8c0..c8bcc56 100644
  	}
  }
 diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
-index 7012eab..545bc05 100644
 --- a/src/api-impl/android/view/Window.java
 +++ b/src/api-impl/android/view/Window.java
 @@ -53,9 +53,26 @@ public class Window {
@@ -27495,7 +28030,6 @@ index 7012eab..545bc05 100644
  	private native void set_title(long native_window, String title);
  	public native void take_input_queue(long native_window, InputQueue.Callback callback, InputQueue queue);
 diff --git a/src/api-impl/android/view/WindowInsets.java b/src/api-impl/android/view/WindowInsets.java
-index 15b38c4..d37b69e 100644
 --- a/src/api-impl/android/view/WindowInsets.java
 +++ b/src/api-impl/android/view/WindowInsets.java
 @@ -405,4 +405,12 @@ public class WindowInsets {
@@ -27512,7 +28046,6 @@ index 15b38c4..d37b69e 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/WindowManager.java b/src/api-impl/android/view/WindowManager.java
-index 737897e..741ac85 100644
 --- a/src/api-impl/android/view/WindowManager.java
 +++ b/src/api-impl/android/view/WindowManager.java
 @@ -14,13 +14,14 @@ public interface WindowManager {
@@ -27532,7 +28065,6 @@ index 737897e..741ac85 100644
  		public int windowAnimations;
  		public int flags;
 diff --git a/src/api-impl/android/view/accessibility/CaptioningManager.java b/src/api-impl/android/view/accessibility/CaptioningManager.java
-index e37719f..6c0d35d 100644
 --- a/src/api-impl/android/view/accessibility/CaptioningManager.java
 +++ b/src/api-impl/android/view/accessibility/CaptioningManager.java
 @@ -12,7 +12,40 @@ public class CaptioningManager {
@@ -27578,7 +28110,6 @@ index e37719f..6c0d35d 100644
  	public static abstract class CaptioningChangeListener {
  		public void onEnabledChanged(boolean enabled) {}
 diff --git a/src/api-impl/android/view/animation/AccelerateDecelerateInterpolator.java b/src/api-impl/android/view/animation/AccelerateDecelerateInterpolator.java
-index 8c6464c..d2ae280 100644
 --- a/src/api-impl/android/view/animation/AccelerateDecelerateInterpolator.java
 +++ b/src/api-impl/android/view/animation/AccelerateDecelerateInterpolator.java
 @@ -1,9 +1,14 @@
@@ -27599,7 +28130,6 @@ index 8c6464c..d2ae280 100644
  	}
  }
 diff --git a/src/api-impl/android/view/animation/AlphaAnimation.java b/src/api-impl/android/view/animation/AlphaAnimation.java
-index 6391a6a..2f3dee7 100644
 --- a/src/api-impl/android/view/animation/AlphaAnimation.java
 +++ b/src/api-impl/android/view/animation/AlphaAnimation.java
 @@ -1,7 +1,19 @@
@@ -27623,7 +28153,6 @@ index 6391a6a..2f3dee7 100644
 +	boolean needsFrames() { return true; }
  }
 diff --git a/src/api-impl/android/view/animation/Animation.java b/src/api-impl/android/view/animation/Animation.java
-index 45e2bd2..b5bbfab 100644
 --- a/src/api-impl/android/view/animation/Animation.java
 +++ b/src/api-impl/android/view/animation/Animation.java
 @@ -1,8 +1,20 @@
@@ -27899,7 +28428,6 @@ index 45e2bd2..b5bbfab 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/animation/AnimationSet.java b/src/api-impl/android/view/animation/AnimationSet.java
-index c4ab250..3fee38c 100644
 --- a/src/api-impl/android/view/animation/AnimationSet.java
 +++ b/src/api-impl/android/view/animation/AnimationSet.java
 @@ -1,8 +1,102 @@
@@ -28008,7 +28536,6 @@ index c4ab250..3fee38c 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/animation/AnimationUtils.java b/src/api-impl/android/view/animation/AnimationUtils.java
-index 4dc2d58..83e1297 100644
 --- a/src/api-impl/android/view/animation/AnimationUtils.java
 +++ b/src/api-impl/android/view/animation/AnimationUtils.java
 @@ -1,15 +1,74 @@
@@ -28089,7 +28616,6 @@ index 4dc2d58..83e1297 100644
  	}
  }
 diff --git a/src/api-impl/android/view/animation/AnticipateInterpolator.java b/src/api-impl/android/view/animation/AnticipateInterpolator.java
-index f3e8818..9e300a5 100644
 --- a/src/api-impl/android/view/animation/AnticipateInterpolator.java
 +++ b/src/api-impl/android/view/animation/AnticipateInterpolator.java
 @@ -1,6 +1,30 @@
@@ -28127,7 +28653,6 @@ index f3e8818..9e300a5 100644
  }
 diff --git a/src/api-impl/android/view/animation/AnticipateOvershootInterpolator.java b/src/api-impl/android/view/animation/AnticipateOvershootInterpolator.java
 new file mode 100644
-index 0000000..6061aec
 --- /dev/null
 +++ b/src/api-impl/android/view/animation/AnticipateOvershootInterpolator.java
 @@ -0,0 +1,38 @@
@@ -28171,7 +28696,6 @@ index 0000000..6061aec
 +}
 diff --git a/src/api-impl/android/view/animation/BounceInterpolator.java b/src/api-impl/android/view/animation/BounceInterpolator.java
 new file mode 100644
-index 0000000..35d862a
 --- /dev/null
 +++ b/src/api-impl/android/view/animation/BounceInterpolator.java
 @@ -0,0 +1,26 @@
@@ -28202,7 +28726,6 @@ index 0000000..35d862a
 +	}
 +}
 diff --git a/src/api-impl/android/view/animation/CycleInterpolator.java b/src/api-impl/android/view/animation/CycleInterpolator.java
-index 2eccb54..b131f98 100644
 --- a/src/api-impl/android/view/animation/CycleInterpolator.java
 +++ b/src/api-impl/android/view/animation/CycleInterpolator.java
 @@ -1,6 +1,25 @@
@@ -28234,7 +28757,6 @@ index 2eccb54..b131f98 100644
 +	}
  }
 diff --git a/src/api-impl/android/view/animation/DecelerateInterpolator.java b/src/api-impl/android/view/animation/DecelerateInterpolator.java
-index 7e843db..d208081 100644
 --- a/src/api-impl/android/view/animation/DecelerateInterpolator.java
 +++ b/src/api-impl/android/view/animation/DecelerateInterpolator.java
 @@ -1,23 +1,29 @@
@@ -28280,7 +28802,6 @@ index 7e843db..d208081 100644
  }
 diff --git a/src/api-impl/android/view/animation/LayoutAnimationController.java b/src/api-impl/android/view/animation/LayoutAnimationController.java
 new file mode 100644
-index 0000000..25ec35c
 --- /dev/null
 +++ b/src/api-impl/android/view/animation/LayoutAnimationController.java
 @@ -0,0 +1,41 @@
@@ -28326,7 +28847,6 @@ index 0000000..25ec35c
 +	public boolean isDone() { return true; }
 +}
 diff --git a/src/api-impl/android/view/animation/LinearInterpolator.java b/src/api-impl/android/view/animation/LinearInterpolator.java
-index 35e6ced..54436c8 100644
 --- a/src/api-impl/android/view/animation/LinearInterpolator.java
 +++ b/src/api-impl/android/view/animation/LinearInterpolator.java
 @@ -1,6 +1,11 @@
@@ -28342,7 +28862,6 @@ index 35e6ced..54436c8 100644
  	@Override
  	public float getInterpolation(float input) {
 diff --git a/src/api-impl/android/view/animation/OvershootInterpolator.java b/src/api-impl/android/view/animation/OvershootInterpolator.java
-index 57a37d0..0014622 100644
 --- a/src/api-impl/android/view/animation/OvershootInterpolator.java
 +++ b/src/api-impl/android/view/animation/OvershootInterpolator.java
 @@ -1,17 +1,31 @@
@@ -28384,7 +28903,6 @@ index 57a37d0..0014622 100644
  	}
  }
 diff --git a/src/api-impl/android/view/animation/PathInterpolator.java b/src/api-impl/android/view/animation/PathInterpolator.java
-index 4de872e..d518215 100644
 --- a/src/api-impl/android/view/animation/PathInterpolator.java
 +++ b/src/api-impl/android/view/animation/PathInterpolator.java
 @@ -1,19 +1,99 @@
@@ -28492,7 +29010,6 @@ index 4de872e..d518215 100644
  	}
  }
 diff --git a/src/api-impl/android/view/animation/Transformation.java b/src/api-impl/android/view/animation/Transformation.java
-index faf8d01..0564dd4 100644
 --- a/src/api-impl/android/view/animation/Transformation.java
 +++ b/src/api-impl/android/view/animation/Transformation.java
 @@ -2,9 +2,41 @@ package android.view.animation;
@@ -28541,7 +29058,6 @@ index faf8d01..0564dd4 100644
  }
 diff --git a/src/api-impl/android/webkit/JavascriptInterface.java b/src/api-impl/android/webkit/JavascriptInterface.java
 new file mode 100644
-index 0000000..81f0102
 --- /dev/null
 +++ b/src/api-impl/android/webkit/JavascriptInterface.java
 @@ -0,0 +1,10 @@
@@ -28556,7 +29072,6 @@ index 0000000..81f0102
 +@Target({ElementType.METHOD})
 +public @interface JavascriptInterface {}
 diff --git a/src/api-impl/android/webkit/ValueCallback.java b/src/api-impl/android/webkit/ValueCallback.java
-index a5c7442..38ffe8f 100644
 --- a/src/api-impl/android/webkit/ValueCallback.java
 +++ b/src/api-impl/android/webkit/ValueCallback.java
 @@ -1,3 +1,5 @@
@@ -28567,7 +29082,6 @@ index a5c7442..38ffe8f 100644
 +	public void onReceiveValue(T value);
 +}
 diff --git a/src/api-impl/android/webkit/WebChromeClient.java b/src/api-impl/android/webkit/WebChromeClient.java
-index 364d010..f3c21f6 100644
 --- a/src/api-impl/android/webkit/WebChromeClient.java
 +++ b/src/api-impl/android/webkit/WebChromeClient.java
 @@ -1,4 +1,6 @@
@@ -28578,7 +29092,6 @@ index 364d010..f3c21f6 100644
 +	public void onReceivedTitle(WebView view, String title) {}
  }
 diff --git a/src/api-impl/android/webkit/WebSettings.java b/src/api-impl/android/webkit/WebSettings.java
-index 395b2c0..9a16bba 100644
 --- a/src/api-impl/android/webkit/WebSettings.java
 +++ b/src/api-impl/android/webkit/WebSettings.java
 @@ -2,6 +2,39 @@ package android.webkit;
@@ -28718,7 +29231,6 @@ index 395b2c0..9a16bba 100644
 +	public int getTextZoom() { return textZoom; }
  }
 diff --git a/src/api-impl/android/webkit/WebView.java b/src/api-impl/android/webkit/WebView.java
-index 8437e98..e3fc619 100644
 --- a/src/api-impl/android/webkit/WebView.java
 +++ b/src/api-impl/android/webkit/WebView.java
 @@ -3,14 +3,37 @@ package android.webkit;
@@ -29151,7 +29663,6 @@ index 8437e98..e3fc619 100644
 +	private native void native_destroy(long widget);
  }
 diff --git a/src/api-impl/android/webkit/WebViewClient.java b/src/api-impl/android/webkit/WebViewClient.java
-index ade03d1..a3b519e 100644
 --- a/src/api-impl/android/webkit/WebViewClient.java
 +++ b/src/api-impl/android/webkit/WebViewClient.java
 @@ -1,9 +1,22 @@
@@ -29179,7 +29690,6 @@ index ade03d1..a3b519e 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/AbsSeekBar.java b/src/api-impl/android/widget/AbsSeekBar.java
-index 6adc9a5..24f2012 100644
 --- a/src/api-impl/android/widget/AbsSeekBar.java
 +++ b/src/api-impl/android/widget/AbsSeekBar.java
 @@ -2,10 +2,20 @@ package android.widget;
@@ -29339,7 +29849,6 @@ index 6adc9a5..24f2012 100644
 +	public int getKeyProgressIncrement() { return keyProgressIncrement; }
  }
 diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
-index fe72e3c..40c45b6 100644
 --- a/src/api-impl/android/widget/Button.java
 +++ b/src/api-impl/android/widget/Button.java
 @@ -15,7 +15,7 @@ public class Button extends TextView {
@@ -29402,7 +29911,6 @@ index fe72e3c..40c45b6 100644
  	}
 diff --git a/src/api-impl/android/widget/CalendarView.java b/src/api-impl/android/widget/CalendarView.java
 new file mode 100644
-index 0000000..4ed9543
 --- /dev/null
 +++ b/src/api-impl/android/widget/CalendarView.java
 @@ -0,0 +1,253 @@
@@ -29660,7 +30168,6 @@ index 0000000..4ed9543
 +	}
 +}
 diff --git a/src/api-impl/android/widget/CheckBox.java b/src/api-impl/android/widget/CheckBox.java
-index 5a2ae98..5fcdf5f 100644
 --- a/src/api-impl/android/widget/CheckBox.java
 +++ b/src/api-impl/android/widget/CheckBox.java
 @@ -6,40 +6,18 @@ import android.util.AttributeSet;
@@ -29712,7 +30219,6 @@ index 5a2ae98..5fcdf5f 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/Checkable.java b/src/api-impl/android/widget/Checkable.java
-index 34412fb..764bc1c 100644
 --- a/src/api-impl/android/widget/Checkable.java
 +++ b/src/api-impl/android/widget/Checkable.java
 @@ -5,4 +5,6 @@ public interface Checkable {
@@ -29723,7 +30229,6 @@ index 34412fb..764bc1c 100644
 +	void toggle();
  }
 diff --git a/src/api-impl/android/widget/CheckedTextView.java b/src/api-impl/android/widget/CheckedTextView.java
-index 6c21f5c..174eebc 100644
 --- a/src/api-impl/android/widget/CheckedTextView.java
 +++ b/src/api-impl/android/widget/CheckedTextView.java
 @@ -1,24 +1,146 @@
@@ -29882,7 +30387,6 @@ index 6c21f5c..174eebc 100644
  }
 diff --git a/src/api-impl/android/widget/Chronometer.java b/src/api-impl/android/widget/Chronometer.java
 new file mode 100644
-index 0000000..a57ac3a
 --- /dev/null
 +++ b/src/api-impl/android/widget/Chronometer.java
 @@ -0,0 +1,125 @@
@@ -30012,7 +30516,6 @@ index 0000000..a57ac3a
 +	public OnChronometerTickListener getOnChronometerTickListener() { return listener; }
 +}
 diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
-index 63f22ec..9e7f2e4 100644
 --- a/src/api-impl/android/widget/CompoundButton.java
 +++ b/src/api-impl/android/widget/CompoundButton.java
 @@ -9,9 +9,16 @@ import android.graphics.drawable.Drawable;
@@ -30220,7 +30723,6 @@ index 63f22ec..9e7f2e4 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/DatePicker.java b/src/api-impl/android/widget/DatePicker.java
-index 88035bb..61394cd 100644
 --- a/src/api-impl/android/widget/DatePicker.java
 +++ b/src/api-impl/android/widget/DatePicker.java
 @@ -1,23 +1,40 @@
@@ -30505,7 +31007,6 @@ index 88035bb..61394cd 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
-index 9419792..73ef99b 100644
 --- a/src/api-impl/android/widget/EditText.java
 +++ b/src/api-impl/android/widget/EditText.java
 @@ -1,64 +1,403 @@
@@ -30929,7 +31430,6 @@ index 9419792..73ef99b 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-impl/android/widget/HorizontalScrollView.java
-index aecddf8..126b5cd 100644
 --- a/src/api-impl/android/widget/HorizontalScrollView.java
 +++ b/src/api-impl/android/widget/HorizontalScrollView.java
 @@ -1,21 +1,117 @@
@@ -31055,7 +31555,6 @@ index aecddf8..126b5cd 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/ImageButton.java b/src/api-impl/android/widget/ImageButton.java
-index 6156f4d..a68ad94 100644
 --- a/src/api-impl/android/widget/ImageButton.java
 +++ b/src/api-impl/android/widget/ImageButton.java
 @@ -23,6 +23,4 @@ public class ImageButton extends ImageView {
@@ -31066,7 +31565,6 @@ index 6156f4d..a68ad94 100644
 -	protected void native_setScaleType(long widget, int scale_type) {}
  }
 diff --git a/src/api-impl/android/widget/ImageView.java b/src/api-impl/android/widget/ImageView.java
-index bbe54fa..8de583a 100644
 --- a/src/api-impl/android/widget/ImageView.java
 +++ b/src/api-impl/android/widget/ImageView.java
 @@ -9,7 +9,9 @@ import android.graphics.ColorFilter;
@@ -31328,7 +31826,6 @@ index bbe54fa..8de583a 100644
  }
 diff --git a/src/api-impl/android/widget/NumberPicker.java b/src/api-impl/android/widget/NumberPicker.java
 new file mode 100644
-index 0000000..71b1776
 --- /dev/null
 +++ b/src/api-impl/android/widget/NumberPicker.java
 @@ -0,0 +1,388 @@
@@ -31721,7 +32218,6 @@ index 0000000..71b1776
 +	}
 +}
 diff --git a/src/api-impl/android/widget/PopupMenu.java b/src/api-impl/android/widget/PopupMenu.java
-index c7d122e..baded71 100644
 --- a/src/api-impl/android/widget/PopupMenu.java
 +++ b/src/api-impl/android/widget/PopupMenu.java
 @@ -1,318 +1,362 @@
@@ -32661,7 +33157,6 @@ index c7d122e..baded71 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/PopupWindow.java b/src/api-impl/android/widget/PopupWindow.java
-index b510ebd..35f4d61 100644
 --- a/src/api-impl/android/widget/PopupWindow.java
 +++ b/src/api-impl/android/widget/PopupWindow.java
 @@ -25,6 +25,22 @@ public class PopupWindow {
@@ -32812,7 +33307,6 @@ index b510ebd..35f4d61 100644
  	protected native boolean native_isShowing(long widget);
  	protected native void native_setTouchable(long widget, boolean touchable);
 diff --git a/src/api-impl/android/widget/ProgressBar.java b/src/api-impl/android/widget/ProgressBar.java
-index a7199e6..f3b417c 100644
 --- a/src/api-impl/android/widget/ProgressBar.java
 +++ b/src/api-impl/android/widget/ProgressBar.java
 @@ -4,61 +4,171 @@ import android.content.Context;
@@ -33149,7 +33643,6 @@ index a7199e6..f3b417c 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/RadioButton.java b/src/api-impl/android/widget/RadioButton.java
-index e9ac687..c665db9 100644
 --- a/src/api-impl/android/widget/RadioButton.java
 +++ b/src/api-impl/android/widget/RadioButton.java
 @@ -6,33 +6,25 @@ import android.util.AttributeSet;
@@ -33200,7 +33693,6 @@ index e9ac687..c665db9 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/RadioGroup.java b/src/api-impl/android/widget/RadioGroup.java
-index b772fd7..c056b62 100644
 --- a/src/api-impl/android/widget/RadioGroup.java
 +++ b/src/api-impl/android/widget/RadioGroup.java
 @@ -370,7 +370,7 @@ public class RadioGroup extends LinearLayout {
@@ -33222,7 +33714,6 @@ index b772fd7..c056b62 100644
  
  			if (mOnHierarchyChangeListener != null) {
 diff --git a/src/api-impl/android/widget/RatingBar.java b/src/api-impl/android/widget/RatingBar.java
-index a14a703..d163d48 100644
 --- a/src/api-impl/android/widget/RatingBar.java
 +++ b/src/api-impl/android/widget/RatingBar.java
 @@ -1,19 +1,141 @@
@@ -33370,7 +33861,6 @@ index a14a703..d163d48 100644
 +	public boolean isIndicator() { return isIndicator; }
  }
 diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/widget/ScrollView.java
-index d85e933..7c5f2c3 100644
 --- a/src/api-impl/android/widget/ScrollView.java
 +++ b/src/api-impl/android/widget/ScrollView.java
 @@ -1,6 +1,8 @@
@@ -33484,7 +33974,6 @@ index d85e933..7c5f2c3 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/SeekBar.java b/src/api-impl/android/widget/SeekBar.java
-index ad2925d..79c68e0 100644
 --- a/src/api-impl/android/widget/SeekBar.java
 +++ b/src/api-impl/android/widget/SeekBar.java
 @@ -1,60 +1,53 @@
@@ -33572,7 +34061,6 @@ index ad2925d..79c68e0 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/Space.java b/src/api-impl/android/widget/Space.java
-index 138409a..ce32bef 100644
 --- a/src/api-impl/android/widget/Space.java
 +++ b/src/api-impl/android/widget/Space.java
 @@ -4,13 +4,41 @@ import android.content.Context;
@@ -33621,7 +34109,6 @@ index 138409a..ce32bef 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/Spinner.java b/src/api-impl/android/widget/Spinner.java
-index 5fccce4..2c9f96c 100644
 --- a/src/api-impl/android/widget/Spinner.java
 +++ b/src/api-impl/android/widget/Spinner.java
 @@ -1,84 +1,263 @@
@@ -33926,7 +34413,6 @@ index 5fccce4..2c9f96c 100644
 +	public int getDropDownVerticalOffset() { return 0; }
  }
 diff --git a/src/api-impl/android/widget/Switch.java b/src/api-impl/android/widget/Switch.java
-index 11492b8..ad927fc 100644
 --- a/src/api-impl/android/widget/Switch.java
 +++ b/src/api-impl/android/widget/Switch.java
 @@ -1,18 +1,268 @@
@@ -34203,7 +34689,6 @@ index 11492b8..ad927fc 100644
 +	}
  }
 diff --git a/src/api-impl/android/widget/TextClock.java b/src/api-impl/android/widget/TextClock.java
-index 41eda08..bbe37a0 100644
 --- a/src/api-impl/android/widget/TextClock.java
 +++ b/src/api-impl/android/widget/TextClock.java
 @@ -1,27 +1,69 @@
@@ -34318,7 +34803,6 @@ index 41eda08..bbe37a0 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
-index 37d6d95..3a297fd 100644
 --- a/src/api-impl/android/widget/TextView.java
 +++ b/src/api-impl/android/widget/TextView.java
 @@ -5,6 +5,7 @@ import android.atl.annotation.Export;
@@ -35274,7 +35758,6 @@ index 37d6d95..3a297fd 100644
  
  	public void setShowSoftInputOnFocus(boolean showSoftInputOnFocus) {}
 diff --git a/src/api-impl/android/widget/TimePicker.java b/src/api-impl/android/widget/TimePicker.java
-index 3e2bddc..b67275d 100644
 --- a/src/api-impl/android/widget/TimePicker.java
 +++ b/src/api-impl/android/widget/TimePicker.java
 @@ -1,26 +1,31 @@
@@ -35482,7 +35965,6 @@ index 3e2bddc..b67275d 100644
  	}
  }
 diff --git a/src/api-impl/android/widget/Toast.java b/src/api-impl/android/widget/Toast.java
-index b84b728..b702042 100644
 --- a/src/api-impl/android/widget/Toast.java
 +++ b/src/api-impl/android/widget/Toast.java
 @@ -1,47 +1,100 @@
@@ -35603,7 +36085,6 @@ index b84b728..b702042 100644
 +	public int getDuration() { return duration; }
  }
 diff --git a/src/api-impl/android/widget/Toolbar.java b/src/api-impl/android/widget/Toolbar.java
-index 133e74e..4a5ccc0 100644
 --- a/src/api-impl/android/widget/Toolbar.java
 +++ b/src/api-impl/android/widget/Toolbar.java
 @@ -1,20 +1,492 @@
@@ -36105,7 +36586,6 @@ index 133e74e..4a5ccc0 100644
 +	}
  }
 diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
-index a281dca..74099d1 100644
 --- a/src/api-impl/meson.build
 +++ b/src/api-impl/meson.build
 @@ -12,7 +12,9 @@ srcs = [
@@ -36286,7 +36766,6 @@ index a281dca..74099d1 100644
  	'android/widget/PopupWindow.java',
 diff --git a/src/libandroid/api_level.c b/src/libandroid/api_level.c
 new file mode 100644
-index 0000000..2fc3200
 --- /dev/null
 +++ b/src/libandroid/api_level.c
 @@ -0,0 +1,22 @@
@@ -36314,7 +36793,6 @@ index 0000000..2fc3200
 +}
 diff --git a/src/libandroid/choreographer.c b/src/libandroid/choreographer.c
 new file mode 100644
-index 0000000..d992da2
 --- /dev/null
 +++ b/src/libandroid/choreographer.c
 @@ -0,0 +1,39 @@
@@ -36358,7 +36836,6 @@ index 0000000..d992da2
 +	AChoreographer_postFrameCallbackDelayed64(choreographer, callback, data, 0);
 +}
 diff --git a/src/libandroid/egl.c b/src/libandroid/egl.c
-index 30ba805..f868dab 100644
 --- a/src/libandroid/egl.c
 +++ b/src/libandroid/egl.c
 @@ -168,7 +168,7 @@ EGLSurface bionic_eglCreatePbufferSurface(EGLDisplay display, EGLConfig config,
@@ -36385,7 +36862,6 @@ index 30ba805..f868dab 100644
  		atl_surface->vsync = g_async_queue_new();
  		g_async_queue_push(atl_surface->vsync, GINT_TO_POINTER(1));
 diff --git a/src/libandroid/media.c b/src/libandroid/media.c
-index 477ddc3..733946d 100644
 --- a/src/libandroid/media.c
 +++ b/src/libandroid/media.c
 @@ -154,6 +154,13 @@ const char *AMEDIAFORMAT_KEY_SAMPLE_RATE = "sample-rate";
@@ -36403,7 +36879,6 @@ index 477ddc3..733946d 100644
  /*
   * Copyright (C) 2014 The Android Open Source Project
 diff --git a/src/libandroid/trace.c b/src/libandroid/trace.c
-index 900d912..c6a8800 100644
 --- a/src/libandroid/trace.c
 +++ b/src/libandroid/trace.c
 @@ -1,6 +1,11 @@
@@ -36419,7 +36894,6 @@ index 900d912..c6a8800 100644
 +void ATrace_endSection(void) {}
 +void ATrace_setCounter(const char *counter_name, int64_t counter_value) {}
 diff --git a/src/main-executable/back_button.c b/src/main-executable/back_button.c
-index 2e69f0e..ddcde9c 100644
 --- a/src/main-executable/back_button.c
 +++ b/src/main-executable/back_button.c
 @@ -18,3 +18,53 @@ void back_button_set_sensitive(bool sensitive)
@@ -36477,7 +36951,6 @@ index 2e69f0e..ddcde9c 100644
 +	gtk_widget_add_controller(window, key);
 +}
 diff --git a/src/main-executable/back_button.h b/src/main-executable/back_button.h
-index 59d75f1..41fb244 100644
 --- a/src/main-executable/back_button.h
 +++ b/src/main-executable/back_button.h
 @@ -2,3 +2,4 @@
@@ -36486,7 +36959,6 @@ index 59d75f1..41fb244 100644
  void back_button_set_sensitive(bool sensitive);
 +void back_gestures_add(GtkWidget *window);
 diff --git a/src/main-executable/css/default-stylesheet.css b/src/main-executable/css/default-stylesheet.css
-index c1a5d29..6d442f8 100644
 --- a/src/main-executable/css/default-stylesheet.css
 +++ b/src/main-executable/css/default-stylesheet.css
 @@ -33,3 +33,90 @@
@@ -36581,7 +37053,6 @@ index c1a5d29..6d442f8 100644
 +	color: inherit;
 +}
 diff --git a/src/main-executable/main.c b/src/main-executable/main.c
-index f88cbd5..2c0a053 100644
 --- a/src/main-executable/main.c
 +++ b/src/main-executable/main.c
 @@ -44,10 +44,43 @@ char *apk_path;

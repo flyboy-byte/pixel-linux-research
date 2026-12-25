@@ -26,7 +26,7 @@ if [ "${ATL_PORTAL:-1}" = 1 ] && command -v xdg-dbus-proxy >/dev/null && [ -d "$
     xdg-dbus-proxy "$DBUS_SESSION_BUS_ADDRESS" "$inst/bus" --filter --talk=org.freedesktop.portal.Desktop --talk=org.freedesktop.portal.Documents --talk=org.sigxcpu.Feedback --own="$pkg" &
   for _ in $(seq 40); do [ -S "$inst/bus" ] && break; sleep 0.05; done
   if [ -S "$inst/bus" ]; then
-    exec 9> "$inst/bwrapinfo.json"; link=(--info-fd 9 --ro-bind "$inst/bus" /run/atl/bus --setenv DBUS_SESSION_BUS_ADDRESS unix:path=/run/atl/bus --bind "$R/doc/by-app/$pkg" "$R/doc"); run=()
+    exec 9> "$inst/bwrapinfo.json"; link=(--info-fd 9 --ro-bind "$inst/bus" /run/atl/bus --setenv DBUS_SESSION_BUS_ADDRESS unix:path=/run/atl/bus --setenv GIO_USE_NETWORK_MONITOR portal --setenv GIO_USE_PORTALS 1 --bind "$R/doc/by-app/$pkg" "$R/doc"); run=()
   fi
 fi
 # Of the system bus the app reaches the motion, light and proximity sensors, which Android gives every app too, and may read

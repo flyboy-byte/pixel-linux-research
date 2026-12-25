@@ -50,8 +50,8 @@ answers.
 | screen stays on | window flag, wake locks | the desktop's idle inhibitor | written, passes on the laptop (a real desktop there); phone next. A lock that only keeps the processor awake does nothing yet |
 | vibration | `Vibrator` | feedbackd over D-Bus instead of `/dev/input` | written, passes on the laptop with stand-ins; the real motor not tried |
 | compass, rotation, steps | `Sensor.TYPE_ROTATION_VECTOR` and others | computed from the streams above | later |
-| network changes | `ConnectivityManager` callbacks | GLib's network monitor | later |
-| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | later; needs a design |
+| network changes, metered or not | `ConnectivityManager` callbacks, the changed broadcast | the desktop portal, else GLib's network monitor | written, passes on the laptop (a route really taken away; Wi-Fi to mobile data with a stand-in); phone next |
+| alarms and jobs with the app closed | `AlarmManager`, `JobScheduler` | systemd user timers that start the app | design in [ATL-ALARMS.md](ATL-ALARMS.md); alarms of an open app now keep time through sleep (sleep itself not tested) |
 | location | `LocationManager` | location portal, with its question to the user | later |
 
 **3. Google Play services, in steps.** microG already loads as an installed app; YouTube's start uses it.
@@ -68,8 +68,9 @@ split into pieces that upstream could take one at a time. This is what the readi
 
 Each bridge opens one narrow way out of the sandbox, and only that:
 - The app sees a filtered system bus with two names on it: the sensors (Android asks no permission for these either) and
-  reading the battery. It is meant to be unable to reach the network manager, the modem, login or power control; that
-  still has to be tried from inside. `ATL_SENSORS=0` closes it.
+  reading the battery. Tried from inside on the phone, 2026-12-25: power off, systemd, the network manager and Bluetooth are
+  refused, and it can't even see that they exist. `ATL_SENSORS=0` closes it. **Open:** reading the battery also shows
+  its serial number, which Android hides from apps.
 - On the session bus it reaches the file windows and the vibration service.
 - Anything Android would ask about (location, contacts, camera, microphone) has to ask here too, through a portal.
 
@@ -79,6 +80,7 @@ Each bridge opens one narrow way out of the sandbox, and only that:
 
     atl/probes/sensors/run.sh OUT       # sensors and battery; the charger goes in halfway
     atl/probes/vibration/run.sh OUT     # what the vibration service was asked
+    atl/probes/network/run.sh OUT switch  # Wi-Fi, mobile data, offline, Wi-Fi
     atl/probes/awake/watch.sh OUT       # when the desktop says the window keeps the screen on
 
 `baseline.sh` uses it too. That matters: with the false sensors gone, DragTree rightly switched to its mode for a phone
@@ -87,7 +89,7 @@ without a motion sensor, and the accelerometer demo quit, as it would on such a 
 ## Order
 
 1. Sensors, battery, screen on, vibration: finish on the phone.
-2. Network changes.
+2. ~~Network changes~~ written 2026-12-25; finish on the phone with the others.
 3. Rerun the one-hour switching test on the new build; fix what it finds.
-4. Alarms and jobs with the app closed: write the design first.
+4. Alarms and jobs with the app closed: [the design](ATL-ALARMS.md) is written, part 1 of 6 too.
 5. The package, with the patch split up.

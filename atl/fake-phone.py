@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """A stand-in phone for the tests: UPower and the sensor proxy, on the bus in DBUS_SESSION_BUS_ADDRESS.
 
-  fake-phone.py [--charger SECONDS] [--no-sensors]
-It lies still on its back at 57 %, unplugged; the charger goes in after so many seconds. An accelerometer, light and proximity;
+  fake-phone.py [--charger SECONDS] [--no-sensors] [--network SECONDS]
+It lies still on its back at 57 %, unplugged; the charger goes in after so many seconds. --network: a portal
+that reports Wi-Fi, and after so many seconds mobile data, 4 s later nothing, 4 s later Wi-Fi again. An accelerometer, light and proximity;
 no gyroscope. Vibration (feedbackd) is written to stdout. Streams as Omamobile's omamobile-sensors describes them (org.omamobile.SensorProxy.Accel1).
 """
 import argparse, socket, struct, time
@@ -17,7 +18,7 @@ def xml(path):
     dev = path != P
     props = ''.join(f'<property name="{k}" type="{t}" access="read"/>' for k, (t, _) in state[path].items())
     return f'<node><interface name="{N}{".Device" if dev else ""}">{"" if dev else "<method name=%sEnumerateDevices%s><arg type=%sao%s direction=%sout%s/></method>" % (("\"",) * 6)}{props}</interface></node>'
-args = argparse.ArgumentParser(); args.add_argument('--charger', type=int); args.add_argument('--no-sensors', action='store_true'); args = args.parse_args()
+args = argparse.ArgumentParser(); args.add_argument('--charger', type=int); args.add_argument('--no-sensors', action='store_true'); args.add_argument('--network', type=int); args = args.parse_args()
 
 def on_bus(bus, name):
     for path in state:
@@ -62,6 +63,17 @@ def sensors(bus, name):
     bus.register_object_with_closures2(SP, node(SN, METHODS, SENSORS), lambda c, s, p, i, m, a, inv: inv.return_value(None), lambda c, s, p, i, k: GLib.Variant(*SENSORS[k]), None)
     bus.register_object_with_closures2(SP + '/Accelerometer', node(AC, CLAIM, STREAM), on_stream, lambda c, s, p, i, k: GLib.Variant(*STREAM[k]), None)
 if not args.no_sensors: Gio.bus_own_name(Gio.BusType.SESSION, SN, Gio.BusNameOwnerFlags.NONE, sensors, None, None)
+def network(bus, name):
+    NM = 'org.freedesktop.portal.NetworkMonitor'; now = {'available': True, 'metered': False, 'connectivity': 4}
+    status = lambda: {'available': GLib.Variant('b', now['available']), 'metered': GLib.Variant('b', now['metered']), 'connectivity': GLib.Variant('u', now['connectivity'])}
+    replies = {'GetStatus': lambda: GLib.Variant('(a{sv})', (status(),)), 'GetAvailable': lambda: GLib.Variant('(b)', (now['available'],)), 'GetMetered': lambda: GLib.Variant('(b)', (now['metered'],)), 'GetConnectivity': lambda: GLib.Variant('(u)', (now['connectivity'],))}
+    kinds = {'GetStatus': 'a{sv}', 'GetAvailable': 'b', 'GetMetered': 'b', 'GetConnectivity': 'u'}
+    x = '<node><interface name="%s">%s<signal name="changed"/><property name="version" type="u" access="read"/></interface></node>' % (NM, ''.join(f'<method name="{m}"><arg type="{k}" direction="out"/></method>' for m, k in kinds.items()))
+    bus.register_object_with_closures2('/org/freedesktop/portal/desktop', Gio.DBusNodeInfo.new_for_xml(x).interfaces[0], lambda c, s, p, i, m, a, inv: inv.return_value(replies[m]()), lambda *a: GLib.Variant('u', 3), None)
+    def change(**new): now.update(new); bus.emit_signal(None, '/org/freedesktop/portal/desktop', NM, 'changed', None)
+    for at, new in ((0, dict(metered=True)), (4, dict(available=False, metered=False, connectivity=1)), (8, dict(available=True, connectivity=4))):
+        GLib.timeout_add_seconds(args.network + at, lambda new=new: change(**new) and False)
+if args.network: Gio.bus_own_name(Gio.BusType.SESSION, 'org.freedesktop.portal.Desktop', Gio.BusNameOwnerFlags.NONE, network, None, None)
 def feedback(bus, name):
     def on_call(c, sender, p, i, method, a, inv):
         app, steps = a.unpack(); print(f'{time.monotonic():.2f} vibrate {app} ' + (' '.join(f'{s:.2f}x{ms}ms' for s, ms in steps) or 'stop'), flush=True)
