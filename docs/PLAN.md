@@ -16,13 +16,13 @@ Status: 2026-12-25. Rewritten that day; the detail behind every P number is in [
 
 | # | Item | Done when | State |
 |---|---|---|---|
-| H1 | ATL: does what worked still work with the newest build? | `atl/baseline.sh` 11 of 11, twice in a row, on the 7a | Passed for build `649daf0`; newer builds not run on the 7a |
-| H2 | ATL: does it stay up? | one hour of switching between apps; a crash closes only that app | not tested |
+| H1 | ATL: does what worked still work with the newest build? | `atl/baseline.sh` 11 of 11, twice in a row, on the 7a | **Done** 2026-12-25: 11 of 11 twice for the newest build, `731747a` |
+| H2 | ATL: does it stay up? | one hour of switching between apps; a crash closes only that app | **Done** 2026-12-25: two separate hours. The second had 979 switches and no crash |
 | H3 | ATL: is it better than Waydroid at something? | start time, memory and idle processor use, same phone, same apps | not measured |
-| H4 | ATL: cut our one patch into pieces that each say what they fix | builds from the pieces with the same result | not started |
-| H5 | ATL: one package that installs, opens an APK file and removes cleanly | done on the 7a, Waydroid untouched | not started |
-| H6 | Package the call fixes: earpiece allowed, Speaker button, volume keys, fingerprint held while ringing, screen off at the ear | they survive a package update and a restart | all by hand; screen off at the ear stops at a restart |
-| H7 | Tune the ear sensor | a passing hand doesn't switch the screen off | prototype reacts at once |
+| H4 | ATL: cut our one patch into pieces that each say what they fix | builds from the pieces with the same result | 38 of our changes apply alone to upstream's code; 28 of the 31 small ones also compile alone (list: ATL-SPLIT.md on `atl/probe`). Next: one run each with a real app |
+| H5 | ATL: one package that installs, opens an APK file and removes cleanly | done on the 7a, Waydroid untouched | **Works on the 7a** 2026-12-25: two packages, 53 MB plus WebKit instead of a second 3.2 GB system; installed, restarted, removed and put back cleanly; Waydroid untouched. The ATL package stays private until it builds without our placeholder generator |
+| H6 | Package the call fixes: earpiece allowed, Speaker button, volume keys, fingerprint held while ringing, screen off at the ear | they survive a package update and a restart | **Done** 2026-12-25: `phone-fixes` survived a package update and a restart; `phone test` all good after both |
+| H7 | Tune the ear sensor | a passing hand doesn't switch the screen off | Prototype improved: screen off only after 0.4 s near, and not while a finger is on the screen. Logan saw some false switching on 2026-12-24 |
 | H8 | The two unexplained call bugs: calls hung up by the phone itself after 14 s and 8 s; the lock screen that stopped drawing once | cause found, or seen again with a recorder running | not seen since |
 | H9 | Weekly: upstream's packages and kernel | gate no worse | kernel base 2026-12-23 |
 
