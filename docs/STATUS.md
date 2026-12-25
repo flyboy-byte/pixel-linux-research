@@ -10,8 +10,8 @@ As of 2026-12-25.
 | **Our contribution** | 8 merged, 6 waiting | 4 waiting | Nothing sent, on purpose |
 | **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Try three of those fixes on the 7a, keep the good ones: **3 of 3** | Good enough to show: **4 of 8** checks |
 
-**Next action:** Everyday use, pick the next fixes by others to try on the 7a. Our data limit now works on top of [#1623](https://github.com/omamobile/omamobile/pull/1623). [#1637](https://github.com/omamobile/omamobile/pull/1637) passed: phones can take updates again. [Tokalot on the 7a](EVERYDAY.md#waiting-tokalot-on-the-7a) waits for one fix: pasting the dictated text.
+**Next action:** Everyday use, pick the next fixes by others to try on the 7a. Our data limit now works on top of [#1623](https://github.com/omamobile/omamobile/pull/1623). [#1637](https://github.com/omamobile/omamobile/pull/1637) passed: phones can take updates again. [Tokalot on the 7a](EVERYDAY.md#tokalot-on-the-7a) works in our tests and needs a real voice.
 
-**Waiting on Logan:** two short earpiece sounds by ear; a yes and a short message for the ATL dialog fix.
+**Waiting on Logan:** one spoken sentence into Tokalot; two short earpiece sounds by ear; a yes and a short message for the ATL dialog fix.
 
 Older plans and test logs: [archive/](archive/README.md).

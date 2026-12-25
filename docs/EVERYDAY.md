@@ -39,8 +39,8 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
-## Waiting: Tokalot on the 7a
-[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. A full Linux build is being made in a separate Codex session. State: **first try on 2026-12-25, waiting for one fix: dictated text doesn't paste.** Its own keyboard works: typing, correction, swipe, the home pill, password fields and the lock screen. Ours stays the daily keyboard for now.
+## Tokalot on the 7a
+[Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. A full Linux build is being made in a separate Codex session. State on 2026-12-25: **works in our tests** (package 0.34.0-2): typing, correction, swipe, the home pill, the lock screen, and dictation that lands in the app by itself. Still open: a real voice and finger, and falling back to the normal keyboard if Tokalot's stops. The normal keyboard stays the default until that's in.
 
 1. Install the finished ARM64 build on the 7a and see what works: window, microphone, typing into an app.
 2. Start and stop it from the keyboard's Mic key. The command for that exists on an unmerged Tokalot branch from 2026-12-16.
