@@ -8,7 +8,7 @@ Everything is driven and checked over USB or Wi-Fi from the laptop unless the ta
 
 **Safety gate, before and after every package update, kernel or upstream test:** `phone test` must be no worse.
 1. **USB never breaks.** Every kernel carries the USB tuning and reboot-reason commits (`scripts/build-set` refuses otherwise).
-2. **Cellular, Wi-Fi, speaker protection and mics** are checked by the gate. Anything worse: put the old package or kernel back first, then look.
+2. **Cellular, Wi-Fi, fingerprint, speaker protection and mics** are checked by the gate. Anything worse: put the old package or kernel back first, then look.
 3. Old packages and the last good kernel set are kept before anything changes. Slot B and `userdata` only.
 
 | # | Item | Done when | Needs Logan | State |
@@ -16,16 +16,17 @@ Everything is driven and checked over USB or Wi-Fi from the laptop unless the ta
 | P0 | Safety gate covers USB, modem, speaker protection | `phone test` fails when one of them is down | no | **DONE 2026-12-24.** The gate checks USB, cellular and speaker protection. A start that never reaches SSH is followed by a rescue system reachable over USB (tried on purpose, hands-free), and `restore-system` swaps a saved system back. The full system is saved before each update |
 | P1 | Controls page in the dashboard: Wi-Fi, Bluetooth, mobile data and its limits, speaker, mic, battery and power profile, service states | every switch tried by touch on the 7a and the state on screen matches the system | no | Every switch tried by touch on the 7a and matches the system, mobile data included. Left: the choice lists and sliders, and the Restart buttons |
 | P2 | Remove the dashboard's "Start" buttons for mic and Wi-Fi | gone. One of them switched speaker protection off (found 2026-12-24) | no | **DONE 2026-12-24** |
-| P3 | Wi-Fi | gate, sleep and reconnect tests pass after P5 | no (range needs a walk, later) | working |
-| P4 | Bluetooth | pairs with the laptop and plays audio to it after an update | no: pair with the laptop and record what arrives | working |
+| P3 | Wi-Fi | gate, sleep and reconnect tests pass after P5 | no (range needs a walk, later) | working **2026-12-24, after the update:** 3 of 3 short sleeps with the modem off, Wi-Fi back 5 to 6 s after each wake, no faults; 3 of 3 forced reconnects |
+| P4 | Bluetooth | pairs with the laptop and plays audio to it after an update | no: pair with the laptop and record what arrives | working **2026-12-24:** the phone played a 9 s tone to the laptop over Bluetooth, received without a gap. It works when the phone makes the connection; when both ends connect at once, the audio link can fail. Not tested: calls and the headset mic |
 | P5 | Package update to upstream's current versions | rollback copy kept, gate no worse, our local fixes re-applied or merged upstream | no | **DONE 2026-12-24.** 91 Arch updates (systemd 263) and Omamobile's; the gate passes completely. `libdisplay-info` and `mpv` are held back until [#1611](https://github.com/omamobile/omamobile/issues/1611) is fixed. `omamobile-gnss` stays at 0.2.12 (the new one only changes links) Hyprland is our own build of 0.57.0-3.7 with one fix from upstream's open #786, so the keyboard comes back after it was hidden; upstream's next release replaces it |
 | P6 | Sound and mic | protection on after boot and after using the page; the tone is found in the recording | no: play a quiet tone, record it with the phone's mic | **PASS 2026-12-24**: the phone's mic hears its own quiet 1 kHz tone, protection on throughout |
-| P7 | Cellular | data on and off from the page, limits hold | the other end of a call: asked when we get there | Data on and off from the page works again (modem package 0.3.58 with #837 and #1207). To watch: the next connection that comes back IPv6 only should now repair itself |
-| P8 | Battery life | the page shows draw and time left; idle drain measured | unplugging the cable | open |
+| P7 | Cellular | data on and off from the page, limits hold | the other end of a call: asked when we get there | Data on and off from the page works again (modem package 0.3.58 with #837 and #1207). To watch: the next connection that comes back IPv6 only should now repair itself The modem's settings capture failed on every timer run (#864's bug); its fix is on the phone by hand until upstream merges it |
+| P8 | Battery life | the page shows draw and time left; idle drain measured | unplugging the cable | open **Found 2026-12-24:** the modem package blocks sleep while the modem is up (not qualified on this phone), so with cellular on the phone never sleeps |
 | P9 | Kernel rebased on `omamobile`, flashed, gate passes | weekly; last 2026-12-22 | no | Base is 2026-12-23; the 4 newer commits don't touch this phone and merge cleanly, so no flash needed (checked 2026-12-24) |
 | P10 | Android apps (ATL): typing and tap faults, then the 25-app panel | `docs/ATL-READY.md` on `atl/probe` | no: driven by touch over USB | 11 of 25 apps pass on the 7a (2026-12-24, Jellyfin and Nextcloud are new). Apps now save when you go Home. The "lost first tap" was the test's own screenshot, not ATL. Next: K-9 Mail, KeePassDX, OpenTracks |
 | P11 | Offer the Controls page upstream | compared with `omamobile-settings` and the open settings PRs, then a PR | your go before posting | waits for P1 |
 | P12 | Upstream follow-up | #473, #474, #429 answered; #254 merged, then rebase the board node | only to disagree or sign off | waiting on the maintainer |
+| P13 | Fingerprint | enroll and unlock work, also after a restart, and a finger that isn't enrolled is refused | touching the sensor | **Works 2026-12-24:** enrolled, then unlocked the lock screen on the second touch. The screen's bright spot was not allowed on this phone; one line fixed it, reported on #1437. Left: after a restart, and a wrong finger |
 
 Longer: a day in the pocket (M7 in [GOALS.md](GOALS.md)), Wi-Fi's memory limit once the maintainer decides.
 
@@ -112,7 +113,7 @@ After each update: `phone test`, then B1. Anything worse: put the old package ba
 ## Needs Logan in person (later)
 1. One call from the 7a: can the other side hear it? (microphone fix, untested in a real call)
 2. A text message in and one out.
-3. Fingerprint enroll, GPS outdoors, Authenticator sign-in.
+3. ~~Fingerprint enroll~~ (works, 2026-12-24), GPS outdoors, Authenticator sign-in.
 4. Range and roaming: a walk through the house with Wi-Fi on.
 
 ## Found and fixed 2026-12-24

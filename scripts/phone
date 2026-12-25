@@ -111,6 +111,14 @@ else say off "cellular: modem not started"; fi
 if systemctl -q is-enabled omamobile-speaker-protection 2>/dev/null; then
   systemctl -q is-active omamobile-speaker-protection omamobile-speaker-watch && say ok "speaker protection" || say FAIL "speaker protection: not running"
 fi
+if [[ -e /dev/goodix_fp ]]; then
+  if ! systemctl -q is-active omamobile-fp; then say FAIL "fingerprint: service not running"
+  elif [[ ! -s /run/omamobile-fp-ui/state.json ]]; then say FAIL "fingerprint: the sensor did not answer"
+  elif [[ $(cat /sys/module/panel_samsung_s6e3fc5/parameters/allow_lhbm 2>/dev/null) == N ]]; then say FAIL "fingerprint: the screen's light is not allowed"
+  elif [[ -z $(find /var/lib/fprint -type f 2>/dev/null | head -1) ]]; then say FAIL "fingerprint: no saved finger"
+  else say ok "fingerprint"; fi
+elif [[ -n $(find /var/lib/fprint -type f 2>/dev/null | head -1) ]]; then say FAIL "fingerprint: this kernel has no sensor"
+fi
 bad=$(systemctl --failed --no-legend --plain | cut -d' ' -f1 | grep -vxF "$KNOWN")
 [[ -z $bad ]] && say ok "services" || say FAIL "services: $(echo $bad)"
 [[ -e $(echo /var/lib/omamobile/*-started | cut -d' ' -f1) ]] && say FAIL "a hardware start never finished: $(ls /var/lib/omamobile/*-started)"

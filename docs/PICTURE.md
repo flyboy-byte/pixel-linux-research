@@ -26,7 +26,8 @@ Kernel `6-pool4m` (`7.3.0-rc6-omamobile-push1-g8e30c79116fb`), a local test kern
 | Slot B marked good | Refused (`devinfo` 3.19, #804). Each boot uses one of 3 tries; a `phone flash` resets them |
 | Speakers, earpiece | Both amplifiers held muted: no speaker protection yet |
 | Calls, SMS, mobile data | Not started |
-| Camera, fingerprint, GPS, NFC | Not started (fingerprint: nothing that writes RPMB without Logan's yes) |
+| Fingerprint | Enrolls and unlocks (2026-12-24) |
+| Camera, GPS, NFC | Not started |
 | Battery life | Never measured |
 | Boot logo | Plymouth runs in text mode (no `splash` on the command line). Parked |
 
