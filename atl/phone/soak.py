@@ -56,7 +56,7 @@ run, count = {}, {a: dict(turns=0, crash=0, closed=0, lost=0, blocked=0) for a i
 def window(pkg): return next((c for c in js('clients') if c.get('class') == pkg), None)
 def start(a):
     k = sum(1 for x in os.listdir(OUT) if x.startswith(a + '-')); path = f'{OUT}/{a}-{k}.log'
-    run[a] = subprocess.Popen(['/usr/local/bin/atl-open', a, f'{APKS}/{APPS[a]}.apk'], stdin=subprocess.DEVNULL, stdout=open(path, 'wb'), stderr=subprocess.STDOUT, start_new_session=True, **as_user), path
+    run[a] = subprocess.Popen(['atl-open', a, f'{APKS}/{APPS[a]}.apk'], stdin=subprocess.DEVNULL, stdout=open(path, 'wb'), stderr=subprocess.STDOUT, start_new_session=True, **as_user), path
     for i in range(80):
         if window(APPS[a]): time.sleep(2); return
         time.sleep(0.5)

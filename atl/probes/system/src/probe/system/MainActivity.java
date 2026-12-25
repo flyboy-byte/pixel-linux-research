@@ -1,0 +1,389 @@
+package probe.system;
+
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.TextView;
+import android.text.style.URLSpan;
+import android.text.style.ClickableSpan;
+import android.text.method.LinkMovementMethod;
+import android.text.SpannableString;
+import android.content.IntentFilter;
+import android.content.Intent;
+import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.app.PendingIntent;
+import android.view.TouchDelegate;
+import android.view.ScaleGestureDetector;
+import android.view.MotionEvent;
+import android.view.InputDevice;
+import android.os.Parcel;
+import android.accounts.AccountManager;
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.ImageDecoder;
+import android.graphics.Path;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.renderscript.Allocation;
+import android.renderscript.Element;
+import android.renderscript.RenderScript;
+import android.renderscript.ScriptIntrinsicBlur;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.util.Log;
+import android.view.View;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Small parts of the system that apps use without showing it */
+public class MainActivity extends Activity {
+	private final Handler main = new Handler(Looper.getMainLooper());
+	private final List<String> heard = new ArrayList<>(), spoken = new ArrayList<>();
+	private TextToSpeech tts;
+	private int speech = 99;
+	private long began;
+
+	private void check(boolean ok, String what) {
+		Log.i("PROBE", (ok ? "ok   " : "bad  ") + what);
+	}
+
+	private interface Part {
+		void run() throws Exception;
+	}
+
+	private void part(String name, Part part) {
+		try {
+			part.run();
+		} catch (Throwable t) {
+			check(false, name + ": " + t);
+		}
+	}
+
+	private MotionEvent fingers(int action, long time, float... xy) {
+		int n = xy.length / 2;
+		MotionEvent.PointerProperties[] who = new MotionEvent.PointerProperties[n];
+		MotionEvent.PointerCoords[] where = new MotionEvent.PointerCoords[n];
+		for (int i = 0; i < n; i++) {
+			who[i] = new MotionEvent.PointerProperties();
+			who[i].id = i;
+			where[i] = new MotionEvent.PointerCoords();
+			where[i].x = xy[2 * i];
+			where[i].y = xy[2 * i + 1];
+		}
+		return MotionEvent.obtain(1000, time, action, n, who, where, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+	}
+
+	private void touch() {
+		List<String> told = new ArrayList<>();
+		float[] zoom = {1};
+		ScaleGestureDetector pinch = new ScaleGestureDetector(this, new ScaleGestureDetector.OnScaleGestureListener() {
+			@Override
+			public boolean onScaleBegin(ScaleGestureDetector d) { return told.add("begin"); }
+
+			@Override
+			public boolean onScale(ScaleGestureDetector d) {
+				zoom[0] *= d.getScaleFactor();
+				return true;
+			}
+
+			@Override
+			public void onScaleEnd(ScaleGestureDetector d) { told.add("end"); }
+		});
+		pinch.onTouchEvent(fingers(MotionEvent.ACTION_DOWN, 1000, 400, 500));
+		pinch.onTouchEvent(fingers(MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 1010, 400, 500, 600, 500));
+		pinch.onTouchEvent(fingers(MotionEvent.ACTION_MOVE, 1020, 350, 500, 650, 500));
+		pinch.onTouchEvent(fingers(MotionEvent.ACTION_MOVE, 1030, 300, 500, 700, 500));
+		pinch.onTouchEvent(fingers(MotionEvent.ACTION_MOVE, 1040, 200, 500, 800, 500));
+		float x = pinch.getFocusX();
+		pinch.onTouchEvent(fingers(MotionEvent.ACTION_POINTER_UP | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, 1050, 200, 500, 800, 500));
+		check(told.equals(java.util.Arrays.asList("begin", "end")) && zoom[0] == 2 && x == 500, "two fingers from 300 to 600 apart zoom by 2: " + told + " " + zoom[0]);
+		check(fingers(MotionEvent.ACTION_MOVE, 1500, 1, 1).getDownTime() == 1000, "a touch knows when it began");
+
+		int[] clicks = {0};
+		View small = new View(this);
+		small.setOnClickListener(v -> clicks[0]++);
+		TouchDelegate around = new TouchDelegate(new android.graphics.Rect(0, 0, 50, 50), small);
+		around.onTouchEvent(fingers(MotionEvent.ACTION_DOWN, 1000, 40, 40));
+		around.onTouchEvent(fingers(MotionEvent.ACTION_UP, 1010, 40, 40));
+		boolean outside = around.onTouchEvent(fingers(MotionEvent.ACTION_DOWN, 1000, 60, 60));
+		check(clicks[0] == 1 && !outside, "a touch beside a small button still presses it");
+
+		Parcel parcel = Parcel.obtain();
+		Bundle state = new Bundle();
+		state.putParcelable("view", new View.BaseSavedState(android.view.AbsSavedState.EMPTY_STATE));
+		state.putDouble("d", 1.5);
+		state.writeToParcel(parcel, 0);
+		parcel.setDataPosition(0);
+		Bundle back = Bundle.CREATOR.createFromParcel(parcel);
+		back.setClassLoader(getClassLoader());
+		check(back.getParcelable("view") instanceof View.BaseSavedState && back.getDouble("d") == 1.5, "a view's saved state goes through a parcel");
+	}
+
+	private void links() throws Exception {
+		TextView text = new TextView(this);
+		text.setAutoLinkMask(android.text.util.Linkify.ALL);
+		text.setText("see example.org/a or write to me@example.org today, 2 of 3");
+		List<String> found = new ArrayList<>();
+		for (URLSpan url : text.getUrls())
+			found.add(url.getURL());
+		java.util.Collections.sort(found);
+		check(found.equals(java.util.Arrays.asList("http://example.org/a", "mailto:me@example.org")), "addresses in a text become links: " + found);
+		check(text.getMovementMethod() instanceof LinkMovementMethod, "and can be tapped");
+
+		int[] taps = {0};
+		SpannableString words = new SpannableString("tap here please");
+		words.setSpan(new ClickableSpan() {
+			@Override
+			public void onClick(View v) { taps[0]++; }
+		}, 4, 8, 0);
+		TextView linked = new TextView(this);
+		linked.setText(words);
+		linked.setMovementMethod(LinkMovementMethod.getInstance());
+		linked.setTextSize(20);
+		((android.view.ViewGroup)findViewById(android.R.id.content)).addView(linked, 600, 200);
+		linked.postDelayed(() -> part("a link", () -> {
+			float at = linked.getLayout().getPrimaryHorizontal(6) + linked.getTotalPaddingLeft(), beside = linked.getLayout().getPrimaryHorizontal(13) + linked.getTotalPaddingLeft();
+			float y = linked.getTotalPaddingTop() + linked.getLayout().getLineBaseline(0) - 5;
+			linked.onTouchEvent(fingers(MotionEvent.ACTION_DOWN, 1000, at, y));
+			linked.onTouchEvent(fingers(MotionEvent.ACTION_UP, 1010, at, y));
+			linked.onTouchEvent(fingers(MotionEvent.ACTION_DOWN, 1100, beside, y));
+			linked.onTouchEvent(fingers(MotionEvent.ACTION_UP, 1110, beside, y));
+			check(taps[0] == 1, "a tap on the link opens it, one beside it doesn't: " + taps[0]);
+		}), 2500);
+
+		BroadcastReceiver receiver = new BroadcastReceiver() {
+			@Override
+			public void onReceive(Context context, Intent intent) {
+				check(intent.getIntExtra("first", 0) == 1 && intent.getIntExtra("second", 0) == 2, "what is added when a prepared intent is sent arrives: " + intent.getIntExtra("first", 0) + " " + intent.getIntExtra("second", 0));
+			}
+		};
+		registerReceiver(receiver, new IntentFilter("probe.PREPARED"));
+		PendingIntent prepared = PendingIntent.getBroadcast(this, 1, new Intent("probe.PREPARED").putExtra("first", 1), PendingIntent.FLAG_UPDATE_CURRENT);
+		prepared.getIntentSender().sendIntent(this, 0, new Intent().putExtra("second", 2), null, null);
+	}
+
+	/** the page runs in WebKit's own sandbox inside ours, which needs parts of the system to be there */
+	private void web() {
+		WebView web = new WebView(this);
+		web.getSettings().setJavaScriptEnabled(true);
+		web.setWebViewClient(new WebViewClient() {
+			@Override
+			public void onPageFinished(WebView view, String url) {
+				view.evaluateJavascript("document.getElementById('a').textContent + (2 + 3)", value -> check("\"page5\"".equals(value), "a web page is shown and runs: " + value));
+			}
+		});
+		((android.view.ViewGroup)findViewById(android.R.id.content)).addView(web, 600, 300);
+		web.loadDataWithBaseURL("https://example.org/", "<html><body><p id=a>page</p></body></html>", "text/html", "UTF-8", null);
+	}
+
+	private void music() {
+		MediaSession session = new MediaSession(this, "probe", null);
+		session.setCallback(new MediaSession.Callback() {
+			@Override
+			public void onPlay() {
+				heard.add("play");
+				session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 0, 1, 0).build());
+			}
+
+			@Override
+			public void onSeekTo(long pos) {
+				heard.add("seek " + pos);
+			}
+		}, main);
+		session.setActive(true);
+		session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Song").putString(MediaMetadata.METADATA_KEY_ARTIST, "Singer").putLong(MediaMetadata.METADATA_KEY_DURATION, 60000).build());
+		MediaController controller = new MediaController(this, session.getSessionToken());
+		controller.registerCallback(new MediaController.Callback() {
+			@Override
+			public void onPlaybackStateChanged(PlaybackState state) {
+				heard.add("state " + state.getState());
+			}
+
+			@Override
+			public void onSessionDestroyed() {
+				heard.add("gone");
+			}
+		}, main);
+		controller.getTransportControls().play();
+		controller.getTransportControls().seekTo(1234);
+		main.postDelayed(() -> {
+			check(controller.getPlaybackState() != null && controller.getPlaybackState().getState() == PlaybackState.STATE_PLAYING, "the controller knows it plays");
+			check("Song".contentEquals(controller.getMetadata().getDescription().getTitle()) && controller.getMetadata().getLong(MediaMetadata.METADATA_KEY_DURATION) == 60000, "and what it plays");
+			session.release();
+		}, 300);
+	}
+
+	/** stays, for the media keys: see mpris.sh */
+	private void desktop() {
+		MediaSession session = new MediaSession(this, "desktop");
+		long all = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO;
+		session.setCallback(new MediaSession.Callback() {
+			private void now(int state, long position, String what) {
+				Log.i("PROBE", "key: " + what);
+				session.setPlaybackState(new PlaybackState.Builder().setState(state, position, 1).setActions(all).build());
+			}
+
+			@Override
+			public void onPlay() { now(PlaybackState.STATE_PLAYING, 10000, "play"); }
+
+			@Override
+			public void onPause() { now(PlaybackState.STATE_PAUSED, 10000, "pause"); }
+
+			@Override
+			public void onSkipToNext() { now(PlaybackState.STATE_PAUSED, 0, "next"); }
+
+			@Override
+			public void onSkipToPrevious() { now(PlaybackState.STATE_PAUSED, 20000, "previous"); }
+
+			@Override
+			public void onSeekTo(long position) { now(PlaybackState.STATE_PAUSED, position, "seek " + position); }
+		});
+		session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Song").putString(MediaMetadata.METADATA_KEY_ARTIST, "Singer").putLong(MediaMetadata.METADATA_KEY_DURATION, 60000).build());
+		session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PAUSED, 20000, 1).setActions(all).build());
+		NotificationManager notifications = getSystemService(NotificationManager.class);
+		notifications.createNotificationChannel(new NotificationChannel("music", "Music", NotificationManager.IMPORTANCE_LOW));
+		notifications.notify(1, new Notification.Builder(this, "music").setSmallIcon(android.R.drawable.ic_media_play).setContentTitle("Song")
+		    .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())).build());
+	}
+
+	private void pictures() throws Exception {
+		Bitmap red = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888);
+		red.eraseColor(Color.RED);
+		ByteArrayOutputStream png = new ByteArrayOutputStream();
+		red.compress(Bitmap.CompressFormat.PNG, 100, png);
+		File file = new File(getCacheDir(), "red.png");
+		try (FileOutputStream out = new FileOutputStream(file)) {
+			out.write(png.toByteArray());
+		}
+		String[] told = {""};
+		Bitmap half = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file), (decoder, info, source) -> {
+			told[0] = info.getSize() + " " + info.getMimeType();
+			decoder.setTargetSize(32, 16);
+		});
+		check(told[0].equals("64x32 image/png"), "a picture's size and type before it is decoded: " + told[0]);
+		check(half.getWidth() == 32 && half.getHeight() == 16 && half.getPixel(16, 8) == Color.RED, "decoded at half the size, still red");
+		try {
+			ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap("not a picture".getBytes())));
+			check(false, "what is no picture is refused");
+		} catch (java.io.IOException e) {
+			check(true, "what is no picture is refused");
+		}
+	}
+
+	private void drawing() {
+		Bitmap b = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888);
+		Canvas canvas = new Canvas(b);
+		Path hole = new Path();
+		hole.addCircle(20, 20, 10, Path.Direction.CW);
+		canvas.save();
+		canvas.clipOutPath(hole);
+		canvas.drawColor(Color.BLUE);
+		canvas.restore();
+		check(b.getPixel(20, 20) == 0 && b.getPixel(2, 2) == Color.BLUE, "drawing around a circle leaves the circle empty");
+		Bitmap edge = Bitmap.createBitmap(80, 20, Bitmap.Config.ARGB_8888);
+		edge.eraseColor(Color.WHITE);
+		for (int y = 0; y < 20; y++)
+			for (int x = 0; x < 40; x++)
+				edge.setPixel(x, y, Color.BLACK);
+		RenderScript rs = RenderScript.create(this);
+		Allocation in = Allocation.createFromBitmap(rs, edge), out = Allocation.createTyped(rs, in.getType());
+		ScriptIntrinsicBlur blur = ScriptIntrinsicBlur.create(rs, Element.U8_4(rs));
+		blur.setRadius(10);
+		blur.setInput(in);
+		blur.forEach(out);
+		out.copyTo(edge);
+		int left = Color.red(edge.getPixel(2, 10)), near = Color.red(edge.getPixel(36, 10)), mid = Color.red(edge.getPixel(40, 10)), right = Color.red(edge.getPixel(77, 10));
+		// a Gaussian of sigma 4.6 has 22% of the light 3.5 pixels before the edge
+		check(left == 0 && Math.abs(near - 57) < 10 && Math.abs(mid - 139) < 10 && right == 255 && Color.alpha(edge.getPixel(40, 10)) == 255, "a blurred edge: " + left + " " + near + " " + mid + " " + right);
+		LayerDrawable layers = new LayerDrawable(new Drawable[] {new ColorDrawable(Color.RED), new ColorDrawable(Color.GREEN)});
+		Drawable blue = new ColorDrawable(Color.BLUE);
+		layers.setDrawable(1, blue);
+		check(layers.getDrawable(1) == blue, "a layer replaced");
+	}
+
+	private void speech() {
+		began = android.os.SystemClock.elapsedRealtime();
+		tts = new TextToSpeech(this, status -> {
+			speech = status;
+			if (status != TextToSpeech.SUCCESS)
+				return;
+			tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+				@Override
+				public void onStart(String id) {
+					spoken.add("start " + id);
+				}
+
+				@Override
+				public void onDone(String id) {
+					spoken.add("done " + id);
+				}
+
+				@Override
+				public void onError(String id) {
+					spoken.add("error " + id);
+				}
+			});
+			Log.i("PROBE", "     speech ready after " + (android.os.SystemClock.elapsedRealtime() - began) + " ms");
+			check(tts.setLanguage(Locale.ENGLISH) >= 0, "speech in English");
+			check(tts.speak("one", TextToSpeech.QUEUE_FLUSH, null, "a") == TextToSpeech.SUCCESS, "speech accepted");
+			tts.speak("two", TextToSpeech.QUEUE_ADD, null, "b");
+		});
+	}
+
+	@Override
+	protected void onCreate(Bundle b) {
+		super.onCreate(b);
+		View view = new View(this), other = new View(this);
+		setContentView(view);
+		if (getIntent().hasExtra("keys")) {
+			desktop();
+			return;
+		}
+		check(view.getUniqueDrawingId() == view.getUniqueDrawingId() && view.getUniqueDrawingId() != other.getUniqueDrawingId(), "every view has its own number");
+		part("touch", this::touch);
+		part("links", this::links);
+		part("web", this::web);
+		part("music", this::music);
+		part("pictures", this::pictures);
+		part("drawing", this::drawing);
+		part("speech", this::speech);
+		part("accounts", () -> AccountManager.get(this).addOnAccountsUpdatedListener(accounts -> heard.add("accounts"), main, true));
+		part("heat", () -> getSystemService(PowerManager.class).addThermalStatusListener(status -> heard.add("heat " + status)));
+		part("network", () -> {
+			ConnectivityManager net = getSystemService(ConnectivityManager.class);
+			LinkProperties link = net.getLinkProperties(net.getActiveNetwork());
+			Log.i("PROBE", "     name servers: " + (link == null ? "no network" : link.getDnsServers().size()));
+		});
+		main.postDelayed(() -> {
+			for (String want : new String[] {"play", "seek 1234", "state 3", "gone", "accounts", "heat 0"})
+				check(heard.contains(want), "told: " + want);
+			if (speech == TextToSpeech.SUCCESS)
+				check(spoken.equals(java.util.Arrays.asList("start a", "done a", "start b", "done b")) && !tts.isSpeaking(), "speech told in order: " + spoken);
+			else
+				Log.i("PROBE", "     no speech service here: " + speech);
+			tts.shutdown();
+			Log.i("PROBE", "DONE");
+		}, 14000);
+	}
+}

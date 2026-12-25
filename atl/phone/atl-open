@@ -65,8 +65,11 @@ if [ -d "$root/usr" ]; then base=(--ro-bind "$root" /); else
   base+=(--ro-bind-try "${ATL_OVER:-}/usr/share/atl/asound.conf" /etc/asound.conf --ro-bind-data 7 /etc/passwd)
 fi
 # Of /sys only the graphics chip and the processor: the rest has the hardware address of the Wi-Fi and serial numbers in it, and so
-# have the kernel's boot parameters
-hw=(--tmpfs /sys --ro-bind /dev/null /proc/cmdline --ro-bind-try /dev/null /proc/bootconfig --ro-bind-try /sys/devices/system/cpu /sys/devices/system/cpu --ro-bind-try /sys/dev/char /sys/dev/char --ro-bind-try /sys/class/drm /sys/class/drm)
+# have the kernel's boot parameters. The empty folders are for WebKit, whose own sandbox wants them to exist.
+# atl-apps' tmpfiles.d file makes the boot parameters root's; where they aren't, they are covered, and then web pages can't start:
+# Linux gives WebKit no /proc of its own while a part of ours is covered
+hw=(--tmpfs /sys --dir /sys/block --dir /sys/bus --dir /sys/class --dir /sys/dev --dir /sys/devices --ro-bind-try /sys/devices/system/cpu /sys/devices/system/cpu --ro-bind-try /sys/dev/char /sys/dev/char --ro-bind-try /sys/class/drm /sys/class/drm)
+for f in /proc/cmdline /proc/bootconfig; do if [ -r $f ]; then hw+=(--ro-bind /dev/null $f); echo "$f is readable: covered, web pages will not work" >&2; fi; done
 for d in /sys/class/drm/card*/device /sys/class/drm/renderD*/device; do case $d in *-*) continue;; esac; d=$(readlink -f "$d") && [ -d "$d" ] && hw+=(--ro-bind "$d" "$d"); done
 bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts "${net[@]}" --die-with-parent --new-session --clearenv \
   "${base[@]}" "${dns[@]}" --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri "${hw[@]}" --tmpfs /tmp --tmpfs /run --dir /run/atl --chmod 700 /run/atl \

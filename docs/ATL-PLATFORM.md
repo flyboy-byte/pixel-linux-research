@@ -78,6 +78,11 @@ Each bridge opens one narrow way out of the sandbox, and only that:
 - **Changed 2026-12-25: `/sys` and the boot parameters.** Apps could read the Wi-Fi's hardware address, the storage's serial
   numbers and the kernel's boot parameters there. Now they see only the graphics chip and the processor. Same graphics driver on
   the laptop before and after; on the phone 0 bytes of identifiers are left and apps still draw with the graphics chip. **Open:** an app with internet can still ask the kernel for the hardware address.
+- **That change broke every app with a web page in it, for a few hours; found by the soak and fixed 2026-12-25.** WebKit starts a sandbox of its own inside
+  ours and stops the whole app when it can't: it wants `/sys/block` and others to exist (they do now, empty), and Linux gives it no
+  `/proc` while a part of ours is covered. So the boot parameters are no longer covered: a tmpfiles.d file in `atl-apps` lets only root read
+  them, on the whole phone. No laptop test had seen it, because those don't use `atl-open`; `probes/system` now shows a web page and is
+  run through `atl-open` on the phone.
 - **Permissions** (`checkSelfPermission`): since 2026-12-25 by Android's rule. Harmless ones are granted when the manifest asks,
   nothing is granted that it doesn't ask for; camera, contacts, calendar, location and the microphone stay refused (`probes/permissions`).
 - On the session bus it reaches the file windows, notifications and the vibration service.
@@ -89,6 +94,9 @@ Each bridge opens one narrow way out of the sandbox, and only that:
 - Anything Android would ask about (location, contacts, camera, microphone) has to ask here too, through a portal.
 
 ## How to check a slice
+
+    atl/probes/system/test.sh OUT       # touch, links, pictures, saved states, intents, a web page, media keys, speech
+    atl/structure.py, atl/gaps.py       # what apps refer to and ATL lacks: parents and listeners, methods and fields
 
 `atl/fake-phone.py` is a phone that lies still at 57 %, with its own bus, so the laptop can test what needs a phone:
 

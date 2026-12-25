@@ -73,6 +73,11 @@ public class MainActivity extends Activity {
 		check("cursor", one.getSelectionEnd(), 6);
 		one.getText().clear();
 		check("cleared", one.length(), 0);
+		one.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,"));
+		one.setText("a1,b2");
+		check("only digits", one.getText().toString(), "1,2");
+		one.setKeyListener(null);
+		one.setText("");
 		many.setText("first\nsecond\nthird");
 		many.append("\nfourth");
 		check("appended", many.getText().toString().split("\n").length, 4);

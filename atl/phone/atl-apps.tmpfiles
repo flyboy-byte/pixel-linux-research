@@ -1,0 +1,4 @@
+# The kernel's boot parameters hold serial numbers and hardware addresses. Android apps must not read them (Android doesn't let them
+# either), and nothing else that runs as an ordinary user needs to.
+z /proc/cmdline 0440 root root -
+z /proc/bootconfig 0440 root root -
