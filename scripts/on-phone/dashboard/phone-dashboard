@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Touch dashboard for a Linux phone: what it is doing now, and switches for the setup that had only commands."""
-import csv, datetime, glob, os, subprocess, sys, threading
+import csv, datetime, glob, json, os, subprocess, sys, threading
 import gi
 gi.require_version("Gtk", "4.0"); gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
@@ -108,7 +108,7 @@ class Dash(Adw.Application):
         self.win = None; self.timers = {}
     def do_command_line(self, cl):
         self.activate()
-        for page in ("setup", "gestures"):
+        for page in ("controls", "now", "setup", "gestures"):
             if "--" + page in cl.get_arguments(): self.stack.set_visible_child_name(page)
         return 0
     def do_activate(self):
@@ -116,18 +116,147 @@ class Dash(Adw.Application):
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         self.win = Adw.ApplicationWindow(application=self, title="Dashboard")
         self.stack = Adw.ViewStack(vexpand=True)
+        self.stack.add_titled_with_icon(self.controls_page(), "controls", "Controls", "network-wireless-symbolic")
         self.stack.add_titled_with_icon(self.now_page(), "now", "Now", "utilities-system-monitor-symbolic")
         self.stack.add_titled_with_icon(self.setup_page(), "setup", "Setup", "emblem-system-symbolic")
         self.stack.add_titled_with_icon(self.gestures_page(), "gestures", "Gestures", "input-touchpad-symbolic")
         bar = Adw.ViewSwitcherBar(stack=self.stack, reveal=True)
         view = Adw.ToolbarView(content=self.stack); view.add_top_bar(Adw.HeaderBar()); view.add_bottom_bar(bar)
         self.toasts = Adw.ToastOverlay(child=view); self.win.set_content(self.toasts)
-        self.refresh(); self.graph.load()
+        self.refresh(); self.graph.load(); self.read_state()
+        GLib.timeout_add_seconds(4, lambda: self.stack.get_visible_child_name() != "controls" or not self.win.is_active() or self.read_state())
         GLib.timeout_add_seconds(3, self.refresh); GLib.timeout_add_seconds(60, lambda: self.graph.load() or True)
         self.win.present()
 
     def scroll(self, box): return Gtk.ScrolledWindow(child=box, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
     def column(self): return Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=16, margin_bottom=24, margin_start=14, margin_end=14)
+
+    # --- Controls: the phone's radios, sound and battery. phone-connections reads the states and makes the changes.
+    SPEEDS = [(256, "256 kbit/s"), (1000, "1 Mbit/s"), (3000, "3 Mbit/s"), (10000, "10 Mbit/s"), (0, "No limit")]
+    AMOUNTS = [(100, "100 MB"), (500, "500 MB"), (1000, "1 GB"), (1500, "1.5 GB"), (0, "No limit")]
+    PROFILES = [("power-saver", "Save power"), ("balanced", "Balanced"), ("performance", "Fast")]
+
+    def controls_page(self):
+        box = self.column()
+        def group(title, about=""): g = Adw.PreferencesGroup(title=title, description=about); box.append(g); return g
+        self.ctl = {}; self.quiet = False; self.busy = False; self.state = {}
+        self.headline = Gtk.Label(label="Reading the phone...", xalign=0, wrap=True); self.headline.add_css_class("heading"); box.append(self.headline)
+
+        def toggle(g, key, title, verb):
+            row = Adw.SwitchRow(title=title, sensitive=False); g.add(row); self.ctl[key] = row
+            def flipped(*_):
+                if self.quiet: return
+                row.set_sensitive(False)
+                self.change(["phone-connections", verb, "on" if row.get_active() else "off"])
+            row.connect("notify::active", flipped)
+
+        def choice(g, key, title, items, argv):
+            row = Adw.ComboRow(title=title, model=Gtk.StringList.new([t for _v, t in items]), sensitive=False); g.add(row)
+            self.ctl[key] = (row, [v for v, _t in items])
+            def picked(*_):
+                if not self.quiet and row.get_selected() < len(items): self.change(argv(items[row.get_selected()][0]))
+            row.connect("notify::selected", picked)
+
+        def level(g, key, verb):
+            row = Adw.PreferencesRow(activatable=False)
+            s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 5); s.set_draw_value(False); s.set_sensitive(False)
+            s.set_size_request(-1, 48); s.set_margin_start(8); s.set_margin_end(8); row.set_child(s); g.add(row); self.ctl[key] = s
+            def moved(_):
+                if self.quiet: return
+                if key in self.timers: GLib.source_remove(self.timers[key])
+                def apply():
+                    self.timers.pop(key, None); self.change(["phone-connections", verb, str(int(s.get_value()))]); return False
+                self.timers[key] = GLib.timeout_add(350, apply)
+            s.connect("value-changed", moved)
+
+        g = group("Network")
+        toggle(g, "wifi", "Wi-Fi", "wifi")
+        toggle(g, "bluetooth", "Bluetooth", "bluetooth")
+        toggle(g, "data", "Mobile data", "data")
+        choice(g, "limit", "Speed limit", self.SPEEDS, lambda v: ["phone-connections", "limit", str(v)])
+        choice(g, "cap", "Monthly amount", self.AMOUNTS, lambda v: ["phone-connections", "cap", str(v)])
+        g = group("Sound")
+        toggle(g, "speaker", "Speakers", "speaker"); level(g, "speaker-level", "speaker-volume")
+        toggle(g, "mic", "Microphone", "mic"); level(g, "mic-level", "mic-volume")
+        g = group("Battery")
+        self.ctl["battery"] = Adw.ActionRow(title="Battery"); g.add(self.ctl["battery"])
+        choice(g, "profile", "Power mode", self.PROFILES, lambda v: ["powerprofilesctl", "set", v])
+        self.services = group("What is running")
+        self.service_rows = {}
+        return self.scroll(box)
+
+    def change(self, argv):
+        self.command(argv, lambda _ok, _msg: self.read_state())
+
+    def read_state(self):
+        if self.busy: return True
+        self.busy = True
+        def work():
+            try: state = json.loads(out("phone-connections", "status") or "{}")
+            except ValueError: state = {}
+            state["profile"] = out("powerprofilesctl", "get")
+            GLib.idle_add(self.show_state, state)
+        threading.Thread(target=work, daemon=True).start()
+        return True
+
+    def show_state(self, s):
+        self.busy = False; self.quiet = True
+        wifi, bt, m, lim = (s.get(k) or {} for k in ("wifi", "bluetooth", "mobile", "limit"))
+        def switch(key, on, text, usable=True):
+            row = self.ctl[key]; row.set_active(bool(on)); row.set_subtitle(GLib.markup_escape_text(text)); row.set_sensitive(bool(usable))
+        switch("wifi", wifi.get("on"), wifi.get("text", "Unknown"), wifi.get("present"))
+        switch("bluetooth", bt.get("on"), bt.get("text", "Unknown"), bt.get("present"))
+        running = m.get("running"); data = (m.get("data") or {}).get("enabled")
+        if not running: said = "The modem isn't started"
+        elif (m.get("sim") or {}).get("state", "ready") != "ready": said = "Waiting for the SIM"
+        elif m.get("registration") not in ("home", "roaming"): said = "Looking for a network"
+        else:
+            said = ("Roaming" if m.get("registration") == "roaming" else "Connected") + (f" · {m['tech']}" if m.get("tech") else "")
+            if m.get("signal", -1) >= 0: said += f" · signal {m['signal']}%"
+        if lim.get("over"): said = "Off: this month's amount is used up"
+        switch("data", data, said, running and not lim.get("over"))
+        for key, field in (("limit", "rate_kbit"), ("cap", "cap_mb")):
+            row, values = self.ctl[key]; have = lim.get(field)
+            row.set_selected(values.index(have) if have in values else Gtk.INVALID_LIST_POSITION); row.set_sensitive(have is not None)
+        if "used_bytes" in lim: self.ctl["cap"][0].set_subtitle(f"{lim['used_bytes'] / 1e6:.0f} MB used this month")
+        for key, name in (("speaker", "Sound out"), ("mic", "Recording")):
+            a = s.get(key) or {}
+            switch(key, a.get("on"), (name + (" on" if a.get("on") else " muted")) if a.get("present") else "No sound device", a.get("present"))
+            scale = self.ctl[key + "-level"]; scale.set_sensitive(bool(a.get("present")))
+            if key + "-level" not in self.timers: scale.set_value(a.get("volume", 0))
+        row, values = self.ctl["profile"]
+        row.set_selected(values.index(s["profile"]) if s.get("profile") in values else Gtk.INVALID_LIST_POSITION); row.set_sensitive(s.get("profile") in values)
+        pct = num(B + "/capacity"); ma = num(B + "/current_avg") / 1000; status = read(B + "/status")
+        text = f"{pct}%"
+        if status == "Discharging" and ma < -50: text += f" · {-ma:.0f} mA · about {num(B + '/charge_now') / 1000 / -ma:.0f} h left"
+        elif status: text += " · " + {"Charging": "charging", "Full": "full"}.get(status, "plugged in")
+        self.ctl["battery"].set_subtitle(f"{text} · {num(B + '/temp') / 10:.0f} °C")
+        self.show_services(s.get("services") or [])
+        self.quiet = False
+        return False
+
+    def show_services(self, services):
+        down = [x["title"] for x in services if x["state"] == "failed"]
+        self.headline.set_label(", ".join(down) + (" need" if len(down) > 1 else " needs") + " attention" if down
+                                else "Everything that is on is working" if services else "Couldn't read the phone's state")
+        for x in services:
+            if x["state"] == "missing": continue
+            if x["name"] not in self.service_rows:
+                row = Adw.ActionRow(title=x["title"]); b = Gtk.Button(valign=Gtk.Align.CENTER, height_request=44, visible=False); row.add_suffix(b)
+                b.connect("clicked", lambda _b, name=x["name"]: self.mend(name))
+                self.services.add(row); self.service_rows[x["name"]] = (row, b, {})
+            row, b, last = self.service_rows[x["name"]]
+            row.set_subtitle(GLib.markup_escape_text(x["text"])); last["action"] = x["action"]
+            b.set_visible(bool(x["action"])); b.set_label("Restart phone" if x["action"] == "reboot" else "Restart")
+
+    def mend(self, name):
+        if self.service_rows[name][2].get("action") != "reboot":
+            return self.change(["phone-connections", "repair", name])
+        ask = Adw.AlertDialog(heading="Restart the phone?", body="The modem can only be started again by a restart.")
+        ask.add_response("no", "Cancel"); ask.add_response("yes", "Restart")
+        ask.set_response_appearance("yes", Adw.ResponseAppearance.DESTRUCTIVE)
+        ask.connect("response", lambda _d, r: r == "yes" and self.command(["systemctl", "reboot"]))
+        ask.present(self.win)
 
     def now_page(self):
         box = self.column()
@@ -192,16 +321,6 @@ class Dash(Adw.Application):
             self.timers[title] = GLib.timeout_add(350, apply)
         s.connect("value-changed", moved); box.append(top); box.append(s); row.set_child(box); group.add(row)
 
-    def bring_up(self, group, title, subtitle, what):
-        row = Adw.ActionRow(title=title, subtitle=subtitle); b = Gtk.Button(label="Start", valign=Gtk.Align.CENTER, height_request=44); row.add_suffix(b); group.add(row)
-        def go(_):
-            b.set_sensitive(False); row.set_subtitle("Starting...")
-            def done(ok, _msg):
-                b.set_sensitive(True); said = out(f"/usr/local/bin/phone-{what}", "status").splitlines()
-                row.set_subtitle(GLib.markup_escape_text(said[-1] if said else "") if ok else "Didn't start. This kernel may not have it")
-            self.command(["systemctl", "start", f"phone-bringup@{what}.service"], done)
-        b.connect("clicked", go)
-
     def gestures_page(self):
         box = self.column()
         for title, rows in GESTURES:
@@ -240,7 +359,7 @@ class Dash(Adw.Application):
         self.switch(g, "Night light", "Warmer colours", lambda: '"enabled":true' in out("omarchy-toggle-nightlight", "--status"), lambda on: ["omarchy-toggle-nightlight"])
         self.switch(g, "Animations and blur", "Off is faster until graphics support lands",
                     lambda: subprocess.run(["omarchy-hyprland-toggle-enabled", "no-animations"], env=ENV).returncode != 0, lambda on: ["omarchy-toggle-animations", "on" if on else "off"])
-        g = group("Connections")
+        g = group("Files and cable")
         self.switch(g, "Receive Bluetooth files", "From paired devices only, saved in Downloads", lambda: unit_on("phone-receive.service"), unit_set("phone-receive.service"))
         self.switch(g, "Stay awake on USB", "While plugged into a computer", lambda: unit_on("usb-stay-awake.service"), unit_set("usb-stay-awake.service"))
         if has("phone-preview"):
@@ -250,8 +369,6 @@ class Dash(Adw.Application):
             more = Adw.ExpanderRow(title="What's in it"); g.add(more)
             for line in out("phone-preview", "list").splitlines():
                 num, _pkg, what = line.split("\t"); more.add_row(Adw.ActionRow(title=GLib.markup_escape_text(what), subtitle=f"#{num}"))
-        g = group("Try new hardware", "Experimental. Start the microphone first. Each works only on a kernel that has it, and is off again after a restart.")
-        self.bring_up(g, "Microphone", "Not started", "mic"); self.bring_up(g, "Wi-Fi", "Not started", "wifi")
         return self.scroll(box)
 
     def refresh(self):

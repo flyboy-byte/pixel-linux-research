@@ -1,7 +1,9 @@
 #!/bin/bash
 # Pixel 7a Wi-Fi by hand. It normally starts at boot (omamobile-wifi.service).   phone-wifi start | status
 case ${1:-status} in
-  start) systemctl restart omamobile-wifi.service; journalctl -b -u omamobile-wifi -o cat --no-pager | grep omamobile-wifi: | tail -1; systemctl -q is-active omamobile-wifi ;;
+  start) # the start script runs once per boot: with Wi-Fi already up, asking again only marks the service failed
+         nmcli -t -f TYPE dev 2>/dev/null | grep -qx wifi && { echo "Wi-Fi is already up"; exit 0; }
+         systemctl restart omamobile-wifi.service; journalctl -b -u omamobile-wifi -o cat --no-pager | grep omamobile-wifi: | tail -1; systemctl -q is-active omamobile-wifi ;;
   status) nmcli -t -f DEVICE,TYPE,STATE dev 2>/dev/null | grep :wifi: || echo "no Wi-Fi" ;;
   *) sed -n 2p "$0"; exit 2 ;;
 esac
