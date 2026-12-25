@@ -1,7 +1,7 @@
 # ATL's own files as one package, for trying the small install on the phone. Build on the phone: ATL_FILES=FOLDER makepkg -df
 # (FOLDER from ../collect-runtime.sh, without EXTRA).
-# NOT TO BE HANDED OUT when built with placeholders: api-impl.jar then holds parts of Google's SDK. With the jar of FILL=0
-# (../../rebuild-patched.sh) it doesn't; the licences of everything in it still have to be checked.
+# NOT TO BE HANDED OUT when built with placeholders: api-impl.jar then holds parts of Google's SDK. Without them (the default
+# of ../../rebuild-patched.sh) it doesn't; the licences of everything in it still have to be checked.
 pkgname=atl-runtime-local
 pkgver=0.1.0
 pkgrel=1
