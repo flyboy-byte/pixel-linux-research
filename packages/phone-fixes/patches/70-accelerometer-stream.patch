@@ -1,0 +1,349 @@
+--- a/usr/lib/omamobile-sensors/gyro.py
++++ b/usr/lib/omamobile-sensors/gyro.py
+@@ -2,8 +2,9 @@
+ # SPDX-License-Identifier: MIT
+ """omamobile-gyro: read the gyroscope stream of omamobile-sensor-proxy
+ (org.omamobile.SensorProxy.Gyro1), as a test and a reference client.
++--accel reads the accelerometer's (Accel1) instead, in m/s².
+ 
+-  omamobile-gyro [--rate HZ] [--duration S] [--stats | --integrate] [--session]
++  omamobile-gyro [--accel] [--rate HZ] [--duration S] [--stats | --integrate] [--session]
+ 
+ By default it prints one line per record: CLOCK_MONOTONIC ns, x, y, z in
+ rad/s, seq. --stats prints the achieved rate, the spread of the sample
+@@ -28,13 +29,17 @@
+ NAME = 'net.hadess.SensorProxy'
+ PATH = '/net/hadess/SensorProxy/Gyro'
+ IFACE = 'org.omamobile.SensorProxy.Gyro1'
++ACCEL_PATH = '/net/hadess/SensorProxy/Accelerometer'
++ACCEL_IFACE = 'org.omamobile.SensorProxy.Accel1'
+ RECORD = struct.Struct('<QfffI')
+ 
+ 
+-def claim(bus, rate):
+-    """ClaimGyroscope: (socket, rate the sensor runs at)."""
++def claim(bus, rate, accel=False):
++    """ClaimGyroscope or ClaimAccelerometer: (socket, rate the sensor runs at)."""
++    path, iface, method = ((ACCEL_PATH, ACCEL_IFACE, 'ClaimAccelerometer') if accel else
++                           (PATH, IFACE, 'ClaimGyroscope'))
+     reply, fds = bus.call_with_unix_fd_list_sync(
+-        NAME, PATH, IFACE, 'ClaimGyroscope', GLib.Variant('(u)', (rate,)),
++        NAME, path, iface, method, GLib.Variant('(u)', (rate,)),
+         GLib.VariantType('(hu)'), Gio.DBusCallFlags.NONE, 5000, None, None)
+     index, actual = reply.unpack()
+     fd = fds.steal_fds()[index]
+@@ -64,7 +69,7 @@
+     return s[min(len(s) - 1, int(p / 100 * len(s)))]
+ 
+ 
+-def stats(rows, rate, out=sys.stdout):
++def stats(rows, rate, what='mean rate rad/s ', out=sys.stdout):
+     if len(rows) < 3:
+         print(f'only {len(rows)} records', file=out)
+         return 1
+@@ -83,13 +88,14 @@
+     print(f'packets             {len(set(r[0] for r in rows))} (records per read: '
+           f'{len(rows) / len(set(r[0] for r in rows)):.2f})', file=out)
+     print(f'dropped (seq gaps)  {lost}', file=out)
+-    print(f'mean rate rad/s     x {statistics.mean(r[2] for r in rows):+.5f}  '
++    print(f'{what}    x {statistics.mean(r[2] for r in rows):+.5f}  '
+           f'y {statistics.mean(r[3] for r in rows):+.5f}  z {statistics.mean(r[4] for r in rows):+.5f}', file=out)
+     return 0
+ 
+ 
+ def main(argv=None):
+     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    ap.add_argument('--accel', action='store_true', help='the accelerometer instead')
+     ap.add_argument('--rate', type=int, default=200, help='requested rate in Hz (default 200)')
+     ap.add_argument('--duration', type=float, default=5.0)
+     mode = ap.add_mutually_exclusive_group()
+@@ -97,9 +103,11 @@
+     mode.add_argument('--integrate', action='store_true', help='print the angle turned about each axis')
+     ap.add_argument('--session', action='store_true', help='use the session bus (testing)')
+     a = ap.parse_args(argv)
++    if a.accel and a.integrate:
++        ap.error('--integrate is for the gyroscope')
+     bus = Gio.bus_get_sync(Gio.BusType.SESSION if a.session else Gio.BusType.SYSTEM, None)
+-    sock, rate = claim(bus, a.rate)
+-    print(f'omamobile-gyro: gyroscope at {rate} Hz', file=sys.stderr, flush=True)
++    sock, rate = claim(bus, a.rate, a.accel)
++    print(f'omamobile-gyro: {"accelerometer" if a.accel else "gyroscope"} at {rate} Hz', file=sys.stderr, flush=True)
+     rows = []
+     angle = [0.0, 0.0, 0.0]
+     prev = None
+@@ -124,7 +132,7 @@
+     finally:
+         sock.close()   # ends the claim
+     if a.stats:
+-        return stats(rows, rate)
++        return stats(rows, rate, 'mean m/s²       ' if a.accel else 'mean rate rad/s ')
+     if a.integrate:
+         print(f'total: x {angle[0]:+.1f}  y {angle[1]:+.1f}  z {angle[2]:+.1f} deg')
+     return 0
+--- a/usr/lib/omamobile-sensors/sensor_proxy.py
++++ b/usr/lib/omamobile-sensors/sensor_proxy.py
+@@ -17,12 +17,14 @@
+   /net/hadess/SensorProxy/Gyro     org.omamobile.SensorProxy.Gyro1 (ours)
+       HasGyroscope, MinRate, MaxRate, RecordSize, TimestampClock;
+       ClaimGyroscope(u rate_hz) -> (h stream, u rate_hz); ReleaseGyroscope
++  /net/hadess/SensorProxy/Accelerometer  org.omamobile.SensorProxy.Accel1 (ours)
++      the same for every accelerometer sample: HasAccelerometer,
++      ClaimAccelerometer, ReleaseAccelerometer
+ 
+ As in iio-sensor-proxy, a sensor runs only while some client holds a claim,
+ and a client's claims end when it leaves the bus.
+ 
+-The gyroscope is too fast for D-Bus signals: ClaimGyroscope hands the client
+-one end of a SOCK_SEQPACKET socket pair. Each packet holds one or more
++These two are too fast for D-Bus signals: a claim hands the client one end of a SOCK_SEQPACKET socket pair. Each packet holds one or more
+ 24-byte records (at most GYRO_MAX_RECORDS), little-endian:
+ 
+   u64 timestamp_ns   CLOCK_MONOTONIC, when the sensor took the sample
+@@ -79,22 +81,26 @@
+   </interface>
+ </node>'''
+ 
+-GYRO_XML = '''<node>
+-  <interface name="org.omamobile.SensorProxy.Gyro1">
+-    <method name="ClaimGyroscope">
++STREAM_XML = '''<node>
++  <interface name="{iface}">
++    <method name="Claim{sensor}">
+       <arg name="rate_hz" type="u" direction="in"/>
+       <arg name="stream" type="h" direction="out"/>
+       <arg name="rate_hz" type="u" direction="out"/>
+     </method>
+-    <method name="ReleaseGyroscope"/>
+-    <property name="HasGyroscope" type="b" access="read"/>
++    <method name="Release{sensor}"/>
++    <property name="Has{sensor}" type="b" access="read"/>
+     <property name="MinRate" type="u" access="read"/>
+     <property name="MaxRate" type="u" access="read"/>
+     <property name="RecordSize" type="u" access="read"/>
+     <property name="TimestampClock" type="s" access="read"/>
+   </interface>
+ </node>'''
+-GYRO_IFACE = 'org.omamobile.SensorProxy.Gyro1'
++# stream -> (object path below PATH, interface, the sensor's name in its members)
++STREAMS = {
++    'gyro': ('/Gyro', 'org.omamobile.SensorProxy.Gyro1', 'Gyroscope'),
++    'accel_stream': ('/Accelerometer', 'org.omamobile.SensorProxy.Accel1', 'Accelerometer'),
++}
+ GYRO_RECORD = struct.Struct('<QfffI')
+ GYRO_MAX_RECORDS = 64            # per packet: 1536 bytes
+ GYRO_DEFAULT_HZ = 200
+@@ -123,10 +129,11 @@
+     return out
+ 
+ 
+-class GyroClient:
++class StreamClient:
+     """One claim: the proxy's end of the client's socket pair."""
+ 
+-    def __init__(self, sender, rate, on_close):
++    def __init__(self, kind, sender, rate, on_close):
++        self.kind = kind
+         self.sender = sender
+         self.rate = rate
+         self.seq = 0
+@@ -208,7 +215,8 @@
+ 
+ class TestBackend:
+     """Scripted readings, to exercise the D-Bus side without sensors."""
+-    has = {'accel': True, 'light': True, 'proximity': True, 'compass': True, 'gyro': True}
++    has = {'accel': True, 'light': True, 'proximity': True, 'compass': True, 'gyro': True,
++           'accel_stream': True}
+ 
+     def __init__(self, report):
+         self.report = report
+@@ -270,8 +278,8 @@
+         self.bus = bus
+         self.backend = backend
+         self.claims = {'accel': set(), 'light': set(), 'proximity': set(), 'compass': set()}
+-        self.gyro = {}           # sender -> GyroClient
+-        self.gyro_period = None  # the period the gyroscope runs at
++        self.streams = {kind: {} for kind in STREAMS}          # sender -> StreamClient
++        self.stream_period = {kind: None for kind in STREAMS}  # the period each runs at
+         self.state = {'AccelerometerOrientation': 'undefined', 'AccelerometerTilt': 'undefined',
+                       'LightLevel': 0.0, 'ProximityNear': False, 'CompassHeading': -1.0}
+         info = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
+@@ -279,8 +287,11 @@
+         bus.register_object_with_closures2(PATH, info, self._call, self._get, None)
+         bus.register_object_with_closures2(PATH + '/Compass', compass, self._compass_call,
+                                            self._compass_get, None)
+-        gyro = Gio.DBusNodeInfo.new_for_xml(GYRO_XML).interfaces[0]
+-        bus.register_object_with_closures2(PATH + '/Gyro', gyro, self._gyro_call, self._gyro_get, None)
++        self.stream_of = {}      # interface -> stream
++        for kind, (path, iface, sensor) in STREAMS.items():
++            self.stream_of[iface] = kind
++            stream = Gio.DBusNodeInfo.new_for_xml(STREAM_XML.format(iface=iface, sensor=sensor)).interfaces[0]
++            bus.register_object_with_closures2(PATH + path, stream, self._stream_call, self._stream_get, None)
+         bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged',
+                              '/org/freedesktop/DBus', None, Gio.DBusSignalFlags.NONE,
+                              self._owner_changed)
+@@ -326,71 +337,75 @@
+             self._release('compass', sender)
+         invocation.return_value(None)
+ 
+-    def _gyro_range(self):
+-        lo, hi = self.backend.stream_range('gyro') if self.backend.has.get('gyro') else (0, 0)
++    def _stream_range(self, kind):
++        lo, hi = self.backend.stream_range(kind) if self.backend.has.get(kind) else (0, 0)
+         return int(math.ceil(lo)), int(hi)
+ 
+-    def _gyro_get(self, conn, sender, path, iface, prop):
+-        lo, hi = self._gyro_range()
+-        return {'HasGyroscope': GLib.Variant('b', bool(self.backend.has.get('gyro'))),
++    def _stream_get(self, conn, sender, path, iface, prop):
++        kind = self.stream_of[iface]
++        lo, hi = self._stream_range(kind)
++        return {'Has' + STREAMS[kind][2]: GLib.Variant('b', bool(self.backend.has.get(kind))),
+                 'MinRate': GLib.Variant('u', lo), 'MaxRate': GLib.Variant('u', hi),
+                 'RecordSize': GLib.Variant('u', GYRO_RECORD.size),
+                 'TimestampClock': GLib.Variant('s', 'monotonic')}.get(prop)
+ 
+-    def _gyro_call(self, conn, sender, path, iface, method, params, invocation):
+-        if not self.backend.has.get('gyro'):
+-            invocation.return_dbus_error('net.hadess.SensorProxy.Error.NoSensor', 'No gyroscope')
++    def _stream_call(self, conn, sender, path, iface, method, params, invocation):
++        kind = self.stream_of[iface]
++        name = STREAMS[kind][2].lower()
++        if not self.backend.has.get(kind):
++            invocation.return_dbus_error('net.hadess.SensorProxy.Error.NoSensor', f'No {name}')
+             return
+-        if method == 'ReleaseGyroscope':
+-            self._gyro_release(sender)
++        if method.startswith('Release'):
++            self._stream_release(kind, sender)
+             invocation.return_value(None)
+             return
+         if not conn.get_capabilities() & Gio.DBusCapabilityFlags.UNIX_FD_PASSING:
+             invocation.return_dbus_error('org.freedesktop.DBus.Error.NotSupported', 'No fd passing')
+             return
+         (requested,) = params.unpack()
+-        lo, hi = self.backend.stream_range('gyro')
++        lo, hi = self.backend.stream_range(kind)
+         rate = gyro_rate(requested, lo, hi)
+-        self._gyro_release(sender, update=False)
+-        client = GyroClient(sender, rate, self._gyro_closed)
+-        self.gyro[sender] = client
++        self._stream_release(kind, sender, update=False)
++        client = StreamClient(kind, sender, rate, self._stream_closed)
++        self.streams[kind][sender] = client
+         try:
+-            self._gyro_update()
++            self._stream_update(kind)
+         except Exception as e:  # noqa: BLE001 - the AoC refused: the claim fails
+-            self._gyro_release(sender)
+-            invocation.return_dbus_error('net.hadess.SensorProxy.Error.Failed', f'gyroscope: {e}')
++            self._stream_release(kind, sender)
++            invocation.return_dbus_error('net.hadess.SensorProxy.Error.Failed', f'{name}: {e}')
+             return
+         # The fd list owns the client's end from here; Gio closes it once sent.
+         fds = Gio.UnixFDList.new_from_array([client.peer.detach()])
+         client.peer = None
+         invocation.return_value_with_unix_fd_list(GLib.Variant('(hu)', (0, rate)), fds)
+ 
+-    def _gyro_closed(self, client):
+-        if self.gyro.get(client.sender) is client:
+-            self._gyro_release(client.sender)
++    def _stream_closed(self, client):
++        if self.streams[client.kind].get(client.sender) is client:
++            self._stream_release(client.kind, client.sender)
+ 
+-    def _gyro_release(self, sender, update=True):
+-        client = self.gyro.pop(sender, None)
++    def _stream_release(self, kind, sender, update=True):
++        client = self.streams[kind].pop(sender, None)
+         if client is None:
+             return
+         client.close()
+         if client.dropped:
+-            print(f'gyroscope client {sender} dropped {client.dropped} of {client.seq} records',
++            print(f'{STREAMS[kind][2].lower()} client {sender} dropped {client.dropped} of {client.seq} records',
+                   file=sys.stderr, flush=True)
+         if update:
+-            self._gyro_update()
++            self._stream_update(kind)
+ 
+-    def _gyro_update(self):
+-        """Run the gyroscope at the fastest claimed rate, or stop it."""
+-        period = int(1e9 / max(c.rate for c in self.gyro.values())) if self.gyro else None
+-        if period == self.gyro_period:
++    def _stream_update(self, kind):
++        """Run a stream's sensor at the fastest claimed rate, or stop it."""
++        clients = self.streams[kind].values()
++        period = int(1e9 / max(c.rate for c in clients)) if clients else None
++        if period == self.stream_period[kind]:
+             return
+-        self.gyro_period = None
++        self.stream_period[kind] = None
+         if period is None:
+-            self.backend.stop_stream('gyro')
++            self.backend.stop_stream(kind)
+             return
+-        self.backend.start_stream('gyro', period)
+-        self.gyro_period = period
++        self.backend.start_stream(kind, period)
++        self.stream_period[kind] = period
+ 
+     def _claim(self, kind, sender):
+         first = not self.claims[kind]
+@@ -409,13 +424,14 @@
+         if new == '' and name.startswith(':'):
+             for kind in self.claims:
+                 self._release(kind, name)
+-            self._gyro_release(name)
++            for kind in STREAMS:
++                self._stream_release(kind, name)
+ 
+     def report(self, kind, value):
+-        if kind == 'gyro':
+-            for client in list(self.gyro.values()):
++        if kind in STREAMS:
++            for client in list(self.streams[kind].values()):
+                 if not client.send(value):
+-                    self._gyro_release(client.sender)
++                    self._stream_release(kind, client.sender)
+             return
+         changed = {}
+         if kind == 'accel':
+--- a/usr/lib/omamobile-sensors/usf_backend.py
++++ b/usr/lib/omamobile-sensors/usf_backend.py
+@@ -14,7 +14,7 @@
+ 
+ A claim starts sampling on the AoC; the last release stops it.
+ 
+-Streams (the gyroscope) differ from the UI sensors: every sample goes to the
++Streams (gyroscope, accelerometer) differ from the UI sensors: every sample goes to the
+ proxy, with its timestamp moved from the AoC's clock to CLOCK_MONOTONIC
+ (AocClock), so that a camera can line the samples up with its frames.
+ """
+@@ -58,7 +58,7 @@
+     'compass': (SENSOR_ORIENTATION, 200_000_000, usf.RPT_CONTINUOUS, False),  # 5 Hz
+ }
+ # kind -> USF sensor type, for the sample streams (all physical sensors).
+-STREAMS = {'gyro': usf.SENSOR_GYRO}
++STREAMS = {'gyro': usf.SENSOR_GYRO, 'accel_stream': usf.SENSOR_ACCEL}
+ CLIENT_ID = 0x4F4D5350   # "OMSP"
+ # The AoC's clock and the kernel's boottime, read together by the kernel
+ # (aoc.c: arch_timer_read_counter(), then ktime_get_boottime()).
+@@ -269,7 +269,7 @@
+ 
+ 
+ def stream_samples(batch, clock):
+-    """A compact gyroscope batch as [(monotonic ns, x, y, z)]."""
++    """A compact batch of a stream as [(monotonic ns, x, y, z)]."""
+     return [(clock.to_monotonic(ts), vals[0], vals[1], vals[2])
+             for ts, _acc, vals in batch['samples'] if len(vals) >= 3]
+ 
+--- a/usr/share/dbus-1/system.d/net.hadess.SensorProxy.conf
++++ b/usr/share/dbus-1/system.d/net.hadess.SensorProxy.conf
+@@ -13,6 +13,7 @@
+     <allow send_destination="net.hadess.SensorProxy" send_interface="net.hadess.SensorProxy"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="net.hadess.SensorProxy.Compass"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Gyro1"/>
++    <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Accel1"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Introspectable"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Properties"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Peer"/>

@@ -1,0 +1,20 @@
+# After an update of a package whose files the fixes touch. Runs after 95-omamobile-omarchy-patches.hook, which writes one of them.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = omamobile-modem-sit
+Target = omamobile-modem
+Target = omamobile-gnss
+Target = omamobile-sensors
+Target = omamobile-audio
+Target = omamobile-shell
+Target = omamobile-omarchy
+Target = omarchy
+Target = omarchy-dev
+Target = phone-fixes
+
+[Action]
+Description = Putting the phone's own fixes back...
+When = PostTransaction
+Exec = /usr/bin/phone-fixes apply

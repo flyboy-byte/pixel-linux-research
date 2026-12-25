@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""phone-ear: during a call on the earpiece, the screen and its touch go off at the ear and come back away from it.
+
+A user service of the graphical session. It sleeps until the call audio bridge (org.mobian_project.CallAudio) says that a call is up
+on the earpiece, claims the proximity sensor for that long only, and acts on its signals.
+`phone-ear --touch-on` gives touch back; the service runs it whenever this program stops, however it stopped.
+"""
+import glob, os, subprocess, sys
+
+NEAR_S = 0.4       # near for this long before the screen goes off: a hand that passes by is shorter
+TOUCH_S = 1.0      # nobody presses buttons at the ear: not within this time after a touch
+SETTLE_S = 1.5     # the panel's state right after switching it off says nothing about the user yet
+TOUCHSCREEN = 'goodix-berlin-capacitive-touchscreen'
+
+
+class Ear:
+    """What to do and when; time comes in as an argument. `out` does it: dark(), light(), wake(seconds) asks for tick() by then."""
+
+    def __init__(self, out):
+        self.out = out
+        self.active = self.near = self.is_dark = self.skip = False
+        self.near_since = self.dark_since = 0
+        self.touched = -TOUCH_S
+
+    def call(self, active, now):
+        """a call is up on the earpiece, or not any more"""
+        if active == self.active:
+            return
+        self.active = active
+        self.near = self.skip = False
+        if not active:
+            self.light()
+
+    def proximity(self, near, now):
+        if near and not self.near:
+            self.near_since = now
+        self.near = near
+        if not near:
+            self.skip = False
+            self.light()
+        self.tick(now)
+
+    def touch(self, now):
+        if not self.is_dark:
+            self.touched = now
+
+    def light(self):
+        if self.is_dark:
+            self.is_dark = False
+            self.out.light()
+
+    def tick(self, now, lit=False):
+        if not self.active or not self.near:
+            return
+        if self.is_dark:
+            if lit and now - self.dark_since > SETTLE_S:
+                # somebody turned it on again (the power key): it stays on until the ear has been away once
+                self.skip = True
+                self.light()
+            else:
+                self.out.wake(1.0)
+        elif not self.skip:
+            due = max(self.near_since + NEAR_S, self.touched + TOUCH_S)
+            if now < due:
+                self.out.wake(due - now)
+            else:
+                self.is_dark, self.dark_since = True, now
+                self.out.dark()
+                self.out.wake(1.0)
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def hyprctl(*cmd):
+    try:
+        return subprocess.run(['hyprctl', *cmd], capture_output=True, text=True, timeout=4, stdin=subprocess.DEVNULL).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+
+
+def touch(on):
+    # In the desktop itself, which lets go of any finger it still sees as down. (Taking the events away with EVIOCGRAB in the
+    # middle of a touch can leave that finger down for good.)
+    return hyprctl('eval', 'hl.device({ name = "%s", enabled = %s })' % (TOUCHSCREEN, 'true' if on else 'false')) == 'ok'
+
+
+def touch_on():
+    import time
+    for _ in range(5):
+        if touch(True):
+            return
+        time.sleep(0.3)
+    log('touch could not be switched on')
+
+
+def lit():
+    return any(open(f).read().strip() == 'On' for f in glob.glob('/sys/class/drm/card*-DSI*/dpms'))
+
+
+def touch_node():
+    for name in glob.glob('/sys/class/input/event*/device/name'):
+        if open(name).read().strip().lower().replace(' ', '-') == TOUCHSCREEN:
+            return '/dev/input/' + name.split('/')[4]
+
+
+def main():
+    import time
+    from gi.repository import Gio, GLib
+    PROXY, PPATH = 'net.hadess.SensorProxy', '/net/hadess/SensorProxy'
+    CALL, CPATH = 'org.mobian_project.CallAudio', '/org/mobian_project/CallAudio'
+    PROPS = 'org.freedesktop.DBus.Properties'
+    session = os.environ.get('PHONE_EAR_TEST_BUS')
+    system = Gio.bus_get_sync(Gio.BusType.SESSION if session else Gio.BusType.SYSTEM)
+    user = Gio.bus_get_sync(Gio.BusType.SESSION)
+    state = {'AudioMode': 0, 'SpeakerState': 0, 'fd': None, 'timer': 0}
+
+    class Out:
+        def dark(self):
+            hyprctl('dispatch', 'hl.dsp.dpms({ action = "off" })')
+            log(time.strftime('%T'), 'near: screen off, touch', 'off' if touch(False) else 'STILL ON')
+
+        def light(self):
+            touch_on()
+            hyprctl('dispatch', 'hl.dsp.dpms({ action = "on" })')
+            log(time.strftime('%T'), 'screen and touch on')
+
+        def wake(self, seconds):
+            if state['timer']:
+                GLib.source_remove(state['timer'])
+            state['timer'] = GLib.timeout_add(int(seconds * 1000) + 5, tick)
+
+    ear = Ear(Out())
+
+    def tick():
+        state['timer'] = 0
+        ear.tick(time.monotonic(), ear.is_dark and lit())
+        return False
+
+    def sensor(method):
+        try:
+            system.call_sync(PROXY, PPATH, PROXY, method, None, None, Gio.DBusCallFlags.NO_AUTO_START, 3000)
+        except GLib.Error as e:
+            log(method, e.message)
+
+    def on_touch(fd, _):
+        try:
+            os.read(fd, 24 * 64)
+        except OSError:
+            state['fd'] = None
+            return False
+        ear.touch(time.monotonic())
+        return True
+
+    def update():
+        active = state['AudioMode'] == 1 and state['SpeakerState'] != 1
+        if active == ear.active:
+            return
+        ear.call(active, time.monotonic())
+        if active:
+            log(time.strftime('%T'), 'call on the earpiece: watching the sensor')
+            node = touch_node()
+            try:
+                state['fd'] = os.open(node, os.O_RDONLY | os.O_NONBLOCK) if node else None
+            except OSError as e:
+                log('touches are not seen:', e)
+            if state['fd'] is not None:
+                state['source'] = GLib.unix_fd_add_full(0, state['fd'], GLib.IOCondition.IN, on_touch)
+            sensor('ClaimProximity')
+            near = get(system, PROXY, PPATH, 'ProximityNear')
+            ear.proximity(bool(near), time.monotonic())
+        else:
+            sensor('ReleaseProximity')
+            if state['fd'] is not None:
+                GLib.source_remove(state['source'])
+                os.close(state['fd'])
+                state['fd'] = None
+            log(time.strftime('%T'), 'not on the earpiece any more')
+
+    def get(bus, name, path, prop):
+        try:
+            return bus.call_sync(name, path, PROPS, 'Get', GLib.Variant('(ss)', (name, prop)), None, Gio.DBusCallFlags.NO_AUTO_START, 2000).unpack()[0]
+        except GLib.Error:
+            return None
+
+    def on_call(_bus, _sender, _path, _iface, _signal, args):
+        for k, v in args.unpack()[1].items():
+            if k in ('AudioMode', 'SpeakerState'):
+                state[k] = v
+        update()
+
+    def on_proximity(_bus, _sender, _path, _iface, _signal, args):
+        changed = args.unpack()[1]
+        if ear.active and 'ProximityNear' in changed:
+            ear.proximity(changed['ProximityNear'], time.monotonic())
+
+    def bridge_up(*_):
+        for k in ('AudioMode', 'SpeakerState'):
+            state[k] = get(user, CALL, CPATH, k) or 0
+        update()
+
+    def bridge_gone(*_):
+        state['AudioMode'] = 0
+        update()
+
+    def proxy_up(*_):
+        if ear.active: # it was restarted and has forgotten us
+            sensor('ClaimProximity')
+
+    def proxy_gone(*_):
+        ear.proximity(False, time.monotonic()) # never leave the screen off without a sensor
+
+    user.signal_subscribe(CALL, PROPS, 'PropertiesChanged', CPATH, CALL, Gio.DBusSignalFlags.NONE, on_call)
+    system.signal_subscribe(PROXY, PROPS, 'PropertiesChanged', PPATH, PROXY, Gio.DBusSignalFlags.NONE, on_proximity)
+    Gio.bus_watch_name_on_connection(user, CALL, Gio.BusNameWatcherFlags.NONE, bridge_up, bridge_gone)
+    Gio.bus_watch_name_on_connection(system, PROXY, Gio.BusNameWatcherFlags.NONE, proxy_up, proxy_gone)
+    GLib.MainLoop().run()
+
+
+if __name__ == '__main__':
+    touch_on() if sys.argv[1:] == ['--touch-on'] else main()

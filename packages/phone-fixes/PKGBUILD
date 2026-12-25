@@ -1,0 +1,17 @@
+# Local to the Pixel 7a test phone; not for upstream. Each fix is its own upstream pull request or will be one.
+pkgname=phone-fixes
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Call and modem fixes for the Pixel 7a that upstream doesn't have yet"
+arch=(any)
+license=(MIT)
+depends=(patch python python-gobject bash)
+install=phone-fixes.install
+check() { bash "$startdir/test/all"; }
+package() {
+  cd "$startdir"
+  install -Dm755 phone-fixes phone-callvol phone-ear -t "$pkgdir/usr/bin"
+  install -Dm644 patches/*.patch -t "$pkgdir/usr/share/phone-fixes/patches"
+  install -Dm644 phone-fixes.hook "$pkgdir/usr/share/libalpm/hooks/96-phone-fixes.hook"
+  install -Dm644 phone-ear.service -t "$pkgdir/usr/lib/systemd/user"
+}

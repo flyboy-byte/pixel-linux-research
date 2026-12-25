@@ -1,0 +1,23 @@
+#!/bin/bash
+# phone-callvol raise|lower: the volume keys during a call. Exit 1 = no call, so the caller changes the media volume.
+# Call sound doesn't pass PipeWire and the driver's "Voice Call Rx Volume" does nothing, so this moves the amplifiers'
+# digital level (0.125 dB a unit), only within what omamobile-speaker-protection allows: 737 at most.
+# A route change and the end of the call put the protection's own levels back.
+[[ $1 == raise || $1 == lower ]] || { echo "usage: phone-callvol raise|lower" >&2; exit 2; }
+B=org.mobian_project.CallAudio
+p() { busctl --user --timeout=1 get-property $B /org/mobian_project/CallAudio $B "$1" 2>/dev/null; }
+[[ ${CALLVOL_TEST:-} || $(p AudioMode) == "u 1" ]] || exit 1
+get() { amixer -c0 cget name="$1 Digital PCM Volume" | sed -n 's/^ *: values=\([0-9]*\).*/\1/p'; }
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/phone-callvol.lock"; flock -w 1 9 || exit 0
+top=$(get Top) bottom=$(get Bottom)
+[[ $top =~ ^[0-9]+$ && $bottom =~ ^[0-9]+$ ]] || exit 0
+# earpiece: only the top one plays, and it sits at the ear, so it stops 6 dB short of the limit
+if ((bottom == 0)); then min=593 max=689 amps=(Top); else min=641 max=737 amps=(Top Bottom); fi
+((top > 0)) || exit 0
+if [[ $1 == raise ]]; then new=$((top + 16)); else new=$((top - 16)); fi
+((new > max)) && new=$max; ((new < min)) && new=$min
+if [[ ${CALLVOL_TEST:-} ]]; then echo "${amps[*]}: $top -> $new"; else
+  for a in "${amps[@]}"; do amixer -q -c0 cset name="$a Digital PCM Volume" "$new" >/dev/null || exit 0; done
+fi
+omarchy-osd -i volume-high -p $(((new - min) * 100 / (max - min))) >/dev/null 2>&1
+exit 0

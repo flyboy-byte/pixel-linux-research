@@ -1,0 +1,40 @@
+#!/bin/bash
+# Keeps small fixes in files that belong to other packages, until upstream has them.
+#   phone-fixes apply    put in every fix that fits (the pacman hook runs this after an update)
+#   phone-fixes status   one line per fix
+#   phone-fixes remove   take them out again
+# A fix goes in only if it fits exactly and the file still parses afterwards. If upstream changed the place, upstream's file stays.
+set -u
+patches=${PHONE_FIXES_PATCHES:-/usr/share/phone-fixes/patches}; root=${PHONE_FIXES_ROOT:-/}
+try() { patch -p1 -d "$root" --fuzz=0 --force --silent --dry-run "$@" >/dev/null 2>&1; }
+run() { patch -p1 -d "$root" --fuzz=0 --force --silent --no-backup-if-mismatch -r - "$@" >/dev/null 2>&1; }
+files() { sed -n 's#^+++ b/##p' "$1"; }
+state() { # in, out or no
+  if try -R -i "$1"; then echo in; elif try -i "$1"; then echo out; else echo no; fi
+}
+parses() {
+  local f; for f in $(files "$1"); do f=$root/$f
+    case $(head -c 64 "$f" | head -1) in
+      '#!'*python*) python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f" || return 1;;
+      '#!'*sh*) bash -n "$f" || return 1;;
+      *) case $f in *.py) python3 -c 'import sys; compile(open(sys.argv[1]).read(), sys.argv[1], "exec")' "$f" || return 1;; esac;;
+    esac
+  done
+}
+bad=0
+case ${1:-} in
+  apply)
+    for p in "$patches"/*.patch; do n=$(basename "$p" .patch); n=${n#*-}
+      case $(state "$p") in
+        in) echo "$n: in";;
+        no) echo "$n: does not fit this version, left out"; bad=1;;
+        out) if run -i "$p" && parses "$p"; then echo "$n: put in"
+             else run -R -i "$p"; echo "$n: broke the file, taken out again"; bad=1; fi;;
+      esac
+    done
+    [ $bad = 0 ] || echo "phone-fixes: some fixes are missing. Upstream may have its own by now; see the lines above.";;
+  status) for p in "$patches"/*.patch; do n=$(basename "$p" .patch); case $(state "$p") in in) s=in;; out) s="not in"; bad=1;; no) s="does not fit"; bad=1;; esac; echo "${n#*-}: $s"; done;;
+  remove) for p in $(printf '%s\n' "$patches"/*.patch | sort -r); do n=$(basename "$p" .patch); [ "$(state "$p")" = in ] && { run -R -i "$p" && echo "${n#*-}: taken out" || bad=1; }; done;;
+  *) sed -n 's/^# \{0,1\}//; 2,6p' "$0"; exit 2;;
+esac
+exit $bad

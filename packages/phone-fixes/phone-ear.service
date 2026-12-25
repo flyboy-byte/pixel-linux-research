@@ -1,0 +1,13 @@
+[Unit]
+Description=Screen and touch off at the ear during a call
+PartOf=graphical-session.target
+After=graphical-session.target omamobile-call-audio.service
+
+[Service]
+ExecStart=/usr/bin/phone-ear
+ExecStopPost=/usr/bin/phone-ear --touch-on
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

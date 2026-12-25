@@ -1,0 +1,3 @@
+#!/bin/bash
+set -eu; cd "$(dirname "$0")"
+bash -n ../phone-fixes; bash -n ../phone-callvol; python3 ear.py; bash fixes.sh; bash bus.sh

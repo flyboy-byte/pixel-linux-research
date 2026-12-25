@@ -1,0 +1,36 @@
+--- a/usr/bin/omamobile-keys
++++ b/usr/bin/omamobile-keys
+@@ -52,6 +52,9 @@
+ window=500
+ # A press held this long is a long press.
+ hold=0.6
++# In a call the keys move the call, otherwise the media volume.
++call_or_media() { phone-callvol "$1" || omarchy-audio-output-volume "$1"; }
++
+ # Volume down waits this long for power before it lowers the volume.
+ volume_wait=0.15
+ 
+@@ -487,7 +490,7 @@
+       # One photo per press: key repeat while held takes no more.
+       ((press - previous < 700)) || omacam --remote shutter
+     else
+-      omarchy-audio-output-volume raise
++      call_or_media raise
+     fi
+     ;;
+   volume-down)
+@@ -505,12 +508,12 @@
+       :
+     # Key repeat while held (or a quick second press): lower right away.
+     elif ((press - previous < 700)); then
+-      omarchy-audio-output-volume lower
++      call_or_media lower
+     # A fresh press: give power a moment to join, then lower the volume.
+     else
+       (
+         sleep "$volume_wait"
+-        [[ -f $state/power ]] || in_chord || omarchy-audio-output-volume lower
++        [[ -f $state/power ]] || in_chord || call_or_media lower
+       ) >/dev/null 2>&1 &
+     fi
+     ;;

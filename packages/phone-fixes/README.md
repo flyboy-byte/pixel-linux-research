@@ -1,0 +1,22 @@
+# phone-fixes
+
+Keeps our fixes on the Pixel 7a when an upstream update overwrites the files they are in. Local to this phone: each fix is, or
+will be, its own upstream pull request, and leaves this package once upstream has it.
+
+| Fix | What it does | Upstream |
+|---|---|---|
+| 1458-screen-off | the modem follows the screen being off | #1458 |
+| 1276-speakerphone | the Speaker button in a call | #1276 |
+| 1264-modem-stop | an orderly modem stop isn't recorded as a crash | #1264 |
+| earpiece-lynx | calls may use the earpiece on the 7a | not sent |
+| call-volume-keys | the volume keys change the call's sound | not sent |
+| fingerprint-ringing | the fingerprint reader rests while the phone rings | not sent |
+| accelerometer-stream | every accelerometer sample, for programs that need motion | branch ready, not sent |
+
+`phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
+
+    phone-fixes status      # which fixes are in; "does not fit" means upstream changed that place: look at it
+    test/all                # the tests; makepkg runs them too
+
+Build on the phone as an ordinary user: `makepkg -f`, then `pacman -U`. A pacman hook puts the fixes back after each update.
+Checked on the phone 2026-12-25: reinstalling upstream's `omamobile-sensors` removed its fix and the hook put it back.
