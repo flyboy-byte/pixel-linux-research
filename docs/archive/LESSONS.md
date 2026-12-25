@@ -1,7 +1,7 @@
 # Lessons from real runs
 
 Last updated 2026-12-15. Raw material for the mobile Linux skill and for checks other phones can reuse. Each one comes from
-something that happened on Device B; the [experiment log](../experiments/2026-12-15-device-b-first-install.md) has the evidence.
+something that happened on Device B; the [experiment log](../../experiments/2026-12-15-device-b-first-install.md) has the evidence.
 
 ## Before the install
 1. **Keep stock Android offline, with automatic system updates off, until the install is done.** Ours updated itself and

@@ -7,7 +7,7 @@ Status: 2026-12-24. Read this to find the right track, then open only that track
 | **1. Wi-Fi on the 7a** (the main goal) | Active. PRs #473 and #474 are in review; the memory limit waits for the maintainer's answer on #255 | [PLAN.md](PLAN.md); background: [WIFI-MEMORY.md](WIFI-MEMORY.md) | kernel branches `test/254-usb`, `test/255-usb`, `test/wifi-poollimit`, `lynx-wifi-board`, `swiotlb-pool-segsize`; sets 22 to 28; 7a package with Wi-Fi: omamobile branch `lynx-wifi-package` (local); `phone test wifi` |
 | **2. Cellular, modem, eSIM** | Active. A real eSIM line registers for voice and texts; a call connects and is heard on the 7a (2026-12-24). Next: a call that proves the microphone fix, then text messages | [ESIM-DAY.md](ESIM-DAY.md), [RADIOS.md](RADIOS.md); carrier and line details only in `private/notes/` | omamobile branches `esim-slot-1207`, `lynx-call-mics` (local); `phone sim`, `phone esim` |
 | **3. Upkeep** | Weekly | [PLAN.md](PLAN.md) track C, [LESSONS.md](LESSONS.md) | kernels `test/lynx-2026-12-24` (set 28, current) and `test/lynx-2026-12-22` (set 20, fallback), `scripts/phone`, `scripts/build-set` |
-| **4. New devices, offline screening** | Merged, idle | [ports/infiniti.md](ports/infiniti.md), [NEW-DEVICE.md](NEW-DEVICE.md) | `scripts/port-*`; from the ChatGPT branches |
+| **4. New devices, offline screening** | Merged, idle | [ports/infiniti.md](../ports/infiniti.md), [NEW-DEVICE.md](../../skills/mobile-linux/references/new-device.md) | `scripts/port-*`; from the ChatGPT branches |
 | **5. Android apps (ATL)** | Active on the `atl/probe` branch | `docs/ATL.md` on that branch | branch `atl/probe` |
 | **6. Next project** | Not started | its own page, `docs/<name>.md` | its own branch and worktree |
 

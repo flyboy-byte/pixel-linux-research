@@ -1,6 +1,6 @@
 # Native Groq dictation candidate
 
-Status: prepared and checked on the laptop; **installed on Device B 2026-12-16 late** (see `docs/KEYBOARD-ASSESSMENT.md`).
+Status: prepared and checked on the laptop; **installed on Device B 2026-12-16 late** (see `docs/archive/KEYBOARD-ASSESSMENT.md`).
 Logan selected light cleanup: keep his wording, slang and tone. Local speech models stay removed.
 
 The path is Squeekboard's existing Mic key → Omamobile voice bar → Voxtype 1.3.2 → Groq Whisper

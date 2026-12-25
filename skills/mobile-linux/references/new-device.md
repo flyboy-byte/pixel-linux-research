@@ -2,12 +2,12 @@
 
 Last updated 2026-12-21. Written from the Pixel 7a (`lynx`) run, 2026-12-06 to 12-18; the Pixel-specific commands are in the
 `mobile-linux` skill's `references/pixel-omamobile.md`. Another phone follows the same stages with its own upstream folder
-(`device/<codename>/` in derekross/omamobile) and its own factory image. Nothing here is verified on a phone other than the 7a.
+(`device/<codename>/` in omamobile/omamobile) and its own factory image. Nothing here is verified on a phone other than the 7a.
 
 ## Start offline
 
-Use [port screening](../skills/mobile-linux/references/port-screening.md) and
-the [OnePlus 15 worked example](ports/infiniti.md). Owner access and recovery
+Use [port screening](port-screening.md) and
+the [OnePlus 15 worked example](../../../docs/ports/infiniti.md). Owner access and recovery
 are independent of technical feasibility. Stages 0–3 below record the Pixel
 bench path only. Replace them with board-specific gates for each new target.
 A/B does not guarantee a spare OS, two copies of user data or a valid fallback.
@@ -15,7 +15,7 @@ A/B does not guarantee a spare OS, two copies of user data or a valid fallback.
 ## Before buying or touching anything
 1. **The daily phone stays as it is.** New work goes on a second device only.
 2. **Is it supported or close?** Read upstream's support matrix and the device folder. Same SoC as a supported phone is the best start: the 7a was a lightly different sibling of the 7 Pro.
-3. **Can it be unlocked, legitimately?** `fastboot flashing get_unlock_ability` after a read-only look; carrier-sold phones may say no. Use only the supported route (see DEVICES-AND-UNLOCK.md; Device A's investigation is closed).
+3. **Can it be unlocked, legitimately?** `fastboot flashing get_unlock_ability` after a read-only look; carrier-sold phones may say no. Use only the supported route (carrier-unlocked is not the same as bootloader-unlockable).
 4. **Is the factory image downloadable?** The extractor and the stock device tree both come from it, and it stays on disk, never in the repo.
 
 ## Stages (each has a pass mark written down before the test)

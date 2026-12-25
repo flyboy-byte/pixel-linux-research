@@ -358,7 +358,7 @@ PY
     esac ;;
   sensors)
     reg=$repo/private/firmware-lynx-cp4a-aoc/usr/share/omamobile/sensors
-    [[ -d $reg/registry ]] || { echo "no registry in private/: extract it from the 7a's own factory image first (docs/RADIOS.md)"; exit 1; }
+    [[ -d $reg/registry ]] || { echo "no registry in private/: extract it from the 7a's own factory image first (docs/archive/RADIOS.md)"; exit 1; }
     r 'test -f /usr/share/omamobile/sensors/registry/lynx_pvt.reg' </dev/null || tar -C "$repo/private/firmware-lynx-cp4a-aoc" -cf - usr/share/omamobile/sensors | r 'tar -C / -xf -'
     r 'pacman -Q omamobile-sensors >/dev/null 2>&1 || pacman -S --noconfirm --needed omamobile-sensors >/dev/null 2>&1; systemctl enable --now omamobile-sensor-proxy 2>&1 | tail -1; sleep 6; systemctl is-active omamobile-sensor-proxy' </dev/null
     r 'python3 - <<E2

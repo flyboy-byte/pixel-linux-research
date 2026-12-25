@@ -1,46 +1,52 @@
-# Commands: Pixel 7a + Omamobile
+# Pixel 7a + Omamobile: commands
 
-Verified 2026-12-15/16. Upstream moves daily; its docs win.
+Checked 2026-12-25. Upstream moves daily; its docs win. `phone` is `~/projects/phone/scripts/phone`.
 
-## Reach the phone
-```sh
-ssh root@172.16.42.1                                   # USB network; the laptop side is 172.16.42.2/24
-systemd-run -q --pipe -M <user>@ --user <command>      # run something in the phone user's session
-journalctl -k -f | grep -E 'usb 1-1|usb1-port'         # watch the link from the laptop (your port may differ)
-```
+## Day to day
+| I want to | Run |
+|---|---|
+| Know if everything works | `phone test` |
+| See the screen, unlock it | `phone screen FILE`, `phone unlock` |
+| Get a root shell | `phone ssh` (over USB) |
+| Run something as the phone's user | `phone run CMD` |
+| Swap one driver without flashing | `phone mod FILE.c` |
+| Build, flash, boot and test a kernel | commit it, then `phone try NAME` |
+| Go back | `phone flash SET`; no name lists them |
+| Put our scripts and services back | `phone setup` |
+| See what changed upstream | `phone upstream` |
 
-## Build (from the omamobile checkout)
+Mobile data: `systemctl start --no-block omamobile-sitd`. The modem's software starts once per boot; to start it again, restart the phone.
+
+## Build by hand (from the omamobile checkout)
 ```sh
 export WORK=<workdir> DEVICE=lynx KERNEL_BASE=<dir containing linux/>
-bin/omamobile kernel        # Image + device trees
-bin/omamobile images        # boot images in $KERNEL_BASE/out/images
+bin/omamobile kernel && bin/omamobile modules && bin/omamobile images
 cat $KERNEL_BASE/out/include/config/kernel.release     # must match /usr/lib/modules on the phone
 ```
+- `images` doesn't pack the modules: unpack `modules-<release>.tar.zst` into `/lib/modules` and run `depmod`.
+- Device tree overlays come from `device/lynx/device.conf`. Look at the "DTB overlays:" line in the log.
+- Two builds of the same commit share a release name, so changed settings alone don't bring new modules along.
+- Merge upstream into a long test branch instead of rebasing: many commits add to the end of the same `.dts`.
+- Swapping `mhi` or `ath11k` needs the matching `qrtr-mhi` too. A mixed set resets the phone.
 
-## Flash slot B (phone in the bootloader: Power + Volume Down)
+## Flash by hand (bootloader: Power + Volume Down)
 ```sh
 fastboot getvar product                  # lynx, or stop
-fastboot getvar slot-retry-count:b       # write it down
-fastboot --set-active=b                  # resets the tries to 3
+fastboot --set-active=b                  # also refills the 3 boot tries
 fastboot flash boot_b boot.img
-fastboot flash vendor_kernel_boot_b vendor_kernel_boot.img   # only when the device tree changed
+fastboot flash vendor_kernel_boot_b vendor_kernel_boot.img   # when the device tree changed
 fastboot reboot
 ```
-Always name the slot (`_b`). Stop if any write fails, and do not reboot.
+Always name the slot. If a write fails, don't reboot.
 
-## Check a phone
-```sh
-tools/phone-smoke                        # read-only report, fit to paste into a PR
-tools/nv-backup -d lynx <dir>            # radio/calibration backup; private
-systemctl --failed
-```
+## If the phone doesn't come back
+1. Wait 2 minutes. The watchdog may restart it.
+2. Unplug and replug the cable once.
+3. Hold Power for 30 s, then press Power.
+4. Hold Volume Down and add Power, keep both for 20 s: the bootloader. Then `phone flash 32-wifi-keep`.
+5. **It shows Android recovery:** usually the boot tries ran out and nothing is broken. Go to the bootloader and run `fastboot --set-active=b`. Don't start stock Android; its first boot can wipe the Linux data.
 
-## Check a kernel PR
-```sh
-tools/kernel-pr-check -C <kernel tree> --build <outdir> --merge upstream/omamobile <branch>
-```
-Needs clang, lld and `dtschema` + `yamllint` (a venv is fine).
+This bootloader can't mark slot B as good (#804), so each boot spends a try. `phone tries` shows them, `phone tries reset` refills.
 
-## Phone UI from SSH
-- Stay awake: `omarchy-toggle-idle stay-awake` / `allow-idle`, run as the phone user.
-- Screenshots `grim`, typing `wtype`, windows `hyprctl`, audio `wpctl status`, all in the phone user's session.
+## Sound
+Start the units, not the tools: `omamobile-earpiece@on` and `@off`. If the speakers mute themselves: `systemctl restart omamobile-speaker-protection`.
