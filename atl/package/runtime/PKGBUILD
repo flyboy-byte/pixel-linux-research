@@ -1,13 +1,13 @@
 # ATL's own files as one package, for trying the small install on the phone. Build on the phone: ATL_FILES=FOLDER makepkg -df
 # (FOLDER from ../collect-runtime.sh, without EXTRA).
-# NOT TO BE HANDED OUT when built with placeholders: api-impl.jar then holds parts of Google's SDK. Without them (the default
-# of ../../rebuild-patched.sh) it doesn't; the licences of everything in it still have to be checked.
+# ATL_LICENSES=FOLDER from licenses.sh puts the licence texts in. Without them, or when built with placeholders (api-impl.jar then
+# holds parts of Google's SDK; the default of ../../rebuild-patched.sh is without), the package is not to be handed out.
 pkgname=atl-runtime-local
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="ATL with our changes, built on this phone; private, not for distribution"
 arch=(aarch64)
-license=(custom:mixed)
+license=(GPL-3.0-only Apache-2.0 MIT BSD-3-Clause "GPL-2.0-only WITH Classpath-exception-2.0")
 depends=(alsa-lib alsa-plugins libpulse cairo ffmpeg fontconfig gdk-pixbuf2 glib2 graphene gtk4 gtk4-layer-shell libglvnd libgudev libportal libsecret
   libx11 libxext pango speech-dispatcher sqlite vulkan-icd-loader wayland webkitgtk-6.0 expat icu libbsd libpng libunwind lz4 openssl xz zlib libsndfile sdl2)
 provides=(android_translation_layer art_standalone bionic_translation)
@@ -17,4 +17,7 @@ package() {
   [ -d "${ATL_FILES:?folder from collect-runtime.sh}/usr" ]
   cp -a --no-preserve=ownership "$ATL_FILES/usr" "$pkgdir/"
   rm -f "$pkgdir/usr/share/atl/asound.conf"   # the launcher package has it
+  # only needed to build things. The junit and hamcrest jars in dex/art stay: ART loads them at every start
+  rm -rf "$pkgdir"/usr/lib/cmake "$pkgdir"/usr/bin/{dx,wolfssl-config} "$pkgdir"/usr/lib/java/{dx,core-all_classes,core-junit_classes,junit-runner_classes}.jar
+  [ -z "${ATL_LICENSES:-}" ] || { mkdir -p "$pkgdir/usr/share/licenses/$pkgname"; cp -r --no-preserve=ownership "$ATL_LICENSES/." "$pkgdir/usr/share/licenses/$pkgname/"; }
 }

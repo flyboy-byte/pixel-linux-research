@@ -11,7 +11,7 @@ list="notes=org.fossify.notes calendar=org.fossify.calendar clock=org.fossify.cl
 for e in $list; do
   name=${e%%=*} pkg=${e#*=}; [ $# = 0 ] || [[ " $* " == *" $name "* ]] || continue
   case $name in jellyfin|nextcloud) net=net;; *) net=;; esac
-  as setsid -f /usr/local/bin/atl-open "$name" "$APKS/$pkg.apk" $net > "$out/$pkg.log" 2>&1
+  as setsid -f /usr/bin/atl-open "$name" "$APKS/$pkg.apk" $net > "$out/$pkg.log" 2>&1
   up=0; for i in $(seq 80); do as hyprctl clients | grep -q "class: $pkg" && { up=1; break; }; sleep 0.5; done
   sleep 3; as grim -s 0.3 -t jpeg "$out/$pkg.jpg"
   as hyprctl clients | grep -q "class: $pkg" || up=0 # gone again: it crashed
