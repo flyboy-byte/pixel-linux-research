@@ -4,7 +4,7 @@ As of 2026-12-25. State: **resting.** ATL runs Android apps in ordinary windows,
 
 | | |
 |---|---|
-| **Done** | 11 apps open on the 7a; installs as two packages; four one-hour runs, three without a crash |
+| **Done** | 11 apps open on the 7a; installs as two packages; three one-hour runs passed on three builds, a fourth lost one app to a Back swipe (not a crash) |
 | **Upstream** | Omamobile uses Waydroid and hasn't asked for this |
 | **Our contribution** | Nothing sent, on purpose |
 | **Goal** | Good enough to show Omamobile: 4 of 8 checks |

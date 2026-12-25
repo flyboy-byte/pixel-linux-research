@@ -30,14 +30,16 @@ As of 2026-12-25. State: **waiting on Omamobile.** Pick this up when one of the 
 ## What we carry ourselves, and when it goes away
 By our records; nobody has done the clean install that would prove it.
 
-| On the phone | Goes away when |
+Merged isn't enough: ours goes when theirs is in a released package and works on the 7a.
+
+| On the phone | Goes away after this merges |
 |---|---|
-| Our kernel build (USB, Wi-Fi, sleep, modem nodes) | #429, #473, #474, #254 and the memory limit merge |
-| `phone-fixes`: Speaker button, screen off in calls, clean modem stop | [#1276](https://github.com/omamobile/omamobile/pull/1276), [#1458](https://github.com/omamobile/omamobile/pull/1458), [#1264](https://github.com/omamobile/omamobile/pull/1264) merge |
+| Our kernel build (USB, Wi-Fi, sleep, modem nodes) | #429, #473, #474, #254 and the memory limit |
+| `phone-fixes`: Speaker button, screen off in calls, clean modem stop | [#1276](https://github.com/omamobile/omamobile/pull/1276), [#1458](https://github.com/omamobile/omamobile/pull/1458), [#1264](https://github.com/omamobile/omamobile/pull/1264) |
 | `phone-fixes`: volume keys in a call | [#1338](https://github.com/omamobile/omamobile/pull/1338), then our issue [#1639](https://github.com/omamobile/omamobile/issues/1639) |
 | `phone-fixes`: sound from the earpiece | The listening check passes, then we offer one line |
 | eSIM from the 7a's own chip | [#1207](https://github.com/omamobile/omamobile/pull/1207), plus our follow-up on branch `esim-slot-1207` |
-| `libdisplay-info` and `mpv` held back | [#1611](https://github.com/omamobile/omamobile/issues/1611) |
+| `libdisplay-info` and `mpv` held back | [#1637](https://github.com/omamobile/omamobile/pull/1637) |
 
 ## Known problems, not being worked on
 - The first call was silent on the other side; later calls were heard. Cause unknown. The microphone order was suspected and isn't it.

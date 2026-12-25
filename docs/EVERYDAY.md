@@ -7,16 +7,26 @@ As of 2026-12-25. State: **active.**
 | **Done** | One Connections page with a data limit; Wi-Fi, Bluetooth, mobile data, speaker and microphone switch off and on 20 of 20 times |
 | **Upstream** | 40 open fixes by others say they were never run on a phone |
 | **Our contribution** | 4 waiting |
-| **Goal** | Try three of those fixes on the 7a and keep the good ones: 1 of 3 |
+| **Goal** | Try three of those fixes on the 7a and keep the good ones: **3 of 3** |
 
 ## The three fixes
 | Fix | Tried | Result |
 |---|---|---|
 | [#1603](https://github.com/omamobile/omamobile/pull/1603): a note you're typing isn't lost when you go Home | 2026-12-25 | Works: text was lost before, now it asks Save or Discard. Kept on the phone, author told |
-| [#1604](https://github.com/omamobile/omamobile/pull/1604): locking the phone closes the Wi-Fi and Bluetooth pages | | |
-| [#1613](https://github.com/omamobile/omamobile/pull/1613): the Accessibility page scrolls | | |
+| [#1604](https://github.com/omamobile/omamobile/pull/1604): locking the phone closes the Wi-Fi and Bluetooth pages | 2026-12-25 | Works: 2 scans behind the lock screen before, 0 after. Kept, author told |
+| [#1613](https://github.com/omamobile/omamobile/pull/1613): the Accessibility page scrolls | 2026-12-25 | Works: sideways, only the first setting could be reached before. Kept, author told |
 
 Read the change, try it, keep it if it's good, tell the author what happened.
+
+## What the maintainer wants from us
+On 2026-12-25 Derek answered six of our test reports and is getting several of those fixes ready to merge. **Trying other people's fixes on the 7a is our most useful work.**
+
+| Thread | Next |
+|---|---|
+| [#1637](https://github.com/omamobile/omamobile/pull/1637): phones can take updates again | We test it now, with the restart nobody has done |
+| [#1437](https://github.com/omamobile/omamobile/pull/1437): fingerprint on the 7a | After [#1273](https://github.com/omamobile/omamobile/pull/1273) merges: a wrong finger is refused, ours works after a restart. Needs Logan's finger |
+| [#864](https://github.com/omamobile/omamobile/pull/864): modem process ID | **Send nothing** until Derek answers |
+| [#1264](https://github.com/omamobile/omamobile/pull/1264), [#1276](https://github.com/omamobile/omamobile/pull/1276), [#1338](https://github.com/omamobile/omamobile/pull/1338), [#1458](https://github.com/omamobile/omamobile/pull/1458): calls, speaker, modem stop | Our part is done; he checks on his 7 Pro |
 
 ## Waiting pull requests
 | Pull request | What |
@@ -26,7 +36,7 @@ Read the change, try it, keep it if it's good, tell the author what happened.
 | [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests while a call rings |
 | phone app [#12](https://github.com/omamobile/omaphone/pull/12) | Contacts keeps its tabs above the keyboard |
 
-Also open: the data limit, discussed on [#1617](https://github.com/omamobile/omamobile/issues/1617).
+Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). It goes on top of [#1623](https://github.com/omamobile/omamobile/pull/1623) and keeps its own marker.
 
 ## Ideas, not started
 - What Logan says is annoying on the phone. This comes first.
