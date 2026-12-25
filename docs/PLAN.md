@@ -27,7 +27,7 @@ To spend less: one goal at a time, in this order; ATL gets only what G4 needs; o
 ## Rule for new work (Logan, 2026-12-25)
 Small items (a couple of tests, about 10 minutes) are done on the spot. Everything bigger goes in this plan and on the directions page first. All finished work that upstream lacks gets a pull request.
 
-**Offered 2026-12-25:** 4 waiting on main, plus #1642 and #1643; 3 on the kernel. **Finished, waits for Logan:** the Contacts page fix (first post in `omaphone`), the ATL dialog fix, the earpiece (two sounds by ear).
+**Offered 2026-12-25:** 4 waiting on main, plus #1642 and #1643; 3 on the kernel. The Contacts page fix is up in the phone app as [omaphone #12](https://github.com/omamobile/omaphone/pull/12), checked on the 7a with and without it. **Finished, waits for Logan:** the ATL dialog fix, the earpiece (two sounds by ear).
 
 **Bigger items, not started:** earpiece on the 7a (sound checklist, two steps by ear); ATL against Waydroid; the ear sensor; running other people's untested fixes on the 7a, the direction proposed on the page.
 
@@ -161,7 +161,7 @@ After each update: `phone test`, then B1. Anything worse: put the old package ba
 | A sleep in the seconds between login and the desktop's start hangs for good, and a normal restart hangs behind it. The kernel switches consoles before sleep and nobody answers yet (`vt_waitactive`) | Fixed by `.vt_switch_fbdev_only = true` in `gs201_lynx_decon_data`: 3 of 3 hung without it, 1 of 1 slept with it, then 10 of 10 ordinary sleeps. Suggested on [#202](https://github.com/omamobile/linux-omamobile/pull/202#issuecomment-8028490533), where that table lives |
 | The desktop (Hyprland) died and came back in its recovery mode, seen three times (2026-12-18 to 2026-12-24) | **Cause proven 2026-12-24.** Hyprland 0.57.0 asks for realtime scheduling, and that comes with a limit of 200 ms of CPU time between two waits; past it the kernel kills it. Six screenshots at once at the lowest CPU speed killed it 2 of 2 times; without realtime 7 rounds were fine. Upstream dropped realtime in 0.57.2. A small service on this phone switches it off for now; the package change (0.57.0-3.8, built with `NO_RTKIT`) is written, not built |
 | Speakers missing after a restart: with the microphones' service and the speaker service both enabled, systemd drops the speaker service without a log line | Fixed by moving one `Conflicts=` line to the speaker service; 10 of 10 restarts with both still enabled. [#1571](https://github.com/omamobile/omamobile/pull/1571) merged 2026-12-24 |
-| Phone app: the Contacts page is taller than the space above the on-screen keyboard | Seen on the 7a: 502 px free, the page needs 712, so the tab bar is hidden. Small fix, checked with screenshots on the laptop at the 7a's size (360 px wide). Local, not sent |
+| Phone app: the Contacts page is taller than the space above the on-screen keyboard | Seen on the 7a: 502 px free, the page needs 712, so the tab bar is hidden. Small fix, checked with screenshots on the laptop at the 7a's size (360 px wide). **Sent 2026-12-25:** [omaphone #12](https://github.com/omamobile/omaphone/pull/12), confirmed on the 7a |
 | A restart loop without `fastboot --set-active=b` ends in stock recovery after 3 boots | Happened again 2026-12-24. Use `phone test wifi boots N`, which reselects slot B each time |
 
 ## Connections page and data limit (Logan, 2026-12-24)
