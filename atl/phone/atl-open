@@ -57,8 +57,12 @@ if [ "${ATL_SENSORS:-1}" = 1 ] && command -v xdg-dbus-proxy >/dev/null && [ -S $
   for _ in $(seq 40); do [ -S "$sb/bus" ] && break; sleep 0.05; done
   [ -S "$sb/bus" ] && sys=(--ro-bind "$sb/bus" /run/atl/sysbus --setenv DBUS_SYSTEM_BUS_ADDRESS unix:path=/run/atl/sysbus)
 fi
+# Of /sys only the graphics chip and the processor: the rest has the hardware address of the Wi-Fi and serial numbers in it, and so
+# have the kernel's boot parameters
+hw=(--tmpfs /sys --ro-bind /dev/null /proc/cmdline --ro-bind-try /dev/null /proc/bootconfig --ro-bind-try /sys/devices/system/cpu /sys/devices/system/cpu --ro-bind-try /sys/dev/char /sys/dev/char --ro-bind-try /sys/class/drm /sys/class/drm)
+for d in /sys/class/drm/card*/device /sys/class/drm/renderD*/device; do case $d in *-*) continue;; esac; d=$(readlink -f "$d") && [ -d "$d" ] && hw+=(--ro-bind "$d" "$d"); done
 bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts "${net[@]}" --die-with-parent --new-session --clearenv \
-  --ro-bind "$root" / "${dns[@]}" --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri --ro-bind /sys /sys --tmpfs /tmp --tmpfs /run --dir /run/atl --chmod 700 /run/atl \
+  --ro-bind "$root" / "${dns[@]}" --proc /proc --dev /dev --dev-bind /dev/dri /dev/dri "${hw[@]}" --tmpfs /tmp --tmpfs /run --dir /run/atl --chmod 700 /run/atl \
   --tmpfs /home --dir /home/b --bind "$data/cache" /home/b/.cache --bind "$data/data" /mnt --ro-bind-try /usr/share/fonts /home/b/.local/share/fonts --ro-bind-try /usr/share/sounds /usr/share/sounds \
   --tmpfs /opt --ro-bind "$apk" "/opt/atl/apks/$name.apk" --ro-bind "$R/$WAYLAND_DISPLAY" /run/atl/wayland-0 "${snd[@]}" \
   --setenv PATH /usr/bin --setenv HOME /home/b --setenv LANG C.UTF-8 --setenv TZ "$(readlink -f /etc/localtime | sed "s#.*/zoneinfo/##")" --setenv XDG_RUNTIME_DIR /run/atl --setenv WAYLAND_DISPLAY wayland-0 --setenv GDK_BACKEND wayland --setenv GIO_USE_NETWORK_MONITOR netlink --setenv SECRET_BACKEND file --setenv SECRET_FILE_TEST_PATH /mnt/app.keyring --setenv SECRET_FILE_TEST_PASSWORD "$(cat "$data/data/keyring.word")" --setenv LINKER_DIE_AT_RUNTIME 1 --setenv ATL_DISABLE_WINDOW_DECORATIONS "${ATL_NO_BAR:-1}" --setenv ANDROID_APP_DATA_DIR /mnt ${ATL_ENV:+--setenv ${ATL_ENV%%=*} ${ATL_ENV#*=}} ${ATL_DBG:+--setenv WAYLAND_DEBUG client --setenv ATL_DEBUG_LABELS /mnt/labels} \

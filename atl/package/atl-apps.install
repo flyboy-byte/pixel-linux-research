@@ -1,0 +1,7 @@
+post_install() {
+  systemctl --global enable atl-alarm.service
+  [ -d /home/atl-app-root/usr ] || echo "atl-apps: ATL itself is not here yet; it belongs in /home/atl-app-root"
+}
+post_upgrade() { systemctl --global enable atl-alarm.service; }
+pre_remove() { systemctl --global disable atl-alarm.service; }
+post_remove() { echo "atl-apps: installed apps and their data stay in ~/.local/share/atl-apps"; }

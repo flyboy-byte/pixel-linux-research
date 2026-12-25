@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Android app (ATL)
+Comment=Put an APK file in the launcher
+Exec=atl-app install --tell %f
+Icon=application-x-executable
+MimeType=application/vnd.android.package-archive;
+NoDisplay=true

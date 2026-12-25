@@ -1,0 +1,19 @@
+# Android apps in ordinary windows, through ATL. The launcher half: ATL itself (the runtime) still comes separately, in /home/atl-app-root.
+pkgname=atl-apps
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Install Android apps and run them sandboxed through ATL (launcher only; the runtime is separate)"
+arch=(any)
+license=(MIT)
+depends=(bash python bubblewrap xdg-dbus-proxy dbus util-linux unzip pipewire pipewire-pulse systemd coreutils findutils desktop-file-utils)
+optdepends=('ffmpeg: icons stored as WebP' 'xdg-desktop-portal: file windows, notifications')
+install=atl-apps.install
+check() { cd "$startdir/../phone"; for f in atl-open atl-alarm; do bash -n $f; done; ./atl-app list >/dev/null; test/alarm.sh; }
+package() {
+  cd "$startdir/../phone"
+  install -Dm755 atl-open atl-alarm atl-app -t "$pkgdir/usr/bin"
+  install -Dm644 atl-sound.conf -t "$pkgdir/usr/share/atl"
+  install -Dm644 atl-sound.service atl-alarm.service -t "$pkgdir/usr/lib/systemd/user"
+  sed -i 's#/usr/local/#/usr/#' "$pkgdir"/usr/lib/systemd/user/*.service
+  install -Dm644 ../package/atl-app-install.desktop -t "$pkgdir/usr/share/applications"
+}
