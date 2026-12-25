@@ -1,3 +1,34 @@
+# Working plan (Logan, 2026-12-24, evening)
+
+Aim: the phone's main functions work and can be switched on and off in one app (our dashboard), Android apps keep improving,
+packages and kernel stay current with upstream, and what works well goes upstream. This table is tracked to completion:
+update the State column, strike nothing without saying what happened.
+
+**Safety gate, before and after every package update, kernel or upstream test:** `phone test` must be no worse.
+1. **USB never breaks.** Every kernel carries the USB tuning and reboot-reason commits (`scripts/build-set` refuses otherwise).
+2. **Cellular, Wi-Fi, speaker protection and mics** are checked by the gate. Anything worse: put the old package or kernel back first, then look.
+3. Old packages and the last good kernel set are kept before anything changes. Slot B and `userdata` only.
+
+| # | Item | Done when | Needs Logan | State |
+|---|---|---|---|---|
+| P0 | Safety gate covers USB, modem, speaker protection | `phone test` fails when one of them is down | no | started |
+| P1 | Controls page in the dashboard: Wi-Fi, Bluetooth, mobile data and its limits, speaker, mic, battery and power profile, service states | every switch tried by touch on the 7a and the state on screen matches the system | no | started |
+| P2 | Remove the dashboard's "Start" buttons for mic and Wi-Fi | gone. One of them switched speaker protection off (found 2026-12-24) | no | open |
+| P3 | Wi-Fi | gate, sleep and reconnect tests pass after P5 | no; a walk for range | working |
+| P4 | Bluetooth | switch on the page; a headset plays after an update | pairing and listening | working |
+| P5 | Package update to upstream's current versions | rollback copy kept, gate no worse, our local fixes re-applied or merged upstream | no | open (93 updates waiting) |
+| P6 | Sound and mic | protection always on after boot and after using the page; a recording has signal | hearing it | working, speakers muted by default |
+| P7 | Cellular | data on and off from the page, limits hold | a call both ways and a text each way | data works; calls untested |
+| P8 | Battery life | the page shows draw and time left; idle drain measured | on-battery measurements | open |
+| P9 | Kernel rebased on `omamobile`, flashed, gate passes | weekly; last 2026-12-22 | no | open |
+| P10 | Android apps (ATL): typing and tap faults, then the 25-app panel | `docs/ATL-READY.md` on `atl/probe` | trying them | 9 of 25 on the phone |
+| P11 | Offer the Controls page upstream | compared with `omamobile-settings` and the open settings PRs, then a PR | your go before posting | waits for P1 |
+| P12 | Upstream follow-up | #473, #474, #429 answered; #254 merged, then rebase the board node | only to disagree or sign off | waiting on the maintainer |
+
+Longer: a day in the pocket (M7 in [GOALS.md](GOALS.md)), Wi-Fi's memory limit once the maintainer decides.
+
+---
+
 # Plan: Wi-Fi on the Pixel 7a
 
 Status: 2026-12-24. This is the one current page and checklist; tick items here. Device B has set `32-wifi-keep` (`7.3.0-rc6-omamobile-push1-g0143943b812e`), which is set `31-wifi-recovery` plus the fix of S9. Set 31 is set `28-wifi-all` (the board node, the per-pool limit and the resume retry on upstream's `omamobile` of 2026-12-23), one line that stops a sleep hang, and the Wi-Fi recovery fixes of S6. Background and history: [STATUS.md](STATUS.md). Older test results: [TESTS.md](TESTS.md).
