@@ -8603,7 +8603,7 @@ index f4ccfd4..0000000
 -	Java_android_view_View_native_1setBackgroundColor(env, this, _INTPTR(gtk_widget_get_first_child(widget)), color);
 -}
 diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
-index e59b652..6518db7 100644
+index e59b652..c0803e4 100644
 --- a/src/api-impl-jni/widgets/android_widget_TextView.c
 +++ b/src/api-impl-jni/widgets/android_widget_TextView.c
 @@ -1,4 +1,5 @@
@@ -8642,7 +8642,15 @@ index e59b652..6518db7 100644
  }
  
  JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
-@@ -42,8 +55,11 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
+@@ -25,6 +38,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
+ 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+ 	GtkWidget *label = gtk_label_new(text);
+ 	gtk_label_set_wrap(GTK_LABEL(label), TRUE);
++	gtk_label_set_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR); // a word wider than the view is split, as on Android
+ 	gtk_label_set_xalign(GTK_LABEL(label), 0.f);
+ 	gtk_label_set_yalign(GTK_LABEL(label), 0.f);
+ 	gtk_widget_set_hexpand(label, TRUE);
+@@ -42,8 +56,11 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
  
  JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText(JNIEnv *env, jobject this, jobject charseq)
  {
@@ -8655,7 +8663,7 @@ index e59b652..6518db7 100644
  	if (text)
  		(*env)->ReleaseStringUTFChars(env, charseq, text);
  }
-@@ -72,10 +88,12 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
+@@ -72,10 +89,12 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
  }
  #pragma GCC diagnostic pop
  
@@ -8670,7 +8678,7 @@ index e59b652..6518db7 100644
  
  	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
  	if (old_attrs)
-@@ -83,23 +101,77 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
+@@ -83,23 +102,77 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
  	else
  		attrs = pango_attr_list_new();
  
@@ -8751,7 +8759,7 @@ index e59b652..6518db7 100644
  	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), (left || right) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
  
  	GdkPaintable *paintable = _PTR(left ?: top); // paintable before text
-@@ -107,7 +179,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+@@ -107,7 +180,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
  	if (GTK_IS_PICTURE(picture)) {
  		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
  	} else if (paintable) {
@@ -8760,7 +8768,7 @@ index e59b652..6518db7 100644
  		gtk_widget_insert_after(picture, box, NULL);
  	}
  
-@@ -116,7 +188,93 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+@@ -116,7 +189,93 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
  	if (GTK_IS_PICTURE(picture)) {
  		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
  	} else if (paintable) {
@@ -28905,7 +28913,7 @@ index a14a703..d163d48 100644
 +	public boolean isIndicator() { return isIndicator; }
  }
 diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/widget/ScrollView.java
-index d85e933..31b018f 100644
+index d85e933..7c5f2c3 100644
 --- a/src/api-impl/android/widget/ScrollView.java
 +++ b/src/api-impl/android/widget/ScrollView.java
 @@ -1,6 +1,8 @@
@@ -28946,20 +28954,26 @@ index d85e933..31b018f 100644
  	@Override
  	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
  		int width = 0;
-@@ -40,17 +57,63 @@ public class ScrollView extends FrameLayout {
+@@ -39,18 +56,66 @@ public class ScrollView extends FrameLayout {
+ 		if (getChildCount() > 0) {
  			View child = getChildAt(0);
  			ViewGroup.LayoutParams lp = child.getLayoutParams();
- 			int childWidthMeasureSpec = getChildMeasureSpec(widthMeasureSpec, 0, lp.width);
+-			int childWidthMeasureSpec = getChildMeasureSpec(widthMeasureSpec, 0, lp.width);
 -			int childHeightMeasureSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
++			int paddingX = getPaddingLeft() + getPaddingRight(); // GTK places the content inside the padding
++			int paddingY = getPaddingTop() + getPaddingBottom();
++			int childWidthMeasureSpec = getChildMeasureSpec(widthMeasureSpec, paddingX, lp.width);
 +			/* as large as it likes, but some apps divide up the size of the visible part */
-+			int childHeightMeasureSpec = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec), MeasureSpec.UNSPECIFIED);
++			int childHeightMeasureSpec = MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - paddingY), MeasureSpec.UNSPECIFIED);
  			child.measure(childWidthMeasureSpec, childHeightMeasureSpec);
- 			width = child.getMeasuredWidth();
- 			height = child.getMeasuredHeight();
+-			width = child.getMeasuredWidth();
+-			height = child.getMeasuredHeight();
++			width = child.getMeasuredWidth() + paddingX;
++			height = child.getMeasuredHeight() + paddingY;
 +			int viewport = MeasureSpec.getSize(heightMeasureSpec);
 +			if (fillViewport && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && height < viewport) {
 +				height = viewport;
-+				child.measure(childWidthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
++				child.measure(childWidthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(0, height - paddingY), MeasureSpec.EXACTLY));
 +			}
  		}
  		setMeasuredDimension(resolveSize(width, widthMeasureSpec), resolveSize(height, heightMeasureSpec));
