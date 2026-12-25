@@ -9,9 +9,9 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 | 1276-speakerphone | the Speaker button in a call | #1276 |
 | 1264-modem-stop | an orderly modem stop isn't recorded as a crash | #1264 |
 | earpiece-lynx | calls may use the earpiece on the 7a | not sent |
-| call-volume-keys | the volume keys change the call's sound | not sent |
-| fingerprint-ringing | the fingerprint reader rests while the phone rings | not sent |
-| accelerometer-stream | every accelerometer sample, for programs that need motion | branch ready, not sent |
+| call-volume-keys | the volume keys change the call's sound | #1639 (issue) |
+| fingerprint-ringing | the fingerprint reader rests while the phone rings | #1638 |
+| accelerometer-stream | every accelerometer sample, for programs that need motion | #1636 |
 
 `phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
 

@@ -11,7 +11,7 @@ Logan asked for goals with numbers that move both this phone and upstream, and f
 
 | # | Goal | Counted as | Now | Target |
 |---|---|---|---|---|
-| G1 | Our call fixes reach upstream | fixes in `phone-fixes` with no PR or issue upstream | 3 (earpiece allowed, volume keys in a call, fingerprint held while ringing) | 0 |
+| G1 | Our call fixes reach upstream | fixes in `phone-fixes` with no PR or issue upstream | **1** (earpiece allowed: needs upstream's sound checklist, two steps by ear). Offered 2026-12-25: fingerprint while ringing, volume keys | 0 |
 | G2 | Wi-Fi on a 7a with nothing built by hand | the maintainer's four steps (Track A) | 1 of 4 done; 2 and 3 wait on upstream | step 4 ready as a PR draft before 2 and 3 land |
 | G3 | The main switches just work | Wi-Fi, Bluetooth, mobile data, sound, microphone: off and on, 20 times each on the phone, by script | not counted yet | 20 of 20 for each |
 | G4 | Android apps good enough to show | lines of ATL-READY that pass | 3 of 8 | 5 of 8: the comparison with Waydroid (line 5) and the licence check (line 7) |
