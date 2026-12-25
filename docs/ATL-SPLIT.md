@@ -3,7 +3,7 @@
 Status: 2026-12-25. Sorted and compiled; nothing has been offered to the ATL project. That needs Logan's word, one fix at a time, each tried
 with a real app and with a message Logan writes: the project's own rules (small fixes, no bulk AI patches).
 
-On that day the patch was 93 commits on ATL's `2db8158` (107 now). Each was tried alone on that commit:
+On that day the patch was 93 commits on ATL's `2db8158` (108 now). Each was tried alone on that commit:
 
 | | Commits |
 |---|---|
@@ -15,6 +15,9 @@ On that day the patch was 93 commits on ATL's `2db8158` (107 now). Each was trie
 
 Two newer ones are clear bugs too, inside larger commits (`bca46c8`, `240d656`): the desktop's Play, Next and Previous keys all acted as Pause, and
 `Intent.putExtras()` threw away the extras an intent already had.
+
+A third is easy to show (`bd99376`): ATL never frees a closed dialog. `probes/system` opens and closes 15 dialogs and 5 popups: 30 of 40 objects stay
+without the fix, none with it. It rests on our own way of drawing dialogs, so for ATL it has to be written again on its own code.
 
 Compiling is all that was checked here. Before one is offered it needs the app that showed the bug, run with only that fix.
 

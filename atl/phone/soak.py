@@ -61,14 +61,17 @@ def start(a):
         if window(APPS[a]): time.sleep(2); return
         time.sleep(0.5)
     say('NO WINDOW', a)
-def ended(front):
-    """Apps that are gone. The one in front may have been closed by our tap; one behind it should never go."""
+def ended(front, before=None):
+    """Apps that are gone. The one in front may have been closed by our tap; one behind it should never go.
+    A turn ends with the Back gesture and an app needs a moment to close, so it may only be noticed in the next turn: that counts as
+    closed when it was in front just before and its log ends with Back and an orderly end."""
     for a, (p, path) in list(run.items()):
         if p.poll() is None: continue
-        text = open(path, 'rb').read(); why = re.search(CRASH, text)
+        text = open(path, 'rb').read().replace(b'\0', b''); why = re.search(CRASH, text)
         kind = 'crash' if why or p.returncode else 'closed'
-        if a != front and kind == 'closed': kind = 'lost'
-        count[a][kind] += 1; say(kind.upper(), a, f'exit {p.returncode}', why.group().decode() if why else '', 'in front' if a == front else 'in the background', path); start(a)
+        by_back = a == before and re.search(rb'onBackPressed\(\) called(?:(?!onResume).)*onDestroy(?:(?!onResume).)*System\.exit called, status: 0\s*$', text, re.S)
+        if a != front and kind == 'closed' and not by_back: kind = 'lost'
+        count[a][kind] += 1; say(kind.upper(), a, f'exit {p.returncode}', why.group().decode() if why else '', 'in front' if a == front else 'closed by Back' if kind == 'closed' else 'in the background', path); start(a)
 def pid(name): return sh('pgrep', '-o', '-x', name).strip()
 def rss(p):
     """memory of a process and all below it, shared pages split between their users (kB)"""
@@ -90,13 +93,14 @@ desk = {x: pid(x) for x in ('Hyprland', 'quickshell')}; say('desktop', desk)
 for a in APPS: start(a); say('open', a)
 say(state()); shown = time.time(); turn = 0
 while time.time() - t0 < MIN * 60:
+    before = a if turn else None
     a = random.choice([x for x in APPS if x != (a if turn else None)] or list(APPS)); pkg = APPS[a]; turn += 1; count[a]['turns'] += 1
     sh('hyprctl', 'dispatch', f'hl.dsp.focus({{ window = "class:{pkg}" }})'); time.sleep(0.8)
     ok = touch(pkg, 540, 1500, 540, 700); ok = touch(pkg, 540, 700, 540, 1500) and ok
     for _ in range(random.randint(0, 2)): ok = touch(pkg, random.randint(120, 960), random.randint(350, 1400)) and ok
     if random.random() < 0.5: touch(pkg, 5, 1100, 500, 1100)   # back, so it doesn't stay in one dialog
     if not ok: count[a]['blocked'] += 1
-    ended(a)
+    ended(a, before)
     now = {x: pid(x) for x in desk}
     if now != desk: say('DESKTOP RESTARTED', desk, '->', now); desk = now; count.setdefault('desktop', dict(lost=0))['lost'] += 1
     if time.time() - shown > min(300, MIN * 6): say(state()); shown = time.time()

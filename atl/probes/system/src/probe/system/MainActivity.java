@@ -94,6 +94,47 @@ public class MainActivity extends Activity {
 		void run() throws Exception;
 	}
 
+	private int closed; // told by OnDismissListener
+
+	/** Opens and closes twenty dialogs and popups. Nothing may keep them, their views or a listener that knows them afterwards. */
+	private void closedOnesGo() {
+		List<java.lang.ref.WeakReference<Object>> gone = new ArrayList<>();
+		int[] picked = {0};
+		for (int i = 0; i < 20; i++) {
+			boolean popup = i % 4 == 3;
+			main.postDelayed(() -> part("a dialog", () -> {
+				android.widget.TextView text = new android.widget.TextView(this);
+				text.setText("closing soon");
+				gone.add(new java.lang.ref.WeakReference<>(text));
+				if (popup) {
+					android.widget.PopupWindow window = new android.widget.PopupWindow(text, 200, 80);
+					window.setOnDismissListener(() -> { closed++; window.getContentView(); });
+					window.showAtLocation(getWindow().getDecorView(), 0, 10, 10);
+					gone.add(new java.lang.ref.WeakReference<>(window));
+					main.postDelayed(window::dismiss, 100);
+					return;
+				}
+				android.app.AlertDialog[] self = {null};
+				self[0] = new android.app.AlertDialog.Builder(this).setTitle("probe").setView(text).setPositiveButton("ok", (d, which) -> self[0].cancel())
+					.setItems(new String[] {"one", "two"}, (d, which) -> { picked[0]++; self[0].cancel(); }).create();
+				self[0].setOnDismissListener(d -> { closed++; self[0].getWindow(); });
+				self[0].show();
+				gone.add(new java.lang.ref.WeakReference<>(self[0]));
+				android.app.AlertDialog dialog = self[0];
+				main.postDelayed(dialog::dismiss, 100);
+			}), 6000 + i * 200);
+		}
+		for (int t = 10800; t <= 12800; t += 400)
+			main.postDelayed(() -> { System.gc(); System.runFinalization(); }, t);
+		main.postDelayed(() -> {
+			int left = 0;
+			for (java.lang.ref.WeakReference<Object> one : gone)
+				left += one.get() != null ? 1 : 0;
+			check(closed == 20, "twenty dialogs and popups were closed: " + closed);
+			check(gone.size() == 40 && left <= 4, "closed dialogs and popups don't stay in memory: " + left + " of " + gone.size() + " left"); // the last ones may still be in a register
+		}, 13400);
+	}
+
 	private void part(String name, Part part) {
 		try {
 			part.run();
@@ -622,6 +663,7 @@ public class MainActivity extends Activity {
 		part("pictures", this::pictures);
 		part("drawing", this::drawing);
 		part("speech", this::speech);
+		part("closed ones", this::closedOnesGo);
 		part("accounts", () -> AccountManager.get(this).addOnAccountsUpdatedListener(accounts -> heard.add("accounts"), main, true));
 		part("heat", () -> getSystemService(PowerManager.class).addThermalStatusListener(status -> heard.add("heat " + status)));
 		part("network", () -> {
