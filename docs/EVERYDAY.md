@@ -7,12 +7,12 @@ As of 2026-12-25. State: **active.**
 | **Done** | One Connections page with a data limit; Wi-Fi, Bluetooth, mobile data, speaker and microphone switch off and on 20 of 20 times |
 | **Upstream** | 40 open fixes by others say they were never run on a phone |
 | **Our contribution** | 4 waiting |
-| **Goal** | Try three of those fixes on the 7a and keep the good ones: 0 of 3 |
+| **Goal** | Try three of those fixes on the 7a and keep the good ones: 1 of 3 |
 
 ## The three fixes
 | Fix | Tried | Result |
 |---|---|---|
-| [#1603](https://github.com/omamobile/omamobile/pull/1603): a note you're typing isn't lost when you go Home | | |
+| [#1603](https://github.com/omamobile/omamobile/pull/1603): a note you're typing isn't lost when you go Home | 2026-12-25 | Works: text was lost before, now it asks Save or Discard. Kept on the phone, author told |
 | [#1604](https://github.com/omamobile/omamobile/pull/1604): locking the phone closes the Wi-Fi and Bluetooth pages | | |
 | [#1613](https://github.com/omamobile/omamobile/pull/1613): the Accessibility page scrolls | | |
 

@@ -8,6 +8,7 @@ Start with `docs/STATUS.md`, then the page of the track you're on.
 scripts/phone help                 # everything the remote control can do
 scripts/phone upstream             # what changed upstream since last time
 scripts/phone test                 # is everything on the phone working?
+python3 ~/.claude/skills/local-artifact/scripts/page.py   # the three tracks, in the browser
 scripts/phone flash [SET]          # list kernels, or flash one to slot B
 python3 -m unittest discover tests # the offline port tools and dictation
 ```

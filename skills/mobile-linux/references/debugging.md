@@ -21,6 +21,8 @@ Real causes from the 7a. The pattern matters more than the particular bug.
 - The USB port stayed `configured` after the cable was pulled, so a service kept the phone awake for 7 hours. Check the charger's `online` as well.
 - "Phone is dead" was only its boot tries used up: three restarts and the bootloader picks the other slot.
 - A tool run by hand misses the settings its service gets. The speaker tool expected a different level and muted everything. Start the unit, not the binary.
+- A half-typed note seemed to survive going Home. Home had never run: the command hides its errors, and it was missing a variable. Look at
+  the screen after each step, not only at the end.
 - A check that can't fail proves nothing. Ask what it would say if the thing were broken.
 
 ## Memory, the Pixel 7 family's special case

@@ -8,9 +8,9 @@ As of 2026-12-25.
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | One Connections page with a data limit; the main switches passed 20 of 20 | 11 apps open without Waydroid; installs as two packages |
 | **Upstream** | 7a Wi-Fi isn't in yet. It waits on kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254) and on their choice for a memory limit | 40 open fixes by others say they were never run on a phone | They use Waydroid and haven't asked for this |
 | **Our contribution** | 8 merged, 6 waiting | 4 waiting | Nothing sent, on purpose |
-| **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Try three of those fixes on the 7a, keep the good ones: **0 of 3** | Good enough to show: **4 of 8** checks |
+| **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Try three of those fixes on the 7a, keep the good ones: **1 of 3** | Good enough to show: **4 of 8** checks |
 
-**Next action:** Everyday use, try [#1603](https://github.com/omamobile/omamobile/pull/1603) (a note you're typing isn't lost when you go Home).
+**Next action:** Everyday use, try [#1604](https://github.com/omamobile/omamobile/pull/1604) (locking the phone closes the Wi-Fi and Bluetooth pages).
 
 **Waiting on Logan:** two short earpiece sounds by ear; a yes and a short message for the ATL dialog fix.
 

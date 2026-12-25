@@ -37,4 +37,16 @@ Look first: open and closed issues, open pull requests, the device notes. If som
 - AI help is credited with a trailer. No session links.
 - Its `AGENTS.md` and `CONTRIBUTING.md` win over this page.
 
-Nothing public carries serials, MACs, IMEIs, network names, carrier details, Google's files or raw logs. The `oss-contribute` skill has the general GitHub mechanics.
+## Trying somebody else's fix
+1. Read the change first. Know what should differ, and where it could still go wrong.
+2. See the problem on your phone without the change. If it doesn't happen, that is the report.
+3. Apply only their change, look again, then put the phone back or keep it.
+4. Say what you saw both ways, the exact versions, how you applied it, and what you didn't try.
+
+Nothing public carries serials, MACs, IMEIs, network names, carrier details, Google's files or raw logs.
+
+## The general craft
+This page is only what's special about phones. For everything that holds in any project (picking and claiming work, duplicate checks,
+identity and sign-off, CI, review manners, after the merge), use the **`oss-contribute`** skill:
+[flyboy-byte/oss](https://github.com/flyboy-byte/oss/tree/main/skill/oss-contribute). Lessons about phones are written here and in
+[debugging.md](debugging.md); lessons about contributing in general go there.

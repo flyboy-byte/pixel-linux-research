@@ -11,7 +11,7 @@ Learned on a Pixel 7a (`lynx`, Tensor G2) with Omamobile, December 2026. The hom
 |---|---|
 | Commands, flashing, recovery on the 7a | [pixel-omamobile.md](references/pixel-omamobile.md) |
 | Where bugs hide, with real causes | [debugging.md](references/debugging.md) |
-| Getting a change merged | [contributing.md](references/contributing.md) |
+| Getting a change merged | [contributing.md](references/contributing.md), with the general [`oss-contribute`](https://github.com/flyboy-byte/oss/tree/main/skill/oss-contribute) skill |
 | A phone that has no port yet | [new-device.md](references/new-device.md), and [port-screening.md](references/port-screening.md) before you own it |
 
 ## The whole system in one picture
@@ -55,3 +55,7 @@ Flashing is safe when stock is on the other slot, a known-good image is on disk,
 
 ## Carry less over time
 Each local fix costs something at every update. For each one, know what would replace it upstream, move to theirs when it lands, and delete yours. Progress is a phone that needs less of our own code, not more.
+
+## Leave the skill better
+When a bug taught something the next person would want, add it to [debugging.md](references/debugging.md): what it looked like, what it
+was, and the clue that gave it away, in two or three lines. Skip what only mattered once.
