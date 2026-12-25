@@ -35,7 +35,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | Pull request | What |
 |---|---|
 | [#1618](https://github.com/omamobile/omamobile/pull/1618) | A Services page that restarts crashed services. Review answered 2026-12-25, theirs again |
-| [#1636](https://github.com/omamobile/omamobile/pull/1636) | Every movement sample. Waits until samples stop on a locked phone. **Ours:** the test Derek asked for is written; next both streams on the phone while somebody turns it |
+| [#1636](https://github.com/omamobile/omamobile/pull/1636) | Every movement sample. Waits until samples stop on a locked phone. Tested while Logan turned the phone: nothing dropped, auto-rotate kept working. **Ours:** write that lock rule |
 | [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests while a call rings |
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
