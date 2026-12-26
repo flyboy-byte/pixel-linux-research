@@ -1,0 +1,15 @@
+# The phone agent (omatel-agent 0.2.4) rings only when feedbackd already runs, and
+# nothing starts it after a boot. Drop this once omatel's pull request 5 is installed.
+[Unit]
+Description=Keep feedbackd running, so that calls ring
+After=pipewire.service
+
+[Service]
+Type=dbus
+BusName=org.sigxcpu.Feedback
+ExecStart=/usr/lib/feedbackd
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=default.target

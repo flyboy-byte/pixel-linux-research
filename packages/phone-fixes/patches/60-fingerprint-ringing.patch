@@ -83,7 +83,20 @@
    // Detect resume both during an active attempt and during backoff.
    Timer {
      id: fingerprintSleepWatch
-@@ -933,6 +961,14 @@
+@@ -802,6 +830,12 @@
+         root.armBlankTimer(resumeMs)
+         return
+       }
++      // A ringing call keeps the display up: asked for again every second, and
++      // over by itself, as the reader's hold.
++      if (root.fingerprintHeld) {
++        root.armBlankTimer()
++        return
++      }
+       // Only a password check in flight should hold the display up. The
+       // fingerprint PAM stays armed for the whole lock, so gating on
+       // `authenticating` here would keep the panel lit until unlock.
+@@ -933,6 +967,14 @@
        return "ok"
      }
  

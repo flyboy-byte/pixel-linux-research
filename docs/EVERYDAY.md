@@ -25,6 +25,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 |---|---|
 | [#1629](https://github.com/omamobile/omamobile/pull/1629): Waydroid's `firewall off` | Done and reported 2026-12-25: with the old version Android could still get online after `off`, now it can't |
 | [#1609](https://github.com/omamobile/omamobile/pull/1609): a home widget held back after a crash | Done and reported 2026-12-25: without it the widget stays off, with it one tap brings it back |
+| [#1594](https://github.com/omamobile/omamobile/pull/1594): the "Decline and send" list closes with its call | Done and reported 2026-12-25: without it the next call opened with the list still up, with it the list is gone |
 | [#1630](https://github.com/omamobile/omamobile/pull/1630): a remote command keeps the phone awake | Done and reported 2026-12-25: the phone locked while the second command still ran, stays open now |
 | [#1591](https://github.com/omamobile/omamobile/pull/1591): the Mobile data tile leaves "Connecting" by itself | Done and reported 2026-12-25: stuck before, right after about 2 s now. Kept on the 7a |
 | [#1623](https://github.com/omamobile/omamobile/pull/1623): mobile data switched off stays off | Done and reported 2026-12-25: it came back after a restart before, stays off now. Kept on the 7a |
@@ -38,9 +39,19 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 |---|---|
 | [#1618](https://github.com/omamobile/omamobile/pull/1618) | A Services page that restarts crashed services. Review answered 2026-12-25, theirs again |
 | [#1636](https://github.com/omamobile/omamobile/pull/1636) | Every movement sample. Waits until samples stop on a locked phone. Tested while Logan turned the phone: nothing dropped, auto-rotate kept working. The lock rule is [#1657](https://github.com/omamobile/omamobile/pull/1657), tested on the 7a; this one gets rebased once that is in |
-| [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests while a call rings |
+| [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests and the screen stays lit while a call rings |
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
+
+## Screen, lock and sleep
+How it runs on the 7a, read from its log on 2026-12-25: 60 s without a touch locks it, the lock goes dark, 30 s later it sleeps, the power key wakes it. "Stay awake", an open SSH session, a call or playing sound stops the sleep. USB drops while it sleeps.
+
+| Problem | State |
+|---|---|
+| The screen went dark 10 s into a ringing call | Fixed on the phone, in [#1638](https://github.com/omamobile/omamobile/pull/1638). Checked without a call |
+| A call made no sound: nothing starts the ringer (feedbackd) after a boot | `phone-ring` in [phone-fixes](../packages/phone-fixes/README.md) keeps it running. Upstream's own fix is [omatel #5](https://github.com/omamobile/omatel/pull/5), waiting on its author |
+| The caller's name was drawn over "Reply" | Fixed on the phone; pull request next |
+| Does a call wake a sleeping phone, ring and stay lit? | Needs a real call |
 
 ## Tokalot on the 7a
 [Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. **Since 2026-12-25 its keyboard is the default on our 7a** (package 0.34.0-6).

@@ -1,13 +1,13 @@
 # Status: three tracks
 
-As of 2026-12-25, 16:30.
+As of 2026-12-25, 17:05.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, and that is the gap that matters.
 
 | | [Hardware](HARDWARE.md) | [Everyday use](EVERYDAY.md) | [Android apps](ANDROID-APPS.md) |
 |---|---|---|---|
 | **State** | Moving again: two merged today | **Active** | Resting |
-| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | Ten fixes by others tried on the 7a; Tokalot is the default keyboard | 11 apps open without Waydroid; installs as two packages |
+| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | Eleven fixes by others tried on the 7a; Tokalot is the default keyboard | 11 apps open without Waydroid; installs as two packages |
 | **Upstream** | Wi-Fi after sleep and the Wi-Fi files are **merged**. The rest waits on kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254) and a memory limit | The update fix is **merged**. Derek decides merges with our 7a tests | They use Waydroid and haven't asked for this |
 | **Our contribution** | 10 merged, 4 waiting | 1 merged, 4 waiting | Nothing sent, on purpose |
 | **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Answer Derek's reviews of 2026-12-25: **4 of 4** | Good enough to show: **4 of 8** checks |
@@ -19,7 +19,8 @@ As of 2026-12-25, 16:30.
 - **Better:** dictation on Tokalot has its own bar on the keyboard now and works in every kind of app we tried. Its pull request is [open](https://github.com/sidewinderzz/tokalot/pull/135).
 
 ## Next, in this order
-1. More fixes by others on the 7a: [#1594](https://github.com/omamobile/omamobile/pull/1594).
+1. Screen, lock, sleep and calls working together on the 7a ([the list](EVERYDAY.md#screen-lock-and-sleep)). Ringing and the lit screen are fixed on the phone; a real call has to confirm them.
+2. More fixes by others on the 7a.
 
 Waiting for Derek: [#1657](https://github.com/omamobile/omamobile/pull/1657), no motion samples while the phone is locked. After it's in, rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) on it.
 

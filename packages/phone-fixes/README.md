@@ -10,11 +10,13 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 | 1264-modem-stop | an orderly modem stop isn't recorded as a crash | #1264 |
 | earpiece-lynx | calls may use the earpiece on the 7a | not sent |
 | call-volume-keys | the volume keys change the call's sound | #1639 (issue) |
-| fingerprint-ringing | the fingerprint reader rests while the phone rings | #1638 |
-| accelerometer-stream | every accelerometer sample, for programs that need motion | #1636 |
+| fingerprint-ringing | the fingerprint reader rests and the screen stays lit while the phone rings | #1638 |
+| accelerometer-stream | every accelerometer sample, for programs that need motion | #1636. "does not fit" while #1657 is being tried on the phone; redo it on top once that is in |
 | tokalot-keyboard | Tokalot can be the chosen keyboard; if it dies, squeekboard takes over | after a Tokalot release has the keyboard |
 
 `phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
+
+`phone-ring`, a user service, keeps feedbackd running so that calls ring. The phone agent doesn't start it by itself; drop this once [omatel #5](https://github.com/omamobile/omatel/pull/5) is in. Turn it on with `systemctl --global enable phone-ring`.
 
     phone-fixes status      # which fixes are in; "does not fit" means upstream changed that place: look at it
     test/all                # the tests; makepkg runs them too
