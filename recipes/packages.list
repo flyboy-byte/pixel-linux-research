@@ -62,6 +62,7 @@ pr 1656      the start check knows the Pixel 8 Pro, and a hanging host lookup en
 patch call-volume-keys.patch   the volume keys change a call
 patch tokalot-keyboard.patch   Tokalot can be the keyboard
 patch pickup-wake.patch   pick the phone up to wake it
+patch twist-torch.patch   a double twist of the phone switches the torch (off until ~/.config/omamobile/twist-torch exists); goes up after #1682
 patch silence-ring.patch   a volume key or turning the phone over silences a call (needs our phone agent)
 patch build-without-runtime-deps.patch   build even when a package's runtime dependencies can't be installed
 patch runner-own-pid.patch   the modem's programs stop cleanly (from #864)

@@ -1,0 +1,269 @@
+From 0057f4c5fa22545df601436dcacc0b768ea7a4a1 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 13:02:13 -0700
+Subject: [PATCH] omamobile-shell: a double twist switches the torch
+
+~/.config/omamobile/twist-torch turns it on. The sensor hub sees the twist,
+omamobile-doubletap switches the quick settings tile's LED and buzzes. Not
+with something close to the screen: a pocket, or the ear in a call.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../omamobile-shell/bin/omamobile-doubletap   | 93 +++++++++++++------
+ packages/omamobile-shell/test/doubletap.py    | 59 +++++++++---
+ 2 files changed, 111 insertions(+), 41 deletions(-)
+
+diff --git a/packages/omamobile-shell/bin/omamobile-doubletap b/packages/omamobile-shell/bin/omamobile-doubletap
+index 16f48ba0..8f4b631e 100755
+--- a/packages/omamobile-shell/bin/omamobile-doubletap
++++ b/packages/omamobile-shell/bin/omamobile-doubletap
+@@ -25,6 +25,10 @@ Picking the phone up wakes it the same way, pocket check included, when
+ ~/.config/omamobile/pickup-wake exists (read at the start of the service)
+ and omamobile-sensors offers the gesture. The sensor hub detects it, also
+ while the phone sleeps.
++
++Turning the wrist twice, quickly, switches the torch on or off, screen lit or
++dark, when ~/.config/omamobile/twist-torch exists; not with something close to
++the screen (a pocket, or the ear in a call).
+ """
+ 
+ import fcntl
+@@ -208,14 +212,17 @@ class Proximity:
+             pass
+ 
+ 
+-class Pickup:
+-    """omamobile-sensors' "pickup" gesture: fd reads one byte for each. A
+-    thread listens on D-Bus; what to do about it is the main loop's."""
++class Gestures:
++    """omamobile-sensors' gestures: fd reads one byte for each, its first
++    letter. A thread listens on D-Bus; what to do is the main loop's."""
++
++    DOES = {"pickup": "picking the phone up wakes it", "double-twist": "a double twist switches the torch"}
+ 
+     PATH = Proximity.PATH + "/Gestures"
+     IFACE = "org.omamobile.SensorProxy.Gestures1"
+ 
+-    def __init__(self):
++    def __init__(self, names):
++        self.names = names
+         self.fd, self._write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+ 
+     def start(self):
+@@ -228,7 +235,7 @@ class Pickup:
+         try:
+             bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+         except GLib.Error as e:
+-            print("omamobile-doubletap: no pick up to wake: " + e.message, flush=True)
++            print("omamobile-doubletap: no gestures: " + e.message, flush=True)
+             return
+         bus.signal_subscribe(Proximity.NAME, self.IFACE, "Gesture", self.PATH, None,
+                              Gio.DBusSignalFlags.NONE, self._seen)
+@@ -237,23 +244,48 @@ class Pickup:
+         GLib.MainLoop(context).run()
+ 
+     def _claim(self, bus, _name, _owner):
++        for name in self.names:
++            try:
++                bus.call_sync(Proximity.NAME, self.PATH, self.IFACE, "ClaimGesture", GLib.Variant("(s)", (name,)),
++                              None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
++                print("omamobile-doubletap: " + self.DOES[name], flush=True)
++            except GLib.Error as e:
++                print("omamobile-doubletap: no %s: %s" % (name, e.message), flush=True)
++
++    def _seen(self, _bus, _sender, _path, _iface, _signal, args):
++        self.seen(args.unpack()[0])
++
++    def seen(self, name):
++        if name not in self.names:   # another program's claim
++            return
+         try:
+-            bus.call_sync(Proximity.NAME, self.PATH, self.IFACE, "ClaimGesture", GLib.Variant("(s)", ("pickup",)),
+-                          None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
+-            print("omamobile-doubletap: picking the phone up wakes it", flush=True)
+-        except GLib.Error as e:
+-            print("omamobile-doubletap: no pick up to wake: " + e.message, flush=True)
+-
+-    def _seen(self, *_args):
+-        try:
+-            os.write(self._write, b"p")
++            os.write(self._write, name[0].encode())
+         except BlockingIOError:
+             pass
+ 
+ 
+-def pickup_wanted():
+-    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+-    return os.path.exists(config + "/omamobile/pickup-wake")
++def gestures_wanted():
++    config = (os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")) + "/omamobile/"
++    return [name for name, switch in (("pickup", "pickup-wake"), ("double-twist", "twist-torch"))
++            if os.path.exists(config + switch)]
++
++
++TORCH = "white:torch"   # the quick settings tile's LED
++
++
++def toggle_torch():
++    """On or off, with a short buzz as the answer; False without a torch."""
++    ctl = ["brightnessctl", "--device=" + TORCH]
++    try:
++        lit = int(subprocess.run(ctl + ["get"], check=True, capture_output=True, text=True).stdout) > 0
++        subprocess.run(ctl + ["--quiet", "set", "0" if lit else "100%"], check=True)
++    except (OSError, ValueError, subprocess.CalledProcessError):
++        return False
++    try:
++        subprocess.Popen(["fbcli", "-E", "button-pressed"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++    except OSError:
++        pass
++    return True
+ 
+ 
+ def wake():
+@@ -287,8 +319,8 @@ def poll_timeout(was_dark, claimed):
+     return DARK_IDLE_POLL if (was_dark and not claimed) else DARK_POLL
+ 
+ 
+-def watch(fd, prox, pickup=None):
+-    fds = [fd] + ([pickup.fd] if pickup else [])
++def watch(fd, prox, gestures=None):
++    fds = [fd] + ([gestures.fd] if gestures else [])
+     try:
+         taps = DoubleTap(DIST_MAX * x_range(fd))
+         last_touch = 0.0
+@@ -311,9 +343,9 @@ def watch(fd, prox, pickup=None):
+                 if prox.claimed_at is not None and time.monotonic() - last_touch >= RELEASE_AFTER:
+                     prox.release()
+                 continue
+-            if pickup and pickup.fd in ready:
+-                os.read(pickup.fd, 64)
+-                if screen_dark(paths=dpms_paths):
++            if gestures and gestures.fd in ready:
++                seen = os.read(gestures.fd, 64)
++                if b"p" in seen and screen_dark(paths=dpms_paths):
+                     last_touch = time.monotonic()
+                     prox.claim()
+                     if prox.near():
+@@ -321,6 +353,14 @@ def watch(fd, prox, pickup=None):
+                     else:
+                         print("omamobile-doubletap: picked up", flush=True)
+                         wake()
++                if b"d" in seen:
++                    last_touch = time.monotonic()
++                    prox.claim()
++                    if prox.near():
++                        print("omamobile-doubletap: proximity near, double twist ignored", flush=True)
++                    else:
++                        print("omamobile-doubletap: double twist, torch " +
++                              ("switched" if toggle_torch() else "not there"), flush=True)
+                 if fd not in ready:
+                     continue
+             data = os.read(fd, EVENT.size * 64)
+@@ -345,9 +385,10 @@ def watch(fd, prox, pickup=None):
+ def main():
+     said = ""
+     prox = Proximity()
+-    pickup = Pickup() if pickup_wanted() else None
+-    if pickup:
+-        pickup.start()
++    wanted = gestures_wanted()
++    gestures = Gestures(wanted) if wanted else None
++    if gestures:
++        gestures.start()
+ 
+     def say(text):
+         # Once per change, not every WAIT seconds into the journal.
+@@ -371,7 +412,7 @@ def main():
+             continue
+         say("watching " + path)
+         try:
+-            watch(fd, prox, pickup)
++            watch(fd, prox, gestures)
+         except OSError as e:
+             # Gone (the driver reloaded): look again.
+             say("%s: %s" % (path, e))
+diff --git a/packages/omamobile-shell/test/doubletap.py b/packages/omamobile-shell/test/doubletap.py
+index 48c9e6fa..123de65d 100644
+--- a/packages/omamobile-shell/test/doubletap.py
++++ b/packages/omamobile-shell/test/doubletap.py
+@@ -162,33 +162,62 @@ check("poll_timeout: dark with proximity claim uses fast poll",
+ check("poll_timeout: lit screen uses fast poll",
+       dt.poll_timeout(False, False) == dt.DARK_POLL and dt.poll_timeout(False, True) == dt.DARK_POLL)
+ 
+-# Picked up: wakes a dark phone, unless it is in a pocket; a lit one is left alone.
+-def picked_up(near, dpms):
++# Picked up: wakes a dark phone, unless it is in a pocket; a lit one is left
++# alone. A double twist switches the torch either way, but not in a pocket.
++def gesture(name, near, dpms):
+     touch, touch_end = os.pipe()
+-    pickup, woken = dt.Pickup(), []
+-    pickup._seen()
+-    pickup._seen()               # two at once are one
++    gestures, done = dt.Gestures(["pickup", "double-twist"]), []
++    gestures.seen(name)
++    gestures.seen(name)          # two at once are one
++    gestures.seen("somebody else's")
+     os.close(touch_end)          # the "touchscreen" ends, so watch() comes back
+-    saved = dt.wake, dt.dsi_dpms_paths, dt.lock_dark_unlocked
++    saved = dt.wake, dt.toggle_torch, dt.dsi_dpms_paths, dt.lock_dark_unlocked
+     with tempfile.NamedTemporaryFile("w+") as fh:
+         fh.write(dpms)
+         fh.flush()
+-        dt.wake, dt.dsi_dpms_paths, dt.lock_dark_unlocked = lambda: woken.append(1), lambda: [fh.name], lambda: None
++        dt.wake, dt.toggle_torch = lambda: done.append("wake"), lambda: done.append("torch") or True
++        dt.dsi_dpms_paths, dt.lock_dark_unlocked = lambda: [fh.name], lambda: None
+         try:
+-            dt.watch(touch, FakeProximity(near=near), pickup)
++            dt.watch(touch, FakeProximity(near=near), gestures)
+         finally:
+-            dt.wake, dt.dsi_dpms_paths, dt.lock_dark_unlocked = saved
+-    return len(woken)
++            dt.wake, dt.toggle_torch, dt.dsi_dpms_paths, dt.lock_dark_unlocked = saved
++    return done
+ 
+ 
+-check("picked up while dark: wakes once", picked_up(False, "Off\n") == 1)
+-check("picked up in a pocket: stays dark", picked_up(True, "Off\n") == 0)
+-check("picked up while lit: nothing", picked_up(False, "On\n") == 0)
++check("picked up while dark: wakes once", gesture("pickup", False, "Off\n") == ["wake"])
++check("picked up in a pocket: stays dark", gesture("pickup", True, "Off\n") == [])
++check("picked up while lit: nothing", gesture("pickup", False, "On\n") == [])
++check("a double twist while dark: the torch, once, and no wake", gesture("double-twist", False, "Off\n") == ["torch"])
++check("a double twist while lit: the torch", gesture("double-twist", False, "On\n") == ["torch"])
++check("a double twist in a pocket: nothing", gesture("double-twist", True, "Off\n") == [])
+ with tempfile.TemporaryDirectory() as config:
+     os.environ["XDG_CONFIG_HOME"] = config
+-    check("pick up to wake is off by default", not dt.pickup_wanted())
++    check("no gesture is on by default", dt.gestures_wanted() == [])
+     os.makedirs(config + "/omamobile")
++    open(config + "/omamobile/twist-torch", "w").close()
++    check("each gesture has its own switch", dt.gestures_wanted() == ["double-twist"])
+     open(config + "/omamobile/pickup-wake", "w").close()
+-    check("pick up to wake is on with its file", dt.pickup_wanted())
++    check("both can be on", dt.gestures_wanted() == ["pickup", "double-twist"])
++
++# The torch goes on when it is off and off when it is on; no LED, no error.
++with tempfile.TemporaryDirectory() as fake:
++    level = fake + "/level"
++    with open(fake + "/brightnessctl", "w") as f:
++        f.write('''#!/bin/sh
++[ "$1" = --device=white:torch ] && [ -e %s ] || exit 1
++[ "$2" = get ] && exec cat %s
++[ "$2 $3" = "--quiet set" ] && echo "${4%%\\%%}" > %s
++''' % (level, level, level))
++    os.chmod(fake + "/brightnessctl", 0o755)
++    saved_path = os.environ["PATH"]
++    os.environ["PATH"] = fake + ":/usr/bin:/bin"
++    check("no torch: says so", dt.toggle_torch() is False)
++    with open(level, "w") as f:
++        f.write("0\n")
++    seen = []
++    for _ in range(2):
++        seen.append((dt.toggle_torch(), open(level).read().strip()))
++    check("the torch goes on, then off", seen == [(True, "100"), (True, "0")])
++    os.environ["PATH"] = saved_path
+ 
+ sys.exit(1 if failures else 0)
+-- 
+2.98.0
+
