@@ -1,0 +1,212 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 07:50:20 -0700
+Subject: [PATCH] test: swiotlb: let a restricted pool ask for a larger segment
+ (prototype)
+
+---
+ include/linux/swiotlb.h |  1 +
+ kernel/dma/swiotlb.c    | 73 +++++++++++++++++++++++++++++++++--------
+ 2 files changed, 61 insertions(+), 13 deletions(-)
+
+diff --git a/include/linux/swiotlb.h b/include/linux/swiotlb.h
+index 2a421241b..9363693c6 100644
+--- a/include/linux/swiotlb.h
++++ b/include/linux/swiotlb.h
+@@ -79,6 +79,7 @@ struct io_tlb_pool {
+ 	bool late_alloc;
+ 	unsigned int nareas;
+ 	unsigned int area_nslabs;
++	unsigned int segsize;
+ 	struct io_tlb_area *areas;
+ 	struct io_tlb_slot *slots;
+ #ifdef CONFIG_SWIOTLB_DYNAMIC
+diff --git a/kernel/dma/swiotlb.c b/kernel/dma/swiotlb.c
+index aa2f1c458..90ddfc4e2 100644
+--- a/kernel/dma/swiotlb.c
++++ b/kernel/dma/swiotlb.c
+@@ -320,9 +320,10 @@ void swiotlb_print_info(void)
+ 	       (mem->nslabs << IO_TLB_SHIFT) >> 20);
+ }
+ 
+-static inline unsigned long io_tlb_offset(unsigned long val)
++static inline unsigned long io_tlb_offset(const struct io_tlb_pool *pool,
++					  unsigned long val)
+ {
+-	return val & (IO_TLB_SEGSIZE - 1);
++	return val & (pool->segsize - 1);
+ }
+ 
+ static inline unsigned long nr_slots(u64 val)
+@@ -385,7 +386,7 @@ void __init swiotlb_update_mem_attributes(void)
+ 
+ static void swiotlb_init_io_tlb_pool(struct io_tlb_pool *mem, phys_addr_t start,
+ 		void *vaddr, unsigned long nslabs, bool late_alloc,
+-		unsigned int nareas)
++		unsigned int nareas, unsigned int segsize)
+ {
+ 	unsigned long bytes = nslabs << IO_TLB_SHIFT, i;
+ 
+@@ -395,6 +396,7 @@ static void swiotlb_init_io_tlb_pool(struct io_tlb_pool *mem, phys_addr_t start,
+ 	mem->late_alloc = late_alloc;
+ 	mem->nareas = nareas;
+ 	mem->area_nslabs = nslabs / mem->nareas;
++	mem->segsize = segsize;
+ 
+ 	for (i = 0; i < mem->nareas; i++) {
+ 		spin_lock_init(&mem->areas[i].lock);
+@@ -403,7 +405,7 @@ static void swiotlb_init_io_tlb_pool(struct io_tlb_pool *mem, phys_addr_t start,
+ 	}
+ 
+ 	for (i = 0; i < mem->nslabs; i++) {
+-		mem->slots[i].list = min(IO_TLB_SEGSIZE - io_tlb_offset(i),
++		mem->slots[i].list = min(mem->segsize - io_tlb_offset(mem, i),
+ 					 mem->nslabs - i);
+ 		mem->slots[i].orig_addr = INVALID_PHYS_ADDR;
+ 		mem->slots[i].alloc_size = 0;
+@@ -526,7 +528,8 @@ void __init swiotlb_init_remap(bool addressing_limit, unsigned int flags,
+ 		return;
+ 	}
+ 
+-	swiotlb_init_io_tlb_pool(mem, __pa(tlb), tlb, nslabs, false, nareas);
++	swiotlb_init_io_tlb_pool(mem, __pa(tlb), tlb, nslabs, false, nareas,
++				 IO_TLB_SEGSIZE);
+ 	add_mem_pool(&io_tlb_default_mem, mem);
+ 
+ 	if (flags & SWIOTLB_VERBOSE)
+@@ -635,7 +638,7 @@ int swiotlb_init_late(size_t size, gfp_t gfp_mask,
+ 	}
+ 
+ 	swiotlb_init_io_tlb_pool(mem, virt_to_phys(vstart), vstart, nslabs, true,
+-				 nareas);
++				 nareas, IO_TLB_SEGSIZE);
+ 	add_mem_pool(&io_tlb_default_mem, mem);
+ 
+ 	swiotlb_print_info();
+@@ -870,7 +873,7 @@ static struct io_tlb_pool *swiotlb_alloc_pool(struct device *dev,
+ 		goto error_slots;
+ 
+ 	swiotlb_init_io_tlb_pool(pool, page_to_phys(tlb), tlb_vaddr, nslabs,
+-				 true, nareas);
++				 true, nareas, IO_TLB_SEGSIZE);
+ 	return pool;
+ 
+ error_slots:
+@@ -1248,7 +1251,7 @@ static int swiotlb_search_pool_area(struct device *dev, struct io_tlb_pool *pool
+ 				((i - slot_index) << IO_TLB_SHIFT));
+ 	}
+ 	for (i = slot_index - 1;
+-	     io_tlb_offset(i) != IO_TLB_SEGSIZE - 1 &&
++	     io_tlb_offset(pool, i) != pool->segsize - 1 &&
+ 	     pool->slots[i].list; i--)
+ 		pool->slots[i].list = ++count;
+ 
+@@ -1341,7 +1344,7 @@ static int swiotlb_find_slots(struct device *dev, phys_addr_t orig_addr,
+ 	int cpu, i;
+ 	int index;
+ 
+-	if (alloc_size > IO_TLB_SEGSIZE * IO_TLB_SIZE)
++	if (alloc_size > mem->defpool.segsize * IO_TLB_SIZE)
+ 		return -1;
+ 
+ 	cpu = raw_smp_processor_id();
+@@ -1649,7 +1652,7 @@ static void swiotlb_release_slots(struct device *dev, phys_addr_t tlb_addr,
+ 	BUG_ON(aindex >= mem->nareas);
+ 
+ 	spin_lock_irqsave(&area->lock, flags);
+-	if (index + nslots < ALIGN(index + 1, IO_TLB_SEGSIZE))
++	if (index + nslots < ALIGN(index + 1, mem->segsize))
+ 		count = mem->slots[index + nslots].list;
+ 	else
+ 		count = 0;
+@@ -1670,7 +1673,7 @@ static void swiotlb_release_slots(struct device *dev, phys_addr_t tlb_addr,
+ 	 * available (non zero)
+ 	 */
+ 	for (i = index - 1;
+-	     io_tlb_offset(i) != IO_TLB_SEGSIZE - 1 && mem->slots[i].list;
++	     io_tlb_offset(mem, i) != mem->segsize - 1 && mem->slots[i].list;
+ 	     i--)
+ 		mem->slots[i].list = ++count;
+ 	area->used -= nslots;
+@@ -1805,7 +1808,7 @@ size_t swiotlb_max_mapping_size(struct device *dev)
+ 	if (min_align_mask)
+ 		min_align = roundup(min_align_mask, IO_TLB_SIZE);
+ 
+-	return ((size_t)IO_TLB_SIZE) * IO_TLB_SEGSIZE - min_align;
++	return ((size_t)IO_TLB_SIZE) * dev->dma_io_tlb_mem->defpool.segsize - min_align;
+ }
+ 
+ /**
+@@ -1988,6 +1991,32 @@ void swiotlb_free_from_pool(struct device *dev,
+ 	swiotlb_release_slots(dev, tlb_addr, pool);
+ }
+ 
++/*
++ * A restricted pool serves devices that allocate coherent memory in sizes the
++ * default 256 KiB segment cannot hold, so it can ask for a larger one. The
++ * value is read when the pool is created and kept here until its first device
++ * attaches.
++ */
++#define RMEM_SEGSIZE_MAX	16
++static struct {
++	phys_addr_t base;
++	unsigned int segsize;
++} rmem_segsize[RMEM_SEGSIZE_MAX];
++
++static unsigned int rmem_swiotlb_segsize(struct reserved_mem *rmem,
++					 unsigned long nslabs)
++{
++	unsigned int i, segsize = IO_TLB_SEGSIZE;
++
++	for (i = 0; i < RMEM_SEGSIZE_MAX; i++)
++		if (rmem_segsize[i].segsize && rmem_segsize[i].base == rmem->base)
++			segsize = rmem_segsize[i].segsize;
++	/* A segment never needs to be larger than the pool. */
++	while (segsize > IO_TLB_SEGSIZE && segsize > nslabs)
++		segsize >>= 1;
++	return segsize;
++}
++
+ static int rmem_swiotlb_device_init(struct reserved_mem *rmem,
+ 				    struct device *dev)
+ {
+@@ -2049,7 +2078,8 @@ static int rmem_swiotlb_device_init(struct reserved_mem *rmem,
+ 		}
+ 
+ 		swiotlb_init_io_tlb_pool(pool, rmem->base, phys_to_virt(rmem->base),
+-					 nslabs, false, nareas);
++					 nslabs, false, nareas,
++					 rmem_swiotlb_segsize(rmem, nslabs));
+ 		mem->force_bounce = true;
+ 		mem->for_alloc = true;
+ #ifdef CONFIG_SWIOTLB_DYNAMIC
+@@ -2077,12 +2107,29 @@ static void rmem_swiotlb_device_release(struct reserved_mem *rmem,
+ static int __init rmem_swiotlb_setup(unsigned long node,
+ 				     struct reserved_mem *rmem)
+ {
++	const __be32 *prop;
++	int len;
++
+ 	if (of_get_flat_dt_prop(node, "reusable", NULL) ||
+ 	    of_get_flat_dt_prop(node, "linux,cma-default", NULL) ||
+ 	    of_get_flat_dt_prop(node, "linux,dma-default", NULL) ||
+ 	    of_get_flat_dt_prop(node, "no-map", NULL))
+ 		return -EINVAL;
+ 
++	prop = of_get_flat_dt_prop(node, "max-contiguous-size", &len);
++	if (prop && len == sizeof(__be32)) {
++		u32 bytes = be32_to_cpup(prop);
++		unsigned int i;
++
++		for (i = 0; i < RMEM_SEGSIZE_MAX && rmem_segsize[i].segsize; i++)
++			;
++		if (i < RMEM_SEGSIZE_MAX && bytes > IO_TLB_SEGSIZE * IO_TLB_SIZE) {
++			rmem_segsize[i].base = rmem->base;
++			rmem_segsize[i].segsize =
++				roundup_pow_of_two(bytes >> IO_TLB_SHIFT);
++		}
++	}
++
+ 	pr_info("Reserved memory: created restricted DMA pool at %pa, size %ld MiB\n",
+ 		&rmem->base, (unsigned long)rmem->size / SZ_1M);
+ 	return 0;

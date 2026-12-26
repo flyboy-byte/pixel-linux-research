@@ -1,0 +1,17 @@
+# Our kernel = the newest omamobile/linux-omamobile, plus these, in this order. Build it with: scripts/our-build kernel NAME
+# pr N       every commit of that open pull request. Once upstream has them, they are skipped by themselves: then delete the line.
+# branch OWNER/REPO:BRANCH   the same for somebody's branch
+# commit OWNER/REPO@SHA   one commit from there
+# patch F    recipes/kernel/F, for what has no pull request yet
+pr 429       USB tuning: keeps the cable link up. Never leave this out
+branch cx3301J/linux-omarchy-mobile:lynx-display-181   display and graphics: 181 and the newest 202 on top of it
+pr 251       audio chip: shared memory handles (latentoperator)
+pr 252       audio chip: wait for its security service (latentoperator)
+commit latentoperator/linux-omarchy-mobile@4dd300c35b010be1cb964b77359914f5f9ed1180   audio chip start (latentoperator)
+pr 473       Wi-Fi: board node and interrupts (contains 254)
+patch PCI-dwc-gs201-stop-the-lynx-link-when-its-start-fails.patch   Wi-Fi: the two bugs named in 254, until the author's own fix is out
+patch test-swiotlb-let-a-restricted-pool-ask-for-a-larger-segment-prototype.patch   Wi-Fi memory limit, until the maintainer decides
+patch test-lynx-ask-for-a-4-MiB-segment-in-the-WLAN-pool-only.patch   the same
+pr 488       speakers and microphones
+patch pinctrl-samsung-account-for-the-missing-EINT19-on-GS201.patch   wake from sleep (Jean-Paul Florencio)
+patch test-Input-cs40l26-vibra-Fall-back-to-the-ROM-firmware-s-buzz-generato.patch   vibration without Google's file

@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 08:57:45 -0700
+Subject: [PATCH] PCI: dwc: gs201: stop the lynx link when its start fails
+
+Link training stays on after a start that failed, because the DWC core
+calls stop_link() only for a link that started. Stop it on both error paths.
+Also refuse msi-parent and msi-map, with which the internal MSI domain this
+path relies on isn't set up.
+
+Both were found by Chris Gray by reading the code (linux-omamobile#254).
+This stands in until their own fix is there.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ drivers/pci/controller/dwc/pcie-gs201.c | 13 +++++++++----
+ 1 file changed, 9 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/pci/controller/dwc/pcie-gs201.c b/drivers/pci/controller/dwc/pcie-gs201.c
+index d005f9ff4..10c43d9e7 100644
+--- a/drivers/pci/controller/dwc/pcie-gs201.c
++++ b/drivers/pci/controller/dwc/pcie-gs201.c
+@@ -941,8 +941,11 @@ static int gs201_pcie_start_link(struct dw_pcie *pci)
+ 	}
+ 
+ 	/* MSI must be armed before the DWC core can enumerate an endpoint. */
+-	if (ret && gp->data->wcn_msi)
++	if (ret && gp->data->wcn_msi) {
++		/* The DWC core doesn't stop a link whose start failed. */
++		dw_pcie_stop_link(pci);
+ 		return ret;
++	}
+ 
+ 	/* The existing INTx path permits a card to train during DWC's wait. */
+ 	if (!ret) {
+@@ -952,9 +955,7 @@ static int gs201_pcie_start_link(struct dw_pcie *pci)
+ 			smp_store_release(&gp->msi_ready, true);
+ 		ret = gs201_pcie_enable_irqs(gp);
+ 		if (ret) {
+-			WRITE_ONCE(gp->msi_ready, false);
+-			gs201_pcie_disable_irqs(gp);
+-			synchronize_irq(gp->irq);
++			dw_pcie_stop_link(pci);
+ 			return ret;
+ 		}
+ 		gs201_pcie_check_iocc(gp, "after link up");
+@@ -1372,6 +1373,10 @@ static int gs201_pcie_probe(struct platform_device *pdev)
+ 	if (gp->data->wcn_msi) {
+ 		if (!pci_msi_enabled())
+ 			return dev_err_probe(dev, -ENODEV, "lynx requires PCI MSI\n");
++		/* With either, the DWC core leaves its own MSI domain unset. */
++		if (of_property_present(np, "msi-parent") ||
++		    of_property_present(np, "msi-map"))
++			return dev_err_probe(dev, -EINVAL, "lynx uses the internal MSI controller only\n");
+ 		pci->pp.ops = &gs201_pcie_host_ops_msi;
+ 		pci->pp.msi_irq[0] = -ENXIO;
+ 		pci->pp.num_vectors = MAX_MSI_IRQS_PER_CTRL;

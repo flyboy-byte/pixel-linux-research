@@ -3,7 +3,7 @@ PRODUCT=lynx                                  # what fastboot must answer before
 LABEL="Pixel 7a"
 LAN_NAME=logan-phone.local
 SETS=$repo/upstream/work/tonight              # prepared image folders
-HOME_SET=42-stranger                    # the set for daily use (2026-12-25: upstream of that day plus our open work; sensors, sound and Wi-Fi from the pieces sent upstream)
+HOME_SET=43-ours
 # Every kernel we build must keep the phone reachable and recoverable from the laptop: the 7a's own USB tuning (kernel #429; without it
 # the USB link can fail and only the buttons help) and the reboot-reason node (restart into the bootloader by software). build-set
 # refuses a tree whose history lacks any of these commit subjects. Checked by subject, so an upstream copy of a commit counts.
@@ -18,7 +18,7 @@ KNOWN_FAILED="omamobile-boot-success.service"  # fails on this bootloader until 
 # Build: the kernel tree and the device-tree overlays the images carry
 BUILD_ROOT=$repo/upstream/wt-omamobile-tonight
 BUILD_KERNEL_BASE=$repo/upstream/kernel-tonight
-BUILD_OVERLAYS="torch display aoc wifi wifi-pool gnss-pmic gnss-test modem-link-test modem-cpif-test modem-cpif-pktproc mif fingerprint"
+BUILD_OVERLAYS="torch display aoc-core-test audio-amps-test aoc-sound-test wifi-plain gnss-pmic gnss-test modem-link-test modem-cpif-test modem-cpif-pktproc mif fingerprint"
 # The boot image's rescue mode: a start that never reached SSH is followed by one that stays in the initramfs, with USB
 # and SSH up. Needs phone-boot-ok.service on the phone and the disk label omamobile-root.
 BUILD_CONF_EXTRA=("INITRAMFS_ROOT_LABEL=omamobile-root" "INITRAMFS_ROOT_MODE=persistent-development")

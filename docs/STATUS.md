@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-26, 08:25.
+As of 2026-12-26, 09:20.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. Sensors are sent, the kernel half of sound is sent, Wi-Fi waits on the kernel.
 
@@ -22,17 +22,22 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | 3 | **Derek's next batch** (about 11:00 to 14:00) | Nothing waits on us | Read every answer; rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) after #1657, [#1643](https://github.com/omamobile/omamobile/pull/1643) after #1615 |
 | 4 | **Lock and sleep** | Works; [what was fixed](EVERYDAY.md#screen-lock-and-sleep) | Whatever still bothers Logan, then fixes by others |
 | 5 | **ATL, worked on now** (Logan, 2026-12-25) | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes. **Measured against Waydroid:** about 240 MB per app, while Waydroid takes 1258 MB before the first one; a first app in 2 s against 18 s; Waydroid is faster once it runs | microG [reaches Google's sign-in page on the phone](ANDROID-APPS.md#ideas-in-order-of-use), and YouTube plays there on our ordinary build. Next: a real sign-in, by Logan, whenever they like |
+| 6 | **One clean build of our own** (Logan, 2026-12-26) | [Kernel list](../recipes/kernel.list): 27 changes on the newest upstream, one command, running as `43-ours` with every check passed. [Package list](../recipes/packages.list): 33 lines on the newest upstream; being built | Install the packages, so the hand-laid files on the phone go away |
+| 7 | **Pick the phone up and it wakes** (new idea, nobody upstream has it) | Written and on the phone. The sensor chip watches for it by itself, also in sleep; sleep times are the same with it on or off | The first real pick-up, then send it. Next from the same chip: a double twist for the flashlight, steps |
 
-**Waiting on Logan:** two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
+**Waiting on Logan:** pick the phone up once while its screen is dark; two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
-## Comments and reviews (looked at 2026-12-25, 23:15)
+## Comments and reviews (looked at 2026-12-26, 09:05)
 | Thread | What came | Do we owe anything? |
 |---|---|---|
+| Kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254), Wi-Fi interrupts | Its author found two bugs in it and asks Derek to hold the merge. The same code is in our [#473](https://github.com/omamobile/linux-omamobile/pull/473) | Yes: run the author's fix on the 7a the day it is out ([offered](https://github.com/omamobile/linux-omamobile/pull/254#issuecomment-8097181254)), then update #473. Our own small fix runs on the phone until then |
+| [#1618](https://github.com/omamobile/omamobile/pull/1618), Services page | Somnius: mobile data without a connection was called a crash. Right | No. Fixed and [answered](https://github.com/omamobile/omamobile/pull/1618#issuecomment-8097328779) |
+| Kernel [#253](https://github.com/omamobile/linux-omamobile/pull/253), [#255](https://github.com/omamobile/linux-omamobile/pull/255) | Closed by their author: #253 isn't needed, #255 became our #473 | No |
 | [#1615](https://github.com/omamobile/omamobile/pull/1615), modem settings | A second look at our two changes: both right, no further questions | No. Derek's turn |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), memory fix | The style check failed on one blank line; fixed, passes | No. Their turn |
 | [#1643](https://github.com/omamobile/omamobile/pull/1643), Wi-Fi at boot | The switches for the sound chip and the Wi-Fi power pin were missing. Right: both were only in our own overlays. [Answered](https://github.com/omamobile/omamobile/pull/1643#issuecomment-8085540692), split in two | No. Pushed and [reported](https://github.com/omamobile/omamobile/pull/1643#issuecomment-8085998023): Wi-Fi comes up without #253, and the address is right |
 | [#1647](https://github.com/omamobile/omamobile/issues/1647), speakers off after a quick restart | Somnius wrote the fix, [#1675](https://github.com/omamobile/omamobile/pull/1675). We showed the bug on the 7a and that the fix cures it | No. Derek decides |
-| [#1618](https://github.com/omamobile/omamobile/pull/1618), [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Derek's reviews of today, all answered | No. Derek's turn |
+| [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Derek's reviews of today, all answered | No. Derek's turn |
 | [#1657](https://github.com/omamobile/omamobile/pull/1657), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1638](https://github.com/omamobile/omamobile/pull/1638) | No look yet | No |
 
 - **Derek merges in one batch a day**, so far about 11:00 to 14:00 our time. What is ready before then gets its turn.

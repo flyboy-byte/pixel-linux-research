@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Our own kernel and packages from a recipe: the newest upstream plus everything in recipes/kernel.list or recipes/packages.list. On the laptop.
+#   our-build kernel [--no-build] NAME     e.g. our-build kernel 43-ours     then: phone flash 43-ours
+#   our-build packages [--no-build]        in upstream/ours-os; builds the packages that differ from upstream, into upstream/ours-os/out/lynx/repo
+# A conflict stops it and names the line of the recipe. Solve it in the tree, `git cherry-pick --continue` (or `git am --continue`), and
+# run it again: git remembers the solution.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
+# shellcheck source=devices/lynx.sh
+source "$repo/scripts/devices/${PHONE_DEVICE:-lynx}.sh"
+what_to=${1:-}; [[ $what_to == kernel || $what_to == packages ]] || { sed -n '2,6p' "$0"; exit 2; }; shift
+g() { git -C "$k" -c user.name="Logan Night" -c user.email=96597232+flyboy-byte@users.noreply.github.com -c rerere.enabled=true -c rerere.autoUpdate=true -c core.editor=true "$@"; }
+build=1; [[ ${1:-} != --no-build ]] || { build=0; shift; }
+list=$repo/recipes/$what_to.list
+if [[ $what_to == kernel ]]; then
+  name=${1:?a name for the set, like 43-ours}; k=$BUILD_KERNEL_BASE/linux url=https://github.com/omamobile/linux-omamobile main=omamobile branch=ours/$name
+  [[ ! -e $SETS/$name ]] || { echo "$name is built already; pick a new name"; exit 1; }
+else
+  k=$repo/upstream/ours-os url=https://github.com/omamobile/omamobile main=main branch=ours/packages
+  [[ -e $k ]] || git -C "$BUILD_ROOT" worktree add -q --detach "$k"
+fi
+g cherry-pick --quit 2>/dev/null || true
+[[ -z $(g status --porcelain --untracked-files=no) ]] || { echo "$k has uncommitted changes; commit them first"; exit 1; }
+
+up=refs/remotes/up refs=("+refs/heads/$main:refs/remotes/up/$main")
+for n in $(sed -n 's/^pr \([0-9]*\).*/\1/p' "$list"); do refs+=("+refs/pull/$n/head:$up/pr$n"); done
+g fetch -q "$url" "${refs[@]}"
+while IFS=: read -r where ref; do g fetch -q "https://github.com/$where" "+refs/heads/$ref:$up/$ref"; done < <(sed -n 's/^branch \([^ ]*\).*/\1/p' "$list")
+g switch -q -C "$branch" "$up/$main"; echo "upstream: $(g log -1 --format='%h %cs %s')"
+
+# Version numbers and release notes: keep what is there; the versions are set at the end
+settle() {
+  local f; [[ $what_to == packages ]] || return 0
+  for f in $(g diff --name-only --diff-filter=U); do
+    case $f in packages/*/version|docs/RELEASES.md) g checkout -q --ours -- "$f"; g add -- "$f";; esac
+  done
+}
+# after a stop: is there nothing left to solve?
+solved() { settle; [[ -z $(g ls-files -u) && -z $(g diff --name-only) ]]; }
+stop() { echo "STOP at: $1"; g diff --name-only --diff-filter=U | sed 's/^/  conflict: /'; [[ -z ${2:-} ]] || tail -3 <<<"$2"; exit 1; }
+declare -A taken   # by content: the same commit can be in two pull requests
+pick() {   # one commit on top; what upstream has already comes out empty and is left out
+  local id; id=$(g show "$1" | g patch-id --stable | cut -d' ' -f1); [[ -z ${taken[$id]:-} ]] || return 0; taken[$id]=1
+  g cherry-pick --allow-empty --empty=drop "$1" >/dev/null 2>&1 && return 0
+  solved || stop "$2, $(g show -s --format='%h %s' "$1")"
+  if g diff --cached --quiet; then g cherry-pick --skip >/dev/null 2>&1; else g cherry-pick --continue >/dev/null 2>&1; fi || stop "$2"
+}
+while read -r kind what why; do
+  case $kind in ''|'#'*) continue;; esac
+  before=$(g rev-parse HEAD) n=0
+  case $kind in
+    pr|branch|local)
+      case $kind in pr) from=$up/pr$what;; branch) from=$up/${what##*:};; local) from=refs/heads/$what;; esac
+      for c in $(g rev-list --reverse --no-merges --cherry-pick --right-only "HEAD...$from"); do pick "$c" "$kind $what ($why)"; n=$((n+1)); done;;
+    commit) g fetch -q "https://github.com/${what%@*}" "${what#*@}"; pick FETCH_HEAD "commit $what ($why)"; n=1;;
+    patch)
+      n=1; if ! out=$(g am -3 --empty=drop "$repo/recipes/$what_to/$what" 2>&1); then
+        if [[ $out == *"already applied"* ]]; then g am --skip >/dev/null 2>&1 || true
+        elif [[ $out == *CONFLICT* ]] && solved && g am --continue >/dev/null 2>&1; then :
+        else stop "patch $what ($why)" "$out"; fi
+      fi;;
+    *) echo "unknown line in the recipe: $kind $what"; exit 1;;
+  esac
+  got=$(g rev-list --count "$before..HEAD")
+  if ((got == 0)); then echo "nothing new in it, delete the line if upstream merged it: $kind $what"
+  else printf '%-7s %2s  %s %s\n' "$kind" "$got" "${what:0:60}" "$why"; fi
+done < "$list"
+echo "$branch: $(g rev-list --count "$up/$main..HEAD") commits on top of upstream"
+
+if [[ $what_to == kernel ]]; then ((build)) || exit 0; exec "$repo/scripts/build-set" "$name"; fi
+# ours sort just above upstream's version and below its next one
+changed=$(g diff --name-only "$up/$main" HEAD -- packages | cut -d/ -f2 | sort -u)
+for p in $changed; do
+  [[ -e $k/packages/$p/version ]] || continue
+  echo "$(g show "$up/$main:packages/$p/version" 2>/dev/null || echo 0).$(date +%Y%m%d)" > "$k/packages/$p/version"
+done
+g commit -qam "ours: versions of $(date +%F)"
+echo "packages that differ from upstream:"; for p in $changed; do echo "  $p $(cat "$k/packages/$p/version" 2>/dev/null)"; done
+((build)) || exit 0
+# our own signing key for this phone, made once with upstream's tools/local-key-init in upstream/omamobile
+mkdir -p "$k/keys"; ln -sfn "$repo/upstream/omamobile/keys/lynx" "$k/keys/lynx"
+cd "$k"; exec tools/build-packages --local lynx $(for p in $changed; do echo "packages/$p"; done)

@@ -1,0 +1,37 @@
+# Our packages = the newest omamobile/omamobile, plus these, in this order. Build them with: scripts/our-build packages NAME
+# pr N, branch OWNER/REPO:BRANCH, patch F (recipes/packages/F), as in kernel.list
+# local BRANCH   a branch in our own checkout that isn't sent yet
+# Version numbers and docs/RELEASES.md settle themselves. A fix upstream has merged is skipped: then delete its line.
+pr 1615      7a: modem settings
+pr 1672      7a: sensors
+pr 1643      7a: Wi-Fi at boot (contains 1672)
+local lynx-sound        7a: sound card, waits for kernel 488
+local lynx-modem-boot   7a: phone service at boot, waits for 1615
+pr 1675      speakers survive a quick restart (Somnius)
+patch earpiece-lynx.patch   calls may use the earpiece on the 7a
+pr 1657      no raw motion samples while locked
+pr 1636      a stream of every accelerometer sample
+pr 1671      the modem survives a quick restart
+pr 1264      an orderly modem stop isn't a crash (davidsilvasmith)
+local sit-837-flat      mobile data is back at once after a wake (837, W4HO-ham, brought up to date)
+local esim-slot-flat    the eSIM is used when the tray is empty (1207, H0R1Z0N, brought up to date)
+pr 1669      a call during a data setup rings at once
+pr 1623      mobile data switched off stays off (Somnius)
+pr 1458      the modem follows the screen being off (marksikorsky)
+pr 1276      the Speaker button in a call (davidsilvasmith)
+pr 1670      a faster login
+pr 1630      overlapping keep-awake runs (Somnius)
+pr 1613      the Accessibility page scrolls (Somnius)
+pr 1618      settings: a page that starts crashed services again
+pr 1638      the fingerprint reader rests while it rings
+pr 1659      the call card fits a short screen
+pr 1591      the Mobile data tile leaves "Connecting" (Somnius)
+pr 1593      Power + Volume Up no longer sticks (Somnius)
+pr 1594      "Decline and send" closes with its call (Somnius)
+pr 1603      a note being typed isn't lost (Somnius)
+pr 1604      a lock closes the Wi-Fi and Bluetooth pages (Somnius)
+pr 1609      a widget held back can be started again (Somnius)
+pr 1551      a swipe down closes the panels (Somnius)
+patch call-volume-keys.patch   the volume keys change a call
+patch tokalot-keyboard.patch   Tokalot can be the keyboard
+patch pickup-wake.patch   pick the phone up to wake it

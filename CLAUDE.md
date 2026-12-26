@@ -10,12 +10,15 @@ scripts/phone upstream             # what changed upstream since last time
 scripts/phone test                 # is everything on the phone working?
 python3 ~/.claude/skills/local-artifact/scripts/page.py   # the three tracks, in the browser
 scripts/phone flash [SET]          # list kernels, or flash one to slot B
+scripts/our-build kernel NAME      # newest upstream kernel plus everything in recipes/kernel.list, built
+scripts/our-build packages         # the same for the packages: recipes/packages.list
 python3 -m unittest discover tests # the offline port tools and dictation
 ```
 
 - `docs/`: status, three track pages, [the two phones](docs/DEVICES-AND-UNLOCK.md), `archive/` (history).
 - `skills/mobile-linux/`: how to do the work. `~/.claude/skills/mobile-linux` links here, so edits are live.
 - `scripts/on-phone/`: what `phone setup` installs. `packages/phone-fixes/`: unmerged fixes the phone runs.
+- `recipes/`: what our own build has on top of upstream. When upstream merges something, delete its line.
 - `ports/`: screening other phones offline.
 - `upstream/`, `private/`, `logs/`: not in git. Some work in `upstream/` exists nowhere else, so look before deleting.
 

@@ -1,0 +1,248 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 12:47:17 -0700
+Subject: [PATCH] test: Input: cs40l26-vibra: Fall back to the ROM firmware's
+ buzz generator
+
+(cherry picked from commit c135bab8f0bdf9d3edadf0f40fd03611b47659c7)
+---
+ drivers/input/misc/cs40l26-vibra.c | 141 +++++++++++++++++++++++++++--
+ 1 file changed, 135 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/input/misc/cs40l26-vibra.c b/drivers/input/misc/cs40l26-vibra.c
+index de3c76a62..e1994acac 100644
+--- a/drivers/input/misc/cs40l26-vibra.c
++++ b/drivers/input/misc/cs40l26-vibra.c
+@@ -9,6 +9,10 @@
+  * plays vibration through the firmware's buzz generator, driven by the
+  * memoryless force-feedback layer (FF_RUMBLE and FF_PERIODIC).
+  *
++ * Without cs40l26.wmfw, revision A1 keeps running its ROM firmware, which has
++ * a buzz generator of its own. The ROM addresses and the buzz index are those
++ * of Cirrus Logic's Apache-2.0 Zephyr driver (drivers/haptics/cirrus).
++ *
+  * The sequence and register layout follow Cirrus Logic's GPL driver for this
+  * part as shipped in Google's Pixel kernels (google-modules/amplifiers/cs40l26).
+  * Not supported yet: hibernation (the DSP is kept out of hibernate while the
+@@ -69,6 +73,13 @@
+ #define CS40L26_ROM_HALO_STATE		0x2800fa8
+ #define CS40L26_ROM_EVENT_MAP		0x2806fc4
+ 
++/* ROM firmware controls, revision A1 only */
++#define CS40L26_ROM_F0_OTP_STORED	0x2802128
++#define CS40L26_ROM_REDC_OTP_STORED	0x280212c
++#define CS40L26_ROM_BUZZ_FREQ		0x2807008
++#define CS40L26_ROM_BUZZ_LEVEL		0x280700c
++#define CS40L26_ROM_BUZZ_DURATION	0x2807010
++
+ /* IDs */
+ #define CS40L26_DEVID_MASK		GENMASK(23, 0)
+ #define CS40L26_REVID_MASK		GENMASK(7, 0)
+@@ -115,6 +126,7 @@
+ #define CS40L26_MBOX_PREVENT_HIBER	0x02000003
+ #define CS40L26_MBOX_STOP_PLAYBACK	0x05000000
+ #define CS40L26_BUZZGEN_INDEX		0x01800081	/* BUZZ_EFFECTS2 */
++#define CS40L26_ROM_BUZZ_INDEX		0x01800080
+ 
+ /* Firmware algorithms (ROM IDs; RAM builds differ above bit 15) */
+ #define CS40L26_ALGO_ID_MASK		GENMASK(15, 0)
+@@ -148,6 +160,10 @@ static unsigned int max_buzz_ms = 10000;
+ module_param(max_buzz_ms, uint, 0644);
+ MODULE_PARM_DESC(max_buzz_ms, "Upper limit for one buzz, in ms; the firmware stops it there");
+ 
++static bool rom_only;
++module_param(rom_only, bool, 0444);
++MODULE_PARM_DESC(rom_only, "Use the ROM firmware even if cs40l26.wmfw is present");
++
+ enum cs40l26_wseqs {
+ 	CS40L26_PSEQ,
+ 	CS40L26_NUM_WSEQS,
+@@ -165,6 +181,7 @@ struct cs40l26 {
+ 	spinlock_t level_lock;		/* protects level */
+ 	unsigned int level;		/* requested buzz level, 0 = stop */
+ 	bool playing;
++	bool rom_mode;			/* no RAM firmware: the ROM firmware plays */
+ 	u32 devid;
+ 	u32 revid;
+ 	u32 bst_ipk_ua;
+@@ -321,7 +338,7 @@ static int cs40l26_wait_dsp_state(struct cs40l26 *cs40l26, u32 reg,
+ }
+ 
+ /* Probe-time checks and quiescing while the ROM firmware runs */
+-static int cs40l26_rom_prepare(struct cs40l26 *cs40l26)
++static int cs40l26_rom_quiesce(struct cs40l26 *cs40l26)
+ {
+ 	struct regmap *regmap = cs40l26->regmap;
+ 	unsigned int val;
+@@ -359,17 +376,33 @@ static int cs40l26_rom_prepare(struct cs40l26 *cs40l26)
+ 		return -ENODEV;
+ 	}
+ 
++	return cs40l26_wait_dsp_state(cs40l26, CS40L26_ROM_PM_CUR_STATE,
++				      CS40L26_DSP_STATE_STANDBY,
++				      CS40L26_DSP_STATE_SHUTDOWN);
++}
++
++static int cs40l26_rom_prepare(struct cs40l26 *cs40l26)
++{
++	int ret;
++
+ 	/* Only kill the core once the ROM firmware is idle */
+-	ret = cs40l26_wait_dsp_state(cs40l26, CS40L26_ROM_PM_CUR_STATE,
+-				     CS40L26_DSP_STATE_STANDBY,
+-				     CS40L26_DSP_STATE_SHUTDOWN);
++	ret = cs40l26_rom_quiesce(cs40l26);
+ 	if (ret)
+ 		return ret;
+ 
+-	return regmap_write(regmap, CS40L26_CCM_CORE_CONTROL,
++	return regmap_write(cs40l26->regmap, CS40L26_CCM_CORE_CONTROL,
+ 			    CS40L26_CCM_CORE_KILL);
+ }
+ 
++/* Hold the part in reset, then release it into its ROM firmware */
++static void cs40l26_reset(struct cs40l26 *cs40l26)
++{
++	gpiod_set_value_cansleep(cs40l26->reset_gpio, 1);
++	usleep_range(CS40L26_RESET_PULSE_US, CS40L26_RESET_PULSE_US + 100);
++	gpiod_set_value_cansleep(cs40l26->reset_gpio, 0);
++	usleep_range(CS40L26_CP_READY_US, CS40L26_CP_READY_US + 100);
++}
++
+ /*
+  * Boost-short test (revision A1 with the boost "explosion mode" disabled):
+  * enable the amplifier at VBST = VP with the DSP off and check that the
+@@ -426,7 +459,8 @@ static int cs40l26_write_and_seq(struct cs40l26 *cs40l26, u32 reg, u32 val, u8 o
+ 	int ret;
+ 
+ 	ret = regmap_write(cs40l26->regmap, reg, val);
+-	if (ret)
++	/* The ROM firmware is kept out of hibernation, so nothing is replayed */
++	if (ret || cs40l26->rom_mode)
+ 		return ret;
+ 
+ 	return cs_dsp_wseq_write(&cs40l26->dsp, &cs40l26->wseqs[CS40L26_PSEQ],
+@@ -595,6 +629,76 @@ static int cs40l26_dsp_post_run(struct cs_dsp *dsp)
+ 	return cs40l26_ctl_write(cs40l26, "TIMEOUT_MS", CS40L26_VIBEGEN_ALGO, 0);
+ }
+ 
++/* Set up the ROM firmware's buzz generator with the board's limits */
++static int cs40l26_rom_start(struct cs40l26 *cs40l26)
++{
++	struct regmap *regmap = cs40l26->regmap;
++	unsigned int ipk, ctl;
++	int ret;
++
++	if (cs40l26->devid != CS40L26_DEVID_A || cs40l26->revid != CS40L26_REVID_A1)
++		return dev_err_probe(cs40l26->dev, -ENOENT,
++				     "No ROM buzz addresses for revision %#x\n",
++				     cs40l26->revid);
++
++	/* The boost-short test needs the core dead; a reset brings the ROM back */
++	ret = cs40l26_rom_prepare(cs40l26);
++	if (ret)
++		return ret;
++	ret = cs40l26_lbst_short_test(cs40l26);
++	if (ret)
++		return ret;
++	cs40l26_reset(cs40l26);
++
++	ret = cs40l26_rom_quiesce(cs40l26);
++	if (ret)
++		return ret;
++
++	ret = regmap_multi_reg_write(regmap, cs40l26_a1_errata,
++				     ARRAY_SIZE(cs40l26_a1_errata));
++	if (ret)
++		return ret;
++
++	cs40l26->rom_mode = true;
++	ret = cs40l26_vpbr_config(cs40l26);
++	if (ret)
++		return ret;
++	ret = cs40l26_boost_config(cs40l26);
++	if (ret)
++		return ret;
++
++	/* Never play without the board's boost limits in place */
++	ret = regmap_read(regmap, CS40L26_BST_IPK_CTL, &ipk);
++	if (ret)
++		return ret;
++	ret = regmap_read(regmap, CS40L26_VBST_CTL_1, &ctl);
++	if (ret)
++		return ret;
++	if (ipk != clamp(cs40l26->bst_ipk_ua, CS40L26_BST_IPK_UA_MIN,
++			 CS40L26_BST_IPK_UA_MAX) / CS40L26_BST_IPK_UA_STEP - 16 ||
++	    ctl != (clamp(cs40l26->bst_uv, CS40L26_BST_UV_MIN, CS40L26_BST_UV_MAX) -
++		    CS40L26_BST_UV_MIN) / CS40L26_BST_UV_STEP)
++		return dev_err_probe(cs40l26->dev, -EIO,
++				     "Boost limits not applied (%#x, %#x)\n", ipk, ctl);
++
++	if (cs40l26->f0_hz) {
++		ret = regmap_write(regmap, CS40L26_ROM_F0_OTP_STORED,
++				   cs40l26->f0_hz << 14);
++		if (ret)
++			return ret;
++	}
++	if (cs40l26->redc_uohm) {
++		ret = regmap_write(regmap, CS40L26_ROM_REDC_OTP_STORED,
++				   div_u64((u64)cs40l26->redc_uohm << 15, 1000000));
++		if (ret)
++			return ret;
++	}
++
++	dev_info(cs40l26->dev, "Using the ROM firmware, no firmware file loaded\n");
++
++	return 0;
++}
++
+ static const struct cs_dsp_client_ops cs40l26_client_ops = {
+ 	.post_run = cs40l26_dsp_post_run,
+ };
+@@ -605,7 +709,12 @@ static int cs40l26_dsp_load(struct cs40l26 *cs40l26)
+ 	struct cs_dsp *dsp = &cs40l26->dsp;
+ 	int ret;
+ 
++	if (rom_only)
++		return cs40l26_rom_start(cs40l26);
++
+ 	ret = request_firmware(&wmfw, CS40L26_FW_NAME, cs40l26->dev);
++	if (ret == -ENOENT)
++		return cs40l26_rom_start(cs40l26);
+ 	if (ret)
+ 		return dev_err_probe(cs40l26->dev, ret, "No %s\n", CS40L26_FW_NAME);
+ 
+@@ -642,6 +751,23 @@ static int cs40l26_dsp_load(struct cs40l26 *cs40l26)
+ 	return ret;
+ }
+ 
++static int cs40l26_rom_buzz(struct cs40l26 *cs40l26, unsigned int freq,
++			    unsigned int level, unsigned int duration)
++{
++	struct regmap *regmap = cs40l26->regmap;
++	int ret;
++
++	ret = regmap_write(regmap, CS40L26_ROM_BUZZ_FREQ, freq);
++	if (!ret)
++		ret = regmap_write(regmap, CS40L26_ROM_BUZZ_LEVEL, level);
++	if (!ret)
++		ret = regmap_write(regmap, CS40L26_ROM_BUZZ_DURATION, duration);
++	if (ret)
++		return ret;
++
++	return cs40l26_mbox_write(cs40l26, CS40L26_ROM_BUZZ_INDEX);
++}
++
+ static int cs40l26_buzz(struct cs40l26 *cs40l26, unsigned int level)
+ {
+ 	struct cs_dsp *dsp = &cs40l26->dsp;
+@@ -652,6 +778,9 @@ static int cs40l26_buzz(struct cs40l26 *cs40l26, unsigned int level)
+ 	duration = DIV_ROUND_UP(max(READ_ONCE(max_buzz_ms), 1U),
+ 				CS40L26_BUZZ_DURATION_UNIT_MS);
+ 
++	if (cs40l26->rom_mode)
++		return cs40l26_rom_buzz(cs40l26, freq, level, duration);
++
+ 	mutex_lock(&dsp->pwr_lock);
+ 	ret = cs40l26_ctl_write(cs40l26, "BUZZ_EFFECTS2_BUZZ_FREQ",
+ 				CS40L26_BUZZGEN_ALGO, freq);
