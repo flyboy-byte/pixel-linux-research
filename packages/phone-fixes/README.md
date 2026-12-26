@@ -13,6 +13,9 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 | fingerprint-ringing | the fingerprint reader rests and the screen stays lit while the phone rings | #1638 |
 | accelerometer-stream | every accelerometer sample, for programs that need motion | #1636. "does not fit" while #1657 is being tried on the phone; redo it on top once that is in |
 | tokalot-keyboard | Tokalot can be the chosen keyboard; if it dies, squeekboard takes over | after a Tokalot release has the keyboard |
+| late-call | a call that comes during a data setup rings at once | #1669 |
+| fast-login | the home screen doesn't wait for the slowest service of the start: 16 s, was 28 | #1670 |
+| early-restart | a restart while the modem starts doesn't leave it off | #1671 |
 
 `phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
 

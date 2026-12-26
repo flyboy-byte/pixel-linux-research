@@ -6,6 +6,7 @@ Type = Package
 Target = omamobile-modem-sit
 Target = omamobile-modem
 Target = omamobile-gnss
+Target = omamobile-install-link
 Target = omamobile-sensors
 Target = omamobile-audio
 Target = omamobile-shell
