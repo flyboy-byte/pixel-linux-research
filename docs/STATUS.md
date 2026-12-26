@@ -1,8 +1,8 @@
 # Status: three tracks
 
-As of 2026-12-25, 21:50.
+As of 2026-12-25, 22:28.
 
-**In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, and that is the gap that matters.
+**In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. The last two are written now and wait for one boot each.
 
 | | [Hardware](HARDWARE.md) | [Everyday use](EVERYDAY.md) | [Android apps](ANDROID-APPS.md) |
 |---|---|---|---|
@@ -18,18 +18,20 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | | What | State | Next move |
 |---|---|---|---|
 | 1 | **Calls ring** | **Works on the phone.** Logan's test calls showed two more bugs: the ring stopped after 1.5 s, and a second call right after the first rang 13 s late. Sent: [omatel #14](https://github.com/omamobile/omatel/pull/14), [#1669](https://github.com/omamobile/omamobile/pull/1669). Our finished [omatel #5](https://github.com/omamobile/omatel/pull/5) is offered to its author | Read the answers. No more test calls |
-| 2 | **The rest a stranger's 7a lacks** ([the list](HARDWARE.md#what-a-strangers-7a-lacks-today)) | Most of it is sent. **Phone service at boot is written and has its proof:** about 28 starts in two days, all but one three-minute start reached calls and texts by themselves 73 to 250 s after power-on, and every one stopped cleanly | Send it when #1615 is in. **New on the list, and the worst one: 3 restarts and the phone is back in Android** (#804); our readings for the fix are on [#1011](https://github.com/omamobile/omamobile/pull/1011). **Also found and sent:** the home screen waited 12 s for nothing ([#1670](https://github.com/omamobile/omamobile/pull/1670)), and a restart in the first seconds left calls and Wi-Fi off for good ([#1671](https://github.com/omamobile/omamobile/pull/1671), Wi-Fi in #1643). Then call audio, which is off in the package too |
+| 2 | **The rest a stranger's 7a lacks** ([the list](HARDWARE.md#what-a-strangers-7a-lacks-today)) | Most of it is sent. **Phone service at boot is written and has its proof:** about 28 starts in two days, all but one three-minute start reached calls and texts by themselves 73 to 250 s after power-on, and every one stopped cleanly | Send it when #1615 is in. **New on the list, and the worst one: 3 restarts and the phone is back in Android** (#804); our readings for the fix are on [#1011](https://github.com/omamobile/omamobile/pull/1011). **Also found and sent:** the home screen waited 12 s for nothing ([#1670](https://github.com/omamobile/omamobile/pull/1670)), and a restart in the first seconds left calls and Wi-Fi off for good ([#1671](https://github.com/omamobile/omamobile/pull/1671), Wi-Fi in #1643). Then call audio, which is off in the package too. **Next on the phone:** boot sets 39 (sensors), 41 (sound) and 40 (our everyday kernel on today's upstream, Wi-Fi without #253), then send the first two |
 | 3 | **Derek's next batch** (about 11:00 to 14:00) | Nothing waits on us | Read every answer; rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) after #1657, [#1643](https://github.com/omamobile/omamobile/pull/1643) after #1615 |
 | 4 | **Lock and sleep** | Works; [what was fixed](EVERYDAY.md#screen-lock-and-sleep) | Whatever still bothers Logan, then fixes by others |
 | 5 | **ATL, worked on now** (Logan, 2026-12-25) | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes. **Measured against Waydroid:** about 240 MB per app, while Waydroid takes 1258 MB before the first one; a first app in 2 s against 18 s; Waydroid is faster once it runs | microG [reaches Google's sign-in page on the phone](ANDROID-APPS.md#ideas-in-order-of-use), and YouTube plays there on our ordinary build. Next: a real sign-in, by Logan, whenever they like |
 
 **Waiting on Logan:** two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
-## Comments and reviews (looked at 2026-12-25, 18:15)
+## Comments and reviews (looked at 2026-12-25, 22:28)
 | Thread | What came | Do we owe anything? |
 |---|---|---|
 | [#1615](https://github.com/omamobile/omamobile/pull/1615), modem settings | A second look at our two changes: both right, no further questions | No. Derek's turn |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), memory fix | The style check failed on one blank line; fixed, passes | No. Their turn |
+| [#1643](https://github.com/omamobile/omamobile/pull/1643), Wi-Fi at boot | The switches for the sound chip and the Wi-Fi power pin were missing. Right: both were only in our own overlays. [Answered](https://github.com/omamobile/omamobile/pull/1643#issuecomment-8085540692), split in two | Yes: push the split after the boot, report Wi-Fi without #253, and check the address question |
+| [#1647](https://github.com/omamobile/omamobile/issues/1647), speakers after a quick restart | The same bug as #1671. [Answered](https://github.com/omamobile/omamobile/issues/1647#issuecomment-8085334473) | Test their fix if they write one |
 | [#1618](https://github.com/omamobile/omamobile/pull/1618), [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Derek's reviews of today, all answered | No. Derek's turn |
 | [#1657](https://github.com/omamobile/omamobile/pull/1657), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1638](https://github.com/omamobile/omamobile/pull/1638) | No look yet | No |
 

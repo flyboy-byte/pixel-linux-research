@@ -33,7 +33,9 @@ By our records; nobody has done the clean install that would prove it. The newes
 | Somebody installs it today and... | Our phone has | Comes to everyone with |
 |---|---|---|
 | **after 3 restarts it falls back to Android:** each start uses one of slot B's 3 tries, and nothing marks a good start on this bootloader (`devinfo` 3.19) | `phone tries reset` refills them | [#804](https://github.com/omamobile/omamobile/issues/804). Derek agreed in principle on the 7 Pro's fix, [#1011](https://github.com/omamobile/omamobile/pull/1011); our readings of 2026-12-25 answer his open question there. The 7a then needs the same. A warning before the last try is [#1555](https://github.com/omamobile/omamobile/pull/1555) |
-| there is no Wi-Fi | our kernel | #473, #254, the memory limit, #1643 |
+| there is no Wi-Fi | our kernel | #473, #254, the memory limit, [#1643](https://github.com/omamobile/omamobile/pull/1643) (now Wi-Fi only) |
+| the screen doesn't turn with the phone, and there are no light or ear sensors | our kernel and the files by hand | written 2026-12-25 on our branch `lynx-aoc-core`: starts the sensor and sound chip (AoC). Needs no kernel change. Goes up after one boot of kernel set 39 |
+| no speakers and no microphones | our kernel and the files by hand | written 2026-12-25: the two amplifiers in the kernel's 7a board file (branch `lynx-amps`, needs Logan's sign-off) and the sound card (branch `lynx-sound`). One boot of set 41 first |
 | the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615) |
 | no calls after a restart until the phone service is started by hand | `phone-cell-boot` | one link in the 7a package, `omamobile-modem-boot.target`, after #1615. Each model proves it first: the 7 Pro did in `device/cheetah/MODEM-PLAN.md`, M4.6 and M4.6b. That target also starts mobile data; ours leaves it off. Written on our branch `lynx-modem-boot`, not sent |
 | calls connect without any sound: call audio is off in the 7a package | the setting by hand | the same package, `card` in `50-lynx.conf`, once our calls are written up as proof |
