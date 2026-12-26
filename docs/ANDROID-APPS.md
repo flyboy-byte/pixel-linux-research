@@ -1,18 +1,28 @@
 # Track: Android apps (ATL)
 
-As of 2026-12-25. State: **resting.** ATL runs Android apps in ordinary windows, without Waydroid.
+As of 2026-12-25. State: **active** (Logan, 2026-12-25). ATL runs Android apps in ordinary windows, without Waydroid.
 
 | | |
 |---|---|
 | **Done** | 11 apps open on the 7a; installs as two packages; three one-hour runs passed on three builds, a fourth lost one app to a Back swipe (not a crash) |
 | **Upstream** | Omamobile uses Waydroid and hasn't asked for this |
 | **Our contribution** | To ATL: one memory fix, [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), waiting for review. To Omamobile: nothing, on purpose |
-| **Goal** | Good enough to show Omamobile: 4 of 8 checks |
+| **Goal** | Good enough to show Omamobile: 5 of 8 checks |
 
-## Why it's resting
-Single app bugs were taking hours each, and it is about 29,000 added lines that only we maintain. What works stays installed.
+## Is it worth it? Yes, for a few apps at a time
+Measured on the 7a on 2026-12-25 with Notes, Markor and Calendar ([how](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-READY.md#line-5-atl-and-waydroid-on-the-same-7a)):
 
-The most useful next piece is the comparison with Waydroid (start time, memory, idle use). It tells us whether the rest is worth doing.
+| | ATL | Waydroid |
+|---|---|---|
+| Memory before any app | none | 1258 MB |
+| Memory per app | 184 to 275 MB | 32 to 80 MB more |
+| First app after a restart | about 2 s | about 18 s |
+| An app once Waydroid runs | about 2 s | about 1 s |
+| Idle processor use | same | same |
+
+Waydroid only uses less memory from about seven apps open at once. Battery on its own power isn't measured.
+
+What it costs us: about 29,000 added lines that only we maintain. So no hours on one app's layout; work goes to what every app needs.
 
 ## Where it lives
 Branch `atl/probe` of this repository: `docs/ATL.md` (how it works), `docs/ATL-APPS.md` (which apps), `docs/ATL-READY.md` (the 8 checks).
@@ -36,10 +46,10 @@ Good enough to send means all of this:
 One at a time: the next goes out after !411 has an answer. What they say there also tells us what they like to get.
 
 ## When we show it to Omamobile
-When all 8 checks pass and Logan says so. The biggest one left is the comparison with Waydroid.
+When all 8 checks pass and Logan says so. Left: use by hand, safety, and a patch others can maintain.
 
 ## Ideas, in order of use
-1. **Compare with Waydroid:** start time, memory, and processor use while idle. It decides whether the rest is worth it. Memory comes first: Clock grew in every long run, less since !411's fix (218 to 265 MB in an hour). Battery has not been looked at, because the phone is always plugged in; processor use while idle is the stand-in.
+1. **Compare with Waydroid:** done, above. Memory comes first: Clock grew in every long run, less since !411's fix (218 to 265 MB in an hour). Battery has not been looked at, because the phone is always plugged in; processor use while idle is the stand-in.
 2. **microG inside ATL.** microG is open source, but it is an Android app made of Android's own parts, so there is no desktop version; it needs ATL (or Waydroid) under it. Today it stands in for Play Services inside YouTube on our build. Missing: signing in, push messages, and one shared microG for all apps instead of one per app. Sign-in is being worked on upstream in [!335](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/335), which stops at Android's account store. First step: try !335 on our build and see where sign-in stops.
 3. **One microG for the whole phone:** a background service that every ATL app talks to, so messages arrive with the app closed. Big, and only after 2 works.
 4. **"Getting ready" message** at an app's first start, which can take 45 s with an empty screen.
