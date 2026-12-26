@@ -1,0 +1,547 @@
+From 925b7535c44d0c3793dc4f640136cf53848e999a Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 13:11:38 -0700
+Subject: [PATCH 1/2] omamobile-sensors: the sensor hub's step counter over
+ D-Bus
+
+Also a test that the D-Bus policy allows every interface the proxy offers.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ packages/omamobile-sensors/README.md          |  8 +++
+ .../dbus/net.hadess.SensorProxy.conf          |  1 +
+ .../omamobile-sensors/lib/sensor_proxy.py     | 52 +++++++++++++++++--
+ packages/omamobile-sensors/lib/usf_backend.py | 21 +++++++-
+ packages/omamobile-sensors/test/all           | 17 ++++++
+ packages/omamobile-sensors/test/steps.py      | 51 ++++++++++++++++++
+ 6 files changed, 146 insertions(+), 4 deletions(-)
+ create mode 100644 packages/omamobile-sensors/test/steps.py
+
+diff --git a/packages/omamobile-sensors/README.md b/packages/omamobile-sensors/README.md
+index 91970b22..a7f865c5 100644
+--- a/packages/omamobile-sensors/README.md
++++ b/packages/omamobile-sensors/README.md
+@@ -18,6 +18,14 @@ It provides and conflicts with `iio-sensor-proxy`, whose daemon would take
+ the same bus name. `monitor-sensor` (from iio-sensor-proxy's source) works
+ against it.
+ 
++## Step counter (`org.omamobile.SensorProxy.Steps1`)
++
++Object `/net/hadess/SensorProxy/Steps`. After `ClaimSteps` the sensor hub
++counts, also while the phone sleeps, and `StepsChanged` brings its running
++total (at most once a second, never waking the phone). The total starts again
++from 0 when the hub does, so a day's count is a difference:
++omamobile-shell's `omamobile-steps` keeps one.
++
+ ## Gyroscope stream (`org.omamobile.SensorProxy.Gyro1`)
+ 
+ For the camera's video stabilisation: every gyroscope sample, at up to
+diff --git a/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf b/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf
+index fda7d823..7468164f 100644
+--- a/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf
++++ b/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf
+@@ -15,6 +15,7 @@
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Gyro1"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Accel1"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Gestures1"/>
++    <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Steps1"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Introspectable"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Properties"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Peer"/>
+diff --git a/packages/omamobile-sensors/lib/sensor_proxy.py b/packages/omamobile-sensors/lib/sensor_proxy.py
+index 04eb3065..686f864f 100644
+--- a/packages/omamobile-sensors/lib/sensor_proxy.py
++++ b/packages/omamobile-sensors/lib/sensor_proxy.py
+@@ -115,6 +115,21 @@ GESTURE_XML = '''<node>
+ </node>'''
+ GESTURE_PATH = PATH + '/Gestures'
+ GESTURE_IFACE = 'org.omamobile.SensorProxy.Gestures1'
++# The sensor hub's step counter. It counts by itself, also while the phone
++# sleeps, as long as someone holds a claim, and never wakes the phone. Steps
++# is its running total: it starts again from 0 with the hub, so a day's count
++# is a difference. The signal goes only to those who claimed it.
++STEPS_XML = '''<node>
++  <interface name="org.omamobile.SensorProxy.Steps1">
++    <method name="ClaimSteps"/>
++    <method name="ReleaseSteps"/>
++    <signal name="StepsChanged"><arg name="steps" type="t"/></signal>
++    <property name="HasSteps" type="b" access="read"/>
++    <property name="Steps" type="t" access="read"/>
++  </interface>
++</node>'''
++STEPS_PATH = PATH + '/Steps'
++STEPS_IFACE = 'org.omamobile.SensorProxy.Steps1'
+ # stream -> (object path below PATH, interface, the sensor's name in its members)
+ STREAMS = {
+     'gyro': ('/Gyro', 'org.omamobile.SensorProxy.Gyro1', 'Gyroscope'),
+@@ -235,7 +250,7 @@ def tilt(x, y, z):
+ class TestBackend:
+     """Scripted readings, to exercise the D-Bus side without sensors."""
+     has = {'accel': True, 'light': True, 'proximity': True, 'compass': True, 'gyro': True,
+-           'accel_stream': True}
++           'accel_stream': True, 'steps': True}
+ 
+     gestures = {'pickup': None}
+ 
+@@ -274,10 +289,12 @@ class TestBackend:
+             print(f'test backend: {kind} stopped', file=sys.stderr, flush=True)
+ 
+     def start(self, kind):
+-        self.timers[kind] = GLib.timeout_add(1000, self._tick, kind)
++        self.timers[kind] = GLib.timeout_add(300 if kind == 'steps' else 1000, self._tick, kind)
+ 
+     def stop(self, kind):
+         GLib.source_remove(self.timers.pop(kind))
++        if kind == 'steps':
++            print('test backend: steps stopped', file=sys.stderr, flush=True)
+ 
+     def start_gesture(self, name):
+         def once():
+@@ -301,6 +318,8 @@ class TestBackend:
+             self.report('light', 100.0 + self.step)
+         elif kind == 'compass':
+             self.report('compass', (10.0 * self.step) % 360)
++        elif kind == 'steps':
++            self.report('steps', 7 * self.step)
+         else:
+             self.report('proximity', self.step % 4 < 2)
+         return True
+@@ -310,7 +329,8 @@ class Proxy:
+     def __init__(self, bus, backend, runtime='/run/user'):
+         self.bus = bus
+         self.backend = backend
+-        self.claims = {'accel': set(), 'light': set(), 'proximity': set(), 'compass': set()}
++        self.claims = {'accel': set(), 'light': set(), 'proximity': set(), 'compass': set(), 'steps': set()}
++        self.steps = 0
+         self.streams = {kind: {} for kind in STREAMS}          # sender -> StreamClient
+         self.stream_period = {kind: None for kind in STREAMS}  # the period each runs at
+         # The watch calls from its own thread; the proxy acts in the main loop.
+@@ -325,6 +345,8 @@ class Proxy:
+         self.gestures = {name: set() for name in backend.gestures}   # gesture -> senders
+         gesture = Gio.DBusNodeInfo.new_for_xml(GESTURE_XML).interfaces[0]
+         bus.register_object_with_closures2(GESTURE_PATH, gesture, self._gesture_call, self._gesture_get, None)
++        steps = Gio.DBusNodeInfo.new_for_xml(STEPS_XML).interfaces[0]
++        bus.register_object_with_closures2(STEPS_PATH, steps, self._steps_call, self._steps_get, None)
+         self.stream_of = {}      # interface -> stream
+         for kind, (path, iface, sensor) in STREAMS.items():
+             self.stream_of[iface] = kind
+@@ -375,6 +397,25 @@ class Proxy:
+             self._release('compass', sender)
+         invocation.return_value(None)
+ 
++    def _steps_get(self, conn, sender, path, iface, prop):
++        return {'HasSteps': GLib.Variant('b', bool(self.backend.has.get('steps'))),
++                'Steps': GLib.Variant('t', self.steps)}.get(prop)
++
++    def _steps_call(self, conn, sender, path, iface, method, params, invocation):
++        if not self.backend.has.get('steps'):
++            invocation.return_dbus_error('net.hadess.SensorProxy.Error.NoSensor', 'No step counter')
++            return
++        if method == 'ReleaseSteps':
++            self._release('steps', sender)
++        else:
++            try:
++                self._claim('steps', sender)
++            except Exception as e:  # noqa: BLE001 - the AoC refused: the claim fails
++                self.claims['steps'].discard(sender)
++                invocation.return_dbus_error('net.hadess.SensorProxy.Error.Failed', f'steps: {e}')
++                return
++        invocation.return_value(None)
++
+     def _gesture_get(self, conn, sender, path, iface, prop):
+         return GLib.Variant('as', sorted(self.gestures))
+ 
+@@ -532,6 +573,11 @@ class Proxy:
+                 self.bus.emit_signal(sender, GESTURE_PATH, GESTURE_IFACE, 'Gesture', GLib.Variant('(s)', (kind,)))
+             GLib.idle_add(self._gesture_again, kind)
+             return
++        if kind == 'steps':
++            self.steps = int(value)
++            for sender in self.claims['steps']:
++                self.bus.emit_signal(sender, STEPS_PATH, STEPS_IFACE, 'StepsChanged', GLib.Variant('(t)', (self.steps,)))
++            return
+         if kind in STREAMS:
+             if not self.lock.open:
+                 return
+diff --git a/packages/omamobile-sensors/lib/usf_backend.py b/packages/omamobile-sensors/lib/usf_backend.py
+index ac75ac07..4a190db7 100644
+--- a/packages/omamobile-sensors/lib/usf_backend.py
++++ b/packages/omamobile-sensors/lib/usf_backend.py
+@@ -60,6 +60,8 @@ KINDS = {
+ # gesture -> USF sensor type: detectors the AoC runs by itself. Each reports once
+ # and is then started again. They may wake the phone from sleep.
+ GESTURES = {'pickup': 17, 'double-twist': 18}
++STEP_COUNTER = 30
++STEPS_PERIOD_NS = 1_000_000_000
+ # kind -> USF sensor type, for the sample streams (all physical sensors).
+ STREAMS = {'gyro': usf.SENSOR_GYRO, 'accel_stream': usf.SENSOR_ACCEL}
+ CLIENT_ID = 0x4F4D5350   # "OMSP"
+@@ -292,6 +294,8 @@ class UsfBackend:
+         self.has.update({kind: kind in self.stream_info for kind in STREAMS})
+         self.gestures = {name: h for name, stype in GESTURES.items()
+                          for h, info in sorted(self.infos.items(), reverse=True) if info['type'] == stype}
++        self.step_handle = next((h for h, info in sorted(self.infos.items()) if info['type'] == STEP_COUNTER), None)
++        self.has['steps'] = self.step_handle is not None
+         self.clock = clock or AocClock(get_time=self._aoc_time)
+         self.sampling = {}     # kind -> sampling id
+         self.kind_of = {}      # sampling id -> kind
+@@ -416,6 +420,9 @@ class UsfBackend:
+         return False
+ 
+     def start(self, kind):
++        if kind == 'steps':
++            self._start_steps()
++            return
+         stype, period, mode, _ = KINDS[kind]
+         if kind in DISPLAY_SYNCED:
+             self._send_display()
+@@ -436,12 +443,22 @@ class UsfBackend:
+             return
+         self.kind_of.pop(sid, None)
+         try:
+-            self.client.stop_sampling(self.handles[kind], sid)
++            self.client.stop_sampling(self.step_handle if kind == 'steps' else self.handles[kind], sid)
+         except usf.UsfError as e:
+             log(f'stop {kind}: {e}')
+         self._drain(self.client.events)
+         self.client.events = []
+ 
++    def _start_steps(self):
++        # On change, and on the channel that doesn't wake the phone: the hub
++        # keeps counting through a sleep, the next report has the total.
++        sid = self.client.start_sampling(self.step_handle, STEPS_PERIOD_NS, 0, rpt_mode=usf.RPT_ON_CHANGE,
++                                         client_id=CLIENT_ID, non_wakeup=True)
++        self.sampling['steps'] = sid
++        self.kind_of[sid] = 'steps'
++        self._drain(self.client.events)
++        self.client.events = []
++
+     def start_gesture(self, name):
+         info = self.infos[self.gestures[name]]
+         sid = self.client.start_sampling(self.gestures[name], info['min_period_ns'], 0,
+@@ -497,3 +514,5 @@ class UsfBackend:
+                 self.report('proximity', vals[0] < self.max_range['proximity'])
+             elif kind == 'compass':
+                 self.report('compass', vals[0] % 360.0)
++            elif kind == 'steps':
++                self.report('steps', int(vals[0]))
+diff --git a/packages/omamobile-sensors/test/all b/packages/omamobile-sensors/test/all
+index 330ea92c..4588db50 100755
+--- a/packages/omamobile-sensors/test/all
++++ b/packages/omamobile-sensors/test/all
+@@ -343,6 +343,23 @@ if command -v dbus-run-session >/dev/null; then
+   pass "the pickup gesture over D-Bus"
+ fi
+ 
++# every interface the proxy offers may be called on the system bus
++while read -r iface; do
++  grep -q "send_interface=\"$iface\"" dbus/net.hadess.SensorProxy.conf || fail "$iface is missing in the D-Bus policy"
++done < <(grep -oE "org\.omamobile\.SensorProxy\.[A-Za-z0-9]+" lib/sensor_proxy.py | sort -u)
++pass "the D-Bus policy allows every interface"
++
++# the sensor hub's step counter over D-Bus
++if command -v dbus-run-session >/dev/null; then
++  GIO_USE_VFS=local dbus-run-session -- bash -c '
++    PYTHONPATH=lib python3 lib/sensor_proxy.py --backend test --session 2> "$1/steps-proxy.log" & p=$!
++    sleep 1; python3 test/steps.py > "$1/steps.txt" 2>&1 || echo FAILED >> "$1/steps.txt"
++    kill $p' _ "$tmp" || true
++  if grep -q FAILED "$tmp/steps.txt"; then cat "$tmp/steps.txt" "$tmp/steps-proxy.log" >&2; fail "the step counter"; fi
++  [[ $(tail -n 1 "$tmp/steps-proxy.log") == "test backend: steps stopped" ]] || fail "the last claim's end stops the step counter"
++  pass "the step counter over D-Bus"
++fi
++
+ # gyroscope over D-Bus: an fd stream, the fastest claim sets the rate, and
+ # closing the socket, dying and ReleaseGyroscope all end a claim
+ if command -v dbus-run-session >/dev/null; then
+diff --git a/packages/omamobile-sensors/test/steps.py b/packages/omamobile-sensors/test/steps.py
+new file mode 100644
+index 00000000..aeeb3e08
+--- /dev/null
++++ b/packages/omamobile-sensors/test/steps.py
+@@ -0,0 +1,51 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MIT
++"""The step counter over D-Bus: only who claimed it hears it, until the claim ends."""
++from gi.repository import Gio, GLib
++
++NAME = 'net.hadess.SensorProxy'
++PATH = '/net/hadess/SensorProxy/Steps'
++IFACE = 'org.omamobile.SensorProxy.Steps1'
++
++
++def connect():
++    address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SESSION)
++    flags = Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION
++    bus = Gio.DBusConnection.new_for_address_sync(address, flags)
++    heard = []
++    bus.signal_subscribe(NAME, IFACE, 'StepsChanged', PATH, None, Gio.DBusSignalFlags.NONE,
++                         lambda *a: heard.append(a[5].unpack()[0]))
++    return bus, heard
++
++
++def call(bus, method):
++    bus.call_sync(NAME, PATH, IFACE, method, None, None, 0, 3000)
++
++
++def get(bus, prop):
++    return bus.call_sync(NAME, PATH, 'org.freedesktop.DBus.Properties', 'Get',
++                         GLib.Variant('(ss)', (IFACE, prop)), None, 0, 3000).unpack()[0]
++
++
++def wait(ms):
++    loop = GLib.MainLoop()
++    GLib.timeout_add(ms, loop.quit)
++    loop.run()
++
++
++one, heard = connect()
++other, silence = connect()
++assert get(one, 'HasSteps') is True
++assert get(one, 'Steps') == 0, 'counted without a claim'
++call(one, 'ClaimSteps')
++wait(1100)
++assert len(heard) >= 2 and heard == sorted(set(heard)), heard
++assert get(other, 'Steps') == heard[-1]
++assert not silence, 'heard without a claim'
++call(one, 'ReleaseSteps')
++n = len(heard)
++wait(700)
++assert len(heard) == n, 'heard after the release'
++call(other, 'ClaimSteps')
++other.close_sync()                   # leaving the bus ends the claim too
++wait(700)
+-- 
+2.98.0
+
+
+From 01577eb84e83b8e3143ddee3bef8bb2b0715fd3b Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 13:11:38 -0700
+Subject: [PATCH 2/2] omamobile-shell: omamobile-steps keeps the day's steps,
+ opt-in
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ packages/omamobile-shell/README.md            |  1 +
+ packages/omamobile-shell/bin/omamobile-steps  | 91 +++++++++++++++++++
+ packages/omamobile-shell/install              |  2 +
+ .../systemd/user/omamobile-steps.service      | 15 +++
+ packages/omamobile-shell/test/all             |  2 +
+ packages/omamobile-shell/test/steps.py        | 47 ++++++++++
+ 6 files changed, 158 insertions(+)
+ create mode 100755 packages/omamobile-shell/bin/omamobile-steps
+ create mode 100644 packages/omamobile-shell/systemd/user/omamobile-steps.service
+ create mode 100644 packages/omamobile-shell/test/steps.py
+
+diff --git a/packages/omamobile-shell/README.md b/packages/omamobile-shell/README.md
+index 4d35f807..331cfb68 100644
+--- a/packages/omamobile-shell/README.md
++++ b/packages/omamobile-shell/README.md
+@@ -29,6 +29,7 @@ Omamobile's phone profile for Omarchy's own shell. It isn't a fork: these are or
+ | `bin/omamobile-screenshot-edit` | Tensaku as Omarchy opens a screenshot in it (`tensaku-edit`), with GTK's simple input-method context so the on-screen keyboard doesn't come up over the image (show it by hand for the text tool). `omamobile-setup-user` gives Tensaku's own entry (drawer, Loupe's Open With) the same context once, and `hypr/phone.lua` maximizes its window, which Omarchy floats by class |
+ | `bin/omamobile-osk-guard` | Turns the on-screen keyboard (`screen-keyboard-enabled`) back on when it was left off with no screensaver running (a user unit for every graphical session) |
+ | `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session With `~/.config/omamobile/twist-torch` (`touch` it, then restart the service; off by default) turning the wrist twice, quickly, switches the torch, screen lit or dark, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `double-twist` gesture and a `white:torch` LED |
++| `bin/omamobile-steps` | The day's steps from the phone's own step counter (omamobile-sensors' `org.omamobile.SensorProxy.Steps1`), which also counts while the phone sleeps. One number a day in `~/.local/state/omamobile/steps.json`, 31 days, sent nowhere; `omamobile-steps today` prints today's. Off by default: `touch ~/.config/omamobile/steps`, then `systemctl --user start omamobile-steps` |
+ | `bin/omamobile-longpress-menu` | Long press for the context menu in Chromium-family browsers (Brave, Chromium, Chrome, Vivaldi, Edge, Thorium) and their app windows, which Omarchy's web apps are (class `chrome-<host>__…-Default`, `brave-…`); Electron apps report their own class and are not matched. On Wayland these never open one from touch, so a phone has no "open link in new tab". **Off by default**: Settings > Accessibility creates `~/.local/state/omarchy/toggles/omamobile-longpress-menu`, and the user unit runs only while it exists. It reads the touchscreen without a grab (the user is in the `input` group), and on one finger held still for 0.5 s asks Hyprland where that is in its layout (the monitor's position, scale and transform, so a rotated screen works). It acts only over a Chromium-family window and under no open shell surface, so the shell's own long presses and foot's selection are untouched: the overlays the shell keeps mapped with an input mask (launcher, notifications, dock, bar, back edges, home) count only while they take the keyboard (an open drawer, a reply), and any other top or overlay layer (quick settings, a call, a sheet) always does; keyboard interactivity comes from `hyprctl repl`, which `hyprctl -j layers` leaves out. When the finger lifts (Chromium drops pointer input while a touch is down) it moves the pointer there (`hl.dsp.cursor.move`) and right-clicks through `wlrctl`'s virtual pointer (`packages/wlrctl`, patched so a click reaches the surface under the pointer); without `wlrctl` it does nothing. `OMAMOBILE_LONGPRESS_DEBUG=1` logs each hold and cancel. Runs as the user; no uinput |
+ | `bin/omamobile-sleepd` | Sleep (s2idle) once the screen has been off behind a secure lock for `OMAMOBILE_SLEEP_AFTER_OFF` s (30), and again 5 s after a dark resume; `now` for the power key (`omamobile-keys`), `check` to see what holds it awake. Refuses with the screen on, Stay awake on, an SSH session open, a logind sleep block inhibitor (calls, GNSS) or a RUNNING PipeWire sink. A user unit for every graphical session, **off until `omarchy-toggle omamobile-sleep on`** (device/cheetah/SUSPEND-PLAN.md 6.2) |
+ | `bin/omamobile-weather` | The current weather for the lock screen's glance (`~/.local/state/omamobile/weather.json`, with the `source` it used) from Open-Meteo, at login and every 30 minutes (`omamobile-weather.timer`, a user unit for every graphical session). Where, in order: the phone's position from GeoClue at city accuracy, at most every 3 h and only while the Location switch is on and GeoClue has an agent for the user (omamobile-gnss's unit, or any other instance of GeoClue's demo agent the user runs; never a prompt); the setting `~/.config/omamobile/weather.json` (`omamobile-weather set "State College, PA" F`, or `{"latitude", "longitude"}`; `"location": "fixed"` puts it before the position); the home screen's today widget's city, or the weather widget's named place. Unit: the setting's, else the locale's. A failure keeps the old reading; a run that starts before the network is back (login, or the catch-up run on resume) tries again with backoff for up to 75 s and then gives up without failing the unit. `omamobile-weather show` says where it would look |
+diff --git a/packages/omamobile-shell/bin/omamobile-steps b/packages/omamobile-shell/bin/omamobile-steps
+new file mode 100755
+index 00000000..14aa238a
+--- /dev/null
++++ b/packages/omamobile-shell/bin/omamobile-steps
+@@ -0,0 +1,91 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MIT
++"""Counts the day's steps with the phone's own step counter.
++
++omamobile-sensors gives the sensor hub's running total, which also grows while
++the phone sleeps. This keeps one number a day in
++~/.local/state/omamobile/steps.json, the last 31 days, and sends it nowhere.
++
++omamobile-steps            follow the counter (the user service)
++omamobile-steps today      print today's number
++
++Off until ~/.config/omamobile/steps exists.
++"""
++import datetime
++import json
++import os
++import sys
++
++NAME = "net.hadess.SensorProxy"
++PATH = "/net/hadess/SensorProxy/Steps"
++IFACE = "org.omamobile.SensorProxy.Steps1"
++DAYS = 31
++STATE = (os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")) + "/omamobile/steps.json"
++
++
++def boot_id():
++    with open("/proc/sys/kernel/random/boot_id") as f:
++        return f.read().strip()
++
++
++def load(path=STATE):
++    try:
++        with open(path) as f:
++            state = json.load(f)
++        return {"days": {str(k): int(v) for k, v in state["days"].items()},
++                "total": int(state["total"]), "boot": str(state["boot"])}
++    except (OSError, ValueError, KeyError, TypeError, AttributeError):
++        return {"days": {}, "total": 0, "boot": ""}
++
++
++def save(state, path=STATE):
++    os.makedirs(os.path.dirname(path), exist_ok=True)
++    with open(path + ".new", "w") as f:
++        json.dump(state, f)
++    os.replace(path + ".new", path)
++
++
++def add(state, total, boot, day):
++    """The hub's total is now this: the difference goes to the day. The hub
++    starts from 0 at a boot, and when it was restarted."""
++    new = total - state["total"] if boot == state["boot"] and total >= state["total"] else total
++    days = dict(state["days"])
++    if new:
++        days[day] = days.get(day, 0) + new
++    return {"days": dict(sorted(days.items())[-DAYS:]), "total": total, "boot": boot}
++
++
++def today():
++    return datetime.date.today().isoformat()
++
++
++def follow():
++    from gi.repository import Gio, GLib
++    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
++    boot = boot_id()
++    state = load()
++
++    def changed(_bus, _sender, _path, _iface, _signal, args):
++        nonlocal state
++        state = add(state, args.unpack()[0], boot, today())
++        save(state)
++
++    def appeared(_bus, _name, _owner):
++        try:
++            bus.call_sync(NAME, PATH, IFACE, "ClaimSteps", None, None, Gio.DBusCallFlags.NO_AUTO_START, 5000, None)
++            print("omamobile-steps: counting", flush=True)
++        except GLib.Error as e:
++            print("omamobile-steps: no step counter: " + e.message, flush=True)
++
++    bus.signal_subscribe(NAME, IFACE, "StepsChanged", PATH, None, Gio.DBusSignalFlags.NONE, changed)
++    Gio.bus_watch_name_on_connection(bus, NAME, Gio.BusNameWatcherFlags.NONE, appeared, None)
++    GLib.MainLoop().run()
++
++
++if __name__ == "__main__":
++    if sys.argv[1:] == ["today"]:
++        print(load()["days"].get(today(), 0))
++    elif sys.argv[1:]:
++        sys.exit(__doc__)
++    else:
++        follow()
+diff --git a/packages/omamobile-shell/install b/packages/omamobile-shell/install
+index d74b4eba..22b4fe78 100755
+--- a/packages/omamobile-shell/install
++++ b/packages/omamobile-shell/install
+@@ -62,6 +62,8 @@ ln -sfn ../omamobile-sleepd.service "$destination/usr/lib/systemd/user/graphical
+ # every user's graphical session.
+ install -Dm644 systemd/user/omamobile-doubletap.service "$destination/usr/lib/systemd/user/omamobile-doubletap.service"
+ ln -sfn ../omamobile-doubletap.service "$destination/usr/lib/systemd/user/graphical-session.target.wants/omamobile-doubletap.service"
++install -Dm644 systemd/user/omamobile-steps.service "$destination/usr/lib/systemd/user/omamobile-steps.service"
++ln -sfn ../omamobile-steps.service "$destination/usr/lib/systemd/user/graphical-session.target.wants/omamobile-steps.service"
+ # Long press for the context menu in Chromium-family browsers, for every
+ # user's graphical session; it runs only once the owner turns it on in
+ # Settings > Accessibility (its toggle file).
+diff --git a/packages/omamobile-shell/systemd/user/omamobile-steps.service b/packages/omamobile-shell/systemd/user/omamobile-steps.service
+new file mode 100644
+index 00000000..bce7484e
+--- /dev/null
++++ b/packages/omamobile-shell/systemd/user/omamobile-steps.service
+@@ -0,0 +1,15 @@
++# SPDX-License-Identifier: MIT
++# The day's steps (bin/omamobile-steps), only for who asked for them.
++[Unit]
++Description=Omamobile step counter
++ConditionPathExists=%E/omamobile/steps
++PartOf=graphical-session.target
++After=graphical-session.target
++
++[Service]
++ExecStart=/usr/bin/omamobile-steps
++Restart=on-failure
++RestartSec=5
++
++[Install]
++WantedBy=graphical-session.target
+diff --git a/packages/omamobile-shell/test/all b/packages/omamobile-shell/test/all
+index 2fa0b46a..dcc6411e 100755
+--- a/packages/omamobile-shell/test/all
++++ b/packages/omamobile-shell/test/all
+@@ -1515,6 +1515,8 @@ bash test/sleepd.sh || fail "omamobile-sleepd"
+ python3 -B -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/omamobile-doubletap || fail "omamobile-doubletap parses"
+ python3 -B test/doubletap.py >/dev/null || { python3 -B test/doubletap.py | grep -v '^ok'; fail "omamobile-doubletap"; }
+ pass "omamobile-doubletap: double taps and the touchscreen by its capabilities"
++python3 -B test/steps.py >/dev/null || { python3 -B test/steps.py | grep -v '^ok'; fail "omamobile-steps"; }
++pass "omamobile-steps: a number a day from the hub's running total"
+ python3 -B -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/omamobile-longpress-menu || fail "omamobile-longpress-menu parses"
+ python3 -B test/longpress-menu.py >/dev/null || { python3 -B test/longpress-menu.py | grep -v '^ok'; fail "omamobile-longpress-menu"; }
+ pass "omamobile-longpress-menu: long presses, the screen transform and where a press lands"
+diff --git a/packages/omamobile-shell/test/steps.py b/packages/omamobile-shell/test/steps.py
+new file mode 100644
+index 00000000..870e0a1e
+--- /dev/null
++++ b/packages/omamobile-shell/test/steps.py
+@@ -0,0 +1,47 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MIT
++"""omamobile-steps: the hub's running total becomes a number a day."""
++import importlib.machinery
++import importlib.util
++import os
++import sys
++import tempfile
++
++loader = importlib.machinery.SourceFileLoader("steps", os.path.join(os.path.dirname(__file__), "../bin/omamobile-steps"))
++spec = importlib.util.spec_from_loader("steps", loader)
++st = importlib.util.module_from_spec(spec)
++loader.exec_module(st)
++failures = 0
++
++
++def check(name, ok):
++    global failures
++    print(("ok - steps: " if ok else "not ok - steps: ") + name)
++    failures += not ok
++
++
++with tempfile.TemporaryDirectory() as d:
++    path = d + "/deep/steps.json"
++    s = st.load(path)
++    check("nothing yet is no error", s["days"] == {})
++    s = st.add(s, 10, "a", "2026-01-01")
++    s = st.add(s, 25, "a", "2026-01-01")
++    check("a growing total adds the difference", s["days"] == {"2026-01-01": 25})
++    s = st.add(s, 25, "a", "2026-01-02")
++    check("no step, no day", list(s["days"]) == ["2026-01-01"])
++    s = st.add(s, 30, "a", "2026-01-02")
++    check("a new day starts at 0", s["days"]["2026-01-02"] == 5)
++    st.save(s, path)
++    check("kept over a restart of the service", st.load(path) == s)
++    s = st.add(s, 40, "b", "2026-01-02")
++    check("after a boot the hub counts from 0, also past the old total", s["days"]["2026-01-02"] == 45)
++    s = st.add(s, 3, "b", "2026-01-02")
++    check("a restarted hub too", s["days"]["2026-01-02"] == 48)
++    for n in range(1, 41):
++        s = st.add(s, 3 + n, "b", "2026-03-%02d" % n)
++    check("the last 31 days are kept", len(s["days"]) == 31 and "2026-01-02" not in s["days"])
++    with open(path, "w") as f:
++        f.write("{broken")
++    check("a broken file starts over", st.load(path)["days"] == {})
++
++sys.exit(1 if failures else 0)
+-- 
+2.98.0
+
