@@ -32,6 +32,7 @@ By our records; nobody has done the clean install that would prove it. The newes
 
 | Somebody installs it today and... | Our phone has | Comes to everyone with |
 |---|---|---|
+| **after 3 restarts it falls back to Android:** each start uses one of slot B's 3 tries, and nothing marks a good start on this bootloader (`devinfo` 3.19) | `phone tries reset` refills them | [#804](https://github.com/omamobile/omamobile/issues/804). Derek agreed in principle on the 7 Pro's fix, [#1011](https://github.com/omamobile/omamobile/pull/1011); our readings of 2026-12-25 answer his open question there. The 7a then needs the same. A warning before the last try is [#1555](https://github.com/omamobile/omamobile/pull/1555) |
 | there is no Wi-Fi | our kernel | #473, #254, the memory limit, #1643 |
 | the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615) |
 | no calls after a restart until the phone service is started by hand | `phone-cell-boot` | one link in the 7a package, `omamobile-modem-boot.target`, after #1615. Each model proves it first: the 7 Pro did in `device/cheetah/MODEM-PLAN.md`, M4.6 and M4.6b. That target also starts mobile data; ours leaves it off. Written on our branch `lynx-modem-boot`, not sent |
