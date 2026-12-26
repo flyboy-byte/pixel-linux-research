@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-26, 11:30.
+As of 2026-12-26, 12:35.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. Sensors are sent, the kernel half of sound is sent, Wi-Fi waits on the kernel.
 
@@ -25,9 +25,9 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | 6 | **One clean build of our own** (Logan, 2026-12-26) | [Kernel list](../recipes/kernel.list): 27 changes on the newest upstream, running as `43-ours`, every check passed. [Package list](../recipes/packages.list): 85 commits on the newest upstream, 26 more open fixes by others among them. **Installed on the phone 2026-12-26, every check passes** (one of its two starts came up without Wi-Fi, see [HARDWARE](HARDWARE.md)). Interface tests: 397 pass | Use it: that is how the others' fixes get tested. When upstream merges something, delete its line |
 | 7 | **Pick the phone up and it wakes** (new idea, nobody upstream has it) | **Works, seen by Logan and in the log** (2026-12-26): the sensor chip reports it and the screen service answers 0.35 s later, no key pressed. Not yet seen from deep sleep | Sent, off by default: [#1682](https://github.com/omamobile/omamobile/pull/1682). Next from the same chip: a double twist for the flashlight, steps |
 | 8 | **Silence a ringing call** (nobody could, only decline it) | Written, tested and on the phone: a volume key, or turning the phone over. The ringtone stops, the call rings on. Checked against the live phone service and motion sensor, not yet with a real call | Send the agent's half once [omatel #14](https://github.com/omamobile/omatel/pull/14) moves, then the shell's |
-| 9 | **Brave Nightly fits the phone** (Logan, 2026-12-26) | **A fix is on the phone, not looked at yet.** Brave never got the scale, keyboard and mobile identity that Chromium gets: its start script reads a file nobody makes, and would pass a whole file on as one setting. [Our launcher](../scripts/on-phone/brave/brave-phone) gives it Chromium's settings and starts it directly | Close Brave, open it again, say what still looks wrong. Then upstream: `omamobile-browser-setup` only knows Chromium and Grok Bot |
+| 9 | **Brave Nightly works like Brave on Android** (Logan, 2026-12-26) | On the phone: one bar with the address, a tab button and the menu; the tabs open over the whole page; pages are phone-sized; the tabs come back. [The launcher](../scripts/on-phone/brave/brave-phone) sets Brave's own settings once and passes the phone's flags. Tried by touch on Wikipedia and YouTube | The tab list stays open after picking a tab (tap the button again), and the button shows no number: a button of our own only fits at a size too small to tap. Later: offer the same for Chromium upstream |
 
-**Waiting on Logan:** close and reopen Brave Nightly; two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
+**Waiting on Logan:** two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
 ## Comments and reviews (looked at 2026-12-26, 09:58)
 | Thread | What came | Do we owe anything? |

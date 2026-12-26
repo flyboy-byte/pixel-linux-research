@@ -1,14 +1,76 @@
 #!/usr/bin/env python3
-# Brave Origin Nightly with the settings Omamobile gives Chromium: the phone's
-# scale, the on-screen keyboard and a mobile browser identity. Brave's own start
-# script looks for a file nobody makes, passes a whole file on as one argument, and adds
-# empty ones; so it is left out here.
-import os, shlex, sys
+# Brave Origin Nightly laid out like Brave on Android: one bar with the address, a tab
+# button and the menu; the tab button opens the tabs over the whole page.
+# Brave's own start script looks for a file nobody makes, passes a whole file on as one
+# argument, and adds empty ones; so it is left out here.
+import json, os, shlex, shutil, sys
+
+brave = '/opt/brave.com/brave-origin-nightly/brave-origin'
+data = os.environ.setdefault('CHROME_USER_DATA_DIR', os.path.expanduser('~/.config/BraveSoftware/Brave-Origin-Nightly'))
+prefs = os.path.join(data, 'Default', 'Preferences')
+done = os.path.join(data, 'phone-layout-1')
+
+LAYOUT = {
+    'brave': {
+        'tabs': {'vertical_tabs_enabled': True, 'vertical_tabs_collapsed': True,
+                 'vertical_tabs_hide_completely_when_collapsed': True, 'vertical_tabs_floating_enabled': False,
+                 'vertical_tabs_on_right': True, 'vertical_tabs_show_toggle_button': True,
+                 'vertical_tabs_show_title_on_window': False,
+                 'vertical_tabs_expanded_width': 500},  # wider than the screen: the list covers the page
+        'tabs_search_show': False, 'show_side_panel_button': False, 'show_bookmarks_button': False,
+        'show_screenshot_button': False, 'location_bar_is_wide': True, 'web_view_rounded_corners': False,
+        'sidebar': {'sidebar_show_option': 3}, 'ai_chat': {'show_toolbar_button': False}},
+    'browser': {'custom_chrome_frame': False, 'show_forward_button': False, 'show_home_button': False},
+    'toolbar': {'pinned_actions': []},
+    'tab_search': {'pinned_to_tabstrip': False},
+    'bookmark_bar': {'show_on_all_tabs': False},
+    'partition': {'default_zoom_level': {'x': 1.7}},  # 136%: a page is about 377 px wide, as on Android
+    'session': {'restore_on_startup': 1},             # the tabs come back
+}
+
+def merge(into, new):
+    for k, v in new.items():
+        if isinstance(v, dict) and isinstance(into.get(k), dict):
+            merge(into[k], v)
+        else:
+            into[k] = v
+
+def running():
+    try:  # "host-pid", a link that outlives a crash
+        os.kill(int(os.readlink(os.path.join(data, 'SingletonLock')).rsplit('-', 1)[1]), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+# Once, and only while Brave is closed (it writes this file as it ends). What the
+# owner changes afterwards stays. Delete phone-layout-1 to set it up again.
+def lay_out():
+    if os.path.exists(done) or running():
+        return
+    current = {}
+    if os.path.exists(prefs):
+        with open(prefs) as f:
+            current = json.load(f)
+        shutil.copy2(prefs, prefs + '.before-phone')
+    merge(current, LAYOUT)
+    os.makedirs(os.path.dirname(prefs), mode=0o700, exist_ok=True)
+    with open(prefs + '.new', 'w', opener=lambda p, f: os.open(p, f, 0o600)) as f:
+        json.dump(current, f)
+    os.replace(prefs + '.new', prefs)
+    open(done, 'w').close()
+
+try:
+    lay_out()
+except (OSError, ValueError) as e:
+    print(f'brave-phone: the layout was not set: {e}', file=sys.stderr)
+
 try:
     with open(os.path.expanduser('~/.config/chromium-flags.conf')) as f:
         flags = shlex.split(f.read(), comments=True)
 except (OSError, ValueError) as e:
     print(f'brave-phone: {e}', file=sys.stderr); flags = []
-os.environ.setdefault('CHROME_USER_DATA_DIR', os.path.expanduser('~/.config/BraveSoftware/Brave-Origin-Nightly'))
-brave = '/opt/brave.com/brave-origin-nightly/brave-origin'
+# An extension brings a button that pushes the menu off the bar. Brave draws at least
+# 500 px, and 500 at 0.72 fills 360; 0.7 leaves the menu whole.
+flags = [f for f in flags if not f.startswith(('--load-extension', '--force-device-scale-factor'))]
+flags += ['--force-device-scale-factor=0.7', '--top-chrome-touch-ui=enabled']
 os.execv(brave, [brave, *flags, *sys.argv[1:]])
