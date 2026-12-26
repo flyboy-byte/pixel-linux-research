@@ -22,24 +22,29 @@ As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](htt
 |---|---|---|
 | kernel [#429](https://github.com/omamobile/linux-omamobile/pull/429) | USB link stays up | Theirs. **Approved: push nothing** |
 | kernel [#473](https://github.com/omamobile/linux-omamobile/pull/473) | The Wi-Fi chip and its memory pool | Theirs |
-| [#1615](https://github.com/omamobile/omamobile/pull/1615) | Modem settings the 7a package lacked | Theirs |
+| [#1615](https://github.com/omamobile/omamobile/pull/1615) | Modem settings the 7a package lacked | Theirs. A reviewer checked it twice, no questions left |
 | [#1643](https://github.com/omamobile/omamobile/pull/1643) | Wi-Fi at boot (draft) | Review answered 2026-12-25. Derek was right: with one blacklist line the modem had no link when Wi-Fi stopped early, shown on the 7a. Rebase once more after #1615 |
 
 **Merged 2026-12-25:** kernel [#474](https://github.com/omamobile/linux-omamobile/pull/474) (Wi-Fi after sleep) and [#1642](https://github.com/omamobile/omamobile/pull/1642) (the 7a's Wi-Fi files). Derek also asks for #474 on the ath11k and MHI mailing lists; that needs Logan's yes.
 
-## What we carry ourselves, and when it goes away
-By our records; nobody has done the clean install that would prove it.
+## What a stranger's 7a lacks today
+By our records; nobody has done the clean install that would prove it. The newest image is from 2026-11-24, so what was merged since isn't in it. Ours goes off our phone when theirs is in a released package and works here.
 
-Merged isn't enough: ours goes when theirs is in a released package and works on the 7a.
-
-| On the phone | Goes away after this merges |
-|---|---|
-| Our kernel build (USB, Wi-Fi, sleep, modem nodes) | #429, #473, #474, #254 and the memory limit |
-| `phone-fixes`: Speaker button, screen off in calls, clean modem stop | [#1276](https://github.com/omamobile/omamobile/pull/1276), [#1458](https://github.com/omamobile/omamobile/pull/1458), [#1264](https://github.com/omamobile/omamobile/pull/1264) |
-| `phone-fixes`: volume keys in a call | [#1338](https://github.com/omamobile/omamobile/pull/1338), then our issue [#1639](https://github.com/omamobile/omamobile/issues/1639) |
-| `phone-fixes`: sound from the earpiece | The listening check passes, then we offer one line |
-| eSIM from the 7a's own chip | [#1207](https://github.com/omamobile/omamobile/pull/1207), plus our follow-up on branch `esim-slot-1207` |
-| `aquamarine` and `mesa` from the update fix, installed by hand | [#1637](https://github.com/omamobile/omamobile/pull/1637) |
+| Somebody installs it today and... | Our phone has | Comes to everyone with |
+|---|---|---|
+| there is no Wi-Fi | our kernel | #473, #254, the memory limit, #1643 |
+| the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615) |
+| no calls after a restart until the phone service is started by hand | `phone-cell-boot` | one link in the 7a package, `omamobile-modem-boot.target`, after #1615. Each model proves it first: the 7 Pro did in `device/cheetah/MODEM-PLAN.md`, M4.6 and M4.6b. That target also starts mobile data; ours leaves it off |
+| calls make no sound after a restart | `phone-ring` | [omatel #5](https://github.com/omamobile/omatel/pull/5); we have the missing changes |
+| the screen goes dark while it rings | a patch | [#1638](https://github.com/omamobile/omamobile/pull/1638) |
+| the caller's name lies over "Reply" | a patch | [#1659](https://github.com/omamobile/omamobile/pull/1659) |
+| the Speaker button does nothing in a call | a patch | [#1276](https://github.com/omamobile/omamobile/pull/1276) |
+| no sound at the ear | a patch | the listening check, then one line from us |
+| the volume keys don't change a call | a patch | [#1338](https://github.com/omamobile/omamobile/pull/1338), then our issue [#1639](https://github.com/omamobile/omamobile/issues/1639) |
+| the modem keeps talking with the screen off, and a clean stop counts as a crash | patches | [#1458](https://github.com/omamobile/omamobile/pull/1458), [#1264](https://github.com/omamobile/omamobile/pull/1264) |
+| an eSIM isn't used | our build | [#1207](https://github.com/omamobile/omamobile/pull/1207), plus our branch `esim-slot-1207` |
+| the USB link drops | our kernel | [#429](https://github.com/omamobile/linux-omamobile/pull/429), approved |
+| updates stop on a package conflict | the fix, by hand | #1637, merged; its packages come later ([#1611](https://github.com/omamobile/omamobile/issues/1611)) |
 
 ## Known problems, not being worked on
 - The first call was silent on the other side; later calls were heard. Cause unknown. The microphone order was suspected and isn't it.

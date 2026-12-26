@@ -6,8 +6,8 @@ As of 2026-12-25. State: **active.**
 |---|---|
 | **Done** | One Connections page with a data limit; Wi-Fi, Bluetooth, mobile data, speaker and microphone switch off and on 20 of 20 times |
 | **Upstream** | 40 open fixes by others say they were never run on a phone |
-| **Our contribution** | 1 merged, 3 waiting |
-| **Goal** | Try three of those fixes on the 7a and keep the good ones: **3 of 3** |
+| **Our contribution** | 1 merged, 5 waiting; thirteen fixes by others tried and reported |
+| **Goal** | A stranger's 7a behaves like ours: [the list](HARDWARE.md#what-a-strangers-7a-lacks-today) |
 
 ## The three fixes
 | Fix | Tried | Result |
@@ -42,6 +42,8 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | [#1618](https://github.com/omamobile/omamobile/pull/1618) | A Services page that restarts crashed services. Review answered 2026-12-25, theirs again |
 | [#1636](https://github.com/omamobile/omamobile/pull/1636) | Every movement sample. Waits until samples stop on a locked phone. Tested while Logan turned the phone: nothing dropped, auto-rotate kept working. The lock rule is [#1657](https://github.com/omamobile/omamobile/pull/1657), tested on the 7a; this one gets rebased once that is in |
 | [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests and the screen stays lit while a call rings |
+| [#1657](https://github.com/omamobile/omamobile/pull/1657) | No motion samples while the phone is locked |
+| [#1659](https://github.com/omamobile/omamobile/pull/1659) | The call card fits a short screen |
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
@@ -51,7 +53,7 @@ How it runs on the 7a, read from its log on 2026-12-25: 60 s without a touch loc
 | Problem | State |
 |---|---|
 | The screen went dark 10 s into a ringing call | Fixed, in [#1638](https://github.com/omamobile/omamobile/pull/1638). Confirmed by a real call 2026-12-25 |
-| A call made no sound: nothing starts the ringer (feedbackd) after a boot | `phone-ring` in [phone-fixes](../packages/phone-fixes/README.md) keeps it running. Upstream's own fix is [omatel #5](https://github.com/omamobile/omatel/pull/5), waiting on its author |
+| A call made no sound: nothing starts the ringer (feedbackd) after a boot | `phone-ring` in [phone-fixes](../packages/phone-fixes/README.md) keeps it running. Upstream's own fix is [omatel #5](https://github.com/omamobile/omatel/pull/5), waiting on its author. Derek's three changes are written on our branch `ring-on-demand` and pass their tests; not on the phone yet |
 | The caller's name was drawn over "Reply" | Fixed on the phone, in [#1659](https://github.com/omamobile/omamobile/pull/1659) |
 | No calls after a restart until somebody started the phone service by hand | Fixed on the phone 2026-12-25: `phone-cell-boot.target` in [phone-fixes](../packages/phone-fixes/README.md). Registered by itself after a restart; mobile data stays off. After two crashes in a row with the modem on, it stays off |
 | Does a call wake a sleeping phone, ring and stay lit? | Yes, all three, and it goes back to sleep afterwards. One call by Logan, 2026-12-25 |
@@ -70,4 +72,3 @@ Open:
 ## Ideas, not started
 - What Logan says is annoying on the phone. This comes first.
 - The ear sensor sometimes switches the screen off for a passing hand.
-- [#1623](https://github.com/omamobile/omamobile/pull/1623) and [#1609](https://github.com/omamobile/omamobile/pull/1609).
