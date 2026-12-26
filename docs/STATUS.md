@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-25, 23:35.
+As of 2026-12-25, 23:50.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. Sensors are sent, sound works and waits for a sign-off, Wi-Fi waits on the kernel.
 
@@ -31,7 +31,7 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | [#1615](https://github.com/omamobile/omamobile/pull/1615), modem settings | A second look at our two changes: both right, no further questions | No. Derek's turn |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), memory fix | The style check failed on one blank line; fixed, passes | No. Their turn |
 | [#1643](https://github.com/omamobile/omamobile/pull/1643), Wi-Fi at boot | The switches for the sound chip and the Wi-Fi power pin were missing. Right: both were only in our own overlays. [Answered](https://github.com/omamobile/omamobile/pull/1643#issuecomment-8085540692), split in two | No. Pushed and [reported](https://github.com/omamobile/omamobile/pull/1643#issuecomment-8085998023): Wi-Fi comes up without #253, and the address is right |
-| [#1647](https://github.com/omamobile/omamobile/issues/1647), speakers after a quick restart | The same bug as #1671. [Answered](https://github.com/omamobile/omamobile/issues/1647#issuecomment-8085334473) | Test their fix if they write one |
+| [#1647](https://github.com/omamobile/omamobile/issues/1647), speakers off after a quick restart | Somnius wrote the fix, [#1675](https://github.com/omamobile/omamobile/pull/1675). We showed the bug on the 7a and that the fix cures it | No. Derek decides |
 | [#1618](https://github.com/omamobile/omamobile/pull/1618), [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Derek's reviews of today, all answered | No. Derek's turn |
 | [#1657](https://github.com/omamobile/omamobile/pull/1657), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1638](https://github.com/omamobile/omamobile/pull/1638) | No look yet | No |
 
