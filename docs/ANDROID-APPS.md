@@ -6,7 +6,7 @@ As of 2026-12-25. State: **resting.** ATL runs Android apps in ordinary windows,
 |---|---|
 | **Done** | 11 apps open on the 7a; installs as two packages; three one-hour runs passed on three builds, a fourth lost one app to a Back swipe (not a crash) |
 | **Upstream** | Omamobile uses Waydroid and hasn't asked for this |
-| **Our contribution** | Nothing sent, on purpose |
+| **Our contribution** | To ATL: one memory fix, [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), waiting for review. To Omamobile: nothing, on purpose |
 | **Goal** | Good enough to show Omamobile: 4 of 8 checks |
 
 ## Why it's resting
@@ -18,4 +18,28 @@ The most useful next piece is the comparison with Waydroid (start time, memory, 
 Branch `atl/probe` of this repository: `docs/ATL.md` (how it works), `docs/ATL-APPS.md` (which apps), `docs/ATL-READY.md` (the 8 checks).
 Read them without another checkout: `git show atl/probe:docs/ATL-READY.md`.
 
-**Waits on Logan:** one small dialog fix is ready for the ATL project. They take small fixes with messages written by a person, so Logan writes that one.
+## When we work on it
+Logan wants this to move (2026-12-25), so it comes after the two active tracks, not never.
+
+- **Yes:** the plan above it has nothing ready; or one piece would help many apps at once (memory, signing in, notifications, start time).
+- **No:** a fault in one app's looks. That is what ate the hours before.
+- **Stop:** after a day without something that runs better, write down what was learned and leave it.
+
+## When we send something to ATL
+Good enough to send means all of this:
+1. It is their bug or gap, seen in a real app, not only in our patches.
+2. It is small: one problem, one or two commits, and it builds on their newest code.
+3. We have run it on the 7a and can say what got better, in a number if there is one.
+4. Nobody has already sent it. More than 50 requests are open there, so look first.
+5. Logan understands it and writes the message; the text says that AI helped.
+
+One at a time: the next goes out after !411 has an answer. What they say there also tells us what they like to get.
+
+## When we show it to Omamobile
+When all 8 checks pass and Logan says so. The biggest one left is the comparison with Waydroid.
+
+## Ideas, in order of use
+1. **Compare with Waydroid:** start time, memory, and processor use while idle. It decides whether the rest is worth it. Memory comes first: Clock grew in every long run, less since !411's fix (218 to 265 MB in an hour). Battery has not been looked at, because the phone is always plugged in; processor use while idle is the stand-in.
+2. **microG inside ATL.** microG is open source, but it is an Android app made of Android's own parts, so there is no desktop version; it needs ATL (or Waydroid) under it. Today it stands in for Play Services inside YouTube on our build. Missing: signing in, push messages, and one shared microG for all apps instead of one per app. Sign-in is being worked on upstream in [!335](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/335), which stops at Android's account store. First step: try !335 on our build and see where sign-in stops.
+3. **One microG for the whole phone:** a background service that every ATL app talks to, so messages arrive with the app closed. Big, and only after 2 works.
+4. **"Getting ready" message** at an app's first start, which can take 45 s with an empty screen.
