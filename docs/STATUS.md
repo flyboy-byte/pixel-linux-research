@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-26, 09:30.
+As of 2026-12-26, 10:00.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. Sensors are sent, the kernel half of sound is sent, Wi-Fi waits on the kernel.
 
@@ -22,17 +22,18 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | 3 | **Derek's next batch** (about 11:00 to 14:00) | Nothing waits on us | Read every answer; rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) after #1657, [#1643](https://github.com/omamobile/omamobile/pull/1643) after #1615 |
 | 4 | **Lock and sleep** | Works; [what was fixed](EVERYDAY.md#screen-lock-and-sleep) | Whatever still bothers Logan, then fixes by others |
 | 5 | **ATL, worked on now** (Logan, 2026-12-25) | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes. **Measured against Waydroid:** about 240 MB per app, while Waydroid takes 1258 MB before the first one; a first app in 2 s against 18 s; Waydroid is faster once it runs | microG [reaches Google's sign-in page on the phone](ANDROID-APPS.md#ideas-in-order-of-use), and YouTube plays there on our ordinary build. Next: a real sign-in, by Logan, whenever they like |
-| 6 | **One clean build of our own** (Logan, 2026-12-26) | [Kernel list](../recipes/kernel.list): 27 changes on the newest upstream, one command, running as `43-ours` with every check passed. [Package list](../recipes/packages.list): 34 lines on the newest upstream; being built | Install the packages, so the hand-laid files on the phone go away |
-| 7 | **Pick the phone up and it wakes** (new idea, nobody upstream has it) | Written and on the phone. The sensor chip watches for it by itself, also in sleep; sleep times are the same with it on or off | The first real pick-up, then send it. Next from the same chip: a double twist for the flashlight, steps |
+| 6 | **One clean build of our own** (Logan, 2026-12-26) | [Kernel list](../recipes/kernel.list): 27 changes on the newest upstream, running as `43-ours`, every check passed. [Package list](../recipes/packages.list): 84 changes on the newest upstream, 27 more open fixes by others among them. Nine of 12 test suites pass on it; the other three failures are our own version number, our keyboard change, and a check that also fails on plain upstream on this laptop. Being built | Install it, run the phone's own checks, then use it: that is how the others' fixes get tested |
+| 7 | **Pick the phone up and it wakes** (new idea, nobody upstream has it) | **Works, seen by Logan and in the log** (2026-12-26): the sensor chip reports it and the screen service answers 0.35 s later, no key pressed. Not yet seen from deep sleep | Send it, off by default. Next from the same chip: a double twist for the flashlight, steps |
 | 8 | **Silence a ringing call** (nobody could, only decline it) | Written, tested and on the phone: a volume key, or turning the phone over. The ringtone stops, the call rings on. Checked against the live phone service and motion sensor, not yet with a real call | Send the agent's half once [omatel #14](https://github.com/omamobile/omatel/pull/14) moves, then the shell's |
 
-**Waiting on Logan:** pick the phone up once while its screen is dark; two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
+**Waiting on Logan:** two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
-## Comments and reviews (looked at 2026-12-26, 09:05)
+## Comments and reviews (looked at 2026-12-26, 09:58)
 | Thread | What came | Do we owe anything? |
 |---|---|---|
 | Kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254), Wi-Fi interrupts | Its author found two bugs in it and asks Derek to hold the merge. The same code is in our [#473](https://github.com/omamobile/linux-omamobile/pull/473) | Yes: run the author's fix on the 7a the day it is out ([offered](https://github.com/omamobile/linux-omamobile/pull/254#issuecomment-8097181254)), then update #473. Our own small fix runs on the phone until then |
 | [#1618](https://github.com/omamobile/omamobile/pull/1618), Services page | Somnius: mobile data without a connection was called a crash. Right | No. Fixed and [answered](https://github.com/omamobile/omamobile/pull/1618#issuecomment-8097328779) |
+| [#1672](https://github.com/omamobile/omamobile/pull/1672), sensors | A full review, no blockers: an updated phone would miss the sensors package, and no test noticed a missing overlay | No. Both fixed and [answered](https://github.com/omamobile/omamobile/pull/1672#issuecomment-8097973583) |
 | Kernel [#253](https://github.com/omamobile/linux-omamobile/pull/253), [#255](https://github.com/omamobile/linux-omamobile/pull/255) | Closed by their author: #253 isn't needed, #255 became our #473 | No |
 | [#1615](https://github.com/omamobile/omamobile/pull/1615), modem settings | A second look at our two changes: both right, no further questions | No. Derek's turn |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), memory fix | The style check failed on one blank line; fixed, passes | No. Their turn |

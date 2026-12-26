@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 53641411e6178f0f95af1b74ac48fe98127dc468 Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 09:10:37 -0700
 Subject: [PATCH] omamobile-sensors, omamobile-shell: pick the phone up to wake
@@ -472,3 +472,31 @@ index 6823a286..48c9e6fa 100644
 +    check("pick up to wake is on with its file", dt.pickup_wanted())
 +
  sys.exit(1 if failures else 0)
+-- 
+2.98.0
+
+From 1e6fa006ea5e8e0649d1d461c610e96059325660 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 09:37:52 -0700
+Subject: [PATCH] omamobile-sensors: log each gesture
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ packages/omamobile-sensors/lib/sensor_proxy.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/packages/omamobile-sensors/lib/sensor_proxy.py b/packages/omamobile-sensors/lib/sensor_proxy.py
+index b1a38a9b..04eb3065 100644
+--- a/packages/omamobile-sensors/lib/sensor_proxy.py
++++ b/packages/omamobile-sensors/lib/sensor_proxy.py
+@@ -527,6 +527,7 @@ class Proxy:
+ 
+     def report(self, kind, value):
+         if kind in self.gestures:
++            print(f'gesture: {kind}', file=sys.stderr, flush=True)
+             for sender in self.gestures[kind]:
+                 self.bus.emit_signal(sender, GESTURE_PATH, GESTURE_IFACE, 'Gesture', GLib.Variant('(s)', (kind,)))
+             GLib.idle_add(self._gesture_again, kind)
+-- 
+2.98.0
+
