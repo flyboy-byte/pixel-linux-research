@@ -3,7 +3,7 @@ PRODUCT=lynx                                  # what fastboot must answer before
 LABEL="Pixel 7a"
 LAN_NAME=logan-phone.local
 SETS=$repo/upstream/work/tonight              # prepared image folders
-HOME_SET=42-stranger                    # the set for daily use (set 19, 2026-12-18: Wi-Fi pool, audio, gauge, fingerprint, modem; restarts into the bootloader by software)
+HOME_SET=42-stranger                    # the set for daily use (2026-12-25: upstream of that day plus our open work; sensors, sound and Wi-Fi from the pieces sent upstream)
 # Every kernel we build must keep the phone reachable and recoverable from the laptop: the 7a's own USB tuning (kernel #429; without it
 # the USB link can fail and only the buttons help) and the reboot-reason node (restart into the bootloader by software). build-set
 # refuses a tree whose history lacks any of these commit subjects. Checked by subject, so an upstream copy of a commit counts.
