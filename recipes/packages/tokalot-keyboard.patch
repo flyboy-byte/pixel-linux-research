@@ -1,7 +1,18 @@
+From ed5240ee5a04f654c124b956fe5748f05d237e9f Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 11:00:23 -0700
 Subject: [PATCH] tokalot-keyboard (ours, not sent)
 
 ---
+ packages/omamobile-shell/bin/omamobile-osk    | 42 ++++++++++++++-----
+ packages/omamobile-shell/hypr/phone.lua       |  2 +-
+ packages/omamobile-shell/test/all             |  2 +-
+ .../omamobile-shell/test/phone-dictation.lua  |  2 +-
+ packages/omamobile-shell/test/phone-rules.lua |  2 +-
+ 5 files changed, 35 insertions(+), 15 deletions(-)
+
+diff --git a/packages/omamobile-shell/bin/omamobile-osk b/packages/omamobile-shell/bin/omamobile-osk
+index 4f4fb0a9..a86b7e5e 100755
 --- a/packages/omamobile-shell/bin/omamobile-osk
 +++ b/packages/omamobile-shell/bin/omamobile-osk
 @@ -3,7 +3,7 @@
@@ -30,7 +41,7 @@ Subject: [PATCH] tokalot-keyboard (ours, not sent)
      *) return 1 ;;
    esac
  }
-@@ -30,14 +32,30 @@
+@@ -30,14 +32,30 @@ installed() {
  chosen() {
    local name
    name=$(head -n1 "$file" 2>/dev/null | tr -d '[:space:]')
@@ -64,7 +75,7 @@ Subject: [PATCH] tokalot-keyboard (ours, not sent)
  
  # Tactus as a child, so a failed start can be followed by squeekboard. A
  # signal to this script is passed on to it.
-@@ -70,6 +88,8 @@
+@@ -70,6 +88,8 @@ case ${1:-} in
    "")
      if [[ $(chosen) == tactus ]]; then
        run_tactus
@@ -73,7 +84,7 @@ Subject: [PATCH] tokalot-keyboard (ours, not sent)
      fi
      exec squeekboard
      ;;
-@@ -77,15 +97,15 @@
+@@ -77,15 +97,15 @@ case ${1:-} in
      chosen
      ;;
    list)
@@ -92,7 +103,7 @@ Subject: [PATCH] tokalot-keyboard (ours, not sent)
      esac
      installed "$name" || { echo "omamobile-osk: $name is not installed" >&2; exit 1; }
      mkdir -p "${file%/*}" && printf '%s\n' "$name" >"$file.new" && mv -f "$file.new" "$file" || exit 1
-@@ -101,11 +121,11 @@
+@@ -101,11 +121,11 @@ case ${1:-} in
      # autostart does (uwsm-app), through Hyprland when it is there: started
      # from a terminal or over SSH, a keyboard did not come up
      # (omamobile-keyboard-theme, 2026-10-31).
@@ -107,9 +118,11 @@ Subject: [PATCH] tokalot-keyboard (ours, not sent)
        sleep 0.1
      done
      cmd=omamobile-osk
+diff --git a/packages/omamobile-shell/hypr/phone.lua b/packages/omamobile-shell/hypr/phone.lua
+index b6503170..398d52ad 100644
 --- a/packages/omamobile-shell/hypr/phone.lua
 +++ b/packages/omamobile-shell/hypr/phone.lua
-@@ -111,7 +111,7 @@
+@@ -111,7 +111,7 @@ o.launch_on_start(
  -- PLAN P5 h: the power key's bind stopped firing until a reload). Tactus, the
  -- keyboard an owner may pick instead (omamobile-osk), is a virtual keyboard
  -- too, named after its binary as squeekboard's is.
@@ -118,3 +131,45 @@ Subject: [PATCH] tokalot-keyboard (ours, not sent)
  local hw_keys = { inclusive = false, list = osk_devices }
  hl.unbind("XF86PowerOff")
  o.bind("XF86PowerOff", "Power key", "omamobile-keys power-down", { locked = true, device = hw_keys })
+diff --git a/packages/omamobile-shell/test/all b/packages/omamobile-shell/test/all
+index 29115b7b..e9d9d9a4 100755
+--- a/packages/omamobile-shell/test/all
++++ b/packages/omamobile-shell/test/all
+@@ -666,7 +666,7 @@ bash -n hooks/theme-set-keyboard || fail "the theme-set hook parses"
+ # key codes reach 124 (XF86PowerOff in Hyprland's keymap) and share the held
+ # state with the real buttons.
+ [[ $(grep -c 'device = hw_keys' hypr/phone.lua) == 5 ]] || fail "the five hardware-key binds are limited to real keyboards"
+-grep -c 'local osk_devices = { "hl-virtual-keyboard-squeekboard", "hl-virtual-keyboard-tactus" }' hypr/phone.lua >/dev/null &&
++grep -c 'local osk_devices = { "hl-virtual-keyboard-squeekboard", "hl-virtual-keyboard-tactus", "hl-virtual-keyboard-tokalot-keyboard" }' hypr/phone.lua >/dev/null &&
+   grep -c 'local hw_keys = { inclusive = false, list = osk_devices }' hypr/phone.lua >/dev/null || fail "squeekboard and Tactus are excluded from the hardware-key binds"
+ grep -cx 'exec omamobile-keyboard-theme --restart' hooks/theme-set-keyboard >/dev/null || fail "the theme-set hook rewrites and restarts"
+ rc=0; out=$(python3 -B test/keyboard-layouts.py 2>&1) || rc=$?
+diff --git a/packages/omamobile-shell/test/phone-dictation.lua b/packages/omamobile-shell/test/phone-dictation.lua
+index b90d4e91..57f5ec5e 100644
+--- a/packages/omamobile-shell/test/phone-dictation.lua
++++ b/packages/omamobile-shell/test/phone-dictation.lua
+@@ -52,7 +52,7 @@ local function find(keys)
+ end
+ local function not_osk(b)
+   local d = b.opts.device
+-  return d ~= nil and d.inclusive == false and #d.list == 2 and d.list[1] == "hl-virtual-keyboard-squeekboard"
++  return d ~= nil and d.inclusive == false and #d.list == 3 and d.list[1] == "hl-virtual-keyboard-squeekboard"
+     and d.list[2] == "hl-virtual-keyboard-tactus"
+ end
+ local space, f9 = find("ALT + SPACE"), find("F9")
+diff --git a/packages/omamobile-shell/test/phone-rules.lua b/packages/omamobile-shell/test/phone-rules.lua
+index fbd85267..8b046701 100644
+--- a/packages/omamobile-shell/test/phone-rules.lua
++++ b/packages/omamobile-shell/test/phone-rules.lua
+@@ -168,7 +168,7 @@ local function device_is(b, inclusive)
+   -- squeekboard's own keys are squeekboard's alone; what is kept from the
+   -- on-screen keyboard is kept from Tactus too
+   if inclusive then return #d.list == 1 end
+-  return #d.list == 2 and d.list[2] == "hl-virtual-keyboard-tactus"
++  return #d.list == 3 and d.list[2] == "hl-virtual-keyboard-tactus"
+ end
+ local function one(keys, release, command)
+   local f = find(keys, release)
+-- 
+2.98.0
+
