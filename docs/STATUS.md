@@ -27,7 +27,7 @@ As of 2026-12-25, 18:10.
 ## Next, in this order
 Logan's order (2026-12-25): polish and working right after an install come before big features. Every step costs credits, so pick what the most people notice.
 
-1. **What a fresh install lacks.** Most of what makes our 7a good is our own builds and fixes. List what a stranger's 7a gets today, and send the cheapest missing pieces first.
+1. **What a fresh install lacks.** Most of what makes our 7a good is our own builds and fixes. List what a stranger's 7a gets today, and send the cheapest missing pieces first. First one: calls that make no sound after a restart. The fix, [omatel #5](https://github.com/omamobile/omatel/pull/5), waits for its author; we offered to finish it (2026-12-25).
 2. After Derek's next batch: read every answer, rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) if #1657 is in, and [#1643](https://github.com/omamobile/omamobile/pull/1643) if #1615 is.
 3. Lock and sleep: whatever still bothers Logan, then fixes by others for it.
 4. ATL, one piece at a time: [the comparison with Waydroid, then microG](ANDROID-APPS.md#ideas-in-order-of-use).
