@@ -1,0 +1,28 @@
+From 81388f8d055ab8d4e9d4c5244f905a62eea9bbb6 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 10:44:14 -0700
+Subject: [PATCH] omamobile-gnss: the vendor runner records its own PID, so a
+ stop reaches the modem's programs (from #864)
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ packages/omamobile-gnss/lib/omamobile-vendor-chroot | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/packages/omamobile-gnss/lib/omamobile-vendor-chroot b/packages/omamobile-gnss/lib/omamobile-vendor-chroot
+index ff932373..f149f464 100755
+--- a/packages/omamobile-gnss/lib/omamobile-vendor-chroot
++++ b/packages/omamobile-gnss/lib/omamobile-vendor-chroot
+@@ -292,7 +292,8 @@ start() {
+     exec unshare --mount --propagation private --pid --fork --kill-child ${fwd[@]+"${fwd[@]}"} \
+       env OMAMOBILE_VENDOR_IN_NS=1 "$0" "$PROFILE" start
+   fi
+-  awk '/^NSpid:/ {print $2}' /proc/self/status > "$NSPID"
++  # omamobile#864: read by the shell itself; awk recorded its own PID
++  while read -r k v _; do [[ $k == NSpid: ]] && { printf '%s\n' "$v" > "$NSPID"; break; }; done < /proc/self/status
+   trap 'stop 0' TERM INT
+   setup
+   if [[ $BINDER == yes ]]; then
+-- 
+2.98.0
+

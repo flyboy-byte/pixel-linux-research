@@ -2,6 +2,7 @@
 # pr N, branch OWNER/REPO:BRANCH, patch F (recipes/packages/F), as in kernel.list
 # local BRANCH   a branch in our own checkout that isn't sent yet
 # Version numbers and docs/RELEASES.md settle themselves. A fix upstream has merged is skipped: then delete its line.
+local ui-1224-flat   eight fixes by others the phone has run since 2026-12-24: #553 #582 #887 #1006 #1007 #1059 #1150 #1444
 pr 1615      7a: modem settings
 pr 1672      7a: sensors
 pr 1643      7a: Wi-Fi at boot (contains 1672)
@@ -55,7 +56,6 @@ pr 1596      an update that stopped isn't "Up to date" (Somnius)
 pr 1595      a wrong PIN is shown once (Somnius)
 pr 1592      the voice bar gives up when it heard nothing, and Cancel stops the read (Somnius)
 pr 1588      the Mobile data tile says when roaming pauses data (Somnius)
-pr 1550      Back and a swipe up from the bottom close any open page (Somnius)
 pr 1543      quick settings in French (Omarchy's plugin catalogs, #1541) (H0R1Z0N)
 pr 1448      cache drawer grid delegates and smooth flick-up open (fbalazsy)
 pr 1656      the start check knows the Pixel 8 Pro, and a hanging host lookup ends after 3 s (Somnius)
@@ -64,3 +64,4 @@ patch tokalot-keyboard.patch   Tokalot can be the keyboard
 patch pickup-wake.patch   pick the phone up to wake it
 patch silence-ring.patch   a volume key or turning the phone over silences a call (needs our phone agent)
 patch build-without-runtime-deps.patch   build even when a package's runtime dependencies can't be installed
+patch runner-own-pid.patch   the modem's programs stop cleanly (from #864)

@@ -1,35 +1,34 @@
-From 4f35455c81d6567b30ba1a4a645643e109171dba Mon Sep 17 00:00:00 2001
+From 41bc722bb6bafcbed4a513d5dd30b60e5d7010a3 Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
-Date: Sat, 26 Dec 2026 10:07:17 -0700
-Subject: [PATCH] tools: a package whose runtime dependencies can't be
+Date: Sat, 26 Dec 2026 10:43:27 -0700
+Subject: [PATCH] tools: a package whose runtime dependencies can't all be
  installed today is still built
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
 ---
- tools/lib/alarm-deps.sh | 16 ++++++++++++++--
- 1 file changed, 14 insertions(+), 2 deletions(-)
+ tools/lib/alarm-deps.sh | 15 +++++++++++++--
+ 1 file changed, 13 insertions(+), 2 deletions(-)
 
 diff --git a/tools/lib/alarm-deps.sh b/tools/lib/alarm-deps.sh
-index c6a8d0dc..837bbf10 100644
+index c6a8d0dc..3b2484d0 100644
 --- a/tools/lib/alarm-deps.sh
 +++ b/tools/lib/alarm-deps.sh
-@@ -46,8 +46,20 @@ alarm_install_deps() {
+@@ -46,8 +46,19 @@ alarm_install_deps() {
    _alarm_deps() { pacman -S --noconfirm --needed --asdeps --overwrite "/usr/share/pacman/keyrings/*" "${install[@]}" >/dev/null; }
    if ! _alarm_deps; then
      echo "the build image is behind the repositories: upgrading it for this build, then installing again" >&2
 -    pacman -Su --noconfirm --overwrite "/usr/share/pacman/keyrings/*" >/dev/null || return 1
 -    _alarm_deps || return 1
 +    if ! { pacman -Su --noconfirm --overwrite "/usr/share/pacman/keyrings/*" >/dev/null && _alarm_deps; }; then
-+      # What a package needs only to run is not needed to build it, unless its
-+      # check() runs here too. A desktop that cannot be installed today would
-+      # otherwise stop a package of scripts.
++      # A desktop that cannot be installed today would otherwise stop a package
++      # of scripts. Leave out what does not resolve, unless its check() runs
++      # here too; a build that did need it then stops there.
 +      [[ ${INCHECK:-1} != 1 ]] || return 1
-+      echo "warning: its runtime dependencies cannot be installed today; building with the build-time ones only" >&2
-+      install=()
-+      for dep in $(awk '$1 == "makedepends" {print $3}' <<<"$info" | sed 's/[<>=].*//' | sort -u); do
-+        [[ $own == *" $dep "* ]] && continue
-+        pacman -Sddp --print-format %n "$dep" >/dev/null 2>&1 && install+=("$dep")
++      wanted=("${install[@]}") install=() missing=
++      for dep in "${wanted[@]}"; do
++        if pacman -Sp --print-format %n "$dep" >/dev/null 2>&1; then install+=("$dep"); else missing+=" $dep"; fi
 +      done
++      echo "warning: cannot be installed today, so left out:$missing" >&2
 +      ((${#install[@]})) || return 0
 +      _alarm_deps || return 1
 +    fi
