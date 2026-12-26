@@ -36,7 +36,9 @@ By our records; nobody has done the clean install that would prove it. The newes
 | the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615) |
 | no calls after a restart until the phone service is started by hand | `phone-cell-boot` | one link in the 7a package, `omamobile-modem-boot.target`, after #1615. Each model proves it first: the 7 Pro did in `device/cheetah/MODEM-PLAN.md`, M4.6 and M4.6b. That target also starts mobile data; ours leaves it off. Written on our branch `lynx-modem-boot`, not sent |
 | calls connect without any sound: call audio is off in the 7a package | the setting by hand | the same package, `card` in `50-lynx.conf`, once our calls are written up as proof |
-| calls make no sound after a restart | `phone-ring` | [omatel #5](https://github.com/omamobile/omatel/pull/5); we have the missing changes |
+| calls make no sound after a restart | our build of the phone agent | [omatel #5](https://github.com/omamobile/omatel/pull/5); our finished version is offered there |
+| a call rings once for 1.5 s, then is quiet (every phone) | the same build | [omatel #14](https://github.com/omamobile/omatel/pull/14) |
+| a call right after another one rings up to 20 s late | a patch | [#1669](https://github.com/omamobile/omamobile/pull/1669) |
 | the screen goes dark while it rings | a patch | [#1638](https://github.com/omamobile/omamobile/pull/1638) |
 | the caller's name lies over "Reply" | a patch | [#1659](https://github.com/omamobile/omamobile/pull/1659) |
 | the Speaker button does nothing in a call | a patch | [#1276](https://github.com/omamobile/omamobile/pull/1276) |

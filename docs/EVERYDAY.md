@@ -44,6 +44,8 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests and the screen stays lit while a call rings |
 | [#1657](https://github.com/omamobile/omamobile/pull/1657) | No motion samples while the phone is locked |
 | [#1659](https://github.com/omamobile/omamobile/pull/1659) | The call card fits a short screen |
+| [#1669](https://github.com/omamobile/omamobile/pull/1669) | A call rings at once while mobile data is being set up |
+| [omatel #14](https://github.com/omamobile/omatel/pull/14) | A call rings until it is answered or over |
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 
@@ -53,7 +55,9 @@ How it runs on the 7a, read from its log on 2026-12-25: 60 s without a touch loc
 | Problem | State |
 |---|---|
 | The screen went dark 10 s into a ringing call | Fixed, in [#1638](https://github.com/omamobile/omamobile/pull/1638). Confirmed by a real call 2026-12-25 |
-| A call made no sound: nothing starts the ringer (feedbackd) after a boot | `phone-ring` in [phone-fixes](../packages/phone-fixes/README.md) keeps it running. Upstream's own fix is [omatel #5](https://github.com/omamobile/omatel/pull/5), waiting on its author. Derek's three changes are written on our branch `ring-on-demand` and pass their tests; not on the phone yet |
+| A call made no sound: nothing starts the ringer (feedbackd) after a boot | Fixed on the phone 2026-12-25: the first call after a restart started it in 0.2 s. Upstream: [omatel #5](https://github.com/omamobile/omatel/pull/5), where our finished version is on offer |
+| The ring stopped after 1.5 s | Fixed on the phone and by two real calls, in [omatel #14](https://github.com/omamobile/omatel/pull/14). The agent asked feedbackd to play the ringtone once |
+| A second call right after the first rang 13 s late | Fixed on the phone, in [#1669](https://github.com/omamobile/omamobile/pull/1669). New calls were held back while mobile data was being set up again. Covered by tests; the exact case hasn't come up in a real call since |
 | The caller's name was drawn over "Reply" | Fixed on the phone, in [#1659](https://github.com/omamobile/omamobile/pull/1659) |
 | No calls after a restart until somebody started the phone service by hand | Fixed on the phone 2026-12-25: `phone-cell-boot.target` in [phone-fixes](../packages/phone-fixes/README.md). Registered by itself after a restart; mobile data stays off. After two crashes in a row with the modem on, it stays off |
 | Does a call wake a sleeping phone, ring and stay lit? | Yes, all three, and it goes back to sleep afterwards. One call by Logan, 2026-12-25 |

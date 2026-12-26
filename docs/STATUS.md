@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-25, 18:45.
+As of 2026-12-25, 20:45.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, and that is the gap that matters.
 
@@ -9,7 +9,7 @@ As of 2026-12-25, 18:45.
 | **State** | Moving again: two merged today | **Active** | Resting |
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | Thirteen fixes by others tried on the 7a; Tokalot is the default keyboard | 11 apps open without Waydroid; installs as two packages |
 | **Upstream** | Wi-Fi after sleep and the Wi-Fi files are **merged**. The rest waits on kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254) and a memory limit | The update fix is **merged**. Derek decides merges with our 7a tests | They use Waydroid and haven't asked for this |
-| **Our contribution** | 10 merged, 4 waiting | 1 merged, 5 waiting | One memory fix [sent to ATL](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) |
+| **Our contribution** | 10 merged, 4 waiting | 1 merged, 7 waiting | One memory fix [sent to ATL](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) |
 | **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | A stranger's 7a [behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: **4 of 8** checks |
 
 ## The plan: one list, worked from the top
@@ -17,11 +17,11 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 
 | | What | State | Next move |
 |---|---|---|---|
-| 1 | **Calls ring after a restart** ([omatel #5](https://github.com/omamobile/omatel/pull/5)) | Derek's three changes are written, with four tests that fail without them. Not sent: its author hasn't answered our offer | Built for the phone on 0.2.4, the version it runs (0.3.0 converts the message database). Install it, turn our own workaround off, one answered and one missed call |
-| 2 | **The rest a stranger's 7a lacks** ([the list](HARDWARE.md#what-a-strangers-7a-lacks-today)) | Most of it is sent and waits for review | **Calls after a restart without starting anything by hand.** Off on purpose until a model has proven it; the 7 Pro's package turns it on with one link. Collect the same proof on the 7a (its steps B0 to B9b), then send that link once #1615 is in. Call audio is off in the package too and needs the same |
+| 1 | **Calls ring** | **Works on the phone.** Logan's test calls showed two more bugs: the ring stopped after 1.5 s, and a second call right after the first rang 13 s late. Sent: [omatel #14](https://github.com/omamobile/omatel/pull/14), [#1669](https://github.com/omamobile/omamobile/pull/1669). Our finished [omatel #5](https://github.com/omamobile/omatel/pull/5) is offered to its author | Read the answers. No more test calls |
+| 2 | **The rest a stranger's 7a lacks** ([the list](HARDWARE.md#what-a-strangers-7a-lacks-today)) | Most of it is sent. **Phone service at boot is written and has its proof:** about 28 starts in two days, all but one three-minute start reached calls and texts by themselves 73 to 250 s after power-on, and every one stopped cleanly | Send it when #1615 is in. Then call audio, which is off in the package too |
 | 3 | **Derek's next batch** (about 11:00 to 14:00) | Nothing waits on us | Read every answer; rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) after #1657, [#1643](https://github.com/omamobile/omamobile/pull/1643) after #1615 |
 | 4 | **Lock and sleep** | Works; [what was fixed](EVERYDAY.md#screen-lock-and-sleep) | Whatever still bothers Logan, then fixes by others |
-| 5 | **ATL** | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes | [Compare with Waydroid, then microG](ANDROID-APPS.md#ideas-in-order-of-use) |
+| 5 | **ATL, worked on now** (Logan, 2026-12-25) | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes | [Compare with Waydroid, then microG](ANDROID-APPS.md#ideas-in-order-of-use) |
 
 **Waiting on Logan:** two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 

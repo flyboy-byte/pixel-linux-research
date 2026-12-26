@@ -16,7 +16,7 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 
 `phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
 
-`phone-ring`, a user service, keeps feedbackd running so that calls ring. The phone agent doesn't start it by itself; drop this once [omatel #5](https://github.com/omamobile/omatel/pull/5) is in. Turn it on with `systemctl --global enable phone-ring`.
+`phone-ring`, a user service, keeps feedbackd running so that calls ring. **Off since 2026-12-25:** the phone runs our build of the phone agent, which starts feedbackd itself ([omatel #5](https://github.com/omamobile/omatel/pull/5) and [#14](https://github.com/omamobile/omatel/pull/14)). If an update replaces that build before both are in, turn it on again: `systemctl --global enable phone-ring`.
 
 `phone-cell-boot.target` starts the modem and the phone service at boot, mobile data left off. Turn it on with `systemctl enable phone-cell-boot.target`.
 
