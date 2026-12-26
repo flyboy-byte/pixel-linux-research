@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-25, 23:50.
+As of 2026-12-25, 23:40.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. Sensors are sent, sound works and waits for a sign-off, Wi-Fi waits on the kernel.
 
