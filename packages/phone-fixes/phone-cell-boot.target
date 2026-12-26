@@ -1,0 +1,13 @@
+# Calls and texts at boot on the 7a: upstream's omamobile-modem-boot.target without
+# omamobile-sit-data, so mobile data stays off. omamobile-modem-start's own marker keeps
+# a start that hung from repeating at the next boot. Drop this once upstream turns its
+# target on for the 7a. DefaultDependencies=no: the boot doesn't wait for a registration.
+[Unit]
+Description=Modem and phone service at boot, without mobile data
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+Wants=omamobile-modem.service omamobile-sitd.service omamobile-mmd.service
+
+[Install]
+WantedBy=multi-user.target

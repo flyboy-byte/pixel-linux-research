@@ -18,6 +18,8 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 
 `phone-ring`, a user service, keeps feedbackd running so that calls ring. The phone agent doesn't start it by itself; drop this once [omatel #5](https://github.com/omamobile/omatel/pull/5) is in. Turn it on with `systemctl --global enable phone-ring`.
 
+`phone-cell-boot.target` starts the modem and the phone service at boot, mobile data left off. Turn it on with `systemctl enable phone-cell-boot.target`.
+
     phone-fixes status      # which fixes are in; "does not fit" means upstream changed that place: look at it
     test/all                # the tests; makepkg runs them too
 

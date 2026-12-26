@@ -15,7 +15,7 @@ Checked 2026-12-25. Upstream moves daily; its docs win. `phone` is `~/projects/p
 | Put our scripts and services back | `phone setup` |
 | See what changed upstream | `phone upstream` |
 
-Mobile data: `systemctl start --no-block omamobile-sitd`. The modem's software starts once per boot; to start it again, restart the phone.
+Calls and texts: `phone-cell-boot.target` (our phone-fixes package) starts the modem and `omamobile-sitd` at boot; by hand, `systemctl start --no-block omamobile-sitd`. Restarting `omamobile-sitd` while it holds a data connection can fail ("unresolved bearer ownership"): restart the phone. The modem's software starts once per boot; to start it again, restart the phone.
 
 ## Build by hand (from the omamobile checkout)
 ```sh

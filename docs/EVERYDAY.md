@@ -51,6 +51,7 @@ How it runs on the 7a, read from its log on 2026-12-25: 60 s without a touch loc
 | The screen went dark 10 s into a ringing call | Fixed, in [#1638](https://github.com/omamobile/omamobile/pull/1638). Confirmed by a real call 2026-12-25 |
 | A call made no sound: nothing starts the ringer (feedbackd) after a boot | `phone-ring` in [phone-fixes](../packages/phone-fixes/README.md) keeps it running. Upstream's own fix is [omatel #5](https://github.com/omamobile/omatel/pull/5), waiting on its author |
 | The caller's name was drawn over "Reply" | Fixed on the phone, in [#1659](https://github.com/omamobile/omamobile/pull/1659) |
+| No calls after a restart until somebody started the phone service by hand | Fixed on the phone 2026-12-25: `phone-cell-boot.target` in [phone-fixes](../packages/phone-fixes/README.md). Registered by itself after a restart; mobile data stays off. After two crashes in a row with the modem on, it stays off |
 | Does a call wake a sleeping phone, ring and stay lit? | Yes, all three, and it goes back to sleep afterwards. One call by Logan, 2026-12-25 |
 
 ## Tokalot on the 7a
