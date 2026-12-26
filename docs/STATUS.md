@@ -7,7 +7,7 @@ As of 2026-12-25, 17:45.
 | | [Hardware](HARDWARE.md) | [Everyday use](EVERYDAY.md) | [Android apps](ANDROID-APPS.md) |
 |---|---|---|---|
 | **State** | Moving again: two merged today | **Active** | Resting |
-| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | Eleven fixes by others tried on the 7a; Tokalot is the default keyboard | 11 apps open without Waydroid; installs as two packages |
+| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work, with our own builds | Twelve fixes by others tried on the 7a; Tokalot is the default keyboard | 11 apps open without Waydroid; installs as two packages |
 | **Upstream** | Wi-Fi after sleep and the Wi-Fi files are **merged**. The rest waits on kernel [#254](https://github.com/omamobile/linux-omamobile/pull/254) and a memory limit | The update fix is **merged**. Derek decides merges with our 7a tests | They use Waydroid and haven't asked for this |
 | **Our contribution** | 10 merged, 4 waiting | 1 merged, 5 waiting | Nothing sent, on purpose |
 | **Goal** | Wi-Fi works on a fresh 7a install: **1 of 4** steps | Answer Derek's reviews of 2026-12-25: **4 of 4** | Good enough to show: **4 of 8** checks |
@@ -20,16 +20,16 @@ As of 2026-12-25, 17:45.
 
 ## How it's going upstream (looked at 2026-12-25, 17:45)
 - **Derek merges in one batch a day**, about 11:00 to 14:00 our time on the 24th and 25th. Work that is ready and answered before then gets its turn; afterwards it waits a day. 315 pull requests are open.
-- **Our tests count.** #1637 was merged 14 minutes after our report. The other nine fixes we tested are still open: four reports came in during today's batch, five after it. Tomorrow shows whether they move.
+- **Our tests count.** #1637 was merged 14 minutes after our report. The other ten fixes we tested are still open: four reports came in during today's batch, six after it. Tomorrow shows whether they move.
 - **Reviews get an answer the same day.** Nothing is waiting on us. Of ours, #1657, #1659, #1638 and #1615 have had no look from Derek yet.
 - **What we change:** no pile of new pull requests before those four move. Tests go first to fixes for things this phone really shows, and not only to one author's.
 
 ## Next, in this order
 1. [#1658](https://github.com/omamobile/omamobile/pull/1658): a hidden keyboard comes back when you tap the same field. It answers our issue #1655 and nobody has run it on a phone. Being built and tested now.
 2. After Derek's next batch: read every answer, rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) if #1657 is in, and [#1643](https://github.com/omamobile/omamobile/pull/1643) if #1615 is.
-3. One or two more fixes by others: [#1504](https://github.com/omamobile/omamobile/pull/1504) (a quick press of the power key) and [#1593](https://github.com/omamobile/omamobile/pull/1593) (Power + Volume Up), because lock and sleep are what bother Logan.
+3. Lock and sleep, because that is what bothers Logan: their next complaint first, then fixes by others for it.
 
-Left alone: [#1457](https://github.com/omamobile/omamobile/pull/1457), no sleep on a computer's cable. Derek is deciding how it should behave.
+Left alone: [#1504](https://github.com/omamobile/omamobile/pull/1504), because the lock answers fast here and the 7a would show no difference. [#1457](https://github.com/omamobile/omamobile/pull/1457), no sleep on a computer's cable. Derek is deciding how it should behave.
 
 **Waiting on Logan:** two short earpiece sounds by ear; a yes and a short message for the ATL dialog fix; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 

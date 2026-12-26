@@ -26,6 +26,7 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | [#1629](https://github.com/omamobile/omamobile/pull/1629): Waydroid's `firewall off` | Done and reported 2026-12-25: with the old version Android could still get online after `off`, now it can't |
 | [#1609](https://github.com/omamobile/omamobile/pull/1609): a home widget held back after a crash | Done and reported 2026-12-25: without it the widget stays off, with it one tap brings it back |
 | [#1594](https://github.com/omamobile/omamobile/pull/1594): the "Decline and send" list closes with its call | Done and reported 2026-12-25: without it the next call opened with the list still up, with it the list is gone |
+| [#1593](https://github.com/omamobile/omamobile/pull/1593): Power + Volume Up leaves the power key held | Done and reported 2026-12-25: without it the menu opened by itself and Volume Down took a screenshot, with it neither |
 | [#1630](https://github.com/omamobile/omamobile/pull/1630): a remote command keeps the phone awake | Done and reported 2026-12-25: the phone locked while the second command still ran, stays open now |
 | [#1591](https://github.com/omamobile/omamobile/pull/1591): the Mobile data tile leaves "Connecting" by itself | Done and reported 2026-12-25: stuck before, right after about 2 s now. Kept on the 7a |
 | [#1623](https://github.com/omamobile/omamobile/pull/1623): mobile data switched off stays off | Done and reported 2026-12-25: it came back after a restart before, stays off now. Kept on the 7a |
