@@ -48,10 +48,10 @@ How it runs on the 7a, read from its log on 2026-12-25: 60 s without a touch loc
 
 | Problem | State |
 |---|---|
-| The screen went dark 10 s into a ringing call | Fixed on the phone, in [#1638](https://github.com/omamobile/omamobile/pull/1638). Checked without a call |
+| The screen went dark 10 s into a ringing call | Fixed, in [#1638](https://github.com/omamobile/omamobile/pull/1638). Confirmed by a real call 2026-12-25 |
 | A call made no sound: nothing starts the ringer (feedbackd) after a boot | `phone-ring` in [phone-fixes](../packages/phone-fixes/README.md) keeps it running. Upstream's own fix is [omatel #5](https://github.com/omamobile/omatel/pull/5), waiting on its author |
 | The caller's name was drawn over "Reply" | Fixed on the phone, in [#1659](https://github.com/omamobile/omamobile/pull/1659) |
-| Does a call wake a sleeping phone, ring and stay lit? | Needs a real call |
+| Does a call wake a sleeping phone, ring and stay lit? | Yes, all three, and it goes back to sleep afterwards. One call by Logan, 2026-12-25 |
 
 ## Tokalot on the 7a
 [Tokalot](https://github.com/sidewinderzz/tokalot) is voice typing by a friend of the project. **Since 2026-12-25 its keyboard is the default on our 7a** (package 0.34.0-6).

@@ -19,7 +19,7 @@ As of 2026-12-25, 17:05.
 - **Better:** dictation on Tokalot has its own bar on the keyboard now and works in every kind of app we tried. Its pull request is [open](https://github.com/sidewinderzz/tokalot/pull/135).
 
 ## Next, in this order
-1. Screen, lock, sleep and calls working together on the 7a ([the list](EVERYDAY.md#screen-lock-and-sleep)). Ringing and the lit screen are fixed on the phone; a real call has to confirm them.
+1. Screen, lock, sleep and calls working together on the 7a ([the list](EVERYDAY.md#screen-lock-and-sleep)). Calls wake the phone, ring and stay lit, confirmed by a real call. Next is whatever else Logan notices.
 2. More fixes by others on the 7a.
 
 Waiting for Derek: [#1657](https://github.com/omamobile/omamobile/pull/1657), no motion samples while the phone is locked. After it's in, rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) on it.
