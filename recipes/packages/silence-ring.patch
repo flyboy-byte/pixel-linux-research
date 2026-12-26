@@ -1,0 +1,264 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 09:21:57 -0700
+Subject: [PATCH] omamobile-shell: a volume key or turning the phone over
+ silences a ringing call
+
+The ringtone stops and the call rings on, through omatel's SilenceRing. With
+an agent that doesn't have it the volume keys stay volume keys. The
+accelerometer runs only while a call rings; a phone that lay on its screen
+already rings.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../omamobile-shell/bin/omamobile-call-watch  | 77 ++++++++++++++++++-
+ packages/omamobile-shell/bin/omamobile-keys   | 20 ++++-
+ packages/omamobile-shell/test/call-watch.py   | 42 ++++++++++
+ packages/omamobile-shell/test/keys.sh         | 16 ++++
+ 4 files changed, 151 insertions(+), 4 deletions(-)
+
+diff --git a/packages/omamobile-shell/bin/omamobile-call-watch b/packages/omamobile-shell/bin/omamobile-call-watch
+index 94137b13..d45401bd 100755
+--- a/packages/omamobile-shell/bin/omamobile-call-watch
++++ b/packages/omamobile-shell/bin/omamobile-call-watch
+@@ -131,6 +131,70 @@ def test_hold(path):
+     return SleepHold(take=lambda: note("hold") or 1, close=lambda fd: note("release"))
+ 
+ 
++class FlipWatch:
++    """Turning a phone over to lie on its screen while it rings stops the
++    ringtone, as on Android. The accelerometer runs only while a call rings.
++    One that lies on its screen already rings until it is turned up and over
++    again."""
++
++    NAME, PATH = "net.hadess.SensorProxy", "/net/hadess/SensorProxy"
++    SETTLE = 700   # ms for the first reading: until then the tilt is the last claim's
++
++    def __init__(self, later, flipped):
++        self.later, self.flipped = later, flipped   # later(ms, function); flipped() when it is turned over
++        self.on, self.turn, self.was_down, self.match = False, 0, None, None
++
++    def _proxy(self):
++        import dbus
++        return dbus.SystemBus().get_object(self.NAME, self.PATH, introspect=False)
++
++    def _claim(self):
++        proxy = self._proxy()
++        proxy.ClaimAccelerometer(dbus_interface=self.NAME, timeout=2)
++        self.match = proxy.connect_to_signal("PropertiesChanged", self._changed, dbus_interface=PROPS)
++
++    def _release(self):
++        if self.match is not None:
++            self.match.remove()
++            self.match = None
++        self._proxy().ReleaseAccelerometer(dbus_interface=self.NAME, timeout=2)
++
++    def _tilt(self):
++        return str(self._proxy().Get(self.NAME, "AccelerometerTilt", dbus_interface=PROPS, timeout=2))
++
++    def update(self, ringing):
++        if ringing == self.on:
++            return
++        self.on, self.was_down, self.turn = ringing, None, self.turn + 1
++        try:
++            if ringing:
++                self._claim()
++                self.later(self.SETTLE, lambda turn=self.turn: self._settled(turn))
++            else:
++                self._release()
++        except Exception:  # noqa: BLE001 (D-Bus: no sensor service or no accelerometer)
++            pass
++
++    def _settled(self, turn):
++        if self.on and turn == self.turn:
++            try:
++                self.was_down = self._tilt() == "face-down"
++            except Exception:  # noqa: BLE001
++                pass
++        return False
++
++    def _changed(self, _iface, changed, _gone):
++        if "AccelerometerTilt" in changed and self.was_down is not None and self.on:
++            down = str(changed["AccelerometerTilt"]) == "face-down"
++            if down and not self.was_down:
++                self.flipped()
++            self.was_down = down
++
++
++def rings_aloud(state):
++    return any(c["state"] in ("ringing-in", "waiting") and not c["silenced"] for c in state["calls"])
++
++
+ def wake():
+     """Light the display like the power key (omamobile-keys' wake_locked)."""
+     try:
+@@ -169,6 +233,15 @@ def main(argv):
+         test_log = os.environ.get("OMAMOBILE_CALL_WATCH_HOLD_LOG")
+         hold = test_hold(test_log) if test_log else SleepHold()
+ 
++    def silence():
++        try:
++            bus.get_object(PHONE, PHONE_PATH, introspect=False).SilenceRing(dbus_interface=PHONE, timeout=5)
++        except dbus.DBusException:   # an agent without it, or gone
++            pass
++
++    flip = FlipWatch(GLib.timeout_add, silence) if hold is not None and not os.environ.get(
++        "OMAMOBILE_CALL_WATCH_HOLD_LOG") else None
++
+     def emit():
+         """Report the agent's state; returns it, written or not."""
+         agent = bus.name_has_owner(PHONE)
+@@ -183,6 +256,8 @@ def main(argv):
+         line = state_line(agent, calls, props, quick_replies())
+         if hold is not None:
+             hold.update(bool(agent and calls))
++        if flip is not None:
++            flip.update(rings_aloud(json.loads(line)))
+         if line == last[0]:
+             return line
+         last[0] = line
+@@ -197,7 +272,7 @@ def main(argv):
+         # The agent decides whether a call is silenced before it signals;
+         # a silenced call doesn't light the screen.
+         state = json.loads(emit())
+-        if do_wake and any(c["state"] in ("ringing-in", "waiting") and not c["silenced"] for c in state["calls"]):
++        if do_wake and rings_aloud(state):
+             wake()
+ 
+     bus.add_signal_receiver(incoming, signal_name="IncomingCall", dbus_interface=PHONE, path=PHONE_PATH)
+diff --git a/packages/omamobile-shell/bin/omamobile-keys b/packages/omamobile-shell/bin/omamobile-keys
+index de186b9b..0eaeb2ab 100644
+--- a/packages/omamobile-shell/bin/omamobile-keys
++++ b/packages/omamobile-shell/bin/omamobile-keys
+@@ -24,6 +24,7 @@
+ #                       locked one, as on Android
+ #   volume down alone   lowers the volume after a 0.15 s wait for power
+ #   volume up           raises the volume
++#   either volume key while a call rings: the ringtone stops, the call rings on
+ #   power + volume up held together, when turned on in the voice settings
+ #                       (~/.config/omamobile/voice.json powerVolumeUp, off by
+ #                       default): push-to-talk through omamobile.voice until
+@@ -54,6 +55,19 @@ window=500
+ hold=0.6
+ # In a call the keys move the call, otherwise the media volume.
+ call_or_media() { phone-callvol "$1" || omarchy-audio-output-volume "$1"; }
++# A volume key while a call rings aloud stops the ringtone, as on Android: the
++# call rings on, and the volume stays, also while that key is held. An agent
++# without SilenceRing answers with an error: the key is a volume key then.
++hushed() {
++  local reply
++  reply=$(timeout 1 busctl --user --auto-start=no call org.omamobile.Phone1 /org/omamobile/Phone1 \
++    org.omamobile.Phone1 SilenceRing 2>/dev/null) || reply=
++  if [[ $reply != "b true" ]]; then
++    [[ -f $state/hushed ]] && (($(now) - $(cat "$state/hushed" 2>/dev/null || echo 0) < 700)) || return 1
++  fi
++  now >"$state/hushed"
++}
++volume() { hushed || call_or_media "$1"; }
+ 
+ # Volume down waits this long for power before it lowers the volume.
+ volume_wait=0.15
+@@ -495,7 +509,7 @@ case "${1:-}" in
+         # One photo per press: key repeat while held takes no more.
+         ((press - previous < 700)) || omacam --remote shutter
+       else
+-        call_or_media raise
++        volume raise
+       fi
+     fi
+     ;;
+@@ -514,12 +528,12 @@ case "${1:-}" in
+       :
+     # Key repeat while held (or a quick second press): lower right away.
+     elif ((press - previous < 700)); then
+-      call_or_media lower
++      volume lower
+     # A fresh press: give power a moment to join, then lower the volume.
+     else
+       (
+         sleep "$volume_wait"
+-        [[ -f $state/power ]] || in_chord || call_or_media lower
++        [[ -f $state/power ]] || in_chord || volume lower
+       ) >/dev/null 2>&1 &
+     fi
+     ;;
+diff --git a/packages/omamobile-shell/test/call-watch.py b/packages/omamobile-shell/test/call-watch.py
+index 4ddf06b7..591a2dd3 100644
+--- a/packages/omamobile-shell/test/call-watch.py
++++ b/packages/omamobile-shell/test/call-watch.py
+@@ -57,6 +57,48 @@ events = []
+ hold = cw.SleepHold(take=lambda: events.append("take") or 7, close=lambda fd: events.append(("close", fd)))
+ hold.update(True); hold.update(True); hold.update(False); hold.update(False)
+ check("a sleep hold is taken once and released once", events == ["take", ("close", 7)], events)
++
++# Turned over while it rings: the ringtone stops, once. `tilts`: the reading
++# once settled, then each change.
++class FakeFlip(cw.FlipWatch):
++    def __init__(self, first):
++        self.log, self.first, self.pending = [], first, []
++        super().__init__(lambda _ms, f: self.pending.append(f), lambda: self.log.append("silence"))
++
++    def _claim(self):
++        self.log.append("claim")
++
++    def _release(self):
++        self.log.append("release")
++
++    def _tilt(self):
++        return self.first
++
++    def tilt(self, *values):
++        for v in values:
++            self._changed("", {"AccelerometerTilt": v}, [])
++
++
++def flip_log(first, *tilts, early=()):
++    f = FakeFlip(first)
++    f.update(True); f.update(True)
++    f.tilt(*early)
++    for later in f.pending:
++        later()
++    f.tilt(*tilts)
++    f.update(False); f.update(False)
++    f.tilt("vertical", "face-down")
++    for later in f.pending:
++        later()
++    f.tilt("face-down")
++    return f.log
++
++
++check("turned over while it rings: silenced, and the sensor is let go", flip_log("face-up", "vertical", "face-down") == ["claim", "silence", "release"])
++check("it lay on its screen already: it rings", flip_log("face-down", early=("face-down",)) == ["claim", "release"])
++check("picked up from its screen: it rings, and turned over again is silenced",
++      flip_log("face-down", "tilted-up", "face-down") == ["claim", "silence", "release"])
++check("other turns don't silence it", flip_log("face-up", "tilted-up", "vertical", "tilted-down") == ["claim", "release"])
+ tries = []
+ def refuse():
+     tries.append(1)
+diff --git a/packages/omamobile-shell/test/keys.sh b/packages/omamobile-shell/test/keys.sh
+index 2a101997..1f94208e 100755
+--- a/packages/omamobile-shell/test/keys.sh
++++ b/packages/omamobile-shell/test/keys.sh
+@@ -44,6 +44,22 @@ echo foot >"$t/class"; echo false >"$t/locked"
+ reset; keys volume-up; [[ $(cat "$log") == "volume raise" ]] || fail "volume up raises the volume"
+ reset; keys volume-down; sleep 0.4; [[ $(cat "$log") == "volume lower" ]] || fail "volume down lowers the volume"
+ 
++# While a call rings aloud a volume key stops the ringtone and leaves the volume
++# alone, held down too; the next press, and any press without a call, is the volume.
++cat >"$t/bin/busctl" <<STUB
++#!/bin/bash
++[[ \$* == *SilenceRing ]] || exit 1
++if [[ -f $t/ringing ]]; then rm "$t/ringing"; echo hush >>"$log"; echo "b true"; else echo "b false"; fi
++STUB
++chmod +x "$t/bin/busctl"
++reset; touch "$t/ringing"; keys volume-up; keys volume-up
++[[ $(cat "$log") == hush ]] || fail "volume up while it rings only stops the ringtone"
++sleep 0.8; keys volume-up; [[ $(tail -n 1 "$log") == "volume raise" ]] || fail "the next press is the volume again"
++reset; touch "$t/ringing"; keys volume-down; sleep 0.5
++[[ $(cat "$log") == hush ]] || fail "volume down while it rings only stops the ringtone"
++rm "$t/bin/busctl"
++echo "ok - a volume key while a call rings stops the ringtone"
++
+ echo omacam >"$t/class"
+ reset; keys volume-up; [[ $(cat "$log") == "omacam --remote shutter" ]] || fail "volume up takes a photo in the camera"
+ reset; keys volume-down; sleep 0.4; [[ $(cat "$log") == "omacam --remote shutter" ]] || fail "volume down takes a photo in the camera"

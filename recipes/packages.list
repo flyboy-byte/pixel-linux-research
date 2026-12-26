@@ -35,3 +35,4 @@ pr 1551      a swipe down closes the panels (Somnius)
 patch call-volume-keys.patch   the volume keys change a call
 patch tokalot-keyboard.patch   Tokalot can be the keyboard
 patch pickup-wake.patch   pick the phone up to wake it
+patch silence-ring.patch   a volume key or turning the phone over silences a call (needs our phone agent)

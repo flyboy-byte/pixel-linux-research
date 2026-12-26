@@ -72,7 +72,8 @@ if [[ $what_to == kernel ]]; then ((build)) || exit 0; exec "$repo/scripts/build
 changed=$(g diff --name-only "$up/$main" HEAD -- packages | cut -d/ -f2 | sort -u)
 for p in $changed; do
   [[ -e $k/packages/$p/version ]] || continue
-  echo "$(g show "$up/$main:packages/$p/version" 2>/dev/null || echo 0).$(date +%Y%m%d)" > "$k/packages/$p/version"
+  # date and number of our commits in it, so that one more change on the same day is a newer version
+  echo "$(g show "$up/$main:packages/$p/version" 2>/dev/null || echo 0).$(date +%Y%m%d).$(g rev-list --count "$up/$main..HEAD" -- "packages/$p")" > "$k/packages/$p/version"
 done
 g commit -qam "ours: versions of $(date +%F)"
 echo "packages that differ from upstream:"; for p in $changed; do echo "  $p $(cat "$k/packages/$p/version" 2>/dev/null)"; done

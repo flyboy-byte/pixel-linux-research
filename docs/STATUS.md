@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-26, 09:20.
+As of 2026-12-26, 09:30.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors. Sensors are sent, the kernel half of sound is sent, Wi-Fi waits on the kernel.
 
@@ -22,8 +22,9 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | 3 | **Derek's next batch** (about 11:00 to 14:00) | Nothing waits on us | Read every answer; rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) after #1657, [#1643](https://github.com/omamobile/omamobile/pull/1643) after #1615 |
 | 4 | **Lock and sleep** | Works; [what was fixed](EVERYDAY.md#screen-lock-and-sleep) | Whatever still bothers Logan, then fixes by others |
 | 5 | **ATL, worked on now** (Logan, 2026-12-25) | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes. **Measured against Waydroid:** about 240 MB per app, while Waydroid takes 1258 MB before the first one; a first app in 2 s against 18 s; Waydroid is faster once it runs | microG [reaches Google's sign-in page on the phone](ANDROID-APPS.md#ideas-in-order-of-use), and YouTube plays there on our ordinary build. Next: a real sign-in, by Logan, whenever they like |
-| 6 | **One clean build of our own** (Logan, 2026-12-26) | [Kernel list](../recipes/kernel.list): 27 changes on the newest upstream, one command, running as `43-ours` with every check passed. [Package list](../recipes/packages.list): 33 lines on the newest upstream; being built | Install the packages, so the hand-laid files on the phone go away |
+| 6 | **One clean build of our own** (Logan, 2026-12-26) | [Kernel list](../recipes/kernel.list): 27 changes on the newest upstream, one command, running as `43-ours` with every check passed. [Package list](../recipes/packages.list): 34 lines on the newest upstream; being built | Install the packages, so the hand-laid files on the phone go away |
 | 7 | **Pick the phone up and it wakes** (new idea, nobody upstream has it) | Written and on the phone. The sensor chip watches for it by itself, also in sleep; sleep times are the same with it on or off | The first real pick-up, then send it. Next from the same chip: a double twist for the flashlight, steps |
+| 8 | **Silence a ringing call** (nobody could, only decline it) | Written, tested and on the phone: a volume key, or turning the phone over. The ringtone stops, the call rings on. Checked against the live phone service and motion sensor, not yet with a real call | Send the agent's half once [omatel #14](https://github.com/omamobile/omatel/pull/14) moves, then the shell's |
 
 **Waiting on Logan:** pick the phone up once while its screen is dark; two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
