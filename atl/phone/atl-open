@@ -71,7 +71,8 @@ if [ -d "$root/usr" ]; then base=(--ro-bind "$root" /); else
   usr=(--ro-bind /usr /usr); [ -z "${ATL_OVER:-}" ] || usr=(--overlay-src /usr --overlay-src "$ATL_OVER/usr" --ro-overlay /usr)   # ATL_OVER: tries a build that isn't installed
   base=("${usr[@]}" --symlink usr/bin /bin --symlink usr/bin /sbin --symlink usr/lib /lib --symlink usr/lib /lib64 --dir /mnt)
   for d in fonts ssl ca-certificates alsa vulkan glvnd nsswitch.conf ld.so.cache; do base+=(--ro-bind-try "/etc/$d" "/etc/$d"); done
-  base+=(--ro-bind-try "${ATL_OVER:-}/usr/share/atl/asound.conf" /etc/asound.conf --ro-bind-data 7 /etc/passwd)
+  asound=${ATL_OVER:-}/usr/share/atl/asound.conf; [ -e "$asound" ] || asound=/usr/share/atl/asound.conf   # without it apps are silent
+  base+=(--ro-bind-try "$asound" /etc/asound.conf --ro-bind-data 7 /etc/passwd)
 fi
 # Of /sys only the graphics chip and the processor: the rest has the hardware address of the Wi-Fi and serial numbers in it, and so
 # have the kernel's boot parameters. The empty folders are for WebKit, whose own sandbox wants them to exist.
