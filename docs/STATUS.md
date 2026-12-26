@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-25, 18:20.
+As of 2026-12-25, 18:45.
 
 **In one line:** the phone works well with our own builds. A stranger's 7a still has no Wi-Fi, and that is the gap that matters.
 
@@ -17,8 +17,8 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 
 | | What | State | Next move |
 |---|---|---|---|
-| 1 | **Calls ring after a restart** ([omatel #5](https://github.com/omamobile/omatel/pull/5)) | Derek's three changes are written, with four tests that fail without them. Not sent: its author hasn't answered our offer | Build it on the phone, turn our own workaround off, one answered and one missed call |
-| 2 | **The rest a stranger's 7a lacks** ([the list](HARDWARE.md#what-a-strangers-7a-lacks-today)) | Most of it is sent and waits for review | **Calls after a restart without starting anything by hand.** Off on purpose until a model has proven it; the 7 Pro's package turns it on with one link. Collect the same proof on the 7a (its steps B0 to B9b), then send that link once #1615 is in |
+| 1 | **Calls ring after a restart** ([omatel #5](https://github.com/omamobile/omatel/pull/5)) | Derek's three changes are written, with four tests that fail without them. Not sent: its author hasn't answered our offer | Built for the phone on 0.2.4, the version it runs (0.3.0 converts the message database). Install it, turn our own workaround off, one answered and one missed call |
+| 2 | **The rest a stranger's 7a lacks** ([the list](HARDWARE.md#what-a-strangers-7a-lacks-today)) | Most of it is sent and waits for review | **Calls after a restart without starting anything by hand.** Off on purpose until a model has proven it; the 7 Pro's package turns it on with one link. Collect the same proof on the 7a (its steps B0 to B9b), then send that link once #1615 is in. Call audio is off in the package too and needs the same |
 | 3 | **Derek's next batch** (about 11:00 to 14:00) | Nothing waits on us | Read every answer; rebase [#1636](https://github.com/omamobile/omamobile/pull/1636) after #1657, [#1643](https://github.com/omamobile/omamobile/pull/1643) after #1615 |
 | 4 | **Lock and sleep** | Works; [what was fixed](EVERYDAY.md#screen-lock-and-sleep) | Whatever still bothers Logan, then fixes by others |
 | 5 | **ATL** | [Memory fix sent](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), its check passes | [Compare with Waydroid, then microG](ANDROID-APPS.md#ideas-in-order-of-use) |
