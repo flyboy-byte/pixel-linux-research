@@ -21,6 +21,13 @@ if [ -n "${GMS:-}" ] && [ ! "$data/data/_installed_apks_/com.google.android.gms.
   mkdir -p "$data/data/_installed_apks_" "$data/data/com.google.android.gms_/lib"
   unzip -qoj "$GMS" "lib/$abi/*" -d "$data/data/com.google.android.gms_/lib"; cp "$GMS" "$data/data/_installed_apks_/com.google.android.gms.apk"
 fi
+# The first start of an app, or of a new version of it or of ATL, compiles it with nothing on the screen: say so
+now=$(stat -Lc '%n %Y %s' "$apk" "$(command -v android-translation-layer || echo "$root/usr/bin/android-translation-layer")" 2>/dev/null || true)
+if [[ ${ATL_ARGS:-} != *--background* && $now != "$(cat "$data/compiled" 2>/dev/null || true)" ]]; then
+  label=$(grep -lsF -- "atl-open $name " "${XDG_DATA_HOME:-$HOME/.local/share}"/applications/*.desktop | head -1 || true); label=$([ -z "$label" ] || sed -n 's/^Name=//p' "$label" | head -1)
+  { timeout 2 notify-send -a "Android apps" -t 20000 "Getting ${label:-$name} ready" "The first start can take up to a minute." || true; } 8>&- 2>/dev/null &
+  printf '%s\n' "$now" > "$data/compiled"
+fi
 R=$XDG_RUNTIME_DIR; net=(--unshare-net); dns=(); [ "${3:-}" = net ] && { net=(); dns=(--ro-bind /etc/resolv.conf /etc/resolv.conf); }
 # Sound comes from a socket on which an app can play and nothing else (atl-sound.conf). ATL_MIC=1 gives this app the user's own one
 # instead: microphone, everybody's volume and what other programs play

@@ -26,7 +26,7 @@ A line passes only with a date, the build and where the evidence is. All of it c
 - **A full replacement for Waydroid:** apps that need many Google services, Play Integrity or rare Android parts will keep failing. The offer is "try ATL first, Waydroid for the rest".
 
 ## Found on the way, still open
-- An app's first start compiles it: up to about 45 s with nothing on the screen (Nextcloud, 104 MB, while the phone was busy). It needs a "getting ready" message.
+- An app's first start compiles it: up to about 45 s (Nextcloud, 104 MB, while the phone was busy). `atl-open` now says "Getting NAME ready" when an app, a new version of it or a new ATL starts for the first time.
 - Locking the phone or turning the screen off does not pause an app; going Home does (`4f66505`).
 
 ## Changes to this list
