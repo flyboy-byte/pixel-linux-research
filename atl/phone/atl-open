@@ -25,7 +25,9 @@ fi
 now=$(stat -Lc '%n %Y %s' "$apk" "$(command -v android-translation-layer || echo "$root/usr/bin/android-translation-layer")" 2>/dev/null || true)
 if [[ ${ATL_ARGS:-} != *--background* && $now != "$(cat "$data/compiled" 2>/dev/null || true)" ]]; then
   label=$(grep -lsF -- "atl-open $name " "${XDG_DATA_HOME:-$HOME/.local/share}"/applications/*.desktop | head -1 || true); label=$([ -z "$label" ] || sed -n 's/^Name=//p' "$label" | head -1)
-  { timeout 2 notify-send -a "Android apps" -t 20000 "Getting ${label:-$name} ready" "The first start can take up to a minute." || true; } 8>&- 2>/dev/null &
+  { what="Getting ${label:-$name} ready"; timeout 2 notify-send -a "Android apps" -t 30000 "$what" "The first start can take up to a minute." || exit 0
+    # Taken away once the app's window is there, or it covers the app's title. Omarchy's shell keeps a notice its sender takes back, so ask the shell
+    for _ in $(seq 60); do sleep 1; ! hyprctl clients | grep -F "class: $(basename "$apk" .apk)" >/dev/null || break; done; OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy} omarchy-shell notifications dismiss "$what"; } 8>&- >/dev/null 2>&1 &
   printf '%s\n' "$now" > "$data/compiled"
 fi
 R=$XDG_RUNTIME_DIR; net=(--unshare-net); dns=(); [ "${3:-}" = net ] && { net=(); dns=(--ro-bind /etc/resolv.conf /etc/resolv.conf); }
