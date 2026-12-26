@@ -17,7 +17,7 @@ As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](htt
 | 3. A memory limit per pool | Works in our kernel; the design is the maintainer's choice, asked on [#255](https://github.com/omamobile/linux-omamobile/pull/255) | They answer. No pull request before that |
 | 4. Turn it on in the 7a package | Draft [#1643](https://github.com/omamobile/omamobile/pull/1643); review answered 2026-12-25; then longer sleeps and a day on battery | 2 and 3 merge |
 
-**Known, rare:** in 2 of 175 starts in the phone's log the Wi-Fi chip never took its firmware (`MHI did not load image over BHI, ret: -5`, after 20 s), and Wi-Fi stayed off until the next restart. Seen 2026-12-26; not caused by that day's packages. The start script (#1643) doesn't try a second time yet.
+**Known, rare:** in 1 of 175 starts in the phone's log the Wi-Fi chip never took its firmware (`MHI did not load image over BHI, ret: -5`, after 20 s), and Wi-Fi stayed off until the next restart. Seen 2026-12-26; not caused by that day's packages. The start script (#1643) doesn't try a second time yet.
 
 ## Waiting pull requests
 | Pull request | What | Next move |
