@@ -17,7 +17,7 @@ As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](htt
 | 3. A memory limit per pool | Works in our kernel; the design is the maintainer's choice, asked on [#255](https://github.com/omamobile/linux-omamobile/pull/255) | They answer. No pull request before that |
 | 4. Turn it on in the 7a package | Draft [#1643](https://github.com/omamobile/omamobile/pull/1643); review answered 2026-12-25; then longer sleeps and a day on battery | 2 and 3 merge |
 
-**Known, rare:** in 1 of 175 starts in the phone's log the Wi-Fi chip never took its firmware (`MHI did not load image over BHI, ret: -5`, after 20 s), and Wi-Fi stayed off until the next restart. Seen 2026-12-26; not caused by that day's packages. Since then the start script loads the driver once more (in #1643 and on the phone). Tried with a deliberately broken first load: Wi-Fi came up 1.5 s after the second. Why the chip didn't answer is unknown.
+**Open bug: no Wi-Fi on the first start after installing packages.** The chip doesn't take its firmware (`MHI did not load image over BHI`, `ret: -110` or `-5`, about 20 s each), and Wi-Fi stays off until the next restart. Seen twice in normal use on 2026-12-26 (12:19 and 14:23 phone time), both on such a start, and caused on purpose once: `touch /usr`, then restart. Two plain restarts before that were fine. The second try in #1643 did **not** rescue it. In those starts the AoC comes up about 1 s late, and Wi-Fi starts together with the sensor proxy. Next: start Wi-Fi a few seconds after the sensor proxy, and separately with `ldconfig.service` masked, to see which one matters.
 
 ## Waiting pull requests
 | Pull request | What | Next move |
