@@ -17,6 +17,10 @@ As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](htt
 | 3. A memory limit per pool | Works in our kernel; the design is the maintainer's choice, asked on [#255](https://github.com/omamobile/linux-omamobile/pull/255) | They answer. No pull request before that |
 | 4. Turn it on in the 7a package | Draft [#1643](https://github.com/omamobile/omamobile/pull/1643); review answered 2026-12-25; then longer sleeps and a day on battery | 2 and 3 merge |
 
+**Open, the biggest one for daily use: asleep, the phone still draws about 390 mA.** Two hours in town on 2026-12-26 (set 43, mobile network on, Wi-Fi out of range): 99 to 81 %, 95 to 98 % of each stretch asleep, 381 to 416 mA in all seven. So the wakes aren't the cause; something stays powered in s2idle. All CPU clusters do reach their sleep state. Not measured: which part it is (modem, sensor chip, Wi-Fi chip, memory and bus clocks). Next: the same reading with one part off at a time.
+
+**Trip, same day:** the cell stayed on its home network with LTE in every sample; GPS outdoors had a fix after 40 s with 17 satellites, and 17 s with 23 the second time.
+
 **Open bug: no Wi-Fi on the first start after installing packages.** The chip doesn't take its firmware (`MHI did not load image over BHI`, `ret: -110` or `-5`, about 20 s each), and Wi-Fi stays off until the next restart. Seen twice in normal use on 2026-12-26 (12:19 and 14:23 phone time), both on such a start, and caused on purpose once: `touch /usr`, then restart. Two plain restarts before that were fine. The second try in #1643 did **not** rescue it. In those starts the AoC comes up about 1 s late, and Wi-Fi starts together with the sensor proxy. Next: start Wi-Fi a few seconds after the sensor proxy, and separately with `ldconfig.service` masked, to see which one matters.
 
 ## Waiting pull requests
