@@ -1,7 +1,7 @@
 From 925b7535c44d0c3793dc4f640136cf53848e999a Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 13:11:38 -0700
-Subject: [PATCH 1/2] omamobile-sensors: the sensor hub's step counter over
+Subject: [PATCH 1/3] omamobile-sensors: the sensor hub's step counter over
  D-Bus
 
 Also a test that the D-Bus policy allows every interface the proxy offers.
@@ -317,7 +317,7 @@ index 00000000..aeeb3e08
 From 01577eb84e83b8e3143ddee3bef8bb2b0715fd3b Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 13:11:38 -0700
-Subject: [PATCH 2/2] omamobile-shell: omamobile-steps keeps the day's steps,
+Subject: [PATCH 2/3] omamobile-shell: omamobile-steps keeps the day's steps,
  opt-in
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
@@ -542,6 +542,53 @@ index 00000000..870e0a1e
 +    check("a broken file starts over", st.load(path)["days"] == {})
 +
 +sys.exit(1 if failures else 0)
+-- 
+2.98.0
+
+
+From 2eb93b525146dfe8750dc34c31de6d6503f56052 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 19:01:08 -0700
+Subject: [PATCH 3/3] omamobile-sensors: the step total is an integer, not a
+ float
+
+---
+ packages/omamobile-sensors/lib/usf_backend.py | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/packages/omamobile-sensors/lib/usf_backend.py b/packages/omamobile-sensors/lib/usf_backend.py
+index 4a190db7..d5efb877 100644
+--- a/packages/omamobile-sensors/lib/usf_backend.py
++++ b/packages/omamobile-sensors/lib/usf_backend.py
+@@ -21,6 +21,7 @@ proxy, with its timestamp moved from the AoC's clock to CLOCK_MONOTONIC
+ import glob
+ import os
+ import subprocess
++import struct
+ import sys
+ import tempfile
+ import time
+@@ -91,6 +92,14 @@ def log(msg):
+     print(f'omamobile-sensor-proxy: {msg}', file=sys.stderr, flush=True)
+ 
+ 
++def step_total(vals):
++    """The step counter's total. It comes as an integer in the place of a
++    float; one read as a float is far below 1 until a billion steps."""
++    if vals[0] >= 1:
++        return int(vals[0])
++    return struct.unpack('<I', struct.pack('<f', vals[0]))[0]
++
++
+ def read_text(path, default=''):
+     try:
+         with open(path) as f:
+@@ -515,4 +524,4 @@ class UsfBackend:
+             elif kind == 'compass':
+                 self.report('compass', vals[0] % 360.0)
+             elif kind == 'steps':
+-                self.report('steps', int(vals[0]))
++                self.report('steps', step_total(vals))
 -- 
 2.98.0
 

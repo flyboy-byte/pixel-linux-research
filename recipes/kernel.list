@@ -12,6 +12,5 @@ pr 473       Wi-Fi: board node and interrupts (contains 254)
 patch PCI-dwc-gs201-stop-the-lynx-link-when-its-start-fails.patch   Wi-Fi: the two bugs named in 254, until the author's own fix is out
 patch test-swiotlb-let-a-restricted-pool-ask-for-a-larger-segment-prototype.patch   Wi-Fi memory limit, until the maintainer decides
 patch test-lynx-ask-for-a-4-MiB-segment-in-the-WLAN-pool-only.patch   the same
-pr 488       speakers and microphones
 patch pinctrl-samsung-account-for-the-missing-EINT19-on-GS201.patch   wake from sleep (Jean-Paul Florencio)
 patch test-Input-cs40l26-vibra-Fall-back-to-the-ROM-firmware-s-buzz-generato.patch   vibration without Google's file
