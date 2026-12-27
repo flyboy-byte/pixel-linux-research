@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-26, 22:45. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
+As of 2026-12-26, 22:36. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors.
 
