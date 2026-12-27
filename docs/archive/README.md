@@ -1,11 +1,12 @@
 # Archive
 
-Plans, test logs and research up to 2026-12-25. **History, not instructions:** states and "next steps" in here are out of date. Where we are now is in [STATUS.md](../STATUS.md).
+Plans, test logs and research up to 2026-12-26. **History, not instructions:** states and "next steps" in here are out of date. Where we are now is in [STATUS.md](../STATUS.md).
 
 | Looking for | Page |
 |---|---|
 | Wi-Fi and sleep test results, with causes | [PLAN.md](PLAN.md) |
 | Modem, calls, GPS, Wi-Fi firmware findings | [RADIOS.md](RADIOS.md) |
+| The 12-row plan before the rewrite, with every review answered up to 2026-12-26 | [STATUS-2026-12-26.md](STATUS-2026-12-26.md) |
 | Setting up the eSIM | [ESIM-DAY.md](ESIM-DAY.md) |
 | What the Wi-Fi chip can reach in memory | [WIFI-MEMORY.md](WIFI-MEMORY.md) |
 | Earlier measurements (power, sleep, sensors) | [TESTS.md](TESTS.md), [STATUS.md](STATUS.md) |

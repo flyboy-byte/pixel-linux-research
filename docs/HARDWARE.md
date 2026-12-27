@@ -1,12 +1,12 @@
 # Track: Hardware
 
-As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](https://github.com/omamobile/omamobile/pull/1643) has its review answered.
+As of 2026-12-26. State: **first in [the next run](STATUS.md#the-run).** Kernel [#488](https://github.com/omamobile/linux-omamobile/pull/488), the speaker amplifiers, was merged on 2026-12-26.
 
 | | |
 |---|---|
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data and fingerprint work on the 7a, with our own builds |
 | **Upstream** | Wi-Fi after sleep and the Wi-Fi files are merged; the chip's description and the switch that turns it on aren't |
-| **Our contribution** | 10 merged, 4 waiting |
+| **Our contribution** | [What waits, and on what](STATUS.md#triggers-when-this-happens-do-that) |
 | **Goal** | Someone installs Omamobile on a 7a, picks a network and is online, also after a sleep: 1 of 4 steps |
 
 ## The four steps to Wi-Fi (set by the maintainer on kernel #255)
@@ -21,7 +21,7 @@ As of 2026-12-25. State: **moving again.** Two merged on 2026-12-25; [#1643](htt
 
 **Trip, same day:** the cell stayed on its home network with LTE in every sample; GPS outdoors had a fix after 40 s with 17 satellites, and 17 s with 23 the second time.
 
-**Open bug: no Wi-Fi on the first start after installing packages.** The chip doesn't take its firmware (`MHI did not load image over BHI`, `ret: -110` or `-5`, about 20 s each), and Wi-Fi stays off until the next restart. Seen twice in normal use on 2026-12-26 (12:19 and 14:23 phone time), both on such a start, and caused on purpose once: `touch /usr`, then restart. Two plain restarts before that were fine. The second try in #1643 did **not** rescue it. In those starts the AoC comes up about 1 s late, and Wi-Fi starts together with the sensor proxy. Next: start Wi-Fi a few seconds after the sensor proxy, and separately with `ldconfig.service` masked, to see which one matters. Derek's idea (2026-12-26), better: one such start with the sensor proxy masked, and one with Wi-Fi started a minute later by hand. The proxy loads the sensor registry into the AoC at that very moment, so this shows whether the AoC is busy or just late.
+**Open bug: no Wi-Fi on the first start after installing packages.** The chip doesn't take its firmware (`MHI did not load image over BHI`, `ret: -110` or `-5`, about 20 s each), and Wi-Fi stays off until the next restart. Seen twice in normal use on 2026-12-26 (12:19 and 14:23 phone time), both on such a start, and caused on purpose once: `touch /usr`, then restart. Two plain restarts before that were fine. The second try in #1643 did **not** rescue it. In those starts the AoC comes up about 1 s late, and Wi-Fi starts together with the sensor proxy. `-110` and `-5` are the same failure: two 20 s timers, and either can end first (m1n1m0th42, from the source). **What to try, in order: [step 2](STATUS.md#step-2-wi-fi-is-gone-on-the-first-start-after-installing-packages).**
 
 ## Waiting pull requests
 | Pull request | What | Next move |
@@ -41,12 +41,12 @@ By our records; nobody has done the clean install that would prove it. The newes
 | **after 3 restarts it falls back to Android:** each start uses one of slot B's 3 tries, and nothing marks a good start on this bootloader (`devinfo` 3.19) | `phone tries reset` refills them | [#804](https://github.com/omamobile/omamobile/issues/804). Derek agreed in principle on the 7 Pro's fix, [#1011](https://github.com/omamobile/omamobile/pull/1011); our readings of 2026-12-25 answer his open question there. The 7a then needs the same. A warning before the last try is [#1555](https://github.com/omamobile/omamobile/pull/1555) |
 | there is no Wi-Fi | our kernel | #473, #254, the memory limit, [#1643](https://github.com/omamobile/omamobile/pull/1643) (now Wi-Fi only; works without #253, 2026-12-25) |
 | the screen doesn't turn with the phone, and there are no light or ear sensors | our kernel and the files by hand | **sent: [#1672](https://github.com/omamobile/omamobile/pull/1672)**, tried on today's upstream kernel, also after a sleep. Needs no kernel change |
-| no speakers and no microphones | our kernel and the files by hand | **works on today's upstream kernel plus one patch of ours** (2026-12-25: both speakers and microphones 0 and 2, by a quiet tone; 1 and 3 stay silent, on our everyday kernel too). The patch is sent ([#488](https://github.com/omamobile/linux-omamobile/pull/488)); the sound card (`lynx-sound`, tests pass) waits for it |
+| no speakers and no microphones | our kernel and the files by hand | **works on today's upstream kernel plus one patch of ours** (2026-12-25: both speakers and microphones 0 and 2, by a quiet tone; 1 and 3 stay silent, on our everyday kernel too). The patch is merged ([#488](https://github.com/omamobile/linux-omamobile/pull/488), 2026-12-26); the sound card (`lynx-sound`, tests pass) waits for #1672 |
 | the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615) |
 | no calls after a restart until the phone service is started by hand | `phone-cell-boot` | one link in the 7a package, `omamobile-modem-boot.target`, after #1615. Each model proves it first: the 7 Pro did in `device/cheetah/MODEM-PLAN.md`, M4.6 and M4.6b. That target also starts mobile data; ours leaves it off. Written on our branch `lynx-modem-boot`, not sent |
 | calls connect without any sound: call audio is off in the 7a package | the setting by hand | the same package, `card` in `50-lynx.conf`, once our calls are written up as proof |
 | calls make no sound after a restart | our build of the phone agent | [omatel #5](https://github.com/omamobile/omatel/pull/5); our finished version is offered there |
-| a call rings once for 1.5 s, then is quiet (every phone) | the same build | [omatel #14](https://github.com/omamobile/omatel/pull/14) |
+| a call rings once for 1.5 s, then is quiet (every phone) | the same build | [omatel #14](https://github.com/omamobile/omatel/pull/14), merged 2026-12-26 |
 | a call right after another one rings up to 20 s late | a patch | [#1669](https://github.com/omamobile/omamobile/pull/1669) |
 | the screen goes dark while it rings | a patch | [#1638](https://github.com/omamobile/omamobile/pull/1638) |
 | the caller's name lies over "Reply" | a patch | [#1659](https://github.com/omamobile/omamobile/pull/1659) |

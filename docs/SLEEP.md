@@ -16,37 +16,51 @@ As of 2026-12-26. The biggest problem for daily use, and the same one on every T
 - So there are two jobs. **A:** the 80 to 160 mA we use above that floor. **B:** the floor itself, which only real deep sleep (SYS_SLEEP) removes.
 
 ## Job A: what the 7a wastes above the floor
-Ranked by what we know, not yet measured on our phone. One change at a time, each against a normal stretch right before and after it.
+### What we know (2026-12-26)
+| | What stays on | Seen on our phone | Fix | Saved elsewhere, not measured here |
+|---|---|---|---|---|
+| 1 | **The dark screen keeps drawing** | 60 black frames a second with the screen off, and the display driver has no step that stops them for sleep. With `screen_off=2` it is 0, and 60 again after waking, three out of three | `gs_decon screen_off=2`, as the 7 Pro, 8 Pro and 9a have it: `recipes/packages/screen-off-lynx.patch` | 6 Pro: about 67 mA, awake with a dark screen |
+| 2 | **The Wi-Fi link never rests** | Link saving reads 0, the policy reads `performance` | Two halves. `omamobile-modem-start` turns link saving off for every device: it should do that for the modem only. And the 7a's board file lacks `supports-clkreq` ([kernel #269](https://github.com/omamobile/linux-omamobile/pull/269)) | Pixel 7: 177 mW, about 45 mA, awake with a dark screen. On the 9a the lighter state alone saved nothing |
+| 3 | **Memory stays fast** | 1352 MHz, the lowest our driver allows, for the display's sake | 421 MHz, only while asleep. Needs fix 1, or the display starves | 9a: 371 to 314 mA asleep, but from 2028 MHz. From our 1352 it will be less |
+| 4 | **The modem** | On during the trip | None yet: measure first | 7 Pro: about 80 mA less with the modem off and Wi-Fi unloaded together |
+| 5 | **The sensor chip** | Runs for pick-up, twist and steps, new since that day | None yet: measure first | Not known |
 
-| | Suspect | Why | How to tell |
-|---|---|---|---|
-| 1 | **Modem** | On during the trip. The 7 Pro used about 80 mA less with it off and Wi-Fi unloaded; the two were not separated | sleep with the modem stopped |
-| 2 | **Wi-Fi chip and its link** | On the 6 Pro, unloading it saved about 115 mA. Ours was searching in town, with no network in range | sleep with `ath11k_pci` unloaded |
-| 3 | **Memory clock** | Our build scales it, but never below 1352 MHz because of the display. The 9a drew 371 mA asleep at 2028 MHz and 314 mA at 421 MHz | read the rate at sleep; then let it go to 421 MHz only while the screen is off |
-| 4 | **Screen and touch** | On the 7 Pro the panel only sleeps with a display driver setting; touch keeps scanning | read the driver's setting and the panel's supply |
-| 5 | **Sensor chip** | It runs all the time for pick-up, twist and steps, all new since today | sleep with the three switched off |
+Fixes 2 (the board file) and 3 are on kernel branch `ours/44-sleep` in `upstream/kernel-tonight/linux`. They were built once and never ran on a phone. The branch also has `input_off`, a test switch that should run the phone from its battery with the cable in. That one was never built.
 
-**Found on 2026-12-26, by reading the phone (nothing changed for good, work parked):**
-- **The dark screen keeps drawing.** With the screen off our 7a still sends 60 black frames a second, and nothing in the display driver stops them for sleep. With `gs_decon screen_off=2`, as the 7 Pro, 8 Pro and 9a set it, it sends 0 and draws again after, three times out of three; nobody has looked at the panel itself yet. The option is in our recipe (`screen-off-lynx.patch`), not on the phone. Saving not known: one awake reading said about 65 mA, but at 90 % charge, where the number can't be trusted.
-- **The Wi-Fi link never rests.** `omamobile-modem-start` turns PCIe link saving off for every device, not just the modem, and the 7a's board file lacks `supports-clkreq` ([kernel #269](https://github.com/omamobile/linux-omamobile/pull/269)). On the Pixel 7 the deeper states saved 177 mW with the screen off, about 45 mA.
-- **Memory** sits at 1352 MHz. A change that drops it to 421 MHz only for sleep is written.
+### How to measure
+**Not while charging near full.** Above about 90 % charging slows down by itself. That hid everything in a four-sleep test on 2026-12-26, and it makes the "65 mA" read that evening worthless.
 
-The last two are on kernel branch `ours/44-sleep`: built once, never flashed. It also has a test switch that is meant to run the phone from its battery with the cable in (`input_off`, not built or tried).
+With `input_off` the battery gauge shows what the phone really uses, with the cable in:
+1. `echo 1 > /sys/module/max77759_charger/parameters/input_off`, then a `charge_control_end_threshold` below the present charge. **First check:** the current turns negative, and USB stays up.
+2. Compare in the order old, new, new, old, four minutes each, asleep. Take the difference in `charge_counter`. `private/tools/sleepab.sh` does this for the screen; add the other switches.
+3. Put back: the threshold to 100, `input_off` to 0. **Check that it charges again.**
 
-**Measuring with the cable in fails near full:** charging slows down by itself above about 90 %, and that hid everything in a four-sleep comparison. Use the test switch, or stay well below that.
+If `input_off` doesn't work, measure awake with a dark screen below 80 % charge: one busy core shows clearly there.
+
+### The steps
+1. In `upstream/kernel-tonight/linux`: `git switch ours/44-sleep`. Add a switch for the memory speed in sleep, so old and new run on one kernel, and commit. Then `scripts/phone try NAME` builds, flashes, starts and tests it. Way back: `scripts/phone flash 43-ours`.
+2. **Fix 1.** Set `screen_off` to 0, then 2. It counts from the next time the screen goes dark.
+3. **Fix 3,** with fix 1 on.
+4. **Fix 2, at run time first:** write 0 to the modem's `link/l1_aspm`, then `powersupersave` to `/sys/module/pcie_aspm/parameters/policy`. Check that the modem's link stays at 0 after a sleep, that Wi-Fi keeps its connection, and that the mobile network is still there. For the final fix the kernel has a per-device setting, `aspm-no-l1`.
+5. **Suspects 4 and 5:** the modem stopped; the three sensor features off.
+6. What helps goes into `recipes/`, then upstream (step 4 of [the run](STATUS.md#step-4-send-what-is-ready)). Upstream's 7a doesn't switch the memory driver on at all, only the 7 does.
+
+**Stop** when all five have a number, or when two things in a row save less than 10 mA. Then job B is the better use of time.
 
 ## Job B: real deep sleep
-Nobody has it working in this project. The 7 Pro's plan (its section 5) lists what Linux lacks on our chip, from Google's published source, and says it was entered repeatedly outside this project at 32 to 50 mA. In order of dependency:
-1. A driver for the power controller's sleep sequence, with saving and restoring 545 clock registers.
-2. The right wake-up bit for each pin: [kernel #412](https://github.com/omamobile/linux-omamobile/pull/412), open, already run by us on the 7a. **Without it the power key may not wake the phone.**
-3. Pin states during sleep, or Bluetooth, the modem and storage lose power.
-4. Bringing back storage, buses, memory protection and the Wi-Fi link after a wake.
-5. Power rails that follow the chip into sleep.
+Nobody in this project has it on our chip. The 7 Pro's plan (its section 5) lists what Linux lacks, from Google's published source, and says it was entered repeatedly outside this project, at 32 to 50 mA. A development kernel for the 9 Pro XL measured 65 mA inside sleep.
 
-The risk is a phone that doesn't wake until it is restarted by its buttons, not a broken one: nothing is written to protected parts. It is weeks of work, and it helps the 7, 7 Pro and 7a alike. **First step, on paper:** ask who already works on it, before we write any of it.
+| | Part | Good enough to go on when |
+|---|---|---|
+| 0 | **On paper.** Read section 5 again, the 9 Pro XL's `SLEEP-PLAN.md`, and [kernel #412](https://github.com/omamobile/linux-omamobile/pull/412). Ask upstream who works on it and offer the 7a | Nobody has it nearly done, or we agreed on a share |
+| 1 | **The right wake-up bit for each pin:** #412, open, run by us on the 7a. Without it the power key may not wake the phone | It is in our kernel (it is today) |
+| 2 | **A driver for the power controller's sleep sequence,** with saving and restoring 545 clock registers | It builds, loads, and changes nothing until it's asked |
+| 3 | **Pin states during sleep,** or Bluetooth, the modem and storage lose power | Every pin we use has one, checked against Google's list |
+| 4 | **Bringing back** storage, buses, memory protection and the Wi-Fi link after a wake | Each comes back in the kernel's own partial sleep tests (`pm_test`) |
+| 5 | **The first real one:** modem and Wi-Fi off, woken by the clock after 20 s, crash log on | It wakes three times out of three, storage without an error |
+| 6 | **Power rails that follow the chip into sleep** | The number drops towards 50 mA |
+| 7 | Modem, Wi-Fi, a call, a night | It replaces today's sleep, with a switch back |
 
-## Order
-1. Read the phone's state (clocks, power domains, display setting), no change.
-2. Job A, suspects 1 to 5.
-3. Send upstream what helps every 7a. Already known: upstream's 7a doesn't switch the memory clock driver on at all, only the 7 does; our build has had it on for a while.
-4. Job B, starting with the question.
+- **Risk:** a phone that doesn't wake until its buttons restart it. Nothing is written to protected parts. So Logan is near for part 5, and today's sleep stays the default until part 7.
+- **Never** clear `MIF_ALWAYS_ON`: it is reported to reset the phone, and Google's code never does it.
+- **Stop** and write it up if part 5 fails in three different ways without a cause we understand.

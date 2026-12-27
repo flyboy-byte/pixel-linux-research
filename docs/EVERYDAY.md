@@ -1,12 +1,12 @@
 # Track: Everyday use
 
-As of 2026-12-25. State: **active.**
+As of 2026-12-26. What comes next is in [the plan](STATUS.md#the-run).
 
 | | |
 |---|---|
 | **Done** | One Connections page with a data limit; Wi-Fi, Bluetooth, mobile data, speaker and microphone switch off and on 20 of 20 times |
 | **Upstream** | 40 open fixes by others say they were never run on a phone |
-| **Our contribution** | 1 merged, 5 waiting; thirteen fixes by others tried and reported |
+| **Our contribution** | Thirteen fixes by others tried and reported; our own are below |
 | **Goal** | A stranger's 7a behaves like ours: [the list](HARDWARE.md#what-a-strangers-7a-lacks-today) |
 
 ## The three fixes
@@ -46,7 +46,11 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | [#1657](https://github.com/omamobile/omamobile/pull/1657) | No motion samples while the phone is locked |
 | [#1659](https://github.com/omamobile/omamobile/pull/1659) | The call card fits a short screen |
 | [#1669](https://github.com/omamobile/omamobile/pull/1669) | A call rings at once while mobile data is being set up |
-| [omatel #14](https://github.com/omamobile/omatel/pull/14) | A call rings until it is answered or over |
+| [#1670](https://github.com/omamobile/omamobile/pull/1670) | The login screen doesn't wait for the whole start |
+| [#1671](https://github.com/omamobile/omamobile/pull/1671) | The modem survives a restart in its first seconds |
+| [#1682](https://github.com/omamobile/omamobile/pull/1682) | Pick the phone up and it wakes. Off by default; Derek's three requests are done |
+
+**Merged 2026-12-26:** [omatel #14](https://github.com/omamobile/omatel/pull/14), a call rings until it is answered or over.
 
 Also open: the data limit ([#1617](https://github.com/omamobile/omamobile/issues/1617)). Ours now works together with [#1623](https://github.com/omamobile/omamobile/pull/1623) on the 7a (2026-12-25): after a new month it switches data back on, unless Logan switched it off. No pull request until Derek says where it should live.
 

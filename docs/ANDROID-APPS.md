@@ -1,6 +1,6 @@
 # Track: Android apps (ATL)
 
-As of 2026-12-25. State: **active** (Logan, 2026-12-25). ATL runs Android apps in ordinary windows, without Waydroid.
+As of 2026-12-26. State: **resting**: it comes after the steps in [the plan](STATUS.md#the-run), or when those all wait on somebody. ATL runs Android apps in ordinary windows, without Waydroid.
 
 | | |
 |---|---|
