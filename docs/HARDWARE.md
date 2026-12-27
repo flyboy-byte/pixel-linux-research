@@ -28,8 +28,9 @@ As of 2026-12-26. State: **first in [the next run](STATUS.md#the-run).** Kernel 
 |---|---|---|
 | kernel [#429](https://github.com/omamobile/linux-omamobile/pull/429) | USB link stays up | Theirs. **Approved: push nothing** |
 | kernel [#473](https://github.com/omamobile/linux-omamobile/pull/473) | The Wi-Fi chip and its memory pool | Theirs |
-| [#1615](https://github.com/omamobile/omamobile/pull/1615) | Modem settings the 7a package lacked | Theirs. A reviewer checked it twice, no questions left |
-| [#1643](https://github.com/omamobile/omamobile/pull/1643) | Wi-Fi at boot (draft) | Review answered 2026-12-25. Derek was right: with one blacklist line the modem had no link when Wi-Fi stopped early, shown on the 7a. Rebase once more after #1615 |
+| [#1643](https://github.com/omamobile/omamobile/pull/1643) | Wi-Fi at boot (draft) | Review answered 2026-12-25. Derek was right: with one blacklist line the modem had no link when Wi-Fi stopped early, shown on the 7a. Rebase once more after #1672 |
+
+**Merged 2026-12-27:** [#1615](https://github.com/omamobile/omamobile/pull/1615), the modem settings.
 
 **Merged 2026-12-25:** kernel [#474](https://github.com/omamobile/linux-omamobile/pull/474) (Wi-Fi after sleep) and [#1642](https://github.com/omamobile/omamobile/pull/1642) (the 7a's Wi-Fi files). Derek also asks for #474 on the ath11k and MHI mailing lists; that needs Logan's yes.
 
@@ -42,7 +43,7 @@ By our records; nobody has done the clean install that would prove it. The newes
 | there is no Wi-Fi | our kernel | #473, #254, the memory limit, [#1643](https://github.com/omamobile/omamobile/pull/1643) (now Wi-Fi only; works without #253, 2026-12-25) |
 | the screen doesn't turn with the phone, and there are no light or ear sensors | our kernel and the files by hand | **sent: [#1672](https://github.com/omamobile/omamobile/pull/1672)**, tried on today's upstream kernel, also after a sleep. Needs no kernel change |
 | no speakers and no microphones | our kernel and the files by hand | **works on today's upstream kernel plus one patch of ours** (2026-12-25: both speakers and microphones 0 and 2, by a quiet tone; 1 and 3 stay silent, on our everyday kernel too). The patch is merged ([#488](https://github.com/omamobile/linux-omamobile/pull/488), 2026-12-26); the sound card (`lynx-sound`, tests pass) waits for #1672 |
-| the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615) |
+| the modem settings are missing | the same files by hand | [#1615](https://github.com/omamobile/omamobile/pull/1615), merged 2026-12-27 |
 | no calls after a restart until the phone service is started by hand | `phone-cell-boot` | one link in the 7a package, `omamobile-modem-boot.target`, after #1615. Each model proves it first: the 7 Pro did in `device/cheetah/MODEM-PLAN.md`, M4.6 and M4.6b. That target also starts mobile data; ours leaves it off. Written on our branch `lynx-modem-boot`, not sent |
 | calls connect without any sound: call audio is off in the 7a package | the setting by hand | the same package, `card` in `50-lynx.conf`, once our calls are written up as proof |
 | calls make no sound after a restart | our build of the phone agent | [omatel #5](https://github.com/omamobile/omatel/pull/5); our finished version is offered there |

@@ -3,7 +3,6 @@
 # local BRANCH   a branch in our own checkout that isn't sent yet
 # Version numbers and docs/RELEASES.md settle themselves. A fix upstream has merged is skipped: then delete its line.
 local ui-1224-flat   eight fixes by others the phone has run since 2026-12-24: #553 #582 #887 #1006 #1007 #1059 #1150 #1444
-pr 1615      7a: modem settings
 pr 1672      7a: sensors
 pr 1643      7a: Wi-Fi at boot (contains 1672)
 local lynx-sound        7a: sound card, waits for kernel 488
