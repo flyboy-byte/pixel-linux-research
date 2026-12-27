@@ -1,6 +1,6 @@
 # Status: three tracks
 
-As of 2026-12-26, 19:15. The phone runs our newest build; nothing is half-installed.
+As of 2026-12-26, 19:35. **Maintenance only for now** (Logan). The phone runs our build, plus the step fix and the #1682 change copied in by hand; both are in the recipe for the next package build.
 
 **Start here next time:** 1. `scripts/phone upstream` and the answers to our requests. 2. **Sleep uses about 390 mA**, a full battery in 11 hours: [the plan](SLEEP.md). 3. The Wi-Fi bug after installing packages ([HARDWARE](HARDWARE.md), can be caused on purpose). 4. Row 10 and 11 once Logan has tried them.
 
@@ -29,15 +29,15 @@ It changes as we learn, and we keep going down it. Polish and working right afte
 | 8 | **Silence a ringing call** (nobody could, only decline it) | Written, tested and on the phone: a volume key, or turning the phone over. The ringtone stops, the call rings on. Checked against the live phone service and motion sensor, not yet with a real call | [omatel #14](https://github.com/omamobile/omatel/pull/14) is in, so the agent's half can go: rebase, then send |
 | 9 | **Brave Nightly works like Brave on Android** (Logan, 2026-12-26) | On the phone: one bar with the address, a tab button and the menu; the tabs open over the whole page; pages are phone-sized; the tabs come back. [The launcher](../scripts/on-phone/brave/brave-phone) sets Brave's own settings once and passes the phone's flags. Tried by touch on Wikipedia and YouTube | Done (Logan, 2026-12-26) |
 | 10 | **Twist the phone twice and the flashlight switches** (new idea) | On the phone since 2026-12-26. The sensor chip offers the gesture; **works in Logan's hand** (2026-12-26, on and off, in the log) | Goes up after #1682, off by default |
-| 11 | **Step counter** (new idea, nobody upstream has it) | On the phone since 2026-12-26, with a card on the home screen. The sensor chip offers it and takes the request; **a walk in town on 2026-12-26 counted 0.** Reports came in, all read as 0: the number is most likely an integer that we read as a float. Fix written, not tried yet | Goes up after a walk, off by default |
+| 11 | **Step counter** (new idea, nobody upstream has it) | On the phone since 2026-12-26, with a card on the home screen. The sensor chip offers it and takes the request; **a walk in town on 2026-12-26 counted 0.** Reports came in, all read as 0: the number is an integer that we read as a float. **Fixed: it now shows 1,245 steps since the phone started that afternoon** | Goes up after a walk, off by default |
 | 12 | **Sleep that lasts** (the biggest one for daily use) | Asleep it draws about 390 mA, 11 hours on a full battery. The 7 Pro's best with the same chip is 230, stock Android 32 to 50 | [SLEEP.md](SLEEP.md): first what the 7a wastes above the 7 Pro, then real deep sleep |
 
-**Waiting on Logan:** another short walk once the step fix is on; two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
+**Waiting on Logan:** another short walk, to see the steps go up; two short earpiece sounds by ear; later, a yes to send the Wi-Fi sleep fix to the kernel mailing lists, as Derek asked.
 
-## Comments and reviews (looked at 2026-12-26, 18:56)
+## Comments and reviews (looked at 2026-12-26, 19:26)
 | Thread | What came | Do we owe anything? |
 |---|---|---|
-| [#1682](https://github.com/omamobile/omamobile/pull/1682), pick up to wake | Derek likes it. He wants a pocket test, a lift from real sleep, a second try when the hub refuses, the switch in the README | Code and README done, trip numbers [reported](https://github.com/omamobile/omamobile/pull/1682#issuecomment-8109238386). **Open:** ten minutes of walking with it in a pocket, a hand over the sensor, and whether it lights again when you lock it and lower your hand |
+| [#1682](https://github.com/omamobile/omamobile/pull/1682), pick up to wake | Derek likes it. He asked for a second try when the hub refuses, the switch in the README, and (19:13) that the switch decides for every program | All three done and [answered](https://github.com/omamobile/omamobile/pull/1682#issuecomment-8109792599); the last one also tried on the phone. **Open:** ten minutes of walking with it in a pocket, a hand over the sensor, and whether it lights again when you lock it and lower your hand |
 | [#1643](https://github.com/omamobile/omamobile/pull/1643), Wi-Fi at boot | Derek: earlier points all done. An idea for the failed starts ([HARDWARE](HARDWARE.md)). It needs a published kernel with #473 first | Yes: his two test starts; a rebase after #1615 and #1672 |
 | [#1636](https://github.com/omamobile/omamobile/pull/1636), motion stream | Derek: #1657 first. Then both streams must stop while the phone is locked, with a test and a README line | Yes, once #1657 is in |
 | Kernel [#488](https://github.com/omamobile/linux-omamobile/pull/488), speakers | **Merged.** Derek, for the sound card: depend on `omamobile-audio`, take the protection files, volume at the "media" stage. Somnius: microphone 3 should work by Google's files, and the 7 Pro's profile would use it as the second channel | Sound card: Derek's list is done on our branch. **Open:** a 7a sound profile with microphones 0 and 2, and why 3 is silent |

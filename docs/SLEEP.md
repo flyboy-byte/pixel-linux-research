@@ -26,7 +26,14 @@ Ranked by what we know, not yet measured on our phone. One change at a time, eac
 | 4 | **Screen and touch** | On the 7 Pro the panel only sleeps with a display driver setting; touch keeps scanning | read the driver's setting and the panel's supply |
 | 5 | **Sensor chip** | It runs all the time for pick-up, twist and steps, all new since today | sleep with the three switched off |
 
-The battery gauge shows this only with the cable out, or if the charger can be told to stop while plugged in. Check that first: it decides whether this needs Logan.
+**Found on 2026-12-26, by reading the phone (nothing changed for good, work parked):**
+- **The dark screen keeps drawing.** With the screen off our 7a still sends 60 black frames a second, and nothing in the display driver stops them for sleep. With `gs_decon screen_off=2`, as the 7 Pro, 8 Pro and 9a set it, it sends 0 and draws again after, three times out of three; nobody has looked at the panel itself yet. The option is in our recipe (`screen-off-lynx.patch`), not on the phone. Saving not known: one awake reading said about 65 mA, but at 90 % charge, where the number can't be trusted.
+- **The Wi-Fi link never rests.** `omamobile-modem-start` turns PCIe link saving off for every device, not just the modem, and the 7a's board file lacks `supports-clkreq` ([kernel #269](https://github.com/omamobile/linux-omamobile/pull/269)). On the Pixel 7 the deeper states saved 177 mW with the screen off, about 45 mA.
+- **Memory** sits at 1352 MHz. A change that drops it to 421 MHz only for sleep is written.
+
+The last two are on kernel branch `ours/44-sleep`: built once, never flashed. It also has a test switch that is meant to run the phone from its battery with the cable in (`input_off`, not built or tried).
+
+**Measuring with the cable in fails near full:** charging slows down by itself above about 90 %, and that hid everything in a four-sleep comparison. Use the test switch, or stay well below that.
 
 ## Job B: real deep sleep
 Nobody has it working in this project. The 7 Pro's plan (its section 5) lists what Linux lacks on our chip, from Google's published source, and says it was entered repeatedly outside this project at 32 to 50 mA. In order of dependency:

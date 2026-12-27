@@ -10,6 +10,7 @@ local lynx-sound        7a: sound card, waits for kernel 488
 local lynx-modem-boot   7a: phone service at boot, waits for 1615
 pr 1675      speakers survive a quick restart (Somnius)
 patch earpiece-lynx.patch   calls may use the earpiece on the 7a
+patch screen-off-lynx.patch   a dark screen stops sending frames; upstream needs it once the 7a display driver (kernel 202) is in
 pr 1657      no raw motion samples while locked
 pr 1636      a stream of every accelerometer sample
 pr 1671      the modem survives a quick restart
@@ -64,6 +65,7 @@ patch tokalot-keyboard.patch   Tokalot can be the keyboard
 patch pickup-wake.patch   pick the phone up to wake it
 patch twist-torch.patch   a double twist of the phone switches the torch (off until ~/.config/omamobile/twist-torch exists); goes up after #1682
 patch steps.patch   the day's steps from the sensor chip (off until ~/.config/omamobile/steps exists); goes up after a real walk
+patch gesture-switch.patch   Derek's two points on #1682, twist included: a refused gesture is tried again, and the switch decides for every program
 patch silence-ring.patch   a volume key or turning the phone over silences a call (needs our phone agent)
 patch build-without-runtime-deps.patch   build even when a package's runtime dependencies can't be installed
 patch runner-own-pid.patch   the modem's programs stop cleanly (from #864)
