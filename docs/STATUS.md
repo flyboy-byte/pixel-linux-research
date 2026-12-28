@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-28, 09:35. **Running**: the plan. Step 1 is done (our 2026-12-28 build is on the phone, `phone test` passed). On step 2.
+As of 2026-12-28, 10:00. **Running**: the plan. Steps 1 and 2 are done. On step 3.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -44,27 +44,14 @@ This is how we keep up with upstream. Do it after each step, and at least every 
 **Why first:** two of the phone's files were copied in by hand on 2026-12-26 (the step fix, the pickup switch). Every later test should run on a clean build.
 1. Build, from the repository's folder: `TMPDIR=$PWD/private/tmp nice scripts/our-build packages`. If a patch no longer fits, it stops and names it. The result is in `upstream/ours-os/out/lynx/repo/aarch64`.
 2. Copy the packages it lists as different to a new folder on the phone and install them together: `pacman -U --noconfirm FOLDER/*.zst`. If it stops on a file we once copied by hand, add `--overwrite` for that file only. The way back is `/root/before-ours/restore.sh`.
-3. Restart, then `scripts/phone test`. The first start comes up **without Wi-Fi**: that is step 2's bug. Save its log (`journalctl -k -b`) before you restart again.
+3. Restart, then `scripts/phone test`. After many restarts check `scripts/phone tries`, and refill with `tries reset`.
 
 This build also stops the picture while the screen is off (`screen_off=2`), so the screen wakes in a new way.
 
 **Done when** the phone runs the packages and passes every check. **Logan:** one look at the screen as it wakes, for colours and flicker.
 
-### Step 2. Wi-Fi is gone on the first start after installing packages
-**Why:** every user hits it after an update, and it blocks our Wi-Fi request [#1643](https://github.com/omamobile/omamobile/pull/1643). We can cause it at will: `touch /usr`, restart.
-
-Found on 2026-12-28, with `touch /usr` and a restart each time:
-
-| Tried | Starts with Wi-Fi |
-|---|---|
-| Nothing changed | 1 of 6 |
-| `ldconfig.service` masked | 5 of 6 |
-| Sensor service masked | 0 of 2 |
-| Wi-Fi started by hand a minute later | 0 of 2 |
-
-So it isn't the sensors, and `ldconfig` only shifts the timing. Reloading the driver, rescanning the chip or restarting the controller doesn't bring it back. **Switching the chip fully off and on does**: Bluetooth shares its power, so Bluetooth has to let go too. That is the fix to write into `omamobile-wifi-start`'s second try.
-
-**Done when** 5 of 5 starts have Wi-Fi and #1643 has the fix and the numbers. **Logan:** not needed.
+### Step 2. Wi-Fi gone on the first start after installing packages: done 2026-12-28
+The chip mostly doesn't take its firmware on that start. The start script now switches it fully off and on (Bluetooth shares its power), and only on the first failure, since each failed try eats part of Wi-Fi's memory pool. 8 of 8 starts after `touch /usr` connected; the fix and the numbers are in [#1643](https://github.com/omamobile/omamobile/pull/1643). The phone runs that script copied by hand until the next build. Why the first try fails is unknown.
 
 ### Step 3. Make sleep cheaper
 **Why:** the biggest thing for daily use. Asleep, the 7a empties a full battery in 11 hours. Three causes are found and their fixes are written, not measured.
