@@ -40,16 +40,13 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 ## Waiting pull requests
 | Pull request | What |
 |---|---|
-| [#1618](https://github.com/omamobile/omamobile/pull/1618) | A Services page that restarts crashed services. Review answered 2026-12-25, theirs again |
 | [#1636](https://github.com/omamobile/omamobile/pull/1636) | Every movement sample. Waits until samples stop on a locked phone. Tested while Logan turned the phone: nothing dropped, auto-rotate kept working. The lock rule is [#1657](https://github.com/omamobile/omamobile/pull/1657), tested on the 7a; this one gets rebased once that is in |
 | [#1638](https://github.com/omamobile/omamobile/pull/1638) | The fingerprint reader rests and the screen stays lit while a call rings |
-| [#1657](https://github.com/omamobile/omamobile/pull/1657) | No motion samples while the phone is locked |
 | [#1659](https://github.com/omamobile/omamobile/pull/1659) | The call card fits a short screen |
 | [#1669](https://github.com/omamobile/omamobile/pull/1669) | A call rings at once while mobile data is being set up |
-| [#1671](https://github.com/omamobile/omamobile/pull/1671) | The modem survives a restart in its first seconds |
 | [#1682](https://github.com/omamobile/omamobile/pull/1682) | Pick the phone up and it wakes. Off by default; Derek's three requests are done |
 
-**Merged 2026-12-27:** [#1670](https://github.com/omamobile/omamobile/pull/1670), the login screen comes 12 s sooner. Of the fixes we tried: [#1613](https://github.com/omamobile/omamobile/pull/1613), [#1629](https://github.com/omamobile/omamobile/pull/1629) and [#1630](https://github.com/omamobile/omamobile/pull/1630).
+**Merged 2026-12-27:** [#1670](https://github.com/omamobile/omamobile/pull/1670), the login screen comes 12 s sooner; [#1618](https://github.com/omamobile/omamobile/pull/1618), the Services page; [#1657](https://github.com/omamobile/omamobile/pull/1657), no motion samples while locked; [#1671](https://github.com/omamobile/omamobile/pull/1671), the modem survives a restart in its first seconds. Of the fixes we tried: [#1613](https://github.com/omamobile/omamobile/pull/1613), [#1629](https://github.com/omamobile/omamobile/pull/1629) and [#1630](https://github.com/omamobile/omamobile/pull/1630).
 
 **Merged 2026-12-26:** [omatel #14](https://github.com/omamobile/omatel/pull/14), a call rings until it is answered or over.
 
