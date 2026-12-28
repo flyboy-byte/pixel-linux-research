@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-27, 21:13. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
+As of 2026-12-27, 21:49. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -80,7 +80,7 @@ At most three new requests at once, and only after what is open has moved.
 | The Wi-Fi link's deep rest, and the memory clock, on the 7a | from step 3; kernel, so **Logan signs off** | A number from the 7a |
 | The dark screen stops drawing | `recipes/packages/screen-off-lynx.patch` | Tell [kernel #202](https://github.com/omamobile/linux-omamobile/pull/202)'s author; upstream's 7a has no display driver before that |
 | **The sound card** | `upstream/wt-lynx-sound`, branch `lynx-sound` | Nothing: [#1672](https://github.com/omamobile/omamobile/pull/1672) was merged on 2026-12-27. Rebase, test, send. Still open there: a sound profile for microphones 0 and 2 |
-| Phone service at boot | `upstream/wt-lynx-modem-boot`, branch `lynx-modem-boot` | Nothing: [#1615](https://github.com/omamobile/omamobile/pull/1615) was merged on 2026-12-27. Rebase, test, send |
+| Phone service at boot | `upstream/wt-lynx-modem-boot`, branch `lynx-modem-boot` | Nothing: [#1615](https://github.com/omamobile/omamobile/pull/1615) was merged on 2026-12-27. Rebase, test, send, with a new modem note and the Modem cell in `docs/DEVICES.md` (promised on [#1727](https://github.com/omamobile/omamobile/pull/1727)) |
 | Twist for the light, then steps | `upstream/wt-lift`; two patches in `recipes/packages` | #1682 merged; for steps, a walk |
 
 **Done when** everything that can go is sent. **Logan:** a yes for each kernel sign-off.
