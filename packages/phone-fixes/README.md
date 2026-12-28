@@ -1,7 +1,8 @@
 # phone-fixes
 
 Keeps our fixes on the Pixel 7a when an upstream update overwrites the files they are in. Local to this phone: each fix is, or
-will be, its own upstream pull request, and leaves this package once upstream has it.
+will be, its own upstream pull request, and leaves this package once upstream has it or once a change no longer fits
+(our own build, `recipes/packages.list`, carries it then).
 
 | Fix | What it does | Upstream |
 |---|---|---|
@@ -9,13 +10,7 @@ will be, its own upstream pull request, and leaves this package once upstream ha
 | 1276-speakerphone | the Speaker button in a call | #1276 |
 | 1264-modem-stop | an orderly modem stop isn't recorded as a crash | #1264 |
 | earpiece-lynx | calls may use the earpiece on the 7a | not sent |
-| call-volume-keys | the volume keys change the call's sound | #1639 (issue) |
-| fingerprint-ringing | the fingerprint reader rests and the screen stays lit while the phone rings | #1638 |
-| accelerometer-stream | every accelerometer sample, for programs that need motion | #1636. "does not fit" while #1657 is being tried on the phone; redo it on top once that is in |
 | tokalot-keyboard | Tokalot can be the chosen keyboard; if it dies, squeekboard takes over | after a Tokalot release has the keyboard |
-| late-call | a call that comes during a data setup rings at once | #1669 |
-| fast-login | the home screen doesn't wait for the slowest service of the start: 16 s, was 28 | #1670 |
-| early-restart | a restart while the modem starts doesn't leave it off | #1671 |
 
 `phone-ear`, a user service, turns the screen and touch off at the ear during a call on the earpiece.
 
