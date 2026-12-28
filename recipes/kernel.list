@@ -14,4 +14,4 @@ patch test-swiotlb-let-a-restricted-pool-ask-for-a-larger-segment-prototype.patc
 patch test-lynx-ask-for-a-4-MiB-segment-in-the-WLAN-pool-only.patch   the same
 patch pinctrl-samsung-account-for-the-missing-EINT19-on-GS201.patch   wake from sleep (Jean-Paul Florencio)
 patch test-Input-cs40l26-vibra-Fall-back-to-the-ROM-firmware-s-buzz-generato.patch   vibration without Google's file
-patch PM-devfreq-gs201-421-MHz-in-system-sleep.patch   sleep: memory at 421 MHz, about 80 mA less with the screen fix
+patch PM-devfreq-gs201-421-MHz-in-system-sleep.patch   sleep: memory at 421 MHz, about 15 mA less, on top of the screen fix

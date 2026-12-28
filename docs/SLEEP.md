@@ -25,7 +25,15 @@ As of 2026-12-26. The biggest problem for daily use, and the same one on every T
 | 4 | **The modem** | On during the trip | None yet: measure first | 7 Pro: about 80 mA less with the modem off and Wi-Fi unloaded together |
 | 5 | **The sensor chip** | Runs for pick-up, twist and steps, new since that day | None yet: measure first | Not known |
 
-Fixes 2 (the board file) and 3 are on kernel branch `ours/44-sleep` in `upstream/kernel-tonight/linux`. They were built once and never ran on a phone. The branch also has `input_off`, a test switch that should run the phone from its battery with the cable in. That one was never built.
+**Measured 2026-12-28,** asleep with the screen dark and SIM and Wi-Fi on, 8-minute stretches run from the battery (the gauge resolves about 15 mA over that):
+
+| What | mA from the battery |
+|---|---|
+| Neither | 341, 326 |
+| Fix 1 (screen stops) | 267, 267 |
+| Fixes 1 and 3 (and memory at 421 MHz) | 252, 252 |
+
+Both are in our build. The modem also wakes the phone early now and then (`cp2ap_wakeup`), mostly in the first two minutes. Fix 2 and suspects 4 and 5 have no number yet. Fix 2's board-file half is on kernel branch `ours/44-sleep2`.
 
 ### How to measure
 **Not while charging near full.** Above about 90 % charging slows down by itself. That hid everything in a four-sleep test on 2026-12-26, and it makes the "65 mA" read that evening worthless.
@@ -38,7 +46,7 @@ With `input_off` the battery gauge shows what the phone really uses, with the ca
 If `input_off` doesn't work, measure awake with a dark screen below 80 % charge: one busy core shows clearly there.
 
 ### The steps
-1. In `upstream/kernel-tonight/linux`: `git switch ours/44-sleep`. Add a switch for the memory speed in sleep, so old and new run on one kernel, and commit. Then `scripts/phone try NAME` builds, flashes, starts and tests it. Way back: `scripts/phone flash 43-ours`.
+1. The test kernel is `44-sleep` (branch `ours/44-sleep2`, switches `sleep_low` and `input_off`). Way back: `scripts/phone flash 44-ours`. The measuring script is `private/tools/sleepab.sh`; run it with `systemd-run` on the phone and keep off ssh, or the phone won't sleep. `hl.dsp.dpms("off")` toggles; use `action = "disable"`.
 2. **Fix 1.** Set `screen_off` to 0, then 2. It counts from the next time the screen goes dark.
 3. **Fix 3,** with fix 1 on.
 4. **Fix 2, at run time first:** write 0 to the modem's `link/l1_aspm`, then `powersupersave` to `/sys/module/pcie_aspm/parameters/policy`. Check that the modem's link stays at 0 after a sleep, that Wi-Fi keeps its connection, and that the mobile network is still there. For the final fix the kernel has a per-device setting, `aspm-no-l1`.
