@@ -12,7 +12,7 @@ As of 2026-12-28, 14:40. **Running**: the plan. Steps 1 and 2 are done, step 3 n
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | 11 apps open without Waydroid |
 | **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: 5 of 8 checks |
 
-**Upstream:** 21 of our requests merged, 8 open. Merged isn't released: the newest image is from 2026-11-24.
+**Upstream:** 21 of our requests merged, 9 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:
@@ -56,7 +56,7 @@ The chip mostly doesn't take its firmware on that start. The start script now sw
 ### Step 3. Make sleep cheaper: three fixes in, 2026-12-28
 Asleep with the screen dark, the 7a went from about 334 to 192 mA: the dark screen stops drawing (67), memory runs slower (15), the Wi-Fi link rests (60). Numbers and method: [SLEEP.md, job A](SLEEP.md#job-a-what-the-7a-wastes-above-the-floor). The phone runs kernel `44-sleep-b` with all three.
 
-**Left:** the modem itself (suspect 4), and sending the fixes upstream. **Logan:** a kernel sign-off for the modem-link line, and a pick-up from sleep whenever they like.
+**Left:** the modem itself (suspect 4), and sending the fixes upstream. **Logan:** a pick-up from sleep whenever they like.
 
 ### Step 4. Send what is ready
 At most three new requests at once, and only after what is open has moved.
@@ -64,7 +64,7 @@ At most three new requests at once, and only after what is open has moved.
 | Ready | Where | First |
 |---|---|---|
 | The phone half of silencing a call (volume key, turning it over) | `recipes/packages/silence-ring.patch` | [omatel #22](https://github.com/omamobile/omatel/pull/22), sent 2026-12-28, is merged |
-| Wi-Fi's link may rest while the modem is on (7a first) | `recipes/packages/wifi-link-rests-lynx.patch` and `recipes/kernel/PCI-keep-ASPM-off-on-the-modem-link.patch` | Number in: 60 mA. Kernel part first, so **Logan signs off** |
+| Wi-Fi's link may rest while the modem is on (7a first) | `recipes/packages/wifi-link-rests-lynx.patch` and `recipes/kernel/PCI-keep-ASPM-off-on-the-modem-link.patch` | Kernel part sent 2026-12-28 as [kernel #510](https://github.com/omamobile/linux-omamobile/pull/510), signed; the script follows once it is in |
 | The Wi-Fi link's deep rest, and the memory clock, on the 7a | from step 3; kernel, so **Logan signs off** | A number from the 7a |
 | The dark screen stops drawing | `recipes/packages/screen-off-lynx.patch` | Tell [kernel #202](https://github.com/omamobile/linux-omamobile/pull/202)'s author; upstream's 7a has no display driver before that |
 | **The sound card** | `upstream/wt-lynx-sound`, branch `lynx-sound` | Nothing: [#1672](https://github.com/omamobile/omamobile/pull/1672) was merged on 2026-12-27. Rebase, test, send. Still open there: a sound profile for microphones 0 and 2 |
