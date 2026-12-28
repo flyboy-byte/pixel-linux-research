@@ -75,7 +75,7 @@ At most three new requests at once, and only after what is open has moved.
 
 | Ready | Where | First |
 |---|---|---|
-| A volume key or turning the phone over silences a call | `upstream/wt-omatel-024`, branch `silence-024` | Its base ([omatel #14](https://github.com/omamobile/omatel/pull/14)) is merged. Rebase, test, send; the phone half (`silence-ring.patch`) after it |
+| The phone half of silencing a call (volume key, turning it over) | `recipes/packages/silence-ring.patch` | [omatel #22](https://github.com/omamobile/omatel/pull/22), sent 2026-12-28, is merged |
 | Wi-Fi's link may rest while the modem is on (7, 7 Pro and 7a) | from step 3 | A number from the 7a |
 | The Wi-Fi link's deep rest, and the memory clock, on the 7a | from step 3; kernel, so **Logan signs off** | A number from the 7a |
 | The dark screen stops drawing | `recipes/packages/screen-off-lynx.patch` | Tell [kernel #202](https://github.com/omamobile/linux-omamobile/pull/202)'s author; upstream's 7a has no display driver before that |
