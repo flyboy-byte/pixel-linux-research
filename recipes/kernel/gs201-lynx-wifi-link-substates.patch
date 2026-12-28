@@ -1,0 +1,26 @@
+From 3c6f72214f4e9f7aa17fe7805818afae143481a1 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 19:10:55 -0700
+Subject: [PATCH] arm64: dts: exynos: google: gs201-lynx: allow the Wi-Fi
+ link's L1 substates
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ arch/arm64/boot/dts/exynos/google/gs201-lynx.dts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm64/boot/dts/exynos/google/gs201-lynx.dts b/arch/arm64/boot/dts/exynos/google/gs201-lynx.dts
+index 733f5fee5..bb1ead5a9 100644
+--- a/arch/arm64/boot/dts/exynos/google/gs201-lynx.dts
++++ b/arch/arm64/boot/dts/exynos/google/gs201-lynx.dts
+@@ -502,6 +502,7 @@ lynx_wlan_low: wlan-low-pins {
+  */
+ &pcie_1 {
+ 	status = "disabled";
++	supports-clkreq;
+ 	memory-region = <&wifi_dma_pool>;
+ 	compatible = "google,gs201-lynx-pcie", "google,gs201-pcie";
+ 
+-- 
+2.98.0
+

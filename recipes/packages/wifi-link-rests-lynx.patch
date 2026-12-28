@@ -1,0 +1,39 @@
+From 48f1b4171d37be0e7f867e0073ec6e6f8859f809 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 14:02:40 -0700
+Subject: [PATCH] omamobile-modem: on the Pixel 7a the Wi-Fi link may rest
+ while the modem is on
+
+Asleep with a dark screen, a 7a drew about 200 mA with it and 252 without.
+It needs a kernel that keeps ASPM off the modem's own link, which this
+policy would otherwise reach (recipes/kernel: PCI-keep-ASPM-off...).
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ packages/omamobile-modem/lib/omamobile-modem-start | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/packages/omamobile-modem/lib/omamobile-modem-start b/packages/omamobile-modem/lib/omamobile-modem-start
+index 8cc9096d..0e369cd4 100755
+--- a/packages/omamobile-modem/lib/omamobile-modem-start
++++ b/packages/omamobile-modem/lib/omamobile-modem-start
+@@ -304,8 +304,14 @@ modprobe shm_ipc || refuse "Off: shm_ipc didn't load"
+ modprobe cpif || refuse "Off: cpif didn't load"
+ # The link to the modem with ASPM off, as every link test so far ran
+ # (M3.1); the endpoint's own L1 substates are never enabled (the link API's
+-# l1ss control is a no-op).
+-echo performance > /sys/module/pcie_aspm/parameters/policy 2>/dev/null ||
++# l1ss control is a no-op). On the Pixel 7a the kernel keeps ASPM off the
++# modem's link itself, so the policy is left to the Wi-Fi link, which rests.
++if tr '\0' '\n' 2>/dev/null < /proc/device-tree/compatible | grep -qx google,gs201-lynx; then
++  aspm=powersupersave
++else
++  aspm=performance
++fi
++echo "$aspm" > /sys/module/pcie_aspm/parameters/policy 2>/dev/null ||
+   say "cannot set the ASPM policy (continuing)"
+ 
+ # Read-only: the NV partitions read-only and unmounted, the checksums, the
+-- 
+2.98.0
+

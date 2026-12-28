@@ -15,3 +15,5 @@ patch test-lynx-ask-for-a-4-MiB-segment-in-the-WLAN-pool-only.patch   the same
 patch pinctrl-samsung-account-for-the-missing-EINT19-on-GS201.patch   wake from sleep (Jean-Paul Florencio)
 patch test-Input-cs40l26-vibra-Fall-back-to-the-ROM-firmware-s-buzz-generato.patch   vibration without Google's file
 patch PM-devfreq-gs201-421-MHz-in-system-sleep.patch   sleep: memory at 421 MHz, about 15 mA less, on top of the screen fix
+patch gs201-lynx-wifi-link-substates.patch   sleep: the same, the board half (CLKREQ)
+patch PCI-keep-ASPM-off-on-the-modem-link.patch   sleep: needed by the Wi-Fi link rest (packages)

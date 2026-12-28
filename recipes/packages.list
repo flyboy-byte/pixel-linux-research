@@ -28,3 +28,4 @@ patch gesture-switch.patch   Derek's two points on #1682, twist included: a refu
 patch silence-ring.patch   a volume key or turning the phone over silences a call (needs our phone agent)
 patch build-without-runtime-deps.patch   build even when a package's runtime dependencies can't be installed
 patch runner-own-pid.patch   the modem's programs stop cleanly (from #864)
+patch wifi-link-rests-lynx.patch   sleep: the Wi-Fi link rests on the 7a, about 50 mA less

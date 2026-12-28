@@ -1,0 +1,29 @@
+From 8198cfe1bdcf8e16507949baab84b8fc3bd07a6e Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 14:11:10 -0700
+Subject: [PATCH] PCI: keep ASPM off on the Pixel phones' modem link
+
+The Wi-Fi link needs the powersupersave policy to rest, and that policy
+reaches every link. The modem's has only ever run with ASPM off.
+
+Assisted-by: Claude:claude-sonnet-5-6
+---
+ drivers/pci/quirks.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/drivers/pci/quirks.c b/drivers/pci/quirks.c
+index de9bbccda..485b7f700 100644
+--- a/drivers/pci/quirks.c
++++ b/drivers/pci/quirks.c
+@@ -2525,6 +2525,8 @@ DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_ASMEDIA, 0x1080, quirk_disable_aspm_l0s_l
+ DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_FREESCALE, 0x0451, quirk_disable_aspm_l0s_l1);
+ DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_PASEMI, 0xa002, quirk_disable_aspm_l0s_l1);
+ DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_HUAWEI, 0x1105, quirk_disable_aspm_l0s_l1);
++/* The Exynos modem in Pixel phones: its link has only ever run with ASPM off */
++DECLARE_PCI_FIXUP_HEADER(PCI_VENDOR_ID_SAMSUNG, 0xa5a5, quirk_disable_aspm_l0s_l1);
+ 
+ /*
+  * Some Pericom PCIe-to-PCI bridges in reverse mode need the PCIe Retrain
+-- 
+2.98.0
+
