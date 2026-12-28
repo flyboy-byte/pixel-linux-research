@@ -32,8 +32,10 @@ As of 2026-12-26. The biggest problem for daily use, and the same one on every T
 | Neither | 341, 326 |
 | Fix 1 (screen stops) | 267, 267 |
 | Fixes 1 and 3 (and memory at 421 MHz) | 252, 252 |
+| Fixes 1, 2 and 3, as the build now has them | 192, 193 |
+| Fixes 1 and 3, sensor service stopped (suspect 5) | 252, 252 |
 
-Both are in our build. The modem also wakes the phone early now and then (`cp2ap_wakeup`), mostly in the first two minutes. Fix 2 and suspects 4 and 5 have no number yet. Fix 2's board-file half is on kernel branch `ours/44-sleep2`.
+All three fixes are in our build. Fix 2 is two parts that must go together: the kernel keeps ASPM off the modem's own link, and on the 7a `omamobile-modem-start` leaves the policy at `powersupersave` instead of `performance`. Without the kernel part the modem's link rests too, which was never tested. The sensor chip costs nothing that shows. The modem also wakes the phone early now and then (`cp2ap_wakeup`), mostly in the first two minutes; suspect 4, the modem itself, has no number yet.
 
 ### How to measure
 **Not while charging near full.** Above about 90 % charging slows down by itself. That hid everything in a four-sleep test on 2026-12-26, and it makes the "65 mA" read that evening worthless.
@@ -46,7 +48,7 @@ With `input_off` the battery gauge shows what the phone really uses, with the ca
 If `input_off` doesn't work, measure awake with a dark screen below 80 % charge: one busy core shows clearly there.
 
 ### The steps
-1. The test kernel is `44-sleep` (branch `ours/44-sleep2`, switches `sleep_low` and `input_off`). Way back: `scripts/phone flash 44-ours`. The measuring script is `private/tools/sleepab.sh`; run it with `systemd-run` on the phone and keep off ssh, or the phone won't sleep. `hl.dsp.dpms("off")` toggles; use `action = "disable"`.
+1. The test kernel is `44-sleep-b` (branch `ours/44-sleep2`, switches `sleep_low` and `input_off`). Way back: `scripts/phone flash 44-ours`. The measuring script is `private/tools/sleepab.sh`; run it with `systemd-run` on the phone and keep off ssh, or the phone won't sleep. `hl.dsp.dpms("off")` toggles; use `action = "disable"`.
 2. **Fix 1.** Set `screen_off` to 0, then 2. It counts from the next time the screen goes dark.
 3. **Fix 3,** with fix 1 on.
 4. **Fix 2, at run time first:** write 0 to the modem's `link/l1_aspm`, then `powersupersave` to `/sys/module/pcie_aspm/parameters/policy`. Check that the modem's link stays at 0 after a sleep, that Wi-Fi keeps its connection, and that the mobile network is still there. For the final fix the kernel has a per-device setting, `aspm-no-l1`.

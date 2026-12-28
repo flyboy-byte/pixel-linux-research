@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-28, 10:00. **Running**: the plan. Steps 1 and 2 are done. On step 3.
+As of 2026-12-28, 14:40. **Running**: the plan. Steps 1 and 2 are done, step 3 nearly: sleep drain is down from 334 to 192 mA.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -53,12 +53,10 @@ This build also stops the picture while the screen is off (`screen_off=2`), so t
 ### Step 2. Wi-Fi gone on the first start after installing packages: done 2026-12-28
 The chip mostly doesn't take its firmware on that start. The start script now switches it fully off and on (Bluetooth shares its power), and only on the first failure, since each failed try eats part of Wi-Fi's memory pool. 8 of 8 starts after `touch /usr` connected; the fix and the numbers are in [#1643](https://github.com/omamobile/omamobile/pull/1643). The phone runs that script copied by hand until the next build. Why the first try fails is unknown.
 
-### Step 3. Make sleep cheaper
-**Why:** the biggest thing for daily use. Asleep, the 7a empties a full battery in 11 hours. Three causes are found and their fixes are written, not measured.
+### Step 3. Make sleep cheaper: three fixes in, 2026-12-28
+Asleep with the screen dark, the 7a went from about 334 to 192 mA: the dark screen stops drawing (67), memory runs slower (15), the Wi-Fi link rests (60). Numbers and method: [SLEEP.md, job A](SLEEP.md#job-a-what-the-7a-wastes-above-the-floor). The phone runs kernel `44-sleep-b` with all three.
 
-Everything, with commands and what each result means: **[SLEEP.md, job A](SLEEP.md#job-a-what-the-7a-wastes-above-the-floor)**.
-
-**Done when** each fix has a number, what helps is in our everyday build, `phone test` passes, and the phone wakes by the clock and by its power key, with Wi-Fi and the mobile network back. **Logan:** a pick-up from sleep, whenever they like. No test calls.
+**Left:** the modem itself (suspect 4), and sending the fixes upstream. **Logan:** a kernel sign-off for the modem-link line, and a pick-up from sleep whenever they like.
 
 ### Step 4. Send what is ready
 At most three new requests at once, and only after what is open has moved.
@@ -66,7 +64,7 @@ At most three new requests at once, and only after what is open has moved.
 | Ready | Where | First |
 |---|---|---|
 | The phone half of silencing a call (volume key, turning it over) | `recipes/packages/silence-ring.patch` | [omatel #22](https://github.com/omamobile/omatel/pull/22), sent 2026-12-28, is merged |
-| Wi-Fi's link may rest while the modem is on (7, 7 Pro and 7a) | from step 3 | A number from the 7a |
+| Wi-Fi's link may rest while the modem is on (7a first) | `recipes/packages/wifi-link-rests-lynx.patch` and `recipes/kernel/PCI-keep-ASPM-off-on-the-modem-link.patch` | Number in: 60 mA. Kernel part first, so **Logan signs off** |
 | The Wi-Fi link's deep rest, and the memory clock, on the 7a | from step 3; kernel, so **Logan signs off** | A number from the 7a |
 | The dark screen stops drawing | `recipes/packages/screen-off-lynx.patch` | Tell [kernel #202](https://github.com/omamobile/linux-omamobile/pull/202)'s author; upstream's 7a has no display driver before that |
 | **The sound card** | `upstream/wt-lynx-sound`, branch `lynx-sound` | Nothing: [#1672](https://github.com/omamobile/omamobile/pull/1672) was merged on 2026-12-27. Rebase, test, send. Still open there: a sound profile for microphones 0 and 2 |
