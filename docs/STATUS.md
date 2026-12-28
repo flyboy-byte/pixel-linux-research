@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-28, 07:55. **Running**: the plan, at step 1. 
+As of 2026-12-28, 09:35. **Running**: the plan. Step 1 is done (our 2026-12-28 build is on the phone, `phone test` passed). On step 2.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -12,7 +12,7 @@ As of 2026-12-28, 07:55. **Running**: the plan, at step 1.
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | 11 apps open without Waydroid |
 | **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: 5 of 8 checks |
 
-**Upstream:** 21 of our requests merged, 6 open. Merged isn't released: the newest image is from 2026-11-24.
+**Upstream:** 21 of our requests merged, 8 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:
@@ -53,13 +53,16 @@ This build also stops the picture while the screen is off (`screen_off=2`), so t
 ### Step 2. Wi-Fi is gone on the first start after installing packages
 **Why:** every user hits it after an update, and it blocks our Wi-Fi request [#1643](https://github.com/omamobile/omamobile/pull/1643). We can cause it at will: `touch /usr`, restart.
 
-One change per start, and Wi-Fi's result noted for each:
-1. **The sensor service masked** (`omamobile-sensor-proxy`). Wi-Fi works: loading the sensor registry gets in its way.
-2. **Wi-Fi masked, started by hand a minute later.** Works: the audio chip is only late. 1 and 2 are Derek's idea.
-3. **`ldconfig.service` masked.** Works: the busy disk after an install is the cause.
-4. Fix the cause it points to. Then five starts after `touch /usr`, five with Wi-Fi.
+Found on 2026-12-28, with `touch /usr` and a restart each time:
 
-The two error numbers, `-110` and `-5`, are [the same failure](https://github.com/omamobile/omamobile/pull/1643), so don't chase the difference. The second try in #1643 did not help.
+| Tried | Starts with Wi-Fi |
+|---|---|
+| Nothing changed | 1 of 6 |
+| `ldconfig.service` masked | 5 of 6 |
+| Sensor service masked | 0 of 2 |
+| Wi-Fi started by hand a minute later | 0 of 2 |
+
+So it isn't the sensors, and `ldconfig` only shifts the timing. Reloading the driver, rescanning the chip or restarting the controller doesn't bring it back. **Switching the chip fully off and on does**: Bluetooth shares its power, so Bluetooth has to let go too. That is the fix to write into `omamobile-wifi-start`'s second try.
 
 **Done when** 5 of 5 starts have Wi-Fi and #1643 has the fix and the numbers. **Logan:** not needed.
 
@@ -80,7 +83,6 @@ At most three new requests at once, and only after what is open has moved.
 | The Wi-Fi link's deep rest, and the memory clock, on the 7a | from step 3; kernel, so **Logan signs off** | A number from the 7a |
 | The dark screen stops drawing | `recipes/packages/screen-off-lynx.patch` | Tell [kernel #202](https://github.com/omamobile/linux-omamobile/pull/202)'s author; upstream's 7a has no display driver before that |
 | **The sound card** | `upstream/wt-lynx-sound`, branch `lynx-sound` | Nothing: [#1672](https://github.com/omamobile/omamobile/pull/1672) was merged on 2026-12-27. Rebase, test, send. Still open there: a sound profile for microphones 0 and 2 |
-| Phone service at boot | `upstream/wt-lynx-modem-boot`, branch `lynx-modem-boot` | Nothing: [#1615](https://github.com/omamobile/omamobile/pull/1615) was merged on 2026-12-27. Rebase, test, send, with a new modem note and the Modem cell in `docs/DEVICES.md` (promised on [#1727](https://github.com/omamobile/omamobile/pull/1727)) |
 | Twist for the light, then steps | `upstream/wt-lift`; two patches in `recipes/packages` | #1682 merged; for steps, a walk |
 
 **Done when** everything that can go is sent. **Logan:** a yes for each kernel sign-off.
@@ -120,7 +122,7 @@ At most three new requests at once, and only after what is open has moved.
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) gets an answer | Offer the next small fix there |
 | **Tokalot** has a release with the keyboard | Offer it in Omamobile's keyboard choice |
 
-**Theirs, nothing to do:** [#429](https://github.com/omamobile/linux-omamobile/pull/429) (approved: push nothing), [#1638](https://github.com/omamobile/omamobile/pull/1638), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1669](https://github.com/omamobile/omamobile/pull/1669), [#1727](https://github.com/omamobile/omamobile/pull/1727). Leave alone: [#864](https://github.com/omamobile/omamobile/pull/864), [#1617](https://github.com/omamobile/omamobile/issues/1617), [#1504](https://github.com/omamobile/omamobile/pull/1504), [#1457](https://github.com/omamobile/omamobile/pull/1457).
+**Theirs, nothing to do:** [#429](https://github.com/omamobile/linux-omamobile/pull/429) (approved: push nothing), [#1638](https://github.com/omamobile/omamobile/pull/1638), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1669](https://github.com/omamobile/omamobile/pull/1669), [#1727](https://github.com/omamobile/omamobile/pull/1727), [#1737](https://github.com/omamobile/omamobile/pull/1737) (phone service at boot, sent 2026-12-28), [omatel #22](https://github.com/omamobile/omatel/pull/22). Leave alone: [#864](https://github.com/omamobile/omamobile/pull/864), [#1617](https://github.com/omamobile/omamobile/issues/1617), [#1504](https://github.com/omamobile/omamobile/pull/1504), [#1457](https://github.com/omamobile/omamobile/pull/1457).
 
 ## Waiting on Logan
 None of it blocks steps 1 to 3.
