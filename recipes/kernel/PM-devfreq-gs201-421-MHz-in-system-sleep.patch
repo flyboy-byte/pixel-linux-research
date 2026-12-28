@@ -1,0 +1,56 @@
+From 3000676d60a24a197434acf5b30f9dcd9691e38f Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 19:10:55 -0700
+Subject: [PATCH] PM/devfreq: gs201: lower the memory interface to 421 MHz for
+ system sleep
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ arch/arm64/boot/dts/exynos/google/gs201.dtsi | 6 ++++++
+ drivers/devfreq/gs201-mif-devfreq.c          | 6 ++++++
+ 2 files changed, 12 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/exynos/google/gs201.dtsi b/arch/arm64/boot/dts/exynos/google/gs201.dtsi
+index b4de6725f..636d0c1dd 100644
+--- a/arch/arm64/boot/dts/exynos/google/gs201.dtsi
++++ b/arch/arm64/boot/dts/exynos/google/gs201.dtsi
+@@ -843,6 +843,12 @@ opp-848000000 {
+ 	mif_opp_table: opp-table-mif {
+ 		compatible = "operating-points-v2";
+ 
++		/* System sleep only: the driver stays at 1352 MHz or above awake. */
++		opp-421000000 {
++			opp-hz = /bits/ 64 <421000000>;
++			opp-suspend;
++		};
++
+ 		opp-1352000000 {
+ 			opp-hz = /bits/ 64 <1352000000>;
+ 		};
+diff --git a/drivers/devfreq/gs201-mif-devfreq.c b/drivers/devfreq/gs201-mif-devfreq.c
+index c7c4ff812..2bb26e3c5 100644
+--- a/drivers/devfreq/gs201-mif-devfreq.c
++++ b/drivers/devfreq/gs201-mif-devfreq.c
+@@ -40,6 +40,11 @@
+ 
+ /* A cluster asks for MIF only if its busiest CPU was busy this share, %. */
+ #define GS201_MIF_BUSY_PCT	40
++/*
++ * The lowest rate while awake: below it the display starves at 60 Hz. Lower
++ * OPPs are for system sleep only (opp-suspend).
++ */
++#define GS201_MIF_AWAKE_MIN_KHZ	1352000
+ /* Time the requests must stay lower before the rate goes down. */
+ #define GS201_MIF_HOLD_MS	200
+ /* How often the cached MIF and GPU rates are read back from the firmware. */
+@@ -268,6 +273,7 @@ static int gs201_mif_get_target(struct devfreq *devfreq, unsigned long *freq)
+ 				      ARRAY_SIZE(gs201_gpu_votes),
+ 				      gs201_mif_gpu_khz(mif)));
+ 
++	khz = max(khz, GS201_MIF_AWAKE_MIN_KHZ);
+ 	want = (unsigned long)khz * HZ_PER_KHZ;
+ 	if (want >= devfreq->previous_freq)
+ 		mif->hold_until = now + msecs_to_jiffies(GS201_MIF_HOLD_MS);
+-- 
+2.98.0
+
