@@ -66,7 +66,7 @@ By our records; nobody has done the clean install that would prove it. The newes
 - Slot B can't be marked good on this bootloader (#804), so each boot spends one of 3 tries: `phone tries`, `phone tries reset`.
 
 ## Kernels that work
-`43-ours` is on the phone (2026-12-26): the newest upstream kernel plus [our list](../recipes/kernel.list), built with `scripts/our-build kernel NAME`. Fallbacks: `42-stranger`, `40-no-aoc-link`, `37-shaping`, `32-wifi-keep`, `31-wifi-recovery`, `28-wifi-all`, `20-rebased`. Not `29-no-vt-switch`.
+`44-ours` is on the phone (2026-12-28, every check passed; `43-ours` before it): the newest upstream kernel plus [our list](../recipes/kernel.list), built with `scripts/our-build kernel NAME`. Fallbacks: `42-stranger`, `40-no-aoc-link`, `37-shaping`, `32-wifi-keep`, `31-wifi-recovery`, `28-wifi-all`, `20-rebased`. Not `29-no-vt-switch`.
 `phone flash` lists them all. Take the next free number from that list, never from a page.
 
 Details: [test results and causes](archive/PLAN.md), [radios](archive/RADIOS.md), [Wi-Fi memory](archive/WIFI-MEMORY.md), [eSIM](archive/ESIM-DAY.md).

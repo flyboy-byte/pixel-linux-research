@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-27, 21:49. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
+As of 2026-12-28, 07:55. **Running**: the plan, at step 1. 
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -12,7 +12,7 @@ As of 2026-12-27, 21:49. **Resting.** Nothing is half-installed and nobody waits
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | 11 apps open without Waydroid |
 | **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: 5 of 8 checks |
 
-**Upstream:** 18 of our requests merged, 9 open. Merged isn't released: the newest image is from 2026-11-24.
+**Upstream:** 21 of our requests merged, 6 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:
@@ -110,7 +110,7 @@ At most three new requests at once, and only after what is open has moved.
 | When | Do |
 |---|---|
 | Our phone runs a build with the merged **sensors** ([#1672](https://github.com/omamobile/omamobile/pull/1672)) | Tell Derek whether the screen turns with the phone, and add auto-rotation to the 7a's row in `docs/DEVICES.md` |
-| **Now: [#1657](https://github.com/omamobile/omamobile/pull/1657)** was merged on 2026-12-27 | Rebase [#1682](https://github.com/omamobile/omamobile/pull/1682) (it has a conflict) and [#1643](https://github.com/omamobile/omamobile/pull/1643). Rebase [#1636](https://github.com/omamobile/omamobile/pull/1636). Derek wants both streams silent while locked, a test with both claimed, a README line, version 0.2.10 |
+| [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1682](https://github.com/omamobile/omamobile/pull/1682), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Rebased and pushed 2026-12-28, after #1657. Theirs |
 | **[#1682](https://github.com/omamobile/omamobile/pull/1682)** (pick up to wake) is merged | Send the twist, then steps |
 | **[Kernel #254](https://github.com/omamobile/linux-omamobile/pull/254)** gets its author's fix | Test it on the 7a the same day, update [#473](https://github.com/omamobile/linux-omamobile/pull/473), drop our own patch from `kernel.list` |
 | #473 is in a **published kernel** | [#1643](https://github.com/omamobile/omamobile/pull/1643) leaves draft, if step 2 is done |
