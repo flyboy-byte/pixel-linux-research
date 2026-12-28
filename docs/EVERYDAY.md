@@ -46,9 +46,10 @@ On 2026-12-25 Derek answered six of our test reports and is getting several of t
 | [#1657](https://github.com/omamobile/omamobile/pull/1657) | No motion samples while the phone is locked |
 | [#1659](https://github.com/omamobile/omamobile/pull/1659) | The call card fits a short screen |
 | [#1669](https://github.com/omamobile/omamobile/pull/1669) | A call rings at once while mobile data is being set up |
-| [#1670](https://github.com/omamobile/omamobile/pull/1670) | The login screen doesn't wait for the whole start |
 | [#1671](https://github.com/omamobile/omamobile/pull/1671) | The modem survives a restart in its first seconds |
 | [#1682](https://github.com/omamobile/omamobile/pull/1682) | Pick the phone up and it wakes. Off by default; Derek's three requests are done |
+
+**Merged 2026-12-27:** [#1670](https://github.com/omamobile/omamobile/pull/1670), the login screen comes 12 s sooner. Of the fixes we tried: [#1613](https://github.com/omamobile/omamobile/pull/1613), [#1629](https://github.com/omamobile/omamobile/pull/1629) and [#1630](https://github.com/omamobile/omamobile/pull/1630).
 
 **Merged 2026-12-26:** [omatel #14](https://github.com/omamobile/omatel/pull/14), a call rings until it is answered or over.
 

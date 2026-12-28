@@ -1,8 +1,8 @@
 # Status and plan
 
-As of 2026-12-27, 14:57. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
+As of 2026-12-27, 19:32. **Resting.** Nothing is half-installed and nobody waits on an answer from us today.
 
-**In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi, no sound and no sensors.
+**In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
 **To start a run,** Logan says "run the plan". Then: [before you start](#before-you-start), step 1, [the loop](#the-loop-after-every-step), step 2, the loop, and so on.
 
@@ -12,7 +12,7 @@ As of 2026-12-27, 14:57. **Resting.** Nothing is half-installed and nobody waits
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | 11 apps open without Waydroid |
 | **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: 5 of 8 checks |
 
-**Upstream:** 13 of our requests merged, 13 open, and two of those are approved and about to go in (#1672, #1670). Merged isn't released: the newest image is from 2026-11-24.
+**Upstream:** 15 of our requests merged, 12 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:
@@ -79,6 +79,7 @@ At most three new requests at once, and only after what is open has moved.
 | Wi-Fi's link may rest while the modem is on (7, 7 Pro and 7a) | from step 3 | A number from the 7a |
 | The Wi-Fi link's deep rest, and the memory clock, on the 7a | from step 3; kernel, so **Logan signs off** | A number from the 7a |
 | The dark screen stops drawing | `recipes/packages/screen-off-lynx.patch` | Tell [kernel #202](https://github.com/omamobile/linux-omamobile/pull/202)'s author; upstream's 7a has no display driver before that |
+| **The sound card** | `upstream/wt-lynx-sound`, branch `lynx-sound` | Nothing: [#1672](https://github.com/omamobile/omamobile/pull/1672) was merged on 2026-12-27. Rebase, test, send. Still open there: a sound profile for microphones 0 and 2 |
 | Phone service at boot | `upstream/wt-lynx-modem-boot`, branch `lynx-modem-boot` | Nothing: [#1615](https://github.com/omamobile/omamobile/pull/1615) was merged on 2026-12-27. Rebase, test, send |
 | Twist for the light, then steps | `upstream/wt-lift`; two patches in `recipes/packages` | #1682 merged; for steps, a walk |
 
@@ -108,7 +109,8 @@ At most three new requests at once, and only after what is open has moved.
 ## Triggers: when this happens, do that
 | When | Do |
 |---|---|
-| **[#1672](https://github.com/omamobile/omamobile/pull/1672)** (sensors) is merged. Approved 2026-12-27: push nothing | Rebase [#1643](https://github.com/omamobile/omamobile/pull/1643), it has a conflict now. On a build with #1672 in it, tell Derek whether the screen turns with the phone. Send the sound card, branch `lynx-sound`: ready, Derek's list is done. Still open there: a sound profile for microphones 0 and 2 |
+| Our phone runs a build with the merged **sensors** ([#1672](https://github.com/omamobile/omamobile/pull/1672)) | Tell Derek whether the screen turns with the phone, and add auto-rotation to the 7a's row in `docs/DEVICES.md` |
+| **[#1657](https://github.com/omamobile/omamobile/pull/1657)** is merged | Rebase [#1682](https://github.com/omamobile/omamobile/pull/1682) too: it has a conflict since 2026-12-27. [#1643](https://github.com/omamobile/omamobile/pull/1643) can be rebased any time |
 | **[#1657](https://github.com/omamobile/omamobile/pull/1657)** (no samples while locked) is merged | Rebase [#1636](https://github.com/omamobile/omamobile/pull/1636). Derek wants both streams silent while locked, a test with both claimed, a README line, version 0.2.10 |
 | **[#1682](https://github.com/omamobile/omamobile/pull/1682)** (pick up to wake) is merged | Send the twist, then steps |
 | **[Kernel #254](https://github.com/omamobile/linux-omamobile/pull/254)** gets its author's fix | Test it on the 7a the same day, update [#473](https://github.com/omamobile/linux-omamobile/pull/473), drop our own patch from `kernel.list` |
@@ -119,7 +121,7 @@ At most three new requests at once, and only after what is open has moved.
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) gets an answer | Offer the next small fix there |
 | **Tokalot** has a release with the keyboard | Offer it in Omamobile's keyboard choice |
 
-**Theirs, nothing to do:** [#429](https://github.com/omamobile/linux-omamobile/pull/429) (approved: push nothing), [#1618](https://github.com/omamobile/omamobile/pull/1618), [#1638](https://github.com/omamobile/omamobile/pull/1638), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1669](https://github.com/omamobile/omamobile/pull/1669), [#1670](https://github.com/omamobile/omamobile/pull/1670) (approved: push nothing), [#1671](https://github.com/omamobile/omamobile/pull/1671). Leave alone: [#864](https://github.com/omamobile/omamobile/pull/864), [#1617](https://github.com/omamobile/omamobile/issues/1617), [#1504](https://github.com/omamobile/omamobile/pull/1504), [#1457](https://github.com/omamobile/omamobile/pull/1457).
+**Theirs, nothing to do:** [#429](https://github.com/omamobile/linux-omamobile/pull/429) (approved: push nothing), [#1618](https://github.com/omamobile/omamobile/pull/1618), [#1638](https://github.com/omamobile/omamobile/pull/1638), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1669](https://github.com/omamobile/omamobile/pull/1669), [#1671](https://github.com/omamobile/omamobile/pull/1671) (Derek is merging it), [#1727](https://github.com/omamobile/omamobile/pull/1727). Leave alone: [#864](https://github.com/omamobile/omamobile/pull/864), [#1617](https://github.com/omamobile/omamobile/issues/1617), [#1504](https://github.com/omamobile/omamobile/pull/1504), [#1457](https://github.com/omamobile/omamobile/pull/1457).
 
 ## Waiting on Logan
 None of it blocks steps 1 to 3.

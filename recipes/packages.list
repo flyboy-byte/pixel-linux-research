@@ -3,8 +3,7 @@
 # local BRANCH   a branch in our own checkout that isn't sent yet
 # Version numbers and docs/RELEASES.md settle themselves. A fix upstream has merged is skipped: then delete its line.
 local ui-1224-flat   eight fixes by others the phone has run since 2026-12-24: #553 #582 #887 #1006 #1007 #1059 #1150 #1444
-pr 1672      7a: sensors
-pr 1643      7a: Wi-Fi at boot (contains 1672)
+pr 1643      7a: Wi-Fi at boot 
 local lynx-sound        7a: sound card, waits for kernel 488
 local lynx-modem-boot   7a: phone service at boot, waits for 1615
 pr 1675      speakers survive a quick restart (Somnius)
@@ -20,9 +19,6 @@ pr 1669      a call during a data setup rings at once
 pr 1623      mobile data switched off stays off (Somnius)
 pr 1458      the modem follows the screen being off (marksikorsky)
 pr 1276      the Speaker button in a call (davidsilvasmith)
-pr 1670      a faster login
-pr 1630      overlapping keep-awake runs (Somnius)
-pr 1613      the Accessibility page scrolls (Somnius)
 pr 1618      settings: a page that starts crashed services again
 pr 1638      the fingerprint reader rests while it rings
 pr 1659      the call card fits a short screen
@@ -35,27 +31,21 @@ pr 1609      a widget held back can be started again (Somnius)
 pr 1551      a swipe down closes the panels (Somnius)
 pr 1679      a widget's settings save the word still being typed (Somnius)
 pr 1640      small text is readable in every theme (Somnius)
-pr 1641      a held modem's message asks for a reboot (Somnius)
 pr 1631      a text the network delivers again is shown once (Somnius)
 pr 1628      the battery widget leaves out a time of 100 hours or more (Somnius)
 pr 1627      a bearer that carries nothing isn't probed every 10 s (Somnius)
 pr 1622      LTE-CA counts as LTE, and the operator's name shows (Somnius)
 pr 1621      one release deadline per call (Somnius)
-pr 1619      don't place a call its app already gave up on (Somnius)
 pr 1616      the login notice keeps the phone's migration holds (Somnius)
 pr 1612      a second update leaves the running one alone (Somnius)
 pr 1608      refuse a user name that is a group (Somnius)
-pr 1606      a rollback puts the modules back first, and whole (Somnius)
-pr 1605      finish a pacman keyring left half made (Somnius)
 pr 1602      live words for the whole recording (Somnius)
 pr 1601      a new speech model waits for the recording (Somnius)
 pr 1600      locking with the power key ends a dictation (Somnius)
 pr 1598      an update that died doesn't leave the sheet waiting (Somnius)
-pr 1597      apply the rotation again after a Hyprland config reload (Somnius)
 pr 1596      an update that stopped isn't "Up to date" (Somnius)
 pr 1595      a wrong PIN is shown once (Somnius)
 pr 1592      the voice bar gives up when it heard nothing, and Cancel stops the read (Somnius)
-pr 1588      the Mobile data tile says when roaming pauses data (Somnius)
 pr 1543      quick settings in French (Omarchy's plugin catalogs, #1541) (H0R1Z0N)
 pr 1448      cache drawer grid delegates and smooth flick-up open (fbalazsy)
 pr 1656      the start check knows the Pixel 8 Pro, and a hanging host lookup ends after 3 s (Somnius)
