@@ -4,16 +4,16 @@ As of 2026-12-30. State: **investigating [AHL](https://github.com/Jimbambuli/ahl
 
 | | |
 |---|---|
-| **Done** | On the 7a: 10 of 10 test apps showed their first screen in 1.1 to 1.6 s, unpatched (a trial in its own folder) |
-| **Needs** | `CONFIG_UDMABUF=y` in the kernel: `recipes/kernel.config` |
-| **Not tried** | Touch by hand, sound, sleep, battery, a restart |
+| **On the 7a** | Kernel `45-ahl` (udmabuf), AHL Beta 1 in `~/Applications`, ten apps in the launcher; `phone-lockhint` tells AHL when the screen is locked |
+| **Measured** | First screens in 1.1 to 1.6 s; rotation works; locked, 0.25 cores busy with two apps (1.6 before the fix) |
+| **Worst problem** | Unlocked, an animating app keeps drawing while hidden: up to 1.9 cores |
 | **ATL** | Paused, still installed on the 7a. [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) waits there; what is left is in [ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md) |
 
 ## Next
-1. The kernel with udmabuf on the 7a.
-2. Weigh it against ATL, with a second opinion (Codex) first.
-3. Use it: sound, rotation, back, sleep, battery, memory.
-4. If it holds: ask linux-omamobile for the kernel option, and tell AHL's author what we saw on this graphics chip (a first post there: Logan's word).
+1. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
+2. Stop hidden apps drawing (Hyprland never tells AHL they are away).
+3. Sleep and battery draw.
+4. If it holds: offer upstream the kernel option and the locked flag, and report to AHL's author (a first post there: Logan's word).
 
 The checklist before anything goes to Omamobile: [AHL-READY](AHL-READY.md).
 
