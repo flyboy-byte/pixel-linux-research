@@ -55,8 +55,8 @@ fi
 while read -r pkg recipe src; do [ -z "$pkg" ] || build_one "$pkg" "$recipe" "$src"; done <<<"$RECIPES"
 if [ "$arch" = aarch64 ]; then   # the one package the phone installs
   echo "== $(date +%T) atl-runtime-local"; rm -rf /home/b/files /home/b/pkg
-  "$atl/package/collect-runtime.sh" /home/b/files / "" >/dev/null
-  "$atl/package/runtime/licenses.sh" /home/b/licsrc /home/b/files/usr/share/licenses/atl-runtime-local
+  bash "$atl/package/collect-runtime.sh" /home/b/files / "" >/dev/null
+  bash "$atl/package/runtime/licenses.sh" /home/b/licsrc /home/b/files/usr/share/licenses/atl-runtime-local
   cp -r "$atl/package/runtime" /home/b/pkg; chown -R b /home/b/pkg /home/b/files
   sudo -u b -H env ATL_FILES=/home/b/files PKGDEST="$out" bash -c 'cd /home/b/pkg && makepkg -df --noconfirm' > "$out/atl-runtime-local.log" 2>&1 || { tail -20 "$out/atl-runtime-local.log"; exit 1; }
 fi
