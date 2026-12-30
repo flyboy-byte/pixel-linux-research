@@ -12,6 +12,7 @@ else pacman -Syu --noconfirm >/dev/null; fi
 pacman -S --noconfirm --needed git sudo mesa ttf-dejavu rsync >/dev/null
 id b >/dev/null 2>&1 || useradd -m -u 1000 b; echo 'b ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/b
 [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id
+rm -rf /home/b/w /home/b/licsrc   # a root used before keeps nothing from the last build
 mkdir -p "$out" "$cache/src" "$cache/jars" /home/b/w; chown -R b "$out" "$cache" /home/b/w
 while read -r sum path; do
   [[ $sum == \#* ]] && continue; f=$cache/jars/${path##*/}
