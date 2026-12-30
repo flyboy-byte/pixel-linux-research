@@ -28,4 +28,4 @@ r=$u/wt-atl/atl/results
 drop "$r"/{cache,cache-nofill,cache-patched,cache-ctl,cache-dlgfix,nofill}
 # Our own temporary files
 drop "$repo"/private/tmp/{tmp.*,omamobile-*-test-*,sysroot-aarch64,microg/build} /tmp/omamobile-*-test-*
-[[ $dry == -n ]] || du -sh "$repo" 2>/dev/null | sed 's/^/project now: /'
+[[ $dry == -n ]] || du -sh "$repo" 2>/dev/null | sed 's/^/project now: /' || true   # a root-owned folder makes du complain

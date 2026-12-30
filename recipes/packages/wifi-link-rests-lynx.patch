@@ -25,7 +25,7 @@ index 8cc9096d..0e369cd4 100755
 -echo performance > /sys/module/pcie_aspm/parameters/policy 2>/dev/null ||
 +# l1ss control is a no-op). On the Pixel 7a the kernel keeps ASPM off the
 +# modem's link itself, so the policy is left to the Wi-Fi link, which rests.
-+if tr '\0' '\n' 2>/dev/null < /proc/device-tree/compatible | grep -qx google,gs201-lynx; then
++if grep -qx google,gs201-lynx < <(tr '\0' '\n' 2>/dev/null < /proc/device-tree/compatible); then
 +  aspm=powersupersave
 +else
 +  aspm=performance

@@ -86,6 +86,8 @@ cd "$k"
 # What ours are installed against comes from upstream's published, signed packages: once, or again after emptying out/lynx/repo
 import=()
 if ! compgen -G 'out/lynx/repo/aarch64/hyprland-*.zst' >/dev/null; then tools/fetch-published out/lynx/published; import=(--import out/lynx/published); fi
+# objects a test run left for the laptop's processor break the cross build
+git clean -qfdX -- 'packages/*/build/*'
 # the ones others depend on first; what is built already is skipped
 tools/build-packages ${OURS_BUILD_FLAGS:-} --local lynx "${import[@]}" $(printf 'packages/%s\n' omamobile-sensors omamobile-device-lynx $changed | awk '!seen[$0]++')
 "$repo/scripts/tidy" >/dev/null || echo "tidy failed; run scripts/tidy to see why"
