@@ -425,6 +425,14 @@ def ours(package):
     return e.is_file() and f'X-ATL-Package={package}' in e.read_text().splitlines()
 
 
+def replace(path, text):
+    """all of it or none: a half-written record would lock updates out, or let another key in"""
+    new = path.with_name(path.name + '.new')
+    with open(new, 'w') as f:
+        f.write(text); f.flush(); os.fsync(f.fileno())
+    os.replace(new, path)
+
+
 def install(path, net):
     """net: False for --no-net, True for --net, None to keep what was chosen before"""
     apk = Apk(path)
@@ -446,7 +454,7 @@ def install(path, net):
     try:
         who = signer(part)
         before = record.read_text().strip() if record.exists() else signer(target) if target.exists() else None
-        if before and before != who:
+        if before is not None and before != who:
             raise Problem(f'{apk.label} is signed with another key than the one installed; to start over without its data: atl-app remove {apk.package}')
     except Problem:
         part.unlink()
@@ -466,7 +474,7 @@ def install(path, net):
         offline.unlink(missing_ok=True)
     net = not offline.exists()
     os.replace(part, target)
-    record.write_text(who + '\n')
+    replace(record, who + '\n')
     try:
         svg = apk.svg()
     except (struct.error, IndexError, KeyError, ValueError, OSError, subprocess.SubprocessError, RecursionError):
@@ -483,7 +491,7 @@ def install(path, net):
     ENTRIES.mkdir(parents=True, exist_ok=True)
     quoted = str(target).replace('\\', '\\\\\\\\').replace('"', '\\\\"').replace('$', '\\\\$').replace('`', '\\\\`').replace('%', '%%')
     label = apk.label.replace('\\', '\\\\')
-    entry(apk.package).write_text(f'[Desktop Entry]\nType=Application\nName={label}\nComment=Android app\nExec=atl-open {apk.package} "{quoted}"{" net" if net else ""}\n'
+    replace(entry(apk.package), f'[Desktop Entry]\nType=Application\nName={label}\nComment=Android app\nExec=atl-open {apk.package} "{quoted}"{" net" if net else ""}\n'
                                   f'Icon={icon}\nCategories=Utility;\nX-ATL-Package={apk.package}\nX-ATL-Version={apk.version}\nStartupWMClass={apk.package}\n')
     refresh()
     say(f'{"Installed" if new else "Updated"} {apk.label} {apk.version}{"" if net else ", without internet"}')

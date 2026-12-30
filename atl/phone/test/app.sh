@@ -13,6 +13,8 @@ ok "internet when the app asks for it" 'grep -q "^Exec=.* net$" $e'
 cp "$apk" "$t/changed.apk"; printf 'xxxx' | dd of="$t/changed.apk" bs=1 seek=5000 conv=notrunc status=none
 ok "a changed file is refused" '"$me" install $t/changed.apk 2>&1 | grep -q "signature does not hold" && cmp -s $d/$p.apk $apk'
 rm "$t/changed.apk"
+: > "$d/signer"; ok "a damaged signer record lets nothing in" '! "$me" install $apk >/dev/null 2>&1'
+rm "$d/signer"; ok "a missing one is read from the installed file" '"$me" install $apk >/dev/null 2>&1 && [ -s $d/signer ]'
 printf '%064d\n' 0 > "$d/signer"; ok "another signer is refused" '"$me" install $apk 2>&1 | grep -q "another key" && [ -s $d/data/file ]'; rm "$d/signer"
 ok "listed" '"$me" list | grep -q "^$p"'
 exec 7>>"$d/lock"; flock -n 7; "$me" remove "$p" 2>/dev/null; ok "not removed while open" '[ -s $e ]'
