@@ -21,9 +21,10 @@ A line passes only with a date, the build and where the evidence is, **measured 
 
 ## Helping AHL
 Its rules ([CONTRIBUTING](https://github.com/Jimbambuli/ahl/blob/main/CONTRIBUTING.md)): an issue before a larger change, no special rules for single apps, say what was tested and on which graphics chip.
-The first post there needs Logan's word. What we have to offer:
+Posted 2026-12-30, with Logan's word: [#1](https://github.com/Jimbambuli/ahl/issues/1) hidden windows keep drawing on Hyprland, [#2](https://github.com/Jimbambuli/ahl/issues/2) first Pixel 7a report and what to test. AHL's newest code no longer asks for udmabuf, so the kernel option may not be needed after the next release.
 
-1. A report that it runs on a Pixel 7a (Mali, panthor, aarch64), which the author says is untested.
-2. Its "missing udmabuf" message suggests `modprobe`, but the kernel option is built in or absent, never a module.
-3. On Hyprland a hidden window is never told it is away (AHL waits for KWin's or Mutter's signal), so it keeps drawing.
-4. Whatever lines 1 to 5 turn up, with the fix where we can write one.
+Where we can help:
+
+1. Test builds and branches on the 7a: sound, suspend, battery, rotation, more apps.
+2. Reports with a measurement and the line of code, as in #1.
+3. Small fixes in the Linux side (Rust), which builds without AOSP. Changes to the composer need his builds: we lack the disk and memory.

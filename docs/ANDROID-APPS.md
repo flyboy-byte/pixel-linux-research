@@ -13,7 +13,7 @@ As of 2026-12-30. State: **investigating [AHL](https://github.com/Jimbambuli/ahl
 1. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
 2. Stop hidden apps drawing (Hyprland never tells AHL they are away).
 3. Sleep and battery draw.
-4. If it holds: offer upstream the kernel option and the locked flag, and report to AHL's author (a first post there: Logan's word).
+4. Answer AHL's author on [#1](https://github.com/Jimbambuli/ahl/issues/1) and [#2](https://github.com/Jimbambuli/ahl/issues/2). If it holds: offer linux-omamobile the locked flag (and the kernel option, if the next AHL still needs it).
 
 The checklist before anything goes to Omamobile: [AHL-READY](AHL-READY.md).
 
