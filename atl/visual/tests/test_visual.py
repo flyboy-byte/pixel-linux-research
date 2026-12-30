@@ -543,3 +543,41 @@ def test_cli_test_apks_layout_clean_pass(tmp_path: Path) -> None:
 
     rc = cli_main([str(b_dir), str(a_dir), "--quiet"])
     assert rc == 0
+
+
+def test_real_demo_erased_white_band_fails_and_names_region(tmp_path: Path) -> None:
+    """Reproducer from supervisor review: real base65/demo shot with band (0,300,540,420) erased."""
+    fixture = VISUAL_DIR / "tests" / "fixtures" / "demo_shot.png"
+    assert fixture.is_file()
+    demo_img = Image.open(fixture).convert("RGB")
+    mutated = demo_img.copy()
+    ImageDraw.Draw(mutated).rectangle([0, 300, 540, 420], fill=(255, 255, 255))
+
+    def make_suite(root: Path, img: Image.Image) -> None:
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "baseline.txt").write_text("PASS  demo\n", encoding="utf-8")
+        _write_run(root / "demo" / "demo_app", shot=img, labels=[(54, 55, "hello PoC world!"), (64, 72, "second one (static)")])
+        (root / "demo" / "summary.tsv").write_text("demo_app\tup\tcolours 120\taabbccdd\t\n", encoding="utf-8")
+        img.save(root / "demo.png")
+
+    b_dir = tmp_path / "before"
+    a_dir = tmp_path / "after"
+    make_suite(b_dir, demo_img)
+    make_suite(a_dir, mutated)
+
+    # Unmutated copy must pass cleanly.
+    u_dir = tmp_path / "unmutated"
+    make_suite(u_dir, demo_img)
+    assert cli_main([str(b_dir), str(u_dir), "--quiet"]) == 0
+
+    # Erased band must FAIL and name the region coordinates.
+    out_json = tmp_path / "out.json"
+    rc = cli_main([str(b_dir), str(a_dir), "--json", str(out_json), "--quiet"])
+    assert rc == 1
+    report = json.loads(out_json.read_text(encoding="utf-8"))
+    demo_case = report["cases"][0]
+    assert demo_case["status"] == FAIL
+    msgs = " ".join(f["message"] for f in demo_case["findings"] if f["severity"] == FAIL)
+    assert "(0,300)-(540,421)" in msgs or "(0,300)-(540,420)" in msgs, msgs
+    assert "11.0%" in msgs, msgs
+
