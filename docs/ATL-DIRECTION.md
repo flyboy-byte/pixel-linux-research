@@ -25,19 +25,19 @@ We've shown it can work. Now the work has to leave this branch in pieces others 
 5. **Keep the advantage.** Watch memory, start time and battery, and that apps don't spoil the phone's sleep.
 
 ## Where it stands (2026-12-30)
-- **Rebuildable:** `atl/from-source/build.sh OUT` builds every package from pinned sources in a clean container (x86_64, 19 min); `test.sh` runs the
-  app baseline on them. Not done: the same on ARM (the script has the vixl step, never run), and the phone's runtime is still the old hand-gathered one.
-- **Screen lifecycle:** order between screens, `onRestart`, results and saved state match Android 35 (`atl/reference`); `onSaveInstanceState` was never called before. Laptop only.
-- **Rotation:** a new window width is a configuration change, and fragments and dialogs keep their state across it (patches 113, 114): every configuration case matches Android 35 but the two density ones. Laptop only so far. Open: with the true width YouTube takes its phone path and the video test fails here ([why](../atl/reference/youtube-sw540.md)).
+- **Rebuildable:** `atl/from-source` builds every package from pinned sources, on x86_64 and on the phone itself (ART takes an hour, ATL a minute). The 7a runs that build: `atl-runtime-local` 0.1.0-18, `atl-apps` 0.1.0-6; 0.1.0-16 is kept in `/home/logan/atl-bench/pkg` to go back to.
+- **Screen lifecycle:** order between screens, `onRestart`, results and saved state match Android 35 (`atl/reference`); `onSaveInstanceState` was never called before.
+- **Rotation:** a new window width is a configuration change, and fragments and dialogs keep their state across it (patches 113, 114): every configuration case matches Android 35 but the two density ones. On the 7a, Clock survives a turn and back; the next tab's button then peeks in at the left. Open: with the true width YouTube takes its phone path and the video test fails here ([why](../atl/reference/youtube-sw540.md)).
+- **Missing API 29:** the classes and methods nine panel apps stopped on are added (patch 115, `atl/apps/MISSING-API.md`). Laptop checked; those apps are not installed on the phone.
 - **Data:** the cache is with the app's data (it was wiped at every start); signer record written whole; `atl/durability` 18 on the host and 15 in the app. Every report starts with `atl/stamp.sh`.
 - **Signature check:** agrees with Google's `apksigner` on made fixtures (`atl/phone/test/signing.py`). Kept our own: `apksigner` is not packaged for the phone. It refuses v3.1 rotated keys.
 - **Upkeep:** [`patches/series`](../atl/patches/series): `check.sh` (same tree), `try-newer.sh REV` (what stops applying), `INDEX.tsv` (queues). 462 files; most collision risk is `View.java`, `TextView.java`, then `meson.build`.
 - **Screens compared:** `atl/visual/compare_runs.py BEFORE AFTER`.
 
 ## Next
-1. The lifecycle and cache fixes onto the 7a (build ARM in a fresh root; keep the installed runtime package to go back to).
-2. Rotation and fragments onto the 7a.
-3. Judge the 14 untested panel apps by hand-like scripts before picking more framework work: the start-up logs show no large shared gap.
+1. The tab-pager position after a turn.
+2. The panel apps that still stop: Mastodon online (`SSLParameters.setApplicationProtocols`), Element (TLS), KeePassDX (spinner), Fennec, VLC, Organic Maps.
+3. Battery, suspend and memory again.
 
 ## What "works" means
 0 doesn't start · 1 draws · 2 takes input · 3 does its main job · 4 keeps data over a restart and sleep ·
