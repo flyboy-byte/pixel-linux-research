@@ -1,0 +1,111 @@
+patch	queue	applies_alone	added_lines	name
+1	later	yes	197	Text styles in layouts
+2	later	no	56	Styled text in TextView
+3	later	yes	1624	What YouTube 21.50 needs to start
+4	ours	yes	4	Testing switch: ignore finishAffinity
+5	later	no	228	Visible rect, process info, text off the main thread
+6	later	no	115	Bitmap shaders, PaintDrawable, Enter action
+7	later	yes	316	MediaCodec capabilities, audio without a sound card
+8	later	no	87	Activity aliases, optical insets
+9	later	no	409	View animations with fill
+10	next	no	78	Colour backgrounds follow alpha changes
+11	later	yes	17	Alpha, rotation and description from layouts
+12	later	no	39	Leftover clips and redraw requests
+13	next	yes	11	Fragments are ready only after the activity's onCreate
+14	next	yes	23	Fragments keep and are found by their tag
+15	next	yes	5	A view's attribute source map is never null
+16	later	yes	15	Input devices always have a vibrator object
+17	later	no	116	Action bar object when the theme has one
+18	ours	yes	4	Log views made off the main thread
+19	next	yes	12	Copying, scaling and rotating a Matrix
+20	later	yes	39	Child drawing order (Litho draws)
+21	later	no	18	Background text uses the window's font
+22	later	no	25	Text measured with the digits it is drawn with
+23	later	yes	30	Text sizes in Android's units
+24	later	yes	293	PathMeasure and Path.transform
+25	later	no	199	Fonts from files and assets
+26	later	no	71	TextView gravity and alignment
+27	later	yes	108	Dialogs on top of the app, finger sized
+28	later	no	144	Drawable levels and progress bars
+29	later	no	598	Gradients, outlines, real text measurement
+30	later	no	528	TextView and Button fonts and spacing
+31	later	no	577	Tints, state colours, theme colours
+32	later	no	539	Sideways scrolling and theme cache
+33	next	no	38	App ops ask the permission check
+34	later	no	382	Dialogs drawn over their activity
+35	later	no	636	Check boxes, radio buttons, switches
+36	later	no	802	Multi-line, password and filtered text fields
+37	later	no	1423	Spinners, menus, toasts, sliders, choice dialogs
+38	later	no	7	invalidateDrawable as on Android
+39	later	no	20	Dialog list rows take touches across
+40	later	no	95	Dialogs fit a phone screen
+41	later	yes	90	An empty netstats service
+42	later	no	95	Pictures at the screen's density
+43	later	no	170	Scroll views report position, scroll smoothly
+44	later	yes	131	CheckedTextView and choice lists
+45	later	yes	52	Back by edge swipe or key
+46	next	no	56	Paints are freed; a broken picture gives null
+47	later	no	129	Focus listeners and setError
+48	later	no	307	ImageView placement, alpha, padding
+49	later	no	343	Views turn, scale, clip, come to front
+50	later	no	887	App font families, dialog buttons, key listeners
+51	later	no	291	Touches follow moved and animated views
+52	later	no	4464	Real fragments, media library, key store
+53	later	no	687	Real services and jobs
+54	next	no	4	Layout asked during layout gets another pass
+55	next	no	12	A view that declined a touch hears no more
+56	later	no	57	Time zone from the system; dialog widths
+57	later	no	130	Text that shrinks to fit
+58	next	yes	5	isLaidOut only after the first layout
+59	next	no	22	Hovering ends before a press
+60	next	yes	2	Start-for-result from the main loop
+61	next	yes	6	INTERNET granted when asked for
+62	next	no	5	No crash for a service without a constructor
+63	later	no	550	Rich text and Html.fromHtml
+64	next	yes	62	Start and end actions per property animation
+65	next	no	42	Empty and colour layers in LayerDrawable
+66	next	no	3	Oversized round corners shrink
+67	next	no	3	Input filters see only typed text
+68	next	no	3	Colourless ColorDrawable is transparent
+69	later	yes	44	Layout animations: views appear
+70	later	yes	130	Chronometer and elapsed time
+71	later	no	818	WebView on, with JavaScript and history
+72	next	no	27	Paths can cut holes
+73	later	no	369	Canvas blend modes and layers
+74	next	yes	1	A word wider than its view splits
+75	next	no	7	ScrollView measures inside padding
+76	later	no	41	Pause and stop when the window is hidden
+77	later	no	135	Jobs wait for content changes
+78	later	yes	3	Touchscreen and WebView features reported
+79	next	no	43	Text positions counted in UTF-16
+80	later	yes	50	Alarms cancel, replace, alarm clock
+81	next	yes	57	Scroll speed from the last 100 ms
+82	next	yes	2	Dialog view height without layout params
+83	later	no	1008	Number, date and time pickers
+84	later	yes	740	Real sensors
+85	later	yes	356	Battery from UPower
+86	later	no	133	Keep the screen on
+87	later	no	218	Vibration through feedbackd
+88	later	no	418	Network state and callbacks
+89	later	no	201	Alarms that keep time through sleep
+90	later	no	46	Broadcasts reach the named receiver
+91	later	no	175	Alarms outlive the app
+92	later	no	61	Start in the background for alarms
+93	next	yes	6	Free paths and styles
+94	later	no	29	Reopening shows the main screen
+95	later	no	153	Gravity and rotation sensors
+96	later	yes	361	Clipboard read and listeners
+97	later	no	798	Notifications in full
+98	later	no	1175	MediaPlayer that plays
+99	later	no	64	Permissions as Android gives them
+100	next	no	3	Playback end without waiting on the sound card
+101	later	yes	305	Text to speech
+102	later	no	2925	Missing framework calls; media keys
+103	later	no	1948	Missing framework calls, part two
+104	later	no	694	Tappable links; Intent extras add up
+105	later	no	399	List glow, notification replies, prompts
+106	later	no	797	Intent matching
+107	later	no	447	Methods that did nothing
+108	sent !411	no	86	Dialogs and popups are freed
+109	later	no	202	PendingIntent identity, off-screen notice
+110	later	no	416	Nextcloud without placeholder classes
