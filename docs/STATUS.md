@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-30, 13:20. **The phone is connected and runs today's updates.** Android apps (ATL) got the day: see below.
+As of 2026-12-30, 14:00. **The phone is connected and runs today's updates.** Android apps got the day; AHL is now being looked at seriously: see [the track page](ANDROID-APPS.md).
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -8,13 +8,13 @@ As of 2026-12-30, 13:20. **The phone is connected and runs today's updates.** An
 
 | | [Hardware](HARDWARE.md) | [Everyday use](EVERYDAY.md) | [Android apps](ANDROID-APPS.md) |
 |---|---|---|---|
-| **State** | First in the next run | Second | Resting |
-| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | 11 apps open without Waydroid |
-| **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: 5 of 8 checks |
+| **State** | First in the next run | Second | Looking at AHL |
+| **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | AHL opens 10 of 10 test apps on the 7a |
+| **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Apps usable every day |
 
 **Upstream:** 21 of our requests merged, 9 open. Merged isn't released: the newest image is from 2026-11-24.
 
-**2026-12-30:** packages updated; #1744, #1745 tested and posted. Android apps: ATL now builds from pinned sources on the phone, and that build is installed (rotation, app screens, caches, nine apps' crashes). Next and detail: branch `atl/probe`, `docs/ATL-DIRECTION.md`. Waiting on Logan: an outside audit. Not done yet: the Gestures settings page on the phone.
+**2026-12-30:** packages updated; #1744, #1745 tested and posted. Android apps: ATL now builds from pinned sources on the phone, and that build is installed (rotation, app screens, caches, nine apps' crashes). Next and detail: branch `atl/probe`, `docs/ATL-DIRECTION.md`. Since: ATL paused ([why](ANDROID-APPS.md)). #1727 and omatel #22 are merged; #1737 has the checks Derek asked for. Not done yet: the Gestures settings page on the phone.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:

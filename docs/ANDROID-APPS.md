@@ -1,28 +1,19 @@
-# Track: Android apps (ATL)
+# Track: Android apps
 
-As of 2026-12-30. State: **active**, with a new direction: [ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md). ATL runs Android apps in ordinary windows, without Waydroid.
+As of 2026-12-30. State: **investigating [AHL](https://github.com/Jimbambuli/ahl) seriously**, which runs Android's own framework without Waydroid, a VM or root. Not a decision to switch. Our ATL work is paused meanwhile.
 
 | | |
 |---|---|
-| **Done** | 11 apps open on the 7a; installs as two packages; three one-hour runs passed on three builds, a fourth lost one app to a Back swipe (not a crash) |
-| **Upstream** | Omamobile uses Waydroid and hasn't asked for this |
-| **Our contribution** | To ATL: one memory fix, [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411), waiting for review. To Omamobile: nothing, on purpose |
-| **Goal** | Good enough to show Omamobile: 5 of 8 checks |
+| **Done** | On the 7a: 10 of 10 test apps showed their first screen in 1.1 to 1.6 s, unpatched (a trial in its own folder) |
+| **Needs** | `CONFIG_UDMABUF=y` in the kernel: `recipes/kernel.config` |
+| **Not tried** | Touch by hand, sound, sleep, battery, a restart |
+| **ATL** | Paused, still installed on the 7a. [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) waits there; what is left is in [ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md) |
 
-## Is it worth it? Yes, for a few apps at a time
-Measured on the 7a on 2026-12-25 with Notes, Markor and Calendar ([how](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-READY.md#line-5-atl-and-waydroid-on-the-same-7a)):
-
-| | ATL | Waydroid |
-|---|---|---|
-| Memory before any app | none | 1258 MB |
-| Memory per app | 184 to 275 MB | 32 to 80 MB more |
-| First app after a restart | about 2 s | about 18 s |
-| An app once Waydroid runs | about 2 s | about 1 s |
-| Idle processor use | same | same |
-
-Waydroid only uses less memory from about seven apps open at once. Battery on its own power isn't measured.
-
-What it costs us: about 29,000 added lines that only we maintain. So no hours on one app's layout; work goes to what every app needs.
+## Next
+1. The kernel with udmabuf on the 7a.
+2. Weigh it against ATL, with a second opinion (Codex) first.
+3. Use it: sound, rotation, back, sleep, battery, memory.
+4. If it holds: ask linux-omamobile for the kernel option, and tell AHL's author what we saw on this graphics chip (a first post there: Logan's word).
 
 ## Where it lives
 Branch `atl/probe` of this repository: `docs/ATL.md` (how it works), `docs/ATL-APPS.md` (which apps), `docs/ATL-READY.md` (the 8 checks).
