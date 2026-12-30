@@ -7,6 +7,12 @@ Set 2026-12-30, from an audit of this branch (Codex Astra) that Logan wants foll
 **A compatibility layer for mobile Linux that we can keep alive**, deployed on Omamobile first and not tied to it.
 We already maintain a downstream ATL (about 34,000 added lines); we treat it as one instead of as a small patch.
 
+## The point: contributions
+We've shown it can work. Now the work has to leave this branch in pieces others accept, so the big patch shrinks.
+- Every stretch of work ends with something ready to send, not only something that works for us.
+- Small fixes are prepared and tested on the 7a while an earlier one waits; they are still sent one at a time.
+- The measure: pieces accepted upstream, and how many lines we still carry.
+
 ## How we work toward it
 1. **Trust it.** An update must be signed by whoever signed the installed app, and keeps its internet setting.
    A test run that fails says so. (The screen-connection hole was closed 2026-12-30.)
