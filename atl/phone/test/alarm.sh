@@ -7,6 +7,7 @@ echo "app ${*: -3}" >> "$t/did"; [ -e /proc/self/fd/8 ] && echo "LEAKED LOCK" >>
 d=$HOME/.local/share/atl-apps/clock/data/clock.apk_; mkdir -p "$d"; [ -f "$t/list" ] && cp "$t/list" "$d/atl-alarms"; sleep "${APP_S:-0}"
 B
 printf '#!/bin/bash\necho "systemd-run $*" >> "$t/did"\n' > "$t/bin/systemd-run"; printf '#!/bin/bash\n' > "$t/bin/systemctl"
+printf "#!/bin/sh\nwhile [ \"\$1\" != -- ]; do shift; done; shift; exec \"\$@\"\n" > "$t/bin/atl-wayland-box"
 cp "$here/atl-open" "$here/atl-alarm" "$t/bin/"; chmod +x "$t/bin/"*; touch "$t/clock.apk"
 export HOME=$t/home PATH=$t/bin:$PATH XDG_RUNTIME_DIR=$t/run WAYLAND_DISPLAY=wayland-0 ATL_SENSORS=0 ATL_PORTAL=0; d=$HOME/.local/share/atl-apps/clock; bad=0
 did() { cat "$t/did" 2>/dev/null; : > "$t/did"; }
