@@ -1,0 +1,550 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 11:04:17 -0700
+Subject: [PATCH] Fragments and dialogs keep their state across a restart of
+ the screen
+
+FragmentManager saves and restores its fragments, with their views' state and those kept with setRetainInstance();
+DialogFragment shows its dialog again. Fragments start and resume after their screen, in Android's order.
+---
+ src/api-impl/android/app/Activity.java        |  15 +-
+ src/api-impl/android/app/DialogFragment.java  |  45 +++-
+ src/api-impl/android/app/Fragment.java        |  17 +-
+ src/api-impl/android/app/FragmentManager.java | 226 ++++++++++++++++--
+ 4 files changed, 283 insertions(+), 20 deletions(-)
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index b398a4c..f5a1385 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -135,7 +135,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	Bundle savedState;
+ 	private boolean restorePending = false;
+ 	private static final String VIEWS_STATE = "android:viewHierarchyState";
++	private static final String FRAGMENTS_TAG = "android:fragments";
+ 	private Bundle lastState;
++	private FragmentManager.NonConfig fragmentsNonConfig;
+ 	private boolean changing = false;
+ 	/** where the native side has it: between onStart() and onStop(), and whether it has been stopped before */
+ 	boolean started = false;
+@@ -249,6 +251,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	protected void onCreate(Bundle savedInstanceState) {
+ 		Slog.i(TAG, "- onCreate - yay!");
+ 
++		if (savedInstanceState != null) {
++			Parcelable p = savedInstanceState.getParcelable(FRAGMENTS_TAG);
++			fragments.restoreAllState(p instanceof Bundle ? (Bundle)p : null, fragmentsNonConfig);
++			fragmentsNonConfig = null;
++		}
+ 		fragments.moveTo(FragmentManager.CREATED);
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityCreated(this, savedInstanceState);
+@@ -267,7 +274,6 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		Slog.i(TAG, "- onStart - yay!");
+ 		window.setTitle(title);
+ 
+-		fragments.moveTo(FragmentManager.STARTED);
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityStarted(this);
+ 
+@@ -285,7 +291,6 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	protected void onResume() {
+ 		Slog.i(TAG, "- onResume - yay!");
+ 
+-		fragments.moveTo(FragmentManager.RESUMED);
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityResumed(this);
+ 
+@@ -349,6 +354,9 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 			window.getDecorView().saveHierarchyState(views);
+ 			outState.putSparseParcelableArray(VIEWS_STATE, views);
+ 		}
++		Bundle p = fragments.saveAllState();
++		if (p != null)
++			outState.putParcelable(FRAGMENTS_TAG, p);
+ 	}
+ 
+ 	public void onConfigurationChanged(Configuration newConfig) {
+@@ -725,6 +733,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 					// this one pauses, stops and saves its state, goes, and the next one starts in its place
+ 					nativeStop(Activity.this);
+ 					next.nonConfig = onRetainNonConfigurationInstance();
++					next.fragmentsNonConfig = fragments.retainNonConfig();
+ 					next.savedState = lastState;
+ 					next.restorePending = lastState != null;
+ 					next.resultActivity = resultActivity;
+@@ -866,6 +875,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 
+ 	@Export
+ 	private void dispatchActivityPostStarted() {
++		fragments.moveTo(FragmentManager.STARTED);
+ 		if (restorePending) {
+ 			restorePending = false;
+ 			onRestoreInstanceState(savedState);
+@@ -876,6 +886,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 
+ 	@Export
+ 	private void dispatchActivityPostResumed() {
++		fragments.moveTo(FragmentManager.RESUMED);
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityPostResumed(this);
+ 	}
+diff --git a/src/api-impl/android/app/DialogFragment.java b/src/api-impl/android/app/DialogFragment.java
+index 4821fd0..2fe5a5d 100644
+--- a/src/api-impl/android/app/DialogFragment.java
++++ b/src/api-impl/android/app/DialogFragment.java
+@@ -12,14 +12,24 @@ public class DialogFragment extends Fragment implements DialogInterface.OnCancel
+ 	public static final int STYLE_NO_FRAME = 2;
+ 	public static final int STYLE_NO_INPUT = 3;
+ 
++	private static final String SAVED_DIALOG_STATE_TAG = "android:savedDialogState";
++	private static final String SAVED_STYLE = "android:style";
++	private static final String SAVED_THEME = "android:theme";
++	private static final String SAVED_CANCELABLE = "android:cancelable";
++	private static final String SAVED_SHOWS_DIALOG = "android:showsDialog";
++	private static final String SAVED_BACK_STACK_ID = "android:backStackId";
++
++	private int style = STYLE_NORMAL;
+ 	private int theme;
+ 	private boolean cancelable = true;
+ 	private boolean showsDialog = true;
++	private int backStackId = -1;
+ 	private Dialog dialog;
+ 	private boolean dismissed;
+ 	private boolean viewDestroyed;
+ 
+ 	public void setStyle(int style, int theme) {
++		this.style = style;
+ 		this.theme = theme != 0 ? theme : style == STYLE_NO_FRAME || style == STYLE_NO_INPUT ? com.android.internal.R.style.Theme_DeviceDefault_Dialog_NoFrame : this.theme;
+ 	}
+ 
+@@ -29,7 +39,8 @@ public class DialogFragment extends Fragment implements DialogInterface.OnCancel
+ 
+ 	public int show(FragmentTransaction transaction, String tag) {
+ 		dismissed = false;
+-		return transaction.add(this, tag).commit();
++		backStackId = transaction.add(this, tag).commit();
++		return backStackId;
+ 	}
+ 
+ 	public void dismiss() {
+@@ -60,6 +71,13 @@ public class DialogFragment extends Fragment implements DialogInterface.OnCancel
+ 	public void onCreate(Bundle savedInstanceState) {
+ 		super.onCreate(savedInstanceState);
+ 		showsDialog = containerViewId == 0;
++		if (savedInstanceState != null) {
++			style = savedInstanceState.getInt(SAVED_STYLE, STYLE_NORMAL);
++			theme = savedInstanceState.getInt(SAVED_THEME, 0);
++			cancelable = savedInstanceState.getBoolean(SAVED_CANCELABLE, true);
++			showsDialog = savedInstanceState.getBoolean(SAVED_SHOWS_DIALOG, showsDialog);
++			backStackId = savedInstanceState.getInt(SAVED_BACK_STACK_ID, -1);
++		}
+ 	}
+ 
+ 	public Dialog onCreateDialog(Bundle savedInstanceState) {
+@@ -90,6 +108,31 @@ public class DialogFragment extends Fragment implements DialogInterface.OnCancel
+ 		dialog.setCancelable(cancelable);
+ 		dialog.setOnCancelListener(this);
+ 		dialog.setOnDismissListener(this);
++		if (savedInstanceState != null) {
++			Bundle dialogState = savedInstanceState.getBundle(SAVED_DIALOG_STATE_TAG);
++			if (dialogState != null)
++				dialog.onRestoreInstanceState(dialogState);
++		}
++	}
++
++	@Override
++	public void onSaveInstanceState(Bundle outState) {
++		super.onSaveInstanceState(outState);
++		if (dialog != null) {
++			Bundle dialogState = dialog.onSaveInstanceState();
++			if (dialogState != null)
++				outState.putBundle(SAVED_DIALOG_STATE_TAG, dialogState);
++		}
++		if (style != STYLE_NORMAL)
++			outState.putInt(SAVED_STYLE, style);
++		if (theme != 0)
++			outState.putInt(SAVED_THEME, theme);
++		if (!cancelable)
++			outState.putBoolean(SAVED_CANCELABLE, cancelable);
++		if (!showsDialog)
++			outState.putBoolean(SAVED_SHOWS_DIALOG, showsDialog);
++		if (backStackId != -1)
++			outState.putInt(SAVED_BACK_STACK_ID, backStackId);
+ 	}
+ 
+ 	@Override
+diff --git a/src/api-impl/android/app/Fragment.java b/src/api-impl/android/app/Fragment.java
+index 212b142..7da3d40 100644
+--- a/src/api-impl/android/app/Fragment.java
++++ b/src/api-impl/android/app/Fragment.java
+@@ -7,7 +7,9 @@ import android.content.Intent;
+ import android.content.res.Configuration;
+ import android.content.res.Resources;
+ import android.os.Bundle;
++import android.os.Parcelable;
+ import android.util.AttributeSet;
++import android.util.SparseArray;
+ import android.view.LayoutInflater;
+ import android.view.Menu;
+ import android.view.MenuInflater;
+@@ -34,11 +36,15 @@ public class Fragment implements ComponentCallbacks2, View.OnCreateContextMenuLi
+ 	boolean hidden;
+ 	boolean inLayout;
+ 	boolean hasMenu;
+-	private boolean menuVisible = true;
++	boolean menuVisible = true;
+ 	private boolean retain;
++	boolean retaining;
+ 	private boolean userVisible = true;
+ 	private Bundle arguments;
++	Bundle savedFragmentState;
++	SparseArray<Parcelable> savedViewState;
+ 	private Fragment target;
++	String targetWho;
+ 	private int targetRequest;
+ 	private LayoutInflater inflater;
+ 
+@@ -112,11 +118,15 @@ public class Fragment implements ComponentCallbacks2, View.OnCreateContextMenuLi
+ 	}
+ 
+ 	public final LayoutInflater getLayoutInflater() {
+-		return inflater != null ? inflater : makeInflater();
++		return inflater != null ? inflater : makeInflater(null);
+ 	}
+ 
+ 	LayoutInflater makeInflater() {
+-		return inflater = onGetLayoutInflater(null);
++		return makeInflater(null);
++	}
++
++	LayoutInflater makeInflater(Bundle savedInstanceState) {
++		return inflater = onGetLayoutInflater(savedInstanceState);
+ 	}
+ 
+ 	private Activity need() {
+@@ -152,6 +162,7 @@ public class Fragment implements ComponentCallbacks2, View.OnCreateContextMenuLi
+ 
+ 	public void setTargetFragment(Fragment fragment, int requestCode) {
+ 		target = fragment;
++		targetWho = null;
+ 		targetRequest = requestCode;
+ 	}
+ 	public final Fragment getTargetFragment() { return target; }
+diff --git a/src/api-impl/android/app/FragmentManager.java b/src/api-impl/android/app/FragmentManager.java
+index c29ae2a..7218c6e 100644
+--- a/src/api-impl/android/app/FragmentManager.java
++++ b/src/api-impl/android/app/FragmentManager.java
+@@ -5,14 +5,18 @@ import android.content.res.Configuration;
+ import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.Looper;
++import android.os.Parcelable;
+ import android.util.AttributeSet;
++import android.util.SparseArray;
+ import android.view.Menu;
+ import android.view.MenuInflater;
+ import android.view.MenuItem;
+ import android.view.View;
+ import android.view.ViewGroup;
+ import java.util.ArrayList;
++import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ 
+ /** Keeps the fragments of an activity, or of another fragment, and moves them through their life cycle */
+ public class FragmentManager {
+@@ -54,6 +58,20 @@ public class FragmentManager {
+ 		public void onFragmentDetached(FragmentManager fm, Fragment f) {}
+ 	}
+ 
++	private static final String STATE_ACTIVE = "active";
++	private static final String STATE_ADDED = "added";
++	private static final String STATE_LAST_WHO = "lastWho";
++
++	static final class NonConfig {
++		final Map<String, Fragment> retained;
++		final Map<String, NonConfig> children;
++
++		NonConfig(Map<String, Fragment> retained, Map<String, NonConfig> children) {
++			this.retained = retained;
++			this.children = children;
++		}
++	}
++
+ 	private Activity activity;
+ 	private final Fragment owner; // null for the activity's own
+ 	private int state = NONE;
+@@ -312,11 +330,173 @@ public class FragmentManager {
+ 		}
+ 	}
+ 
++	void attachActivity(Activity activity) {
++		this.activity = activity;
++		this.destroyed = false;
++	}
++
++	/** Saves active and added fragments, including per-fragment and view state, across recreation. */
++	Bundle saveAllState() {
++		if (active.isEmpty())
++			return null;
++		ArrayList<Bundle> activeStates = new ArrayList<>(active.size());
++		for (Fragment f : active) {
++			Bundle fs = new Bundle();
++			fs.putString("className", f.getClass().getName());
++			fs.putString("who", f.who);
++			fs.putInt("id", f.id);
++			fs.putInt("containerViewId", f.containerViewId);
++			fs.putString("tag", f.tag);
++			fs.putBoolean("inLayout", f.inLayout);
++			fs.putBoolean("hidden", f.hidden);
++			fs.putBoolean("detached", f.detached);
++			fs.putBoolean("retain", f.getRetainInstance());
++			fs.putBoolean("hasMenu", f.hasMenu);
++			fs.putBoolean("menuVisible", f.menuVisible);
++			fs.putBoolean("userVisibleHint", f.getUserVisibleHint());
++			if (f.getArguments() != null)
++				fs.putBundle("arguments", f.getArguments());
++			if (f.getTargetFragment() != null && f.getTargetFragment().who != null) {
++				fs.putString("targetWho", f.getTargetFragment().who);
++				fs.putInt("targetRequest", f.getTargetRequestCode());
++			}
++			if (f.state >= CREATED) {
++				Bundle saved = new Bundle();
++				if (f.savedFragmentState != null)
++					saved.putAll(f.savedFragmentState);
++				f.onSaveInstanceState(saved);
++				for (FragmentLifecycleCallbacks callback : allCallbacks())
++					callback.onFragmentSaveInstanceState(this, f, saved);
++				if (!saved.isEmpty())
++					fs.putBundle("savedFragmentState", saved);
++				if (f.view != null) {
++					SparseArray<Parcelable> viewState = new SparseArray<>();
++					f.view.saveHierarchyState(viewState);
++					if (viewState.size() > 0)
++						fs.putSparseParcelableArray("savedViewState", viewState);
++				}
++			} else if (f.savedFragmentState != null) {
++				fs.putBundle("savedFragmentState", f.savedFragmentState);
++			}
++			if (f.children != null) {
++				Bundle childState = f.children.saveAllState();
++				if (childState != null)
++					fs.putBundle("childState", childState);
++			}
++			activeStates.add(fs);
++		}
++		ArrayList<String> addedWho = new ArrayList<>(added.size());
++		for (Fragment f : added)
++			if (f.who != null)
++				addedWho.add(f.who);
++		Bundle state = new Bundle();
++		state.putParcelableArrayList(STATE_ACTIVE, activeStates);
++		state.putStringArrayList(STATE_ADDED, addedWho);
++		state.putInt(STATE_LAST_WHO, lastWho);
++		return state;
++	}
++
++	/** Collects fragments marked setRetainInstance(true) so recreate() keeps them alive. */
++	NonConfig retainNonConfig() {
++		Map<String, Fragment> retained = null;
++		Map<String, NonConfig> childNonConfigs = null;
++		for (Fragment f : active) {
++			if (f.getRetainInstance()) {
++				f.retaining = true;
++				if (retained == null)
++					retained = new HashMap<>();
++				retained.put(f.who, f);
++			}
++			if (f.children != null) {
++				NonConfig child = f.children.retainNonConfig();
++				if (child != null) {
++					if (childNonConfigs == null)
++						childNonConfigs = new HashMap<>();
++					childNonConfigs.put(f.who, child);
++				}
++			}
++		}
++		if (retained == null && childNonConfigs == null)
++			return null;
++		return new NonConfig(retained != null ? retained : new HashMap<String, Fragment>(),
++		                     childNonConfigs != null ? childNonConfigs : new HashMap<String, NonConfig>());
++	}
++
++	/** Reattaches retained fragments and re-instantiates non-retained ones from saveAllState(). */
++	void restoreAllState(Bundle state, NonConfig nonConfig) {
++		if (state == null)
++			return;
++		ArrayList<Bundle> activeStates = state.getParcelableArrayList(STATE_ACTIVE);
++		if (activeStates == null || activeStates.isEmpty())
++			return;
++		lastWho = Math.max(lastWho, state.getInt(STATE_LAST_WHO, 0));
++		Map<String, Fragment> byWho = new HashMap<>();
++		for (Bundle fs : activeStates) {
++			String who = fs.getString("who");
++			Fragment f = nonConfig != null ? nonConfig.retained.get(who) : null;
++			if (f != null) {
++				f.retaining = true;
++			} else {
++				f = Fragment.instantiate(activity, fs.getString("className"), fs.getBundle("arguments"));
++				f.retaining = false;
++			}
++			f.who = who;
++			f.id = fs.getInt("id");
++			f.containerViewId = fs.getInt("containerViewId");
++			f.tag = fs.getString("tag");
++			f.inLayout = fs.getBoolean("inLayout");
++			f.hidden = fs.getBoolean("hidden");
++			f.detached = fs.getBoolean("detached");
++			f.added = false;
++			f.setRetainInstance(fs.getBoolean("retain"));
++			f.hasMenu = fs.getBoolean("hasMenu");
++			f.menuVisible = fs.getBoolean("menuVisible", true);
++			f.setUserVisibleHint(fs.getBoolean("userVisibleHint", true));
++			f.targetWho = fs.getString("targetWho");
++			if (f.targetWho != null)
++				f.setTargetFragment(null, fs.getInt("targetRequest"));
++			f.savedFragmentState = fs.getBundle("savedFragmentState");
++			if (f.savedFragmentState != null && activity != null)
++				f.savedFragmentState.setClassLoader(activity.getClassLoader());
++			f.savedViewState = fs.getSparseParcelableArray("savedViewState");
++			f.manager = this;
++			f.parent = owner;
++			f.state = NONE;
++			Bundle childState = fs.getBundle("childState");
++			NonConfig childNC = nonConfig != null ? nonConfig.children.get(who) : null;
++			if (childState != null || childNC != null) {
++				if (f.children == null)
++					f.children = new FragmentManager(activity, f);
++				else
++					f.children.attachActivity(activity);
++				f.children.restoreAllState(childState, childNC);
++			}
++			active.add(f);
++			byWho.put(who, f);
++		}
++		for (Fragment f : active) {
++			if (f.targetWho != null) {
++				f.setTargetFragment(byWho.get(f.targetWho), f.getTargetRequestCode());
++				f.targetWho = null;
++			}
++		}
++		ArrayList<String> addedWho = state.getStringArrayList(STATE_ADDED);
++		if (addedWho != null) {
++			for (String who : addedWho) {
++				Fragment f = byWho.get(who);
++				if (f != null && !added.contains(f)) {
++					f.added = true;
++					added.add(f);
++				}
++			}
++		}
++	}
++
+ 	private void settle() {
+ 		for (Fragment f : new ArrayList<>(active)) {
+ 			int target = f.added ? state : f.detached || f.backStackNesting > 0 ? Math.min(state, CREATED) : NONE;
+ 			move(f, target);
+-			if (f.state == NONE && !f.added && f.backStackNesting == 0) {
++			if (f.state == NONE && !f.added && f.backStackNesting == 0 && !f.retaining) {
+ 				active.remove(f);
+ 				f.manager = null;
+ 				f.parent = null;
+@@ -338,10 +518,16 @@ public class FragmentManager {
+ 					if (!f.inLayout)
+ 						createView(f);
+ 					f.state = ACTIVITY_CREATED;
+-					f.onActivityCreated(null);
++					f.onActivityCreated(f.savedFragmentState);
+ 					each(ACTIVITY_CREATED, f, true);
+-					if (f.view != null)
+-						f.onViewStateRestored(null);
++					if (f.view != null) {
++						if (f.savedViewState != null) {
++							f.view.restoreHierarchyState(f.savedViewState);
++							f.savedViewState = null;
++						}
++						f.onViewStateRestored(f.savedFragmentState);
++					}
++					f.savedFragmentState = null;
+ 					break;
+ 				case ACTIVITY_CREATED:
+ 					f.state = STARTED;
+@@ -380,11 +566,18 @@ public class FragmentManager {
+ 					f.inLayout = false;
+ 					break;
+ 				case NONE:
+-					f.onDestroy();
+-					each(CREATED, f, false);
++					if (!f.retaining) {
++						f.onDestroy();
++						each(CREATED, f, false);
++					}
+ 					f.onDetach();
++					if (f.retaining) {
++						for (FragmentLifecycleCallbacks callback : allCallbacks())
++							callback.onFragmentDetached(this, f);
++					}
+ 					f.activity = null;
+-					f.children = null;
++					if (!f.retaining)
++						f.children = null;
+ 					break;
+ 			}
+ 		}
+@@ -401,10 +594,15 @@ public class FragmentManager {
+ 			activity.onAttachFragment(f);
+ 		for (FragmentLifecycleCallbacks callback : allCallbacks())
+ 			callback.onFragmentAttached(this, f, activity);
++		if (f.retaining) {
++			f.retaining = false;
++			f.state = CREATED;
++			return;
++		}
+ 		for (FragmentLifecycleCallbacks callback : allCallbacks())
+-			callback.onFragmentPreCreated(this, f, null);
++			callback.onFragmentPreCreated(this, f, f.savedFragmentState);
+ 		f.state = CREATED;
+-		f.onCreate(null);
++		f.onCreate(f.savedFragmentState);
+ 		each(CREATED, f, true);
+ 	}
+ 
+@@ -415,16 +613,16 @@ public class FragmentManager {
+ 			if (container == null)
+ 				throw new IllegalArgumentException("No view found for id 0x" + Integer.toHexString(f.containerViewId) + " for fragment " + f);
+ 		}
+-		f.view = f.onCreateView(f.makeInflater(), container, null);
++		f.view = f.onCreateView(f.makeInflater(f.savedFragmentState), container, f.savedFragmentState);
+ 		if (f.view == null)
+ 			return;
+ 		if (container != null)
+ 			container.addView(f.view);
+ 		if (f.hidden)
+ 			f.view.setVisibility(View.GONE);
+-		f.onViewCreated(f.view, null);
++		f.onViewCreated(f.view, f.savedFragmentState);
+ 		for (FragmentLifecycleCallbacks callback : allCallbacks())
+-			callback.onFragmentViewCreated(this, f, f.view, null);
++			callback.onFragmentViewCreated(this, f, f.view, f.savedFragmentState);
+ 	}
+ 
+ 	/** The fragment tag in a layout. Its view is needed at once. */
+@@ -477,7 +675,7 @@ public class FragmentManager {
+ 			switch (state) {
+ 				case CREATED:
+ 					if (up) {
+-						callback.onFragmentCreated(this, f, null);
++						callback.onFragmentCreated(this, f, f.savedFragmentState);
+ 					} else {
+ 						callback.onFragmentDestroyed(this, f);
+ 						callback.onFragmentDetached(this, f);
+@@ -485,7 +683,7 @@ public class FragmentManager {
+ 					break;
+ 				case ACTIVITY_CREATED:
+ 					if (up)
+-						callback.onFragmentActivityCreated(this, f, null);
++						callback.onFragmentActivityCreated(this, f, f.savedFragmentState);
+ 					else
+ 						callback.onFragmentViewDestroyed(this, f);
+ 					break;

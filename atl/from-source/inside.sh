@@ -44,6 +44,7 @@ build_one() {  # package, recipe commit, source commit
   ( cd "/home/b/w/$1"; git config --global --add safe.directory "*"; git checkout -q "$2"; prepare_recipe "$1" "$3" )
   sudo -u b -H env MAKEFLAGS="-j$jobs" _JAVA_OPTIONS=-Xmx2048M SRCDEST="$cache/src" PKGDEST="$out" bash -c "cd /home/b/w/$1 && makepkg -s --noconfirm --needed --nocheck" > "$out/$1.log" 2>&1 || { tail -30 "$out/$1.log"; exit 1; }
   pacman -U --noconfirm "$out/$1"-[0-9r]*.pkg.tar.* >/dev/null
+  mkdir -p /home/b/licsrc; for d in /home/b/w/"$1"/src/{android_translation_layer,art_standalone,bionic_translation}; do [ ! -d "$d" ] || mv "$d" /home/b/licsrc/; done   # for their licence texts
   rm -rf "/home/b/w/$1"
 }
 if [ "$arch" = aarch64 ]; then   # ART needs vixl on ARM only, and it has no AUR recipe: ours
@@ -54,6 +55,7 @@ while read -r pkg recipe src; do [ -z "$pkg" ] || build_one "$pkg" "$recipe" "$s
 if [ "$arch" = aarch64 ]; then   # the one package the phone installs
   echo "== $(date +%T) atl-runtime-local"; rm -rf /home/b/files /home/b/pkg
   "$atl/package/collect-runtime.sh" /home/b/files / "" >/dev/null
+  "$atl/package/runtime/licenses.sh" /home/b/licsrc /home/b/files/usr/share/licenses/atl-runtime-local
   cp -r "$atl/package/runtime" /home/b/pkg; chown -R b /home/b/pkg /home/b/files
   sudo -u b -H env ATL_FILES=/home/b/files PKGDEST="$out" bash -c 'cd /home/b/pkg && makepkg -df --noconfirm' > "$out/atl-runtime-local.log" 2>&1 || { tail -20 "$out/atl-runtime-local.log"; exit 1; }
 fi

@@ -111,4 +111,5 @@ patch	queue	applies_alone	added_lines	name
 110	later	no	416	Nextcloud without placeholder classes
 111	next	no	158	Screen order, onRestart, results, saved state
 112	next	yes	4	Cache folder with the app data
-113	next	no	100	Window width change is a configuration change; YouTube video page does not load with it
+113	next	no	100	Window width change is a configuration change; YouTube takes its phone layout with it (reference/youtube-sw540.md)
+114	next	no	283	Fragments and dialogs across a configuration change

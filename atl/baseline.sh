@@ -54,9 +54,11 @@ one() {
   if [[ " $settings " == *" VIDEO=1 "* ]]; then # the picture must move and the recording must not be silent
     prev=$(ls "$d"/tap*.png 2>/dev/null | sort -V | tail -2 | head -1)
     moved=$(magick compare -metric AE -fuzz 5% "$prev" "$shot" null: 2>&1 | grep -oE '^[0-9]+'); ((${moved:-0} >= 3000)) || why="${why:+$why; }picture did not move (${moved:-0} pixels changed)"
-    # the black Subscribe button sits at the right edge; it is missing when the page was laid out for a wider screen
-    dark=$(magick "$shot" -crop 90x100+440+400 -fill white +opaque '#0f0f0f' -fill black -opaque '#0f0f0f' -format '%[fx:int((1-mean)*w*h)]' info:)
-    ((${dark:-0} > 500)) || why="${why:+$why; }page too wide (no Subscribe button at the right)"
+    # the black Subscribe button is at the right edge for UNKNOWN_FORM_FACTOR (sw=0) and inline on the left for SMALL_FORM_FACTOR (sw>0)
+    dark=$(magick "$shot" -crop 540x120+0+380 -fill white +opaque '#0f0f0f' -fill black -opaque '#0f0f0f' -format '%[fx:int((1-mean)*w*h)]' info:)
+    ((${dark:-0} > 500)) || why="${why:+$why; }page too wide (no Subscribe button in row)"
+    # reject a Subscribe label pushed off the 540 px viewport (labels include the 20 px window shadow)
+    awk '$3=="Subscribe" && $1-20>=0 && $1-20<=540 && $2-20>=350 && $2-20<=580 {ok=1} END {exit !ok}' "$d/labels" 2>/dev/null || why="${why:+$why; }Subscribe label missing or off-screen"
     db=$(ffmpeg -hide_banner -i "$d/sound.wav" -af volumedetect -f null - 2>&1 | grep -oP 'max_volume: -?\K[0-9]+'); ((${db:-99} < 25)) || why="${why:+$why; }no sound (peak -${db:-none} dB)"
   fi
   cp "$shot" "$out/$name.png" 2>/dev/null
