@@ -1,0 +1,579 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 10:14:24 -0700
+Subject: [PATCH 110/110] Nextcloud opens without placeholder classes:
+ DocumentsProvider, authenticator classes, job trigger delays, Intent getters
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../AbstractAccountAuthenticator.java         |  39 +++
+ .../AccountAuthenticatorResponse.java         |  29 +++
+ .../android/accounts/AccountManager.java      |   9 +
+ src/api-impl/android/app/job/JobInfo.java     |  25 ++
+ .../android/app/job/JobScheduler.java         |  11 +-
+ src/api-impl/android/content/Intent.java      |  40 +++
+ .../android/provider/DocumentsContract.java   |  28 +++
+ .../android/provider/DocumentsProvider.java   | 234 ++++++++++++++++++
+ src/api-impl/meson.build                      |   3 +
+ 9 files changed, 416 insertions(+), 2 deletions(-)
+ create mode 100644 src/api-impl/android/accounts/AbstractAccountAuthenticator.java
+ create mode 100644 src/api-impl/android/accounts/AccountAuthenticatorResponse.java
+ create mode 100644 src/api-impl/android/provider/DocumentsProvider.java
+
+diff --git a/src/api-impl/android/accounts/AbstractAccountAuthenticator.java b/src/api-impl/android/accounts/AbstractAccountAuthenticator.java
+new file mode 100644
+index 0000000..7866671
+--- /dev/null
++++ b/src/api-impl/android/accounts/AbstractAccountAuthenticator.java
+@@ -0,0 +1,39 @@
++package android.accounts;
++
++import android.content.Context;
++import android.os.Binder;
++import android.os.Bundle;
++import android.os.IBinder;
++
++/** Base class of an app's authenticator service. AccountManager doesn't call these services yet. */
++public abstract class AbstractAccountAuthenticator {
++	public static final String KEY_CUSTOM_TOKEN_EXPIRY = "android.accounts.expiry";
++
++	private final IBinder binder = new Binder();
++
++	public AbstractAccountAuthenticator(Context context) {}
++
++	public final IBinder getIBinder() {
++		return binder;
++	}
++
++	public abstract Bundle editProperties(AccountAuthenticatorResponse response, String accountType);
++
++	public abstract Bundle addAccount(AccountAuthenticatorResponse response, String accountType, String authTokenType, String[] requiredFeatures, Bundle options) throws NetworkErrorException;
++
++	public abstract Bundle confirmCredentials(AccountAuthenticatorResponse response, Account account, Bundle options) throws NetworkErrorException;
++
++	public abstract Bundle getAuthToken(AccountAuthenticatorResponse response, Account account, String authTokenType, Bundle options) throws NetworkErrorException;
++
++	public abstract String getAuthTokenLabel(String authTokenType);
++
++	public abstract Bundle updateCredentials(AccountAuthenticatorResponse response, Account account, String authTokenType, Bundle options) throws NetworkErrorException;
++
++	public abstract Bundle hasFeatures(AccountAuthenticatorResponse response, Account account, String[] features) throws NetworkErrorException;
++
++	public Bundle getAccountRemovalAllowed(AccountAuthenticatorResponse response, Account account) throws NetworkErrorException {
++		Bundle result = new Bundle();
++		result.putBoolean("booleanResult", true);
++		return result;
++	}
++}
+diff --git a/src/api-impl/android/accounts/AccountAuthenticatorResponse.java b/src/api-impl/android/accounts/AccountAuthenticatorResponse.java
+new file mode 100644
+index 0000000..92afdc7
+--- /dev/null
++++ b/src/api-impl/android/accounts/AccountAuthenticatorResponse.java
+@@ -0,0 +1,29 @@
++package android.accounts;
++
++import android.os.Bundle;
++import android.os.Parcel;
++import android.os.Parcelable;
++
++/** Where an authenticator sends its answer. Nothing here asks an app's authenticator for one yet, so answers go nowhere. */
++public class AccountAuthenticatorResponse implements Parcelable {
++	public AccountAuthenticatorResponse(Parcel in) {}
++
++	public void onResult(Bundle result) {}
++
++	public void onRequestContinued() {}
++
++	public void onError(int errorCode, String errorMessage) {}
++
++	@Override
++	public void writeToParcel(Parcel dest, int flags) {}
++
++	public static final Creator<AccountAuthenticatorResponse> CREATOR = new Creator<AccountAuthenticatorResponse>() {
++		public AccountAuthenticatorResponse createFromParcel(Parcel source) {
++			return new AccountAuthenticatorResponse(source);
++		}
++
++		public AccountAuthenticatorResponse[] newArray(int size) {
++			return new AccountAuthenticatorResponse[size];
++		}
++	};
++}
+diff --git a/src/api-impl/android/accounts/AccountManager.java b/src/api-impl/android/accounts/AccountManager.java
+index 58577cc..2a1e9e9 100644
+--- a/src/api-impl/android/accounts/AccountManager.java
++++ b/src/api-impl/android/accounts/AccountManager.java
+@@ -162,6 +162,15 @@ public class AccountManager {
+ 		nativeSet(account.type, account.name, "password", password);
+ 	}
+ 
++	public void clearPassword(Account account) {
++		setPassword(account, null);
++	}
++
++	/** Returns whether the account exists. Android also notes the time here, for its list of accounts */
++	public boolean notifyAccountAuthenticated(Account account) {
++		return nativeGet(account.type, account.name, "account") != null;
++	}
++
+ 	public String getUserData(Account account, String key) {
+ 		return nativeGet(account.type, account.name, "userdata:" + key);
+ 	}
+diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
+index f085b69..c2730d5 100644
+--- a/src/api-impl/android/app/job/JobInfo.java
++++ b/src/api-impl/android/app/job/JobInfo.java
+@@ -1,6 +1,7 @@
+ package android.app.job;
+ 
+ import android.content.ComponentName;
++import android.net.NetworkRequest;
+ import android.net.Uri;
+ import android.os.PersistableBundle;
+ import java.util.ArrayList;
+@@ -21,6 +22,8 @@ public class JobInfo {
+ 	private int id;
+ 	long minLatencyMillis;
+ 	long maxDelayMillis = -1;
++	long triggerUpdateDelayMillis = -1;
++	long triggerMaxDelayMillis = -1;
+ 	final List<TriggerContentUri> triggers = new ArrayList<>();
+ 
+ 	public JobInfo() {}
+@@ -145,6 +148,20 @@ public class JobInfo {
+ 			return this;
+ 		}
+ 
++		public Builder setTriggerContentUpdateDelay(long durationMs) {
++			jobInfo.triggerUpdateDelayMillis = durationMs;
++			return this;
++		}
++
++		public Builder setTriggerContentMaxDelay(long durationMs) {
++			jobInfo.triggerMaxDelayMillis = durationMs;
++			return this;
++		}
++
++		public Builder setRequiredNetwork(NetworkRequest networkRequest) {
++			return this;
++		}
++
+ 		public JobInfo build() {
+ 			return jobInfo;
+ 		}
+@@ -154,6 +171,14 @@ public class JobInfo {
+ 		return triggers.isEmpty() ? null : triggers.toArray(new TriggerContentUri[0]);
+ 	}
+ 
++	public long getTriggerContentUpdateDelay() {
++		return triggerUpdateDelayMillis;
++	}
++
++	public long getTriggerContentMaxDelay() {
++		return triggerMaxDelayMillis;
++	}
++
+ 	public long getMaxExecutionDelayMillis() {
+ 		return Math.max(maxDelayMillis, 0);
+ 	}
+diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
+index 8f44ae4..06e17d9 100644
+--- a/src/api-impl/android/app/job/JobScheduler.java
++++ b/src/api-impl/android/app/job/JobScheduler.java
+@@ -9,6 +9,7 @@ import android.net.Uri;
+ import android.os.Handler;
+ import android.os.IBinder;
+ import android.os.Looper;
++import android.os.SystemClock;
+ import android.util.Slog;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+@@ -38,6 +39,7 @@ public class JobScheduler {
+ 		JobServiceEngine engine; // set while the job runs
+ 		ContentObserver trigger; // set while the job waits for a change
+ 		final List<Uri> changed = new ArrayList<>();
++		long latest; // when a waiting job runs even if changes keep coming
+ 
+ 		Job(Context context, JobInfo info) {
+ 			this.context = context;
+@@ -57,20 +59,25 @@ public class JobScheduler {
+ 				handler.postDelayed(this, info.minLatencyMillis);
+ 				return;
+ 			}
++			latest = info.maxDelayMillis >= 0 ? SystemClock.uptimeMillis() + info.maxDelayMillis : Long.MAX_VALUE;
+ 			trigger = new ContentObserver(handler) {
+ 				@Override
+ 				public void onChange(boolean selfChange, Uri uri) {
+ 					if (trigger == null)
+ 						return;
++					// each change starts the delay again, so that many changes in a row run the job once
++					long now = SystemClock.uptimeMillis();
++					if (changed.isEmpty() && info.triggerMaxDelayMillis >= 0)
++						latest = Math.min(latest, now + info.triggerMaxDelayMillis);
+ 					changed.add(uri);
+ 					handler.removeCallbacks(Job.this);
+-					handler.post(Job.this);
++					handler.postAtTime(Job.this, Math.min(latest, now + Math.max(info.triggerUpdateDelayMillis, 0)));
+ 				}
+ 			};
+ 			for (JobInfo.TriggerContentUri uri : info.triggers)
+ 				context.getContentResolver().registerContentObserver(uri.getUri(), (uri.getFlags() & JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS) != 0, trigger);
+ 			if (info.maxDelayMillis >= 0)
+-				handler.postDelayed(this, info.maxDelayMillis);
++				handler.postAtTime(this, latest);
+ 		}
+ 
+ 		void stop_waiting() {
+diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/content/Intent.java
+index 7774312..bc185e7 100644
+--- a/src/api-impl/android/content/Intent.java
++++ b/src/api-impl/android/content/Intent.java
+@@ -1009,6 +1009,46 @@ public class Intent implements Parcelable {
+ 		return extras.getIntArray(name);
+ 	}
+ 
++	public byte getByteExtra(String name, byte def) {
++		return extras == null ? def : extras.getByte(name, def);
++	}
++
++	public short getShortExtra(String name, short def) {
++		return extras == null ? def : extras.getShort(name, def);
++	}
++
++	public double getDoubleExtra(String name, double def) {
++		return extras == null ? def : extras.getDouble(name, def);
++	}
++
++	public boolean[] getBooleanArrayExtra(String name) {
++		return extras == null ? null : extras.getBooleanArray(name);
++	}
++
++	public short[] getShortArrayExtra(String name) {
++		return extras == null ? null : extras.getShortArray(name);
++	}
++
++	public char[] getCharArrayExtra(String name) {
++		return extras == null ? null : extras.getCharArray(name);
++	}
++
++	public float[] getFloatArrayExtra(String name) {
++		return extras == null ? null : extras.getFloatArray(name);
++	}
++
++	public double[] getDoubleArrayExtra(String name) {
++		return extras == null ? null : extras.getDoubleArray(name);
++	}
++
++	public CharSequence[] getCharSequenceArrayExtra(String name) {
++		return extras == null ? null : extras.getCharSequenceArray(name);
++	}
++
++	public ArrayList<CharSequence> getCharSequenceArrayListExtra(String name) {
++		return extras == null ? null : extras.getCharSequenceArrayList(name);
++	}
++
+ 	public float getFloatExtra(String name, float def) {
+ 		return extras.getFloat(name, def);
+ 	}
+diff --git a/src/api-impl/android/provider/DocumentsContract.java b/src/api-impl/android/provider/DocumentsContract.java
+index edf0627..57732cc 100644
+--- a/src/api-impl/android/provider/DocumentsContract.java
++++ b/src/api-impl/android/provider/DocumentsContract.java
+@@ -145,6 +145,34 @@ public final class DocumentsContract {
+ 		return new Uri.Builder().scheme(ContentResolver.SCHEME_CONTENT).authority(authority).appendPath(PATH_DOCUMENT).appendPath(documentId).build();
+ 	}
+ 
++	public static Uri buildRootsUri(String authority) {
++		return new Uri.Builder().scheme("content").authority(authority).appendPath("root").build();
++	}
++
++	public static Uri buildChildDocumentsUri(String authority, String parentDocumentId) {
++		return new Uri.Builder().scheme("content").authority(authority).appendPath("document").appendPath(parentDocumentId).appendPath("children").build();
++	}
++
++	public static Uri buildTreeDocumentUri(String authority, String documentId) {
++		return new Uri.Builder().scheme("content").authority(authority).appendPath("tree").appendPath(documentId).build();
++	}
++
++	public static final class Path {
++		private final String rootId;
++		private final List<String> path;
++
++		public Path(String rootId, List<String> path) {
++			if (path == null || path.isEmpty())
++				throw new IllegalArgumentException("path is empty");
++			this.rootId = rootId;
++			this.path = path;
++		}
++
++		public String getRootId() { return rootId; }
++
++		public List<String> getPath() { return path; }
++	}
++
+ 	public final static class Document {
+ 		public static final String COLUMN_DOCUMENT_ID = "document_id";
+ 		public static final String COLUMN_MIME_TYPE = "mime_type";
+diff --git a/src/api-impl/android/provider/DocumentsProvider.java b/src/api-impl/android/provider/DocumentsProvider.java
+new file mode 100644
+index 0000000..ac4ec70
+--- /dev/null
++++ b/src/api-impl/android/provider/DocumentsProvider.java
+@@ -0,0 +1,234 @@
++/*
++ * Copyright (C) 2013 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.provider;
++
++import android.content.ContentProvider;
++import android.content.ContentValues;
++import android.content.Context;
++import android.content.IntentSender;
++import android.content.UriMatcher;
++import android.content.pm.ProviderInfo;
++import android.content.res.AssetFileDescriptor;
++import android.database.Cursor;
++import android.graphics.Point;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.CancellationSignal;
++import android.os.ParcelFileDescriptor;
++import android.util.Log;
++import java.io.FileNotFoundException;
++import java.util.Objects;
++
++/**
++ * Android's class without the parts that serve other apps (permissions, call()): here only the app itself can ask its provider.
++ */
++public abstract class DocumentsProvider extends ContentProvider {
++	private static final String TAG = "DocumentsProvider";
++
++	private static final int MATCH_ROOTS = 1;
++	private static final int MATCH_ROOT = 2;
++	private static final int MATCH_RECENT = 3;
++	private static final int MATCH_SEARCH = 4;
++	private static final int MATCH_DOCUMENT = 5;
++	private static final int MATCH_CHILDREN = 6;
++	private static final int MATCH_DOCUMENT_TREE = 7;
++	private static final int MATCH_CHILDREN_TREE = 8;
++
++	private UriMatcher matcher;
++
++	@Override
++	public void attachInfo(Context context, ProviderInfo info) {
++		matcher = new UriMatcher(UriMatcher.NO_MATCH);
++		matcher.addURI(info.authority, "root", MATCH_ROOTS);
++		matcher.addURI(info.authority, "root/*", MATCH_ROOT);
++		matcher.addURI(info.authority, "root/*/recent", MATCH_RECENT);
++		matcher.addURI(info.authority, "root/*/search", MATCH_SEARCH);
++		matcher.addURI(info.authority, "document/*", MATCH_DOCUMENT);
++		matcher.addURI(info.authority, "document/*/children", MATCH_CHILDREN);
++		matcher.addURI(info.authority, "tree/*/document/*", MATCH_DOCUMENT_TREE);
++		matcher.addURI(info.authority, "tree/*/document/*/children", MATCH_CHILDREN_TREE);
++		super.attachInfo(context, info);
++	}
++
++	public boolean isChildDocument(String parentDocumentId, String documentId) {
++		return false;
++	}
++
++	private void enforceTree(Uri uri) {
++		if (!DocumentsContract.isTreeUri(uri))
++			return;
++		String parent = DocumentsContract.getTreeDocumentId(uri);
++		String child = DocumentsContract.getDocumentId(uri);
++		if (!Objects.equals(parent, child) && !isChildDocument(parent, child))
++			throw new SecurityException("Document " + child + " is not a descendant of " + parent);
++	}
++
++	public String createDocument(String parentDocumentId, String mimeType, String displayName) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Create not supported");
++	}
++
++	public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Rename not supported");
++	}
++
++	public void deleteDocument(String documentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Delete not supported");
++	}
++
++	public String copyDocument(String sourceDocumentId, String targetParentDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Copy not supported");
++	}
++
++	public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Move not supported");
++	}
++
++	public void removeDocument(String documentId, String parentDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Remove not supported");
++	}
++
++	public DocumentsContract.Path findDocumentPath(String parentDocumentId, String childDocumentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("findDocumentPath not supported.");
++	}
++
++	public IntentSender createWebLinkIntent(String documentId, Bundle options) throws FileNotFoundException {
++		throw new UnsupportedOperationException("createWebLink is not supported.");
++	}
++
++	public abstract Cursor queryRoots(String[] projection) throws FileNotFoundException;
++
++	public Cursor queryRecentDocuments(String rootId, String[] projection) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Recent not supported");
++	}
++
++	public Cursor queryRecentDocuments(String rootId, String[] projection, Bundle queryArgs, CancellationSignal signal) throws FileNotFoundException {
++		return queryRecentDocuments(rootId, projection);
++	}
++
++	public abstract Cursor queryDocument(String documentId, String[] projection) throws FileNotFoundException;
++
++	public abstract Cursor queryChildDocuments(String parentDocumentId, String[] projection, String sortOrder) throws FileNotFoundException;
++
++	public Cursor queryChildDocuments(String parentDocumentId, String[] projection, Bundle queryArgs) throws FileNotFoundException {
++		return queryChildDocuments(parentDocumentId, projection, queryArgs != null ? queryArgs.getString("android:query-arg-sql-sort-order") : null);
++	}
++
++	public Cursor querySearchDocuments(String rootId, String query, String[] projection) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Search not supported");
++	}
++
++	public Cursor querySearchDocuments(String rootId, String[] projection, Bundle queryArgs) throws FileNotFoundException {
++		return querySearchDocuments(rootId, queryArgs.getString("android:query-arg-display-name", ""), projection);
++	}
++
++	public void ejectRoot(String rootId) {
++		throw new UnsupportedOperationException("Eject not supported");
++	}
++
++	public Bundle getDocumentMetadata(String documentId) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Metadata not supported");
++	}
++
++	public String getDocumentType(String documentId) throws FileNotFoundException {
++		try (Cursor cursor = queryDocument(documentId, null)) {
++			return cursor.moveToFirst() ? cursor.getString(cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)) : null;
++		}
++	}
++
++	public abstract ParcelFileDescriptor openDocument(String documentId, String mode, CancellationSignal signal) throws FileNotFoundException;
++
++	public AssetFileDescriptor openDocumentThumbnail(String documentId, Point sizeHint, CancellationSignal signal) throws FileNotFoundException {
++		throw new UnsupportedOperationException("Thumbnails not supported");
++	}
++
++	public AssetFileDescriptor openTypedDocument(String documentId, String mimeTypeFilter, Bundle opts, CancellationSignal signal) throws FileNotFoundException {
++		throw new FileNotFoundException("The requested MIME type is not supported.");
++	}
++
++	@Override
++	public final Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
++		Bundle args = new Bundle();
++		if (sortOrder != null)
++			args.putString("android:query-arg-sql-sort-order", sortOrder);
++		String name = uri.getQueryParameter("query");
++		if (name != null)
++			args.putString("android:query-arg-display-name", name);
++		try {
++			switch (matcher.match(uri)) {
++				case MATCH_ROOTS:
++					return queryRoots(projection);
++				case MATCH_RECENT:
++					return queryRecentDocuments(uri.getPathSegments().get(1), projection, args, null);
++				case MATCH_SEARCH:
++					return querySearchDocuments(uri.getPathSegments().get(1), projection, args);
++				case MATCH_DOCUMENT:
++				case MATCH_DOCUMENT_TREE:
++					enforceTree(uri);
++					return queryDocument(DocumentsContract.getDocumentId(uri), projection);
++				case MATCH_CHILDREN:
++				case MATCH_CHILDREN_TREE:
++					enforceTree(uri);
++					return queryChildDocuments(DocumentsContract.getDocumentId(uri), projection, args);
++				default:
++					throw new UnsupportedOperationException("Unsupported Uri " + uri);
++			}
++		} catch (FileNotFoundException e) {
++			Log.w(TAG, "Failed during query", e);
++			return null;
++		}
++	}
++
++	@Override
++	public final String getType(Uri uri) {
++		try {
++			switch (matcher.match(uri)) {
++				case MATCH_ROOT:
++					return "vnd.android.document/root";
++				case MATCH_DOCUMENT:
++				case MATCH_DOCUMENT_TREE:
++					enforceTree(uri);
++					return getDocumentType(DocumentsContract.getDocumentId(uri));
++				default:
++					return null;
++			}
++		} catch (FileNotFoundException e) {
++			Log.w(TAG, "Failed during getType", e);
++			return null;
++		}
++	}
++
++	@Override
++	public final Uri insert(Uri uri, ContentValues values) {
++		throw new UnsupportedOperationException("Insert not supported");
++	}
++
++	@Override
++	public final int delete(Uri uri, String selection, String[] selectionArgs) {
++		throw new UnsupportedOperationException("Delete not supported");
++	}
++
++	@Override
++	public final int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
++		throw new UnsupportedOperationException("Update not supported");
++	}
++
++	@Override
++	public final ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
++		enforceTree(uri);
++		return openDocument(DocumentsContract.getDocumentId(uri), mode, null);
++	}
++}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 9c00300..90016d9 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -1,7 +1,9 @@
+ srcs = [
+ 	'android/Manifest.java',
+ 	'android/R.java',
++	'android/accounts/AbstractAccountAuthenticator.java',
+ 	'android/accounts/Account.java',
++	'android/accounts/AccountAuthenticatorResponse.java',
+ 	'android/accounts/AccountManager.java',
+ 	'android/accounts/AccountManagerCallback.java',
+ 	'android/accounts/AccountManagerFuture.java',
+@@ -533,6 +535,7 @@ srcs = [
+ 	'android/provider/Contacts.java',
+ 	'android/provider/ContactsContract.java',
+ 	'android/provider/DocumentsContract.java',
++	'android/provider/DocumentsProvider.java',
+ 	'android/provider/MediaStore.java',
+ 	'android/provider/SearchRecentSuggestions.java',
+ 	'android/provider/Settings.java',

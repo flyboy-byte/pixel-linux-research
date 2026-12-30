@@ -1,0 +1,123 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 09:10:24 -0700
+Subject: [PATCH 046/110] WIP: paints are freed once Java drops them; a broken
+ picture gives null without GLib errors
+
+---
+ .../android_graphics_Paint.h                  |  8 ++++
+ .../graphics/android_graphics_BitmapFactory.c |  2 +
+ .../graphics/android_graphics_Paint.c         | 38 ++++++++++++++++++-
+ src/api-impl/android/graphics/Paint.java      | 10 +++++
+ 4 files changed, 56 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+index 0ede806..03177a0 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+@@ -49,6 +49,14 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1letter_1spacing
+ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1create
+   (JNIEnv *, jclass);
+ 
++/*
++ * Class:     android_graphics_Paint
++ * Method:    native_recycle_later
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle_1later
++  (JNIEnv *, jclass, jlong);
++
+ /*
+  * Class:     android_graphics_Paint
+  * Method:    native_clone
+diff --git a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+index 71bd89c..b9c5567 100644
+--- a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
++++ b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+@@ -60,6 +60,8 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(J
+ 
+ 	GdkPixbuf *pixbuf = gdk_pixbuf_new_from_stream(stream, NULL, NULL);
+ 	g_object_unref(stream);
++	if (!pixbuf) // not a picture, or a broken one
++		return 0;
+ 	GdkTexture *texture = gdk_texture_new_for_pixbuf(pixbuf);
+ 	g_object_unref(pixbuf);
+ 	return _INTPTR(texture);
+diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
+index e56ffa2..4da947b 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Paint.c
++++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
+@@ -32,15 +32,49 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Paint_native_1clone(JNIEnv *env, j
+ 	return _INTPTR(clone);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle(JNIEnv *env, jclass clazz, jlong paint_ptr)
++static void paint_free(gpointer data)
+ {
+-	struct AndroidPaint *paint = _PTR(paint_ptr);
++	struct AndroidPaint *paint = data;
++
+ 	gsk_stroke_free(paint->gsk_stroke);
+ 	pango_font_description_free(paint->font);
+ 	atl_gradient_unref(paint->gradient);
+ 	g_free(paint);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle(JNIEnv *env, jclass clazz, jlong paint_ptr)
++{
++	paint_free(_PTR(paint_ptr));
++}
++
++static GMutex old_paints_lock;
++static GSList *old_paints; // waiting to be freed
++
++static gboolean free_old_paints(gpointer data)
++{
++	g_slist_free_full(data, paint_free);
++	return G_SOURCE_REMOVE;
++}
++
++static gboolean collect_old_paints(gpointer data)
++{
++	g_mutex_lock(&old_paints_lock);
++	GSList *paints = g_steal_pointer(&old_paints);
++	g_mutex_unlock(&old_paints_lock);
++	g_timeout_add_seconds(2, free_old_paints, paints);
++	return G_SOURCE_REMOVE;
++}
++
++/* From the finalizer. Java may drop a paint while a native call still draws with it, so it is freed a moment later. */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1recycle_1later(JNIEnv *env, jclass clazz, jlong paint_ptr)
++{
++	g_mutex_lock(&old_paints_lock);
++	if (!old_paints)
++		g_idle_add(collect_old_paints, NULL);
++	old_paints = g_slist_prepend(old_paints, _PTR(paint_ptr));
++	g_mutex_unlock(&old_paints_lock);
++}
++
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1gradient(JNIEnv *env, jclass clazz, jlong paint_ptr, jlong gradient_ptr)
+ {
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
+index 36db2f1..0c23d0a 100644
+--- a/src/api-impl/android/graphics/Paint.java
++++ b/src/api-impl/android/graphics/Paint.java
+@@ -500,7 +500,17 @@ public class Paint {
+ 		letterSpacing = 0;
+ 	}
+ 
++	@Override
++	protected void finalize() throws Throwable {
++		try {
++			native_recycle_later(paint);
++		} finally {
++			super.finalize();
++		}
++	}
++
+ 	private static native long native_create();
++	private static native void native_recycle_later(long paint);
+ 	private static native long native_clone(long paint);
+ 	private static native void native_recycle(long paint);
+ 	private static native void native_set_gradient(long paint, long gradient);

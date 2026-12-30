@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 18:40:11 -0700
+Subject: [PATCH 075/110] ScrollView: measure the content inside the padding
+
+---
+ src/api-impl/android/widget/ScrollView.java | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/widget/ScrollView.java
+index 31b018f..7c5f2c3 100644
+--- a/src/api-impl/android/widget/ScrollView.java
++++ b/src/api-impl/android/widget/ScrollView.java
+@@ -56,16 +56,18 @@ public class ScrollView extends FrameLayout {
+ 		if (getChildCount() > 0) {
+ 			View child = getChildAt(0);
+ 			ViewGroup.LayoutParams lp = child.getLayoutParams();
+-			int childWidthMeasureSpec = getChildMeasureSpec(widthMeasureSpec, 0, lp.width);
++			int paddingX = getPaddingLeft() + getPaddingRight(); // GTK places the content inside the padding
++			int paddingY = getPaddingTop() + getPaddingBottom();
++			int childWidthMeasureSpec = getChildMeasureSpec(widthMeasureSpec, paddingX, lp.width);
+ 			/* as large as it likes, but some apps divide up the size of the visible part */
+-			int childHeightMeasureSpec = MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightMeasureSpec), MeasureSpec.UNSPECIFIED);
++			int childHeightMeasureSpec = MeasureSpec.makeMeasureSpec(Math.max(0, MeasureSpec.getSize(heightMeasureSpec) - paddingY), MeasureSpec.UNSPECIFIED);
+ 			child.measure(childWidthMeasureSpec, childHeightMeasureSpec);
+-			width = child.getMeasuredWidth();
+-			height = child.getMeasuredHeight();
++			width = child.getMeasuredWidth() + paddingX;
++			height = child.getMeasuredHeight() + paddingY;
+ 			int viewport = MeasureSpec.getSize(heightMeasureSpec);
+ 			if (fillViewport && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && height < viewport) {
+ 				height = viewport;
+-				child.measure(childWidthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
++				child.measure(childWidthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.max(0, height - paddingY), MeasureSpec.EXACTLY));
+ 			}
+ 		}
+ 		setMeasuredDimension(resolveSize(width, widthMeasureSpec), resolveSize(height, heightMeasureSpec));

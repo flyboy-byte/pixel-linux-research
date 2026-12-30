@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:43:29 -0700
+Subject: [PATCH 023/110] WIP: text sizes in Android's units, and getTextSize
+ answers with the real size
+
+---
+ .../android_widget_TextView.h                 |  4 +--
+ .../widgets/android_widget_TextView.c         |  4 +--
+ src/api-impl/android/widget/Button.java       |  2 +-
+ src/api-impl/android/widget/CheckBox.java     |  2 +-
+ .../android/widget/CompoundButton.java        |  2 +-
+ src/api-impl/android/widget/EditText.java     |  2 +-
+ src/api-impl/android/widget/RadioButton.java  |  2 +-
+ src/api-impl/android/widget/TextView.java     | 28 ++++++++++++++-----
+ 8 files changed, 30 insertions(+), 16 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index 8538b97..020e517 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -255,10 +255,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText
+ 
+ /*
+  * Class:     android_widget_TextView
+- * Method:    setTextSize
++ * Method:    native_setTextSize
+  * Signature: (F)V
+  */
+-JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize
+   (JNIEnv *, jobject, jfloat);
+ 
+ /*
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index 6b10922..d1b704a 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -72,7 +72,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
+ }
+ #pragma GCC diagnostic pop
+ 
+-JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, jobject this, jfloat size)
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize(JNIEnv *env, jobject this, jfloat size)
+ {
+ 	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
+ 	PangoAttrList *attrs;
+@@ -83,7 +83,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_setTextSize(JNIEnv *env, job
+ 	else
+ 		attrs = pango_attr_list_new();
+ 
+-	PangoAttribute *size_attr = pango_attr_size_new(size * PANGO_SCALE);
++	PangoAttribute *size_attr = pango_attr_size_new_absolute(size * PANGO_SCALE);
+ 	pango_attr_list_change(attrs, size_attr);
+ 	gtk_label_set_attributes(label, attrs);
+ 
+diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
+index fe72e3c..da92d88 100644
+--- a/src/api-impl/android/widget/Button.java
++++ b/src/api-impl/android/widget/Button.java
+@@ -60,7 +60,7 @@ public class Button extends TextView {
+ 	public native CharSequence getText();
+ 
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
+diff --git a/src/api-impl/android/widget/CheckBox.java b/src/api-impl/android/widget/CheckBox.java
+index 5a2ae98..0fed717 100644
+--- a/src/api-impl/android/widget/CheckBox.java
++++ b/src/api-impl/android/widget/CheckBox.java
+@@ -38,7 +38,7 @@ public class CheckBox extends CompoundButton {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 
+ 	@Override
+ 	public native void native_setText(long widget, String text);
+diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
+index 63f22ec..f9f92b5 100644
+--- a/src/api-impl/android/widget/CompoundButton.java
++++ b/src/api-impl/android/widget/CompoundButton.java
+@@ -87,7 +87,7 @@ public abstract class CompoundButton extends Button implements Checkable {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 	@Override
+ 	public CharSequence getText() {
+ 		return "FIXME CompoundButton.getText()";
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 9419792..84d4951 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -45,7 +45,7 @@ public class EditText extends TextView {
+ 		native_setText(widget, text == null ? "" : text.toString());
+ 	}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ 
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
+diff --git a/src/api-impl/android/widget/RadioButton.java b/src/api-impl/android/widget/RadioButton.java
+index e9ac687..77dea71 100644
+--- a/src/api-impl/android/widget/RadioButton.java
++++ b/src/api-impl/android/widget/RadioButton.java
+@@ -34,5 +34,5 @@ public class RadioButton extends CompoundButton {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	public void setTextSize(float size) {}
++	void applyTextSize(float size) {}
+ }
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index dca9181..e05cb5c 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -75,7 +75,7 @@ public class TextView extends View {
+ 					setTextColor(aa.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
+ 				}
+ 				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textSize)) {
+-					setTextSize(aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
++					setTextSize(TypedValue.COMPLEX_UNIT_PX, aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
+ 				}
+ 				aa.recycle();
+ 			}
+@@ -83,7 +83,7 @@ public class TextView extends View {
+ 				setTextColor(a.getColorStateList(com.android.internal.R.styleable.TextView_textColor));
+ 			}
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textSize)) {
+-				setTextSize(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
++				setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
+ 			}
+ 
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
+@@ -151,11 +151,21 @@ public class TextView extends View {
+ 	public native final void native_setText(String text);
+ 
+ 	public void setTextSize(int unit, float size) {
+-		if (unit != TypedValue.COMPLEX_UNIT_SP)
+-			System.out.println("setTextSize called with non-SP unit (" + unit + "), we don't currently handle that");
+-		setTextSize(size);
++		text_size = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
++		paint.setTextSize(text_size);
++		applyTextSize(text_size);
+ 	}
+-	public native void setTextSize(float size);
++
++	public void setTextSize(float size) {
++		setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
++	}
++
++	/** in pixels; views without a label of their own override this */
++	void applyTextSize(float size) {
++		native_setTextSize(size);
++	}
++
++	private native final void native_setTextSize(float size);
+ 
+ 	public native final void native_setTextColor(int color);
+ 	public void setTextColor(int color) {
+@@ -301,7 +311,11 @@ public class TextView extends View {
+ 
+ 	public Typeface getTypeface() { return null; }
+ 
+-	public float getTextSize() { return 10; }
++	private float text_size; // in pixels, 0 when never set
++
++	public float getTextSize() {
++		return text_size > 0 ? text_size : 14 * getResources().getDisplayMetrics().scaledDensity;
++	}
+ 
+ 	public int getGravity() {
+ 		return gravity;

@@ -1,0 +1,327 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 01:14:12 -0700
+Subject: [PATCH 091/110] AlarmManager: alarms outlive the app's process;
+ packed intents keep numbers, booleans and bytes
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../app/android_app_AlarmManager.c            | 38 +++++++++
+ .../android_app_AlarmManager.h                | 18 ++++
+ src/api-impl-jni/util.c                       | 31 ++++++-
+ src/api-impl/android/app/AlarmManager.java    | 85 +++++++++++++++++++
+ src/api-impl/android/app/PendingIntent.java   |  4 +-
+ src/api-impl/android/content/Context.java     |  1 +
+ src/api-impl/android/content/Intent.java      |  1 +
+ 7 files changed, 175 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_AlarmManager.c b/src/api-impl-jni/app/android_app_AlarmManager.c
+index 84dbe38..841d982 100644
+--- a/src/api-impl-jni/app/android_app_AlarmManager.c
++++ b/src/api-impl-jni/app/android_app_AlarmManager.c
+@@ -40,3 +40,41 @@ JNIEXPORT void JNICALL Java_android_app_AlarmManager_nativeArm(JNIEnv *env, jcla
+ 	struct itimerspec at = {.it_value = {.tv_sec = time / 1000, .tv_nsec = (time % 1000) * 1000000}};
+ 	timerfd_settime(*timer, TFD_TIMER_ABSTIME | (elapsed ? 0 : TFD_TIMER_CANCEL_ON_SET), &at, NULL);
+ }
++
++#define STORED "(" INTENT_G_VARIANT_TYPE_STRING "s)" // intent, its MIME type
++
++/* on one line: GVariant's text form writes line breaks as a backslash and n */
++JNIEXPORT jstring JNICALL Java_android_app_AlarmManager_nativeStore(JNIEnv *env, jclass this, jobject intent, jstring type_jstr)
++{
++	const char *type = type_jstr ? (*env)->GetStringUTFChars(env, type_jstr, NULL) : NULL;
++	GVariant *stored = g_variant_ref_sink(g_variant_new("(@" INTENT_G_VARIANT_TYPE_STRING "s)", intent_serialize(env, intent), type ?: ""));
++	char *text = g_variant_print(stored, TRUE);
++	jstring result = _JSTRING(text);
++	g_free(text);
++	g_variant_unref(stored);
++	if (type)
++		(*env)->ReleaseStringUTFChars(env, type_jstr, type);
++	return result;
++}
++
++JNIEXPORT jobject JNICALL Java_android_app_AlarmManager_nativeLoad(JNIEnv *env, jclass this, jstring text_jstr)
++{
++	const char *text = (*env)->GetStringUTFChars(env, text_jstr, NULL);
++	GError *error = NULL;
++	GVariant *stored = g_variant_parse(G_VARIANT_TYPE(STORED), text, NULL, NULL, &error);
++	(*env)->ReleaseStringUTFChars(env, text_jstr, text);
++	if (!stored) {
++		g_warning("alarm not understood: %s", error->message);
++		g_error_free(error);
++		return NULL;
++	}
++	GVariant *packed = g_variant_get_child_value(stored, 0);
++	const char *type;
++	g_variant_get_child(stored, 1, "&s", &type);
++	jobject intent = intent_deserialize(env, packed);
++	if (*type)
++		_SET_OBJ_FIELD(intent, "type", "Ljava/lang/String;", _JSTRING(type));
++	g_variant_unref(packed);
++	g_variant_unref(stored);
++	return intent;
++}
+diff --git a/src/api-impl-jni/generated_headers/android_app_AlarmManager.h b/src/api-impl-jni/generated_headers/android_app_AlarmManager.h
+index ec9c7bb..db03780 100644
+--- a/src/api-impl-jni/generated_headers/android_app_AlarmManager.h
++++ b/src/api-impl-jni/generated_headers/android_app_AlarmManager.h
+@@ -15,6 +15,24 @@ extern "C" {
+ #define android_app_AlarmManager_ELAPSED_REALTIME 3L
+ #undef android_app_AlarmManager_ELAPSED_REALTIME_WAKEUP
+ #define android_app_AlarmManager_ELAPSED_REALTIME_WAKEUP 2L
++#undef android_app_AlarmManager_LATE_MS
++#define android_app_AlarmManager_LATE_MS 600000LL
++/*
++ * Class:     android_app_AlarmManager
++ * Method:    nativeStore
++ * Signature: (Landroid/content/Intent;Ljava/lang/String;)Ljava/lang/String;
++ */
++JNIEXPORT jstring JNICALL Java_android_app_AlarmManager_nativeStore
++  (JNIEnv *, jclass, jobject, jstring);
++
++/*
++ * Class:     android_app_AlarmManager
++ * Method:    nativeLoad
++ * Signature: (Ljava/lang/String;)Landroid/content/Intent;
++ */
++JNIEXPORT jobject JNICALL Java_android_app_AlarmManager_nativeLoad
++  (JNIEnv *, jclass, jstring);
++
+ /*
+  * Class:     android_app_AlarmManager
+  * Method:    nativeArm
+diff --git a/src/api-impl-jni/util.c b/src/api-impl-jni/util.c
+index 1a8c458..af28fa4 100644
+--- a/src/api-impl-jni/util.c
++++ b/src/api-impl-jni/util.c
+@@ -245,6 +245,22 @@ void atl_safe_gtk_widget_queue_resize(GtkWidget *widget)
+ 	}
+ }
+ 
++static gboolean is_a(JNIEnv *env, jobject object, const char *class_name)
++{
++	jclass class = (*env)->FindClass(env, class_name);
++	gboolean result = (*env)->IsInstanceOf(env, object, class);
++	(*env)->DeleteLocalRef(env, class);
++	return result;
++}
++
++static jmethodID number_method(JNIEnv *env, jobject number, const char *name, const char *signature)
++{
++	jclass class = (*env)->GetObjectClass(env, number);
++	jmethodID method = (*env)->GetMethodID(env, class, name, signature);
++	(*env)->DeleteLocalRef(env, class);
++	return method;
++}
++
+ GVariant *intent_serialize(JNIEnv *env, jobject intent)
+ {
+ 	if (!intent)
+@@ -271,6 +287,17 @@ GVariant *intent_serialize(JNIEnv *env, jobject intent)
+ 			const char *value = (*env)->GetStringUTFChars(env, value_jobj, NULL);
+ 			g_variant_builder_add(&extras_builder, "{sv}", key, g_variant_new_string(value));
+ 			(*env)->ReleaseStringUTFChars(env, value_jobj, value);
++		} else if (is_a(env, value_jobj, "java/lang/Integer")) {
++			g_variant_builder_add(&extras_builder, "{sv}", key, g_variant_new_int32((*env)->CallIntMethod(env, value_jobj, number_method(env, value_jobj, "intValue", "()I"))));
++		} else if (is_a(env, value_jobj, "java/lang/Long")) {
++			g_variant_builder_add(&extras_builder, "{sv}", key, g_variant_new_int64((*env)->CallLongMethod(env, value_jobj, number_method(env, value_jobj, "longValue", "()J"))));
++		} else if (is_a(env, value_jobj, "java/lang/Boolean")) {
++			g_variant_builder_add(&extras_builder, "{sv}", key, g_variant_new_boolean((*env)->CallBooleanMethod(env, value_jobj, number_method(env, value_jobj, "booleanValue", "()Z"))));
++		} else if (is_a(env, value_jobj, "[B")) {
++			jsize size = (*env)->GetArrayLength(env, value_jobj);
++			jbyte *bytes = (*env)->GetByteArrayElements(env, value_jobj, NULL);
++			g_variant_builder_add(&extras_builder, "{sv}", key, g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, bytes, size, 1));
++			(*env)->ReleaseByteArrayElements(env, value_jobj, bytes, JNI_ABORT);
+ 		} else if ((*env)->IsInstanceOf(env, value_jobj, parcelable_class)) {
+ 			GVariantBuilder parcel_builder;
+ 			g_variant_builder_init(&parcel_builder, G_VARIANT_TYPE_TUPLE);
+@@ -280,7 +307,7 @@ GVariant *intent_serialize(JNIEnv *env, jobject intent)
+ 			g_variant_builder_add(&extras_builder, "{sv}", key, parcel_variant);
+ 			(*env)->DeleteLocalRef(env, parcel);
+ 		} else {
+-			printf("intent_serialize: skipping non-string, non-parcelable extra: %s\n", key);
++			printf("intent_serialize: skipping an extra of a kind that is not handled: %s\n", key);
+ 		}
+ 		(*env)->ReleaseStringUTFChars(env, key_jstr, key);
+ 		(*env)->DeleteLocalRef(env, key_jstr);
+@@ -330,6 +357,8 @@ jobject intent_deserialize(JNIEnv *env, GVariant *variant)
+ 			J__Intent__putExtraInt(env, intent, _JSTRING(key), g_variant_get_int32(value));
+ 		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_INT64)) {
+ 			J__Intent__putExtraLong(env, intent, _JSTRING(key), g_variant_get_int64(value));
++		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN)) {
++			J__Intent__putExtraBoolean(env, intent, _JSTRING(key), g_variant_get_boolean(value));
+ 		} else if (g_variant_is_of_type(value, G_VARIANT_TYPE_BYTESTRING)) {
+ 			gsize size;
+ 			const int8_t *message = g_variant_get_fixed_array(value, &size, 1);
+diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/app/AlarmManager.java
+index b15814d..950f052 100644
+--- a/src/api-impl/android/app/AlarmManager.java
++++ b/src/api-impl/android/app/AlarmManager.java
+@@ -1,12 +1,20 @@
+ package android.app;
+ 
+ import android.atl.annotation.Export;
++import android.content.Context;
++import android.content.Intent;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.Parcelable;
+ import android.os.SystemClock;
+ import android.util.Slog;
+ 
++import java.io.BufferedReader;
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStreamReader;
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+@@ -52,6 +60,7 @@ public class AlarmManager {
+ 			remove(alarm.operation);
+ 			alarms.add(alarm);
+ 			arm(alarm.elapsed());
++			save();
+ 		}
+ 	}
+ 
+@@ -63,6 +72,80 @@ public class AlarmManager {
+ 		}
+ 	}
+ 
++	/** An alarm that was due while the app was closed still rings if it is not older than this */
++	private static final long LATE_MS = 10 * 60 * 1000;
++	private static File file; // the alarms, for when the app ends before they ring
++	private static String saved = "";
++
++	/** One line each: wall clock time in ms, wakes the machine (1 or 0), interval, type and code of the PendingIntent, intent */
++	private static void save() {
++		if (file == null)
++			return;
++		StringBuilder lines = new StringBuilder();
++		for (Alarm alarm : alarms) {
++			if (!(alarm.operation instanceof PendingIntent)) // a listener ends with the process
++				continue;
++			PendingIntent operation = (PendingIntent)alarm.operation;
++			if (operation.intent == null)
++				continue;
++			long time = alarm.elapsed() ? alarm.time - SystemClock.elapsedRealtime() + System.currentTimeMillis() : alarm.time;
++			lines.append(time).append(' ').append(alarm.type == RTC_WAKEUP || alarm.type == ELAPSED_REALTIME_WAKEUP ? 1 : 0).append(' ').append(alarm.interval);
++			lines.append(' ').append(operation.type).append(' ').append(operation.requestCode).append(' ').append(nativeStore(operation.intent, operation.intent.getType())).append('\n');
++		}
++		if (lines.toString().equals(saved))
++			return;
++		saved = lines.toString();
++		File fresh = new File(file.getPath() + ".new");
++		try (FileOutputStream out = new FileOutputStream(fresh)) {
++			out.write(saved.getBytes("UTF-8"));
++		} catch (IOException e) {
++			Slog.e(TAG, "alarms not saved", e);
++			return;
++		}
++		fresh.renameTo(file);
++	}
++
++	/**
++	 * Takes up the alarms that the last run of the app left
++	 * @hide
++	 */
++	public static void restore(Context context) {
++		synchronized (alarms) {
++			file = new File(context.getDataDir(), "atl-alarms");
++			if (!file.exists())
++				return;
++			long now = System.currentTimeMillis();
++			try (BufferedReader in = new BufferedReader(new InputStreamReader(new FileInputStream(file), "UTF-8"))) {
++				for (String line; (line = in.readLine()) != null;) {
++					try {
++						String[] part = line.split(" ", 6);
++						long time = Long.parseLong(part[0]);
++						long interval = Long.parseLong(part[2]);
++						Intent intent = nativeLoad(part[5]);
++						if (intent == null)
++							continue;
++						if (interval > 0 && time < now)
++							time += ((now - time) / interval + 1) * interval;
++						if (time < now - LATE_MS) {
++							Slog.i(TAG, "missed while closed: " + intent);
++							continue;
++						}
++						alarms.add(new Alarm("1".equals(part[1]) ? RTC_WAKEUP : RTC, time, interval, new PendingIntent(Integer.parseInt(part[4]), intent, Integer.parseInt(part[3])), null));
++					} catch (RuntimeException e) {
++						Slog.e(TAG, "not an alarm: " + line, e);
++					}
++				}
++			} catch (IOException e) {
++				Slog.e(TAG, "alarms not read", e);
++			}
++			Slog.i(TAG, alarms.size() + " alarms from the last run");
++			arm(false);
++		}
++	}
++
++	private static native String nativeStore(Intent intent, String type);
++	private static native Intent nativeLoad(String stored);
++
+ 	private static void arm(boolean elapsed) {
+ 		long next = Long.MAX_VALUE;
+ 		for (Alarm alarm : alarms) {
+@@ -89,6 +172,7 @@ public class AlarmManager {
+ 					alarms.remove(i--);
+ 			}
+ 			arm(elapsed);
++			save();
+ 		}
+ 		for (final Alarm alarm : ringing) {
+ 			Slog.i(TAG, "delivering alarm: " + alarm.operation);
+@@ -125,6 +209,7 @@ public class AlarmManager {
+ 			remove(operation);
+ 			arm(false);
+ 			arm(true);
++			save();
+ 		}
+ 	}
+ 
+diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
+index 4ac31c7..18b23eb 100644
+--- a/src/api-impl/android/app/PendingIntent.java
++++ b/src/api-impl/android/app/PendingIntent.java
+@@ -10,11 +10,11 @@ import android.view.GestureDetector;
+ 
+ public class PendingIntent implements Parcelable {
+ 
+-	private int requestCode;
++	int requestCode;
+ 	Intent intent;
+ 	int type; // 0: activity, 1: service, 2: broadcast
+ 
+-	private PendingIntent(int requestCode, Intent intent, int type) {
++	PendingIntent(int requestCode, Intent intent, int type) {
+ 		this.requestCode = requestCode;
+ 		this.intent = intent;
+ 		this.type = type;
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index fd7ed7f..4a4f192 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -199,6 +199,7 @@ public abstract class Context {
+ 		Application application = ATLLoadedApp.getPrimaryApplication().getApplication();
+ 		application.native_window = native_window;
+ 		this_application = application;
++		android.app.AlarmManager.restore(application); // before the app sets its own again
+ 		return application;
+ 	}
+ 
+diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/content/Intent.java
+index 05aaa08..713cd43 100644
+--- a/src/api-impl/android/content/Intent.java
++++ b/src/api-impl/android/content/Intent.java
+@@ -633,6 +633,7 @@ public class Intent implements Parcelable {
+ 		return this;
+ 	}
+ 
++	@Export("putExtraBoolean")
+ 	public Intent putExtra(String name, boolean value) {
+ 		extras.putBoolean(name, value);
+ 		return this;

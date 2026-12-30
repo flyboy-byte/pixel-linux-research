@@ -1,0 +1,1296 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 04:52:46 -0700
+Subject: [PATCH 031/110] WIP: tints, state colours, background padding, letter
+ spacing, theme colours
+
+---
+ .../android_graphics_Paint.h                  |   8 ++
+ src/api-impl-jni/graphics/AndroidPaint.h      |   3 +
+ .../graphics/android_atl_GskCanvas.c          |   3 +-
+ .../graphics/android_graphics_Paint.c         |  57 ++++++++--
+ src/api-impl-jni/text/android_text_Layout.c   |  64 +++++++++--
+ src/api-impl/android/content/Context.java     |   4 +-
+ .../android/content/res/Resources.java        |   3 +-
+ src/api-impl/android/graphics/Paint.java      |  15 ++-
+ .../graphics/drawable/BitmapDrawable.java     | 105 +++++++++++++++++-
+ .../graphics/drawable/ColorDrawable.java      |  27 +++++
+ .../android/graphics/drawable/Drawable.java   |  33 +++++-
+ .../graphics/drawable/DrawableContainer.java  |  36 ++++++
+ .../graphics/drawable/DrawableWrapper.java    |   5 +
+ .../graphics/drawable/GradientDrawable.java   |  90 +++++++++++++++
+ .../graphics/drawable/LayerDrawable.java      |  33 +++++-
+ .../graphics/drawable/NinePatchDrawable.java  |  21 +++-
+ .../graphics/drawable/VectorDrawable.java     |   2 +-
+ src/api-impl/android/text/TextPaint.java      |   3 -
+ src/api-impl/android/view/View.java           |  67 ++++++++---
+ src/api-impl/android/widget/ImageView.java    |  76 +++++++++----
+ 20 files changed, 577 insertions(+), 78 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_Paint.h b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+index 5288622..0ede806 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_Paint.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_Paint.h
+@@ -33,6 +33,14 @@ extern "C" {
+ #define android_graphics_Paint_AUTO_HINTING_TEXT_FLAG 2048L
+ #undef android_graphics_Paint_VERTICAL_TEXT_FLAG
+ #define android_graphics_Paint_VERTICAL_TEXT_FLAG 4096L
++/*
++ * Class:     android_graphics_Paint
++ * Method:    native_set_letter_spacing
++ * Signature: (JF)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1letter_1spacing
++  (JNIEnv *, jclass, jlong, jfloat);
++
+ /*
+  * Class:     android_graphics_Paint
+  * Method:    native_create
+diff --git a/src/api-impl-jni/graphics/AndroidPaint.h b/src/api-impl-jni/graphics/AndroidPaint.h
+index 81bf68b..74aba5b 100644
+--- a/src/api-impl-jni/graphics/AndroidPaint.h
++++ b/src/api-impl-jni/graphics/AndroidPaint.h
+@@ -13,6 +13,7 @@ struct AndroidPaint {
+ 	PangoAlignment alignment;
+ 	graphene_matrix_t color_matrix;
+ 	graphene_vec4_t color_offset;
++	float letter_spacing; // as a part of the text size
+ 	struct AndroidGradient *gradient; // instead of the color, which then only gives its alpha
+ 	bool is_fill : 1;
+ 	bool is_stroke : 1;
+@@ -21,5 +22,7 @@ struct AndroidPaint {
+ 
+ struct AndroidGradient *atl_gradient_ref(struct AndroidGradient *gradient);
+ void atl_gradient_unref(struct AndroidGradient *gradient);
++PangoLayout *atl_text_layout_for_paint(struct AndroidPaint *paint);
++int atl_text_get_width(PangoLayout *layout);
+ void atl_snapshot_append_paint(GtkSnapshot *snapshot, struct AndroidPaint *paint, const graphene_rect_t *bounds);
+ void atl_snapshot_append_layout(GtkSnapshot *snapshot, PangoLayout *layout, struct AndroidPaint *paint, float x, float y);
+diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+index 70c5c4c..f2f1738 100644
+--- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
++++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+@@ -181,8 +181,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawText(JNIEnv *env,
+ 	ATL_TEXT_LOCK();
+ 	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoLayout *layout = atl_text_layout_new();
+-	pango_layout_set_font_description(layout, paint->font);
++	PangoLayout *layout = atl_text_layout_for_paint(paint);
+ 	pango_layout_set_single_paragraph_mode(layout, TRUE);
+ 	g_autofree char *str = atl_text_from_jstring(env, text);
+ 	pango_layout_set_text(layout, str, -1);
+diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
+index 5886ec3..fcfcdbd 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Paint.c
++++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
+@@ -160,6 +160,12 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1font_1style(JNIE
+ 	pango_font_description_set_style(paint->font, italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1letter_1spacing(JNIEnv *env, jclass clazz, jlong paint_ptr, jfloat spacing)
++{
++	struct AndroidPaint *paint = _PTR(paint_ptr);
++	paint->letter_spacing = spacing;
++}
++
+ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNIEnv *env, jclass clazz, jlong paint_ptr)
+ {
+ 	ATL_TEXT_LOCK();
+@@ -170,15 +176,45 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNI
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1color_1filter(JNIEnv *env, jclass clazz, jlong paint_ptr, jint mode, jint color)
+ {
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
++	float a = ((color >> 24) & 0xFF) / 255.f;
++	float rgb[3] = {((color >> 16) & 0xFF) / 255.f, ((color >> 8) & 0xFF) / 255.f, ((color >> 0) & 0xFF) / 255.f};
++	/* what is kept of the picture, and what is added */
++	float scale[4] = {0, 0, 0, a};
++	float offset[3] = {rgb[0], rgb[1], rgb[2]};
++	for (int i = 0; i < 3; i++) {
++		switch (mode) { // PorterDuff.Mode.nativeInt
++			case 9: // SRC_ATOP
++				scale[i] = 1 - a;
++				offset[i] = rgb[i] * a;
++				scale[3] = 1;
++				break;
++			case 12: // ADD
++				scale[i] = 1;
++				offset[i] = rgb[i] * a;
++				scale[3] = 1;
++				break;
++			case 13: // MULTIPLY
++				scale[i] = rgb[i];
++				offset[i] = 0;
++				break;
++			case 14: // SCREEN
++				scale[i] = 1 - rgb[i] * a;
++				offset[i] = rgb[i] * a;
++				scale[3] = 1;
++				break;
++			default: // SRC_IN. TODO: the others
++				break;
++		}
++	}
+ 	/* clang-format off */
+ 	graphene_matrix_init_from_float(&paint->color_matrix, (float[]){
+-		0, 0, 0, 0,
+-		0, 0, 0, 0,
+-		0, 0, 0, 0,
+-		0, 0, 0, ((color >> 24) & 0xFF) / 255.f,
++		scale[0], 0, 0, 0,
++		0, scale[1], 0, 0,
++		0, 0, scale[2], 0,
++		0, 0, 0, scale[3],
+ 	});
+ 	/* clang-format on */
+-	graphene_vec4_init(&paint->color_offset, ((color >> 16) & 0xFF) / 255.f, ((color >> 8) & 0xFF) / 255.f, ((color >> 0) & 0xFF) / 255.f, 0);
++	graphene_vec4_init(&paint->color_offset, offset[0], offset[1], offset[2], 0);
+ 	paint->use_color_filter = mode != -1;
+ }
+ 
+@@ -186,8 +222,7 @@ extern GtkWidget *window;
+ 
+ static PangoLayout *layout_for_text(JNIEnv *env, struct AndroidPaint *paint, jstring text)
+ {
+-	PangoLayout *layout = atl_text_layout_new();
+-	pango_layout_set_font_description(layout, paint->font);
++	PangoLayout *layout = atl_text_layout_for_paint(paint);
+ 	pango_layout_set_single_paragraph_mode(layout, TRUE);
+ 	g_autofree char *str = atl_text_from_jstring(env, text);
+ 	pango_layout_set_text(layout, str, -1);
+@@ -217,6 +252,7 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1measure_1text(JNIEn
+ 	PangoLayout *layout = layout_for_text(env, _PTR(paint_ptr), text);
+ 	PangoRectangle logical;
+ 	pango_layout_get_extents(layout, NULL, &logical);
++	int width = atl_text_get_width(layout);
+ 	if (advances) {
+ 		int n = (*env)->GetArrayLength(env, advances);
+ 		const char *str = pango_layout_get_text(layout);
+@@ -228,19 +264,22 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1measure_1text(JNIEn
+ 			unit_of_byte[p - str] = unit;
+ 			unit += g_utf8_get_char(p) >= 0x10000 ? 2 : 1;
+ 		}
++		int last = -1;
+ 		PangoLayoutIter *iter = pango_layout_get_iter(layout);
+ 		do {
+ 			PangoRectangle cluster;
+ 			int byte = pango_layout_iter_get_index(iter);
+ 			pango_layout_iter_get_cluster_extents(iter, NULL, &cluster);
+ 			if (byte < n_bytes && unit_of_byte[byte] < n)
+-				widths[unit_of_byte[byte]] += (float)cluster.width / PANGO_SCALE;
++				widths[last = unit_of_byte[byte]] += (float)cluster.width / PANGO_SCALE;
+ 		} while (pango_layout_iter_next_cluster(iter));
+ 		pango_layout_iter_free(iter);
++		if (last >= 0)
++			widths[last] += (float)(width - logical.width) / PANGO_SCALE; // the space after the last letter
+ 		(*env)->SetFloatArrayRegion(env, advances, 0, n, widths);
+ 	}
+ 	g_object_unref(layout);
+-	return (float)logical.width / PANGO_SCALE;
++	return (float)width / PANGO_SCALE;
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIEnv *env, jclass clazz, jlong paint_ptr, jint align)
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 9bac85a..f761e22 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -71,12 +71,63 @@ PangoLayout *atl_text_layout_new(void)
+ 	return layout;
+ }
+ 
++static PangoAttribute *letter_spacing_attr(struct AndroidPaint *paint)
++{
++	return pango_attr_letter_spacing_new(paint->letter_spacing * pango_font_description_get_size(paint->font));
++}
++
++/* call with the text lock held */
++PangoLayout *atl_text_layout_for_paint(struct AndroidPaint *paint)
++{
++	PangoLayout *layout = atl_text_layout_new();
++	pango_layout_set_font_description(layout, paint->font);
++	if (paint->letter_spacing != 0) {
++		PangoAttrList *attrs = pango_attr_list_copy(pango_layout_get_attributes(layout));
++		pango_attr_list_insert(attrs, letter_spacing_attr(paint));
++		pango_layout_set_attributes(layout, attrs);
++		pango_attr_list_unref(attrs);
++	}
++	return layout;
++}
++
++/* Android counts the space after the last letter, and Pango does so only when it breaks lines */
++static int get_line_width(PangoLayout *layout, PangoLayoutLine *line)
++{
++	PangoRectangle logical_rect;
++	pango_layout_line_get_extents(line, NULL, &logical_rect);
++	int last = pango_layout_line_get_start_index(line) + pango_layout_line_get_length(line) - 1;
++	PangoAttrList *attrs = pango_layout_get_attributes(layout);
++	if (!attrs || pango_layout_line_get_length(line) == 0)
++		return logical_rect.width;
++	int spacing = 0;
++	PangoAttrIterator *iter = pango_attr_list_get_iterator(attrs);
++	do {
++		int start, end;
++		pango_attr_iterator_range(iter, &start, &end);
++		if (start <= last && last < end) {
++			PangoAttribute *attr = pango_attr_iterator_get(iter, PANGO_ATTR_LETTER_SPACING);
++			if (attr)
++				spacing = ((PangoAttrInt *)attr)->value;
++			break;
++		}
++	} while (pango_attr_iterator_next(iter));
++	pango_attr_iterator_destroy(iter);
++	return logical_rect.width + MAX(spacing, 0);
++}
++
++int atl_text_get_width(PangoLayout *layout)
++{
++	int width = 0;
++	for (int i = 0; i < pango_layout_get_line_count(layout); i++)
++		width = MAX(width, get_line_width(layout, pango_layout_get_line_readonly(layout, i)));
++	return width;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env, jobject object, jstring text, jlong paint, jint width)
+ {
+ 	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *android_paint = _PTR(paint);
+-	PangoLayout *layout = atl_text_layout_new();
+-	pango_layout_set_font_description(layout, android_paint->font);
++	PangoLayout *layout = atl_text_layout_for_paint(android_paint);
+ 	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+ 	(*env)->ReleaseStringUTFChars(env, text, str);
+@@ -120,6 +171,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style(JNIEnv *
+ 	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
+ 
+ 	insert_run_attr(attrs, pango_attr_font_desc_new(android_paint->font), start_index, end_index);
++	insert_run_attr(attrs, letter_spacing_attr(android_paint), start_index, end_index);
+ 	if (set_color) {
+ 		GdkRGBA *color = &android_paint->color;
+ 		insert_run_attr(attrs, pango_attr_foreground_new(color->red * 65535, color->green * 65535, color->blue * 65535), start_index, end_index);
+@@ -225,9 +277,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1width(JNIEnv
+ {
+ 	ATL_TEXT_LOCK();
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
+-	PangoRectangle logical_rect;
+-	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
+-	return logical_rect.width / PANGO_SCALE;
++	return PANGO_PIXELS_CEIL(get_line_width(_PTR(layout), pango_line));
+ }
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIEnv *env, jobject object, jlong layout, jint line)
+@@ -357,9 +407,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JN
+ {
+ 	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+-	int width;
+-	pango_layout_get_size(pango_layout, &width, NULL);
+-	return (jfloat)width / PANGO_SCALE;
++	return (jfloat)atl_text_get_width(pango_layout) / PANGO_SCALE;
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1free(JNIEnv *env, jclass class, jlong layout)
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 2bf3687..e8865e9 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -206,7 +206,7 @@ public abstract class Context {
+ 	}
+ 
+ 	public int getColor(int resId) {
+-		return this.getResources().getColor(resId);
++		return this.getResources().getColor(resId, getTheme());
+ 	}
+ 
+ 	public final String getString(int resId) {
+@@ -471,7 +471,7 @@ public abstract class Context {
+ 	}
+ 
+ 	public final ColorStateList getColorStateList(int id) {
+-		return getResources().getColorStateList(id);
++		return getResources().getColorStateList(id, getTheme());
+ 	}
+ 
+ 	public final Drawable getDrawable(int resId) {
+diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
+index 0f7091f..2fd753c 100644
+--- a/src/api-impl/android/content/res/Resources.java
++++ b/src/api-impl/android/content/res/Resources.java
+@@ -2220,7 +2220,8 @@ public class Resources {
+ 		if (dr != null) {
+ 			dr.setChangingConfigurations(value.changingConfigurations);
+ 			Drawable.ConstantState cs = dr.getConstantState();
+-			if (cs != null) {
++			// some of our drawables can't be copied yet; two views must not share one, with its state and tint
++			if (cs != null && cs.newDrawable(this) != dr) {
+ 				/*if (mPreloading) {
+ 					final int changingConfigs = cs.getChangingConfigurations();
+ 					if (isColorDrawable) {
+diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
+index 5023fbd..36db2f1 100644
+--- a/src/api-impl/android/graphics/Paint.java
++++ b/src/api-impl/android/graphics/Paint.java
+@@ -45,6 +45,7 @@ public class Paint {
+ 		shader = paint.shader;
+ 		align = paint.align;
+ 		color_filter = paint.color_filter;
++		letterSpacing = paint.letterSpacing;
+ 	}
+ 
+ 	public void setColor(int color) {
+@@ -169,7 +170,7 @@ public class Paint {
+ 	public ColorFilter setColorFilter(ColorFilter colorFilter) {
+ 		if (colorFilter instanceof PorterDuffColorFilter) {
+ 			PorterDuffColorFilter porterDuff = (PorterDuffColorFilter)colorFilter;
+-			native_set_color_filter(paint, porterDuff.getMode().ordinal(), porterDuff.getColor());
++			native_set_color_filter(paint, porterDuff.getMode().nativeInt, porterDuff.getColor());
+ 		} else {
+ 			native_set_color_filter(paint, -1, 0);
+ 		}
+@@ -311,7 +312,14 @@ public class Paint {
+ 		return null;
+ 	}
+ 
+-	public void setLetterSpacing(float spacing) {}
++	private float letterSpacing = 0;
++
++	public void setLetterSpacing(float spacing) {
++		letterSpacing = spacing;
++		native_set_letter_spacing(paint, spacing);
++	}
++
++	private static native void native_set_letter_spacing(long paint, float spacing);
+ 
+ 	public enum Cap {
+ 		/**
+@@ -458,7 +466,7 @@ public class Paint {
+ 
+ 	public Locale getTextLocale() { return Locale.getDefault(); }
+ 
+-	public float getLetterSpacing() { return 1.0f; }
++	public float getLetterSpacing() { return letterSpacing; }
+ 
+ 	public Style getStyle() {
+ 		return Style.values[native_get_style(paint)];
+@@ -489,6 +497,7 @@ public class Paint {
+ 		shader = null;
+ 		align = Align.LEFT;
+ 		color_filter = null;
++		letterSpacing = 0;
+ 	}
+ 
+ 	private static native long native_create();
+diff --git a/src/api-impl/android/graphics/drawable/BitmapDrawable.java b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
+index 50fd3f1..b80996a 100644
+--- a/src/api-impl/android/graphics/drawable/BitmapDrawable.java
++++ b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
+@@ -1,16 +1,21 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.ColorStateList;
+ import android.content.res.Resources;
+ import android.content.res.Resources.Theme;
+ import android.content.res.TypedArray;
+ import android.graphics.Bitmap;
+ import android.graphics.BitmapFactory;
+ import android.graphics.Canvas;
++import android.graphics.ColorFilter;
+ import android.graphics.Paint;
++import android.graphics.PorterDuff;
++import android.graphics.PorterDuffColorFilter;
+ import android.graphics.Rect;
+ import android.graphics.RectF;
+ import android.graphics.Shader;
+ import android.util.AttributeSet;
++import android.view.View;
+ import com.android.internal.R;
+ import java.io.IOException;
+ import java.io.InputStream;
+@@ -59,10 +64,79 @@ public class BitmapDrawable extends Drawable {
+ 			if (dr != null)
+ 				bitmap = dr.bitmap;
+ 		}
++		int tintMode = a.getInt(R.styleable.BitmapDrawable_tintMode, -1);
++		ColorStateList tint = a.hasValue(R.styleable.BitmapDrawable_tint) ? a.getColorStateList(R.styleable.BitmapDrawable_tint) : null;
+ 		a.recycle();
+ 		if (bitmap == null)
+ 			throw new XmlPullParserException("<bitmap> needs a valid `src' attribute");
+ 		setPaintable(bitmap.getTexture());
++		if (tintMode != -1)
++			this.tintMode = parseTintMode(tintMode, PorterDuff.Mode.SRC_IN);
++		if (tint != null)
++			setTintList(tint);
++	}
++
++	private final Paint paint = new Paint();
++	private ColorFilter colorFilter;
++	private ColorStateList tint;
++	private PorterDuff.Mode tintMode = DEFAULT_TINT_MODE;
++	private PorterDuffColorFilter tintFilter;
++	private boolean drawnByJava = false; // GTK draws the texture itself while there is nothing to change about it
++
++	private void updateFilter() {
++		tintFilter = updateTintFilter(tintFilter, tint, tintMode);
++		ColorFilter filter = colorFilter != null ? colorFilter : tintFilter;
++		if (filter == paint.getColorFilter())
++			return;
++		paint.setColorFilter(filter);
++		if (!drawnByJava && bitmap != null) {
++			drawnByJava = true;
++			useJavaPaintable();
++			if (getCallback() instanceof View)
++				((View)getCallback()).atl_onPaintableChanged(this);
++		}
++		invalidateSelf();
++	}
++
++	@Override
++	public void draw(Canvas canvas) {
++		if (bitmap != null)
++			canvas.drawBitmap(bitmap, null, getBounds(), paint);
++	}
++
++	@Override
++	public void setColorFilter(ColorFilter filter) {
++		colorFilter = filter;
++		updateFilter();
++	}
++
++	@Override
++	public ColorFilter getColorFilter() {
++		return colorFilter;
++	}
++
++	@Override
++	public void setTintList(ColorStateList tint) {
++		this.tint = tint;
++		updateFilter();
++	}
++
++	@Override
++	public void setTintMode(PorterDuff.Mode tintMode) {
++		this.tintMode = tintMode;
++		updateFilter();
++	}
++
++	@Override
++	public boolean isStateful() {
++		return tint != null && tint.isStateful();
++	}
++
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		PorterDuffColorFilter old = tintFilter;
++		updateFilter();
++		return old != tintFilter;
+ 	}
+ 
+ 	@Override
+@@ -82,8 +156,37 @@ public class BitmapDrawable extends Drawable {
+ 	public void setTileModeX(Shader.TileMode mode) {}
+ 
+ 	public Paint getPaint() {
+-		return new Paint();
++		return paint;
+ 	}
+ 
+ 	public void setGravity(int g) {}
++
++	@Override
++	public ConstantState getConstantState() {
++		if (getClass() != BitmapDrawable.class)
++			return super.getConstantState();
++		final BitmapDrawable original = this;
++		final ColorStateList tint = this.tint;
++		final PorterDuff.Mode tintMode = this.tintMode;
++		return new ConstantState() {
++			@Override
++			public Drawable newDrawable() {
++				BitmapDrawable drawable = new BitmapDrawable(original.bitmap);
++				drawable.tintMode = tintMode;
++				if (tint != null)
++					drawable.setTintList(tint);
++				return drawable;
++			}
++
++			@Override
++			public Drawable newDrawable(Resources res) {
++				return newDrawable();
++			}
++
++			@Override
++			public int getChangingConfigurations() {
++				return 0;
++			}
++		};
++	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+index 694db22..bda857d 100644
+--- a/src/api-impl/android/graphics/drawable/ColorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+@@ -1,5 +1,6 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.ColorStateList;
+ import android.content.res.Resources;
+ import android.graphics.Canvas;
+ import android.graphics.Paint;
+@@ -57,8 +58,32 @@ public class ColorDrawable extends Drawable {
+ 		}
+ 	}
+ 
++	private ColorStateList tint;
++
++	@Override
++	public void setTintList(ColorStateList tint) {
++		this.tint = tint;
++		update();
++	}
++
++	@Override
++	public boolean isStateful() {
++		return tint != null && tint.isStateful();
++	}
++
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		int old = color;
++		update();
++		return old != color;
++	}
++
+ 	private void update() {
+ 		int newColor = (baseColor & 0xffffff) | (((baseColor >>> 24) * (alpha + (alpha >> 7)) >> 8) << 24);
++		if (tint != null) { // SRC_IN: the tint, as far as this was there. TODO: other modes
++			int tintColor = tint.getColorForState(getState(), 0);
++			newColor = (tintColor & 0xffffff) | (((tintColor >>> 24) * (newColor >>> 24) / 255) << 24);
++		}
+ 		if (newColor == color)
+ 			return;
+ 		color = newColor;
+@@ -70,11 +95,13 @@ public class ColorDrawable extends Drawable {
+ 	public ConstantState getConstantState() {
+ 		final int stateColor = baseColor;
+ 		final int stateAlpha = alpha;
++		final ColorStateList stateTint = tint;
+ 		return new ConstantState() {
+ 			@Override
+ 			public Drawable newDrawable() {
+ 				ColorDrawable drawable = new ColorDrawable(stateColor);
+ 				drawable.setAlpha(stateAlpha);
++				drawable.setTintList(stateTint);
+ 				return drawable;
+ 			}
+ 
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index 37ad00a..2c1dc1a 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -64,6 +64,14 @@ public class Drawable {
+ 		this.paintable = paintable;
+ 	}
+ 
++	/** draw() decides from now on, not the paintable set before */
++	void useJavaPaintable() {
++		long paintable = native_constructor();
++		setPaintable(paintable);
++		if (paintable != 0)
++			native_unref(paintable); // setPaintable() has its own reference
++	}
++
+ 	public int getChangingConfigurations() {
+ 		return 0;
+ 	}
+@@ -189,7 +197,9 @@ public class Drawable {
+ 			return r.obtainAttributes(set, attrs);
+ 	}
+ 
+-	public void clearColorFilter() {}
++	public void clearColorFilter() {
++		setColorFilter(null);
++	}
+ 
+ 	private int level = 0;
+ 
+@@ -234,6 +244,26 @@ public class Drawable {
+ 		setTintList(ColorStateList.valueOf(tint));
+ 	}
+ 
++	/** @param value of a tintMode attribute, which has numbers of its own */
++	public static PorterDuff.Mode parseTintMode(int value, PorterDuff.Mode defaultMode) {
++		switch (value) {
++			case 3:
++				return PorterDuff.Mode.SRC_OVER;
++			case 5:
++				return PorterDuff.Mode.SRC_IN;
++			case 9:
++				return PorterDuff.Mode.SRC_ATOP;
++			case 14:
++				return PorterDuff.Mode.MULTIPLY;
++			case 15:
++				return PorterDuff.Mode.SCREEN;
++			case 16:
++				return PorterDuff.Mode.ADD;
++			default:
++				return defaultMode;
++		}
++	}
++
+ 	public static BlendMode parseBlendMode(int value, BlendMode defaultMode) {
+ 		return defaultMode;
+ 	}
+@@ -254,7 +284,6 @@ public class Drawable {
+ 
+ 	/* Copyright (C) 2006 The Android Open Source Project */
+ 	PorterDuffColorFilter updateTintFilter(PorterDuffColorFilter tintFilter, ColorStateList tint, PorterDuff.Mode tintMode) {
+-		System.out.println("updateTintFilter(" + tintFilter + ", " + tint + ", " + tintMode + ")");
+ 		if (tint == null || tintMode == null) {
+ 			return null;
+ 		}
+diff --git a/src/api-impl/android/graphics/drawable/DrawableContainer.java b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+index 92440fb..eb8e743 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableContainer.java
++++ b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+@@ -18,6 +18,7 @@ public class DrawableContainer extends Drawable {
+ 	public boolean selectDrawable(int idx) {
+ 		if (idx >= 0 && idx < state.childCount && idx != curIndex && state.drawables[idx] != null) {
+ 			curIndex = idx;
++			state.drawables[idx].setState(getState());
+ 			native_selectChild(paintable, state.drawables[idx].paintable);
+ 			invalidateSelf();
+ 			return true;
+@@ -116,6 +117,41 @@ public class DrawableContainer extends Drawable {
+ 			state.drawables[curIndex].setBounds(left, top, right, bottom);
+ 	}
+ 
++	/** Without this, a selector's child wouldn't hear of states that select the same child again */
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		return curIndex != -1 && state.drawables[curIndex].setState(stateSet);
++	}
++
++	@Override
++	public boolean getPadding(android.graphics.Rect padding) {
++		return curIndex != -1 ? state.drawables[curIndex].getPadding(padding) : super.getPadding(padding);
++	}
++
++	@Override
++	public void setTintList(android.content.res.ColorStateList tint) {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i].setTintList(tint);
++		}
++	}
++
++	@Override
++	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i].setTintMode(tintMode);
++		}
++	}
++
++	@Override
++	public void setColorFilter(android.graphics.ColorFilter filter) {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i].setColorFilter(filter);
++		}
++	}
++
+ 	public void setEnterFadeDuration(int duration) {}
+ 
+ 	public void setExitFadeDuration(int duration) {}
+diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+index a4ed61e..b796a83 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
++++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+@@ -318,6 +318,11 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 	}
+ 
+ 	/*@Override
++	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
++		if (mDrawable != null)
++			mDrawable.setTintMode(tintMode);
++	}
++
+ 	public void setTintBlendMode(@NonNull BlendMode blendMode) {
+ 		if (mDrawable != null) {
+ 			mDrawable.setTintBlendMode(blendMode);
+diff --git a/src/api-impl/android/graphics/drawable/GradientDrawable.java b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+index 81ab119..f2c3b54 100644
+--- a/src/api-impl/android/graphics/drawable/GradientDrawable.java
++++ b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+@@ -268,6 +268,7 @@ public class GradientDrawable extends Drawable {
+ 	 * @see #setStroke(int, int)
+ 	 */
+ 	public void setStroke(int width, int color, float dashWidth, float dashGap) {
++		mGradientState.mStrokeColors = null;
+ 		mGradientState.setStroke(width, color, dashWidth, dashGap);
+ 
+ 		if (mStrokePaint == null) {
+@@ -1019,6 +1020,13 @@ public class GradientDrawable extends Drawable {
+ 			    com.android.internal.R.styleable.GradientDrawable_useLevel, st.mUseLevelForShape);
+ 		}
+ 
++		int tintMode = a.getInt(com.android.internal.R.styleable.GradientDrawable_tintMode, -1);
++		if (tintMode != -1)
++			st.mTintMode = parseTintMode(tintMode, PorterDuff.Mode.SRC_IN);
++		if (a.hasValue(com.android.internal.R.styleable.GradientDrawable_tint))
++			st.mTint = a.getColorStateList(com.android.internal.R.styleable.GradientDrawable_tint);
++		mTintFilter = updateTintFilter(mTintFilter, st.mTint, st.mTintMode);
++
+ 		setShape(shapeType);
+ 		setDither(dither);
+ 	}
+@@ -1109,6 +1117,80 @@ public class GradientDrawable extends Drawable {
+ 		} else {
+ 			setStroke(width, color);
+ 		}
++		if (a.hasValue(R.styleable.GradientDrawableStroke_color))
++			setStrokeColors(a.getColorStateList(R.styleable.GradientDrawableStroke_color));
++	}
++
++	private void setStrokeColors(ColorStateList colors) {
++		mGradientState.mStrokeColors = colors;
++		if (colors == null)
++			return;
++		mGradientState.mStrokeColor = colors.getColorForState(getState(), colors.getDefaultColor());
++		if (mStrokePaint != null)
++			mStrokePaint.setColor(mGradientState.mStrokeColor);
++	}
++
++	public void setStroke(int width, ColorStateList colors) {
++		setStroke(width, colors, 0, 0);
++	}
++
++	public void setStroke(int width, ColorStateList colors, float dashWidth, float dashGap) {
++		setStroke(width, colors != null ? colors.getDefaultColor() : Color.TRANSPARENT, dashWidth, dashGap);
++		setStrokeColors(colors);
++		invalidateSelf();
++	}
++
++	public void setColor(ColorStateList colors) {
++		setColor(colors != null ? colors.getColorForState(getState(), colors.getDefaultColor()) : Color.TRANSPARENT);
++		mGradientState.mSolidColors = colors;
++	}
++
++	public ColorStateList getColor() {
++		return mGradientState.mHasSolidColor ? (mGradientState.mSolidColors != null ? mGradientState.mSolidColors : ColorStateList.valueOf(mGradientState.mSolidColor)) : null;
++	}
++
++	private static boolean isStateful(ColorStateList colors) {
++		return colors != null && colors.isStateful();
++	}
++
++	@Override
++	public boolean isStateful() {
++		final GradientState st = mGradientState;
++		return super.isStateful() || isStateful(st.mSolidColors) || isStateful(st.mStrokeColors) || isStateful(st.mTint);
++	}
++
++	@Override
++	protected boolean onStateChange(int[] stateSet) {
++		final GradientState st = mGradientState;
++		boolean changed = false;
++		if (isStateful(st.mSolidColors)) {
++			int color = st.mSolidColors.getColorForState(stateSet, st.mSolidColors.getDefaultColor());
++			if (color != st.mSolidColor) {
++				st.mSolidColor = color;
++				mFillPaint.setColor(color);
++				st.computeOpacity();
++				changed = true;
++			}
++		}
++		if (isStateful(st.mStrokeColors)) {
++			int color = st.mStrokeColors.getColorForState(stateSet, st.mStrokeColors.getDefaultColor());
++			if (color != st.mStrokeColor) {
++				st.mStrokeColor = color;
++				if (mStrokePaint != null)
++					mStrokePaint.setColor(color);
++				changed = true;
++			}
++		}
++		if (isStateful(st.mTint)) {
++			PorterDuffColorFilter filter = updateTintFilter(mTintFilter, st.mTint, st.mTintMode);
++			if (filter != mTintFilter) {
++				mTintFilter = filter;
++				changed = true;
++			}
++		}
++		if (changed)
++			invalidateSelf();
++		return changed;
+ 	}
+ 
+ 	private void updateGradientDrawableSolid(TypedArray a) {
+@@ -1123,6 +1205,8 @@ public class GradientDrawable extends Drawable {
+ 		int argb = a.getColor(
+ 		    com.android.internal.R.styleable.GradientDrawableSolid_color, st.mSolidColor);
+ 		setColor(argb);
++		if (a.hasValue(com.android.internal.R.styleable.GradientDrawableSolid_color))
++			setColor(a.getColorStateList(com.android.internal.R.styleable.GradientDrawableSolid_color));
+ 	}
+ 
+ 	private void updateGradientDrawableGradient(Resources r, TypedArray a) throws XmlPullParserException {
+@@ -1311,6 +1395,8 @@ public class GradientDrawable extends Drawable {
+ 		private boolean mOpaque;
+ 
+ 		ColorStateList mTint = null;
++		ColorStateList mSolidColors = null;
++		ColorStateList mStrokeColors = null;
+ 		PorterDuff.Mode mTintMode = DEFAULT_TINT_MODE;
+ 
+ 		int[] mThemeAttrs;
+@@ -1339,6 +1425,8 @@ public class GradientDrawable extends Drawable {
+ 			}
+ 			mHasSolidColor = state.mHasSolidColor;
+ 			mSolidColor = state.mSolidColor;
++			mSolidColors = state.mSolidColors;
++			mStrokeColors = state.mStrokeColors;
+ 			mStrokeWidth = state.mStrokeWidth;
+ 			mStrokeColor = state.mStrokeColor;
+ 			mStrokeDashWidth = state.mStrokeDashWidth;
+@@ -1422,6 +1510,7 @@ public class GradientDrawable extends Drawable {
+ 		}
+ 
+ 		public void setSolidColor(int argb) {
++			mSolidColors = null;
+ 			mHasSolidColor = true;
+ 			mSolidColor = argb;
+ 			mColors = null;
+@@ -1512,6 +1601,7 @@ public class GradientDrawable extends Drawable {
+ 	}
+ 
+ 	private void initializeWithState(GradientState state) {
++		mTintFilter = updateTintFilter(null, state.mTint, state.mTintMode);
+ 		if (state.mHasSolidColor) {
+ 			mFillPaint.setColor(state.mSolidColor);
+ 		} else if (state.mColors == null) {
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index cb4d5c9..0f43418 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -476,15 +476,20 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		return mLayerState.mAutoMirrored;
+ 	}*/
+ 
+-	/*@Override
++	@Override
+ 	public boolean isStateful() {
+-		return mLayerState.isStateful();
+-	}*/
++		for (int i = 0; i < mLayerState.mNum; i++) {
++			if (mLayerState.mChildren[i].mDrawable.isStateful())
++				return true;
++		}
++		return false;
++	}
+ 
+-	/*@Override
++	@Override
+ 	protected boolean onStateChange(int[] state) {
+ 		final ChildDrawable[] array = mLayerState.mChildren;
+ 		final int N = mLayerState.mNum;
++		ensurePadding();
+ 		boolean paddingChanged = false;
+ 		boolean changed = false;
+ 		for (int i = 0; i < N; i++) {
+@@ -500,7 +505,7 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 			onBoundsChange(getBounds());
+ 		}
+ 		return changed;
+-	}*/
++	}
+ 
+ 	/*@Override
+ 	protected boolean onLevelChange(int level) {
+@@ -541,6 +546,24 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		}
+ 	}
+ 
++	@Override
++	public void setTintList(android.content.res.ColorStateList tint) {
++		for (int i = 0; i < mLayerState.mNum; i++)
++			mLayerState.mChildren[i].mDrawable.setTintList(tint);
++	}
++
++	@Override
++	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
++		for (int i = 0; i < mLayerState.mNum; i++)
++			mLayerState.mChildren[i].mDrawable.setTintMode(tintMode);
++	}
++
++	@Override
++	public void setColorFilter(android.graphics.ColorFilter filter) {
++		for (int i = 0; i < mLayerState.mNum; i++)
++			mLayerState.mChildren[i].mDrawable.setColorFilter(filter);
++	}
++
+ 	@Override
+ 	public int getIntrinsicWidth() {
+ 		int width = -1;
+diff --git a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+index 3d3f345..b087b5c 100644
+--- a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
++++ b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+@@ -15,9 +15,26 @@ public class NinePatchDrawable extends Drawable {
+ 		setPaintable(nativeCreate(path));
+ 	}
+ 
++	private android.content.res.ColorStateList tint;
++
++	@Override
++	public void setTintList(android.content.res.ColorStateList tint) {
++		this.tint = tint;
++		onStateChange(getState());
++	}
++
++	@Override
++	public boolean isStateful() {
++		return tint != null && tint.isStateful();
++	}
++
+ 	@Override
+-	public void setTint(int tint) {
+-		nativeSetTint(paintable, tint);
++	protected boolean onStateChange(int[] stateSet) {
++		if (paintable == 0)
++			return false;
++		nativeSetTint(paintable, tint != null ? tint.getColorForState(stateSet, 0) : 0);
++		invalidateSelf();
++		return true;
+ 	}
+ 
+ 	private native long nativeCreate(byte[] data, long texture);
+diff --git a/src/api-impl/android/graphics/drawable/VectorDrawable.java b/src/api-impl/android/graphics/drawable/VectorDrawable.java
+index 41b75fd..423b60b 100644
+--- a/src/api-impl/android/graphics/drawable/VectorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/VectorDrawable.java
+@@ -1205,7 +1205,7 @@ public class VectorDrawable extends Drawable {
+ 
+ 		final int tintMode = a.getInt(R.styleable.VectorDrawable_tintMode, -1);
+ 		if (tintMode != -1) {
+-			state.mTintMode = Mode.values()[tintMode];
++			state.mTintMode = parseTintMode(tintMode, Mode.SRC_IN);
+ 		}
+ 
+ 		final ColorStateList tint = a.getColorStateList(R.styleable.VectorDrawable_tint);
+diff --git a/src/api-impl/android/text/TextPaint.java b/src/api-impl/android/text/TextPaint.java
+index 1a2f682..b73192d 100644
+--- a/src/api-impl/android/text/TextPaint.java
++++ b/src/api-impl/android/text/TextPaint.java
+@@ -82,7 +82,4 @@ public class TextPaint extends Paint {
+ 		underlineThickness = thickness;
+ 	}
+ 
+-	public float getLetterSpacing() {
+-		return 1.0f;
+-	}
+ }
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 782b39d..e3cbf9a 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -973,7 +973,8 @@ public class View implements Drawable.Callback {
+ 	private boolean duplicateParentState = false;
+ 
+ 	private Drawable background;
+-	private int backgroundTint = 0;
++	private ColorStateList backgroundTint;
++	private PorterDuff.Mode backgroundTintMode;
+ 	private int mForegroundGravity = Gravity.START | Gravity.TOP;
+ 
+ 	private int minWidth = 0;
+@@ -1065,7 +1066,9 @@ public class View implements Drawable.Callback {
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.View, defStyle, defStyleRes);
+ 		this.id = a.getResourceId(com.android.internal.R.styleable.View_id, View.NO_ID);
+ 		if (a.hasValue(com.android.internal.R.styleable.View_backgroundTint))
+-			backgroundTint = a.getColor(com.android.internal.R.styleable.View_backgroundTint, 0);
++			backgroundTint = a.getColorStateList(com.android.internal.R.styleable.View_backgroundTint);
++		if (a.hasValue(com.android.internal.R.styleable.View_backgroundTintMode))
++			backgroundTintMode = Drawable.parseTintMode(a.getInt(com.android.internal.R.styleable.View_backgroundTintMode, -1), PorterDuff.Mode.SRC_IN);
+ 		if (a.hasValue(com.android.internal.R.styleable.View_background)) {
+ 			try {
+ 				Drawable background = a.getDrawable(com.android.internal.R.styleable.View_background);
+@@ -1112,16 +1115,16 @@ public class View implements Drawable.Callback {
+ 				paddingTop = paddingVertical;
+ 				paddingBottom = paddingVertical;
+ 			} else {
+-				paddingTop = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingTop, 0);
+-				paddingBottom = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingBottom, 0);
++				paddingTop = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingTop, paddingTop);
++				paddingBottom = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingBottom, paddingBottom);
+ 			}
+ 
+ 			if (paddingHorizontal >= 0) {
+ 				paddingLeft = paddingHorizontal;
+ 				paddingRight = paddingHorizontal;
+ 			} else {
+-				paddingLeft = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingLeft, 0);
+-				paddingRight = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingRight, 0);
++				paddingLeft = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingLeft, paddingLeft);
++				paddingRight = a.getDimensionPixelSize(com.android.internal.R.styleable.View_paddingRight, paddingRight);
+ 
+ 				if (paddingStart >= 0)
+ 					paddingLeft = paddingStart;
+@@ -1996,6 +1999,17 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setBackgroundDrawable(Drawable backgroundDrawable) {
+ 		this.background = backgroundDrawable;
++		if (backgroundDrawable != null) {
++			if (backgroundTintMode != null)
++				backgroundDrawable.setTintMode(backgroundTintMode);
++			if (backgroundTint != null)
++				backgroundDrawable.setTintList(backgroundTint);
++			if (backgroundDrawable.isStateful())
++				backgroundDrawable.setState(getDrawableState());
++			Rect padding = new Rect();
++			if (backgroundDrawable.getPadding(padding))
++				setPadding(padding.left, padding.top, padding.right, padding.bottom);
++		}
+ 		if (backgroundDrawable instanceof ColorDrawable) {
+ 			backgroundDrawable.setCallback(this);
+ 			native_setBackgroundColor(widget, ((ColorDrawable)backgroundDrawable).getColor());
+@@ -2003,8 +2017,6 @@ public class View implements Drawable.Callback {
+ 		}
+ 		if (backgroundDrawable != null) {
+ 			backgroundDrawable.setCallback(this);
+-			if (backgroundTint != 0)
+-				backgroundDrawable.setTint(backgroundTint);
+ 		}
+ 		native_setBackgroundDrawable(widget, backgroundDrawable != null ? backgroundDrawable.paintable : 0);
+ 	}
+@@ -2381,7 +2393,9 @@ public class View implements Drawable.Callback {
+ 		postInvalidate();
+ 	}
+ 
+-	public void setPaddingRelative(int start, int top, int end, int bottom) {}
++	public void setPaddingRelative(int start, int top, int end, int bottom) {
++		setPadding(start, top, end, bottom);
++	}
+ 
+ 	private native boolean nativeIsAttachedToWindow(long widget);
+ 	public boolean isAttachedToWindow() {
+@@ -2513,7 +2527,28 @@ public class View implements Drawable.Callback {
+ 
+ 	protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
+ 
+-	public void setBackgroundTintList(ColorStateList tint) {}
++	public void setBackgroundTintList(ColorStateList tint) {
++		backgroundTint = tint;
++		if (background != null) {
++			background = background.mutate();
++			background.setTintList(tint);
++			atl_onPaintableChanged(background);
++		}
++	}
++
++	public ColorStateList getBackgroundTintList() { return backgroundTint; }
++
++	public PorterDuff.Mode getBackgroundTintMode() { return backgroundTintMode; }
++
++	/** The drawable is drawn by another paintable now, or its color was handed to GTK */
++	public void atl_onPaintableChanged(Drawable drawable) {
++		if (drawable != background || drawable == null)
++			return;
++		if (drawable instanceof ColorDrawable)
++			native_setBackgroundColor(widget, ((ColorDrawable)drawable).getColor());
++		else
++			native_setBackgroundDrawable(widget, drawable.paintable);
++	}
+ 
+ 	protected int computeHorizontalScrollRange() {
+ 		return getWidth();
+@@ -2642,10 +2677,6 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setLayoutDirection(int layoutDirection) {}
+ 
+-	public ColorStateList getBackgroundTintList() { return null; }
+-
+-	public PorterDuff.Mode getBackgroundTintMode() { return null; }
+-
+ 	public String getTransitionName() { return null; }
+ 
+ 	public WindowId getWindowId() { return null; }
+@@ -2826,7 +2857,11 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean isDuplicateParentStateEnabled() { return duplicateParentState; }
+ 
+-	public void setBackgroundTintMode(PorterDuff.Mode tintMode) {}
++	public void setBackgroundTintMode(PorterDuff.Mode tintMode) {
++		backgroundTintMode = tintMode;
++		if (background != null)
++			background.setTintMode(tintMode);
++	}
+ 
+ 	public void setNextFocusLeftId(int id) {}
+ 
+@@ -2998,6 +3033,8 @@ public class View implements Drawable.Callback {
+ 		final Drawable bg = background;
+ 		if (bg != null && bg.isStateful()) {
+ 			changed |= bg.setState(state);
++			if (changed && bg instanceof ColorDrawable)
++				atl_onPaintableChanged(bg);
+ 		}
+ 
+ 		if (changed) {
+diff --git a/src/api-impl/android/widget/ImageView.java b/src/api-impl/android/widget/ImageView.java
+index bbe54fa..8910fe5 100644
+--- a/src/api-impl/android/widget/ImageView.java
++++ b/src/api-impl/android/widget/ImageView.java
+@@ -9,6 +9,7 @@ import android.graphics.ColorFilter;
+ import android.graphics.Matrix;
+ import android.graphics.PorterDuff;
+ import android.graphics.PorterDuffColorFilter;
++import android.graphics.drawable.BitmapDrawable;
+ import android.graphics.drawable.Drawable;
+ import android.util.AttributeSet;
+ import android.view.View;
+@@ -19,6 +20,8 @@ public class ImageView extends View {
+ 	private ScaleType scaleType = ScaleType.FIT_CENTER;
+ 	private Drawable drawable = null;
+ 	private ColorFilter colorFilter = null;
++	private ColorStateList tint = null;
++	private PorterDuff.Mode tintMode = null;
+ 
+ 	public ImageView(Context context) {
+ 		this(context, null);
+@@ -38,15 +41,12 @@ public class ImageView extends View {
+ 		haveCustomMeasure = false;
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ImageView, defStyleAttr, defStyleRes);
+ 		if (a.hasValue(com.android.internal.R.styleable.ImageView_tint))
+-			colorFilter = new PorterDuffColorFilter(a.getColor(com.android.internal.R.styleable.ImageView_tint, 0),
+-			                                        PorterDuff.Mode.values()[a.getInt(com.android.internal.R.styleable.ImageView_tintMode, PorterDuff.Mode.SRC_IN.nativeInt)]);
+-		drawable = a.getDrawable(com.android.internal.R.styleable.ImageView_src);
+-		if (drawable != null) {
+-			drawable.setCallback(this);
+-			if (colorFilter != null)
+-				drawable.setColorFilter(colorFilter);
+-			native_setDrawable(widget, drawable.paintable);
+-		}
++			tint = a.getColorStateList(com.android.internal.R.styleable.ImageView_tint);
++		if (a.hasValue(com.android.internal.R.styleable.ImageView_tintMode))
++			tintMode = Drawable.parseTintMode(a.getInt(com.android.internal.R.styleable.ImageView_tintMode, -1), PorterDuff.Mode.SRC_IN);
++		Drawable src = a.getDrawable(com.android.internal.R.styleable.ImageView_src);
++		if (src != null)
++			setImageDrawable(src);
+ 		if (a.hasValue(com.android.internal.R.styleable.ImageView_scaleType))
+ 			setScaleType(scaletype_from_int[a.getInt(com.android.internal.R.styleable.ImageView_scaleType, 3 /*CENTER*/)]);
+ 		a.recycle();
+@@ -58,7 +58,7 @@ public class ImageView extends View {
+ 			return;
+ 		}
+ 		bitmap = BitmapFactory.decodeResource(this.getResources(), resid);
+-		native_setDrawable(widget, bitmap != null ? bitmap.getTexture() : 0);
++		setImageDrawable(bitmap != null ? new BitmapDrawable(getResources(), bitmap) : null);
+ 	}
+ 	public void setAdjustViewBounds(boolean adjustViewBounds) {}
+ 
+@@ -88,9 +88,14 @@ public class ImageView extends View {
+ 	}
+ 
+ 	public void setImageDrawable(Drawable drawable) {
+-		if (drawable != null && colorFilter != null) {
++		if (drawable != null && (colorFilter != null || tint != null)) {
+ 			drawable = drawable.mutate();
+-			drawable.setColorFilter(colorFilter);
++			if (tintMode != null)
++				drawable.setTintMode(tintMode);
++			if (tint != null)
++				drawable.setTintList(tint);
++			if (colorFilter != null)
++				drawable.setColorFilter(colorFilter);
+ 		}
+ 		if (this.drawable != null) {
+ 			this.drawable.setCallback(null);
+@@ -108,7 +113,7 @@ public class ImageView extends View {
+ 	public void setImageMatrix(Matrix matrix) {}
+ 
+ 	public void setImageBitmap(Bitmap bitmap) {
+-		native_setDrawable(widget, bitmap != null ? bitmap.getTexture() : 0);
++		setImageDrawable(bitmap != null ? new BitmapDrawable(getResources(), bitmap) : null);
+ 	}
+ 
+ 	/**
+@@ -180,16 +185,25 @@ public class ImageView extends View {
+ 		ScaleType.CENTER_INSIDE,
+ 	};
+ 
+-	public final void setColorFilter(int color, PorterDuff.Mode mode) {}
++	public final void setColorFilter(int color, PorterDuff.Mode mode) {
++		setColorFilter(new PorterDuffColorFilter(color, mode));
++	}
+ 
+ 	public void setImageTintList(ColorStateList tint) {
+-		if (tint == null)
+-			colorFilter = null;
+-		else
+-			colorFilter = new PorterDuffColorFilter(tint.getDefaultColor(), PorterDuff.Mode.SRC_IN);
++		this.tint = tint;
++		if (tint == null && drawable != null)
++			drawable.setTintList(null);
+ 		setImageDrawable(drawable);
+ 	}
+ 
++	@Override
++	public void atl_onPaintableChanged(Drawable drawable) {
++		if (drawable == this.drawable && drawable != null)
++			native_setDrawable(widget, drawable.paintable);
++		else
++			super.atl_onPaintableChanged(drawable);
++	}
++
+ 	public void setImageAlpha(int alpha) {}
+ 
+ 	public void setMaxWidth(int width) {}
+@@ -199,27 +213,41 @@ public class ImageView extends View {
+ 	public void setImageState(int[] state, boolean merge) {}
+ 
+ 	public ColorStateList getImageTintList() {
+-		return null;
++		return tint;
+ 	}
+ 
+ 	public PorterDuff.Mode getImageTintMode() {
+-		return null;
++		return tintMode;
+ 	}
+ 
+-	public void setImageTintMode(PorterDuff.Mode tintMode) {}
++	public void setImageTintMode(PorterDuff.Mode tintMode) {
++		this.tintMode = tintMode;
++		setImageDrawable(drawable);
++	}
+ 
+ 	public void setCropToPadding(boolean crop) {}
+ 
+-	public void setColorFilter(int color) {}
++	public void setColorFilter(int color) {
++		setColorFilter(color, PorterDuff.Mode.SRC_ATOP);
++	}
+ 
+-	public void setColorFilter(ColorFilter cf) {}
++	public void setColorFilter(ColorFilter cf) {
++		colorFilter = cf;
++		if (cf == null && drawable != null)
++			drawable.setColorFilter(null);
++		setImageDrawable(drawable);
++	}
++
++	public ColorFilter getColorFilter() {
++		return colorFilter;
++	}
+ 
+ 	public Matrix getImageMatrix() {
+ 		return Matrix.IDENTITY_MATRIX;
+ 	}
+ 
+ 	public void clearColorFilter() {
+-		colorFilter = null;
++		setColorFilter((ColorFilter)null);
+ 	}
+ 
+ 	@Override

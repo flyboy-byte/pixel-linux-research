@@ -1,0 +1,395 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:52:04 -0700
+Subject: [PATCH 087/110] Vibrator: patterns, strengths and cancel, through
+ feedbackd
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl-jni/android_os_Vibrator.c        |  42 +++++-
+ .../generated_headers/android_os_Vibrator.h   |  22 ++-
+ src/api-impl/android/os/VibrationEffect.java  |  48 +++++-
+ src/api-impl/android/os/Vibrator.java         | 142 ++++++++++++++----
+ src/api-impl/android/view/View.java           |   3 +-
+ 5 files changed, 218 insertions(+), 39 deletions(-)
+
+diff --git a/src/api-impl-jni/android_os_Vibrator.c b/src/api-impl-jni/android_os_Vibrator.c
+index b3cf6c9..4302d66 100644
+--- a/src/api-impl-jni/android_os_Vibrator.c
++++ b/src/api-impl-jni/android_os_Vibrator.c
+@@ -1,3 +1,4 @@
++#include <gio/gio.h>
+ #include <gudev/gudev.h>
+ 
+ #include <fcntl.h>
+@@ -8,7 +9,42 @@
+ 
+ #include "defines.h"
+ #include "util.h"
+-#include "generated_headers/android_hardware_SensorManager.h"
++#include "generated_headers/android_os_Vibrator.h"
++
++JNIEXPORT jboolean JNICALL Java_android_os_Vibrator_nativeHasService(JNIEnv *env, jclass this)
++{
++	g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++	if (!bus)
++		return false;
++	/* a vibration of no steps is silent; a service without haptics refuses it */
++	GVariantBuilder none;
++	g_variant_builder_init(&none, G_VARIANT_TYPE("a(du)"));
++	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(bus, "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback", "org.sigxcpu.Feedback.Haptic", "Vibrate",
++	                                                       g_variant_new("(sa(du))", "android_translation_layer", &none), G_VARIANT_TYPE("(b)"), G_DBUS_CALL_FLAGS_NONE, 3000, NULL, NULL);
++	return reply != NULL;
++}
++
++JNIEXPORT void JNICALL Java_android_os_Vibrator_nativePlay(JNIEnv *env, jclass this, jstring app, jdoubleArray strengths, jintArray millis)
++{
++	g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++	if (!bus)
++		return;
++	jsize count = (*env)->GetArrayLength(env, millis);
++	jdouble *strength = (*env)->GetDoubleArrayElements(env, strengths, NULL);
++	jint *ms = (*env)->GetIntArrayElements(env, millis, NULL);
++	GVariantBuilder steps;
++	g_variant_builder_init(&steps, G_VARIANT_TYPE("a(du)"));
++	for (jsize i = 0; i < count; i++) {
++		if (ms[i] > 0)
++			g_variant_builder_add(&steps, "(du)", strength[i], (guint32)ms[i]);
++	}
++	(*env)->ReleaseDoubleArrayElements(env, strengths, strength, JNI_ABORT);
++	(*env)->ReleaseIntArrayElements(env, millis, ms, JNI_ABORT);
++	const char *name = (*env)->GetStringUTFChars(env, app, NULL);
++	g_dbus_connection_call(bus, "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback", "org.sigxcpu.Feedback.Haptic", "Vibrate",
++	                       g_variant_new("(sa(du))", name, &steps), NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
++	(*env)->ReleaseStringUTFChars(env, app, name);
++}
+ 
+ /* finds a feedbackd-recognized vibrator */
+ char *find_vibrator(void)
+@@ -31,7 +67,7 @@ char *find_vibrator(void)
+ 	return device_file;
+ }
+ 
+-JNIEXPORT jint JNICALL Java_android_os_Vibrator_native_1constructor(JNIEnv *env, jobject this)
++JNIEXPORT jint JNICALL Java_android_os_Vibrator_native_1constructor(JNIEnv *env, jclass this)
+ {
+ 	char *device_file;
+ 
+@@ -68,7 +104,7 @@ JNIEXPORT jint JNICALL Java_android_os_Vibrator_native_1constructor(JNIEnv *env,
+ 	return fd;
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_os_Vibrator_native_1vibrate(JNIEnv *env, jobject this, jint fd, jlong duration)
++JNIEXPORT void JNICALL Java_android_os_Vibrator_native_1vibrate(JNIEnv *env, jclass this, jint fd, jlong duration)
+ {
+ 	/* FIXME: not thread-safe */
+ 	static struct ff_effect effect = {.id = -1};
+diff --git a/src/api-impl-jni/generated_headers/android_os_Vibrator.h b/src/api-impl-jni/generated_headers/android_os_Vibrator.h
+index 31964a2..b33e1de 100644
+--- a/src/api-impl-jni/generated_headers/android_os_Vibrator.h
++++ b/src/api-impl-jni/generated_headers/android_os_Vibrator.h
+@@ -7,13 +7,31 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_os_Vibrator_DEFAULT_STRENGTH
++#define android_os_Vibrator_DEFAULT_STRENGTH 0.8
++/*
++ * Class:     android_os_Vibrator
++ * Method:    nativeHasService
++ * Signature: ()Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_os_Vibrator_nativeHasService
++  (JNIEnv *, jclass);
++
++/*
++ * Class:     android_os_Vibrator
++ * Method:    nativePlay
++ * Signature: (Ljava/lang/String;[D[I)V
++ */
++JNIEXPORT void JNICALL Java_android_os_Vibrator_nativePlay
++  (JNIEnv *, jclass, jstring, jdoubleArray, jintArray);
++
+ /*
+  * Class:     android_os_Vibrator
+  * Method:    native_vibrate
+  * Signature: (IJ)V
+  */
+ JNIEXPORT void JNICALL Java_android_os_Vibrator_native_1vibrate
+-  (JNIEnv *, jobject, jint, jlong);
++  (JNIEnv *, jclass, jint, jlong);
+ 
+ /*
+  * Class:     android_os_Vibrator
+@@ -21,7 +39,7 @@ JNIEXPORT void JNICALL Java_android_os_Vibrator_native_1vibrate
+  * Signature: ()I
+  */
+ JNIEXPORT jint JNICALL Java_android_os_Vibrator_native_1constructor
+-  (JNIEnv *, jobject);
++  (JNIEnv *, jclass);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/api-impl/android/os/VibrationEffect.java b/src/api-impl/android/os/VibrationEffect.java
+index 23cd957..84925f4 100644
+--- a/src/api-impl/android/os/VibrationEffect.java
++++ b/src/api-impl/android/os/VibrationEffect.java
+@@ -1,21 +1,61 @@
+ package android.os;
+ 
+ public class VibrationEffect {
++	public static final int DEFAULT_AMPLITUDE = -1;
+ 
+ 	public static final int EFFECT_CLICK = 0;
+ 	public static final int EFFECT_DOUBLE_CLICK = 1;
+ 	public static final int EFFECT_TICK = 2;
+ 	public static final int EFFECT_HEAVY_CLICK = 5;
+ 
++	/** how long each step takes in ms, and how strong it is: 0 (off) to 255, or DEFAULT_AMPLITUDE */
++	final long[] timings;
++	final int[] amplitudes;
++	/** the step to go on with after the last, or -1 */
++	final int repeat;
++
++	private VibrationEffect(long[] timings, int[] amplitudes, int repeat) {
++		if (timings.length != amplitudes.length || repeat < -1 || repeat >= timings.length)
++			throw new IllegalArgumentException("steps: " + timings.length + ", strengths: " + amplitudes.length + ", repeat from: " + repeat);
++		long sum = 0;
++		for (long timing : timings) {
++			if (timing < 0)
++				throw new IllegalArgumentException("a step of " + timing + " ms");
++			sum += timing;
++		}
++		if (sum == 0)
++			throw new IllegalArgumentException("a vibration that takes no time");
++		this.timings = timings.clone();
++		this.amplitudes = amplitudes.clone();
++		this.repeat = repeat;
++	}
++
+ 	public static VibrationEffect createPredefined(int effectId) {
+-		return new VibrationEffect();
++		switch (effectId) {
++			case EFFECT_TICK:
++				return createOneShot(10, 100);
++			case EFFECT_DOUBLE_CLICK:
++				return createWaveform(new long[] {15, 100, 15}, new int[] {180, 0, 180}, -1);
++			case EFFECT_HEAVY_CLICK:
++				return createOneShot(25, 255);
++			default:
++				return createOneShot(15, 180);
++		}
+ 	}
+ 
+ 	public static VibrationEffect createOneShot(long milliseconds, int amplitude) {
+-		return new VibrationEffect();
++		return createWaveform(new long[] {milliseconds}, new int[] {amplitude}, -1);
++	}
++
++	/** off and on in turns, off first */
++	public static VibrationEffect createWaveform(long[] timings, int repeat) {
++		int[] amplitudes = new int[timings.length];
++		for (int i = 1; i < amplitudes.length; i += 2)
++			amplitudes[i] = DEFAULT_AMPLITUDE;
++		return createWaveform(timings, amplitudes, repeat);
+ 	}
+ 
+-	public static VibrationEffect createWaveform(long[] pattern, int repeat) {
+-		return new VibrationEffect();
++	public static VibrationEffect createWaveform(long[] timings, int[] amplitudes, int repeat) {
++		return new VibrationEffect(timings, amplitudes, repeat);
+ 	}
+ }
+diff --git a/src/api-impl/android/os/Vibrator.java b/src/api-impl/android/os/Vibrator.java
+index f0588f9..8d754df 100644
+--- a/src/api-impl/android/os/Vibrator.java
++++ b/src/api-impl/android/os/Vibrator.java
+@@ -1,54 +1,138 @@
+ package android.os;
+ 
+-import android.util.Slog;
++import android.media.AudioAttributes;
+ 
++/** Through feedbackd's haptics (org.sigxcpu.Feedback.Haptic), or without it straight to a vibrator in /dev/input */
+ public class Vibrator {
+-	int fd; // vibrator /dev/input/eventX
++	private static final double DEFAULT_STRENGTH = 0.8;
+ 
+-	public Vibrator() {
+-		fd = native_constructor();
++	private static boolean known;
++	private static boolean service;
++	private static int fd = -1; // vibrator /dev/input/eventX
++
++	private static Thread playing;
++
++	private static synchronized void find() {
++		if (known)
++			return;
++		known = true;
++		service = nativeHasService();
++		if (!service)
++			fd = native_constructor();
+ 	}
+ 
+ 	public boolean hasVibrator() {
+-		return true;
++		find();
++		return service || fd != -1;
++	}
++
++	public boolean hasAmplitudeControl() {
++		find();
++		return service;
+ 	}
+ 
+ 	public void vibrate(long millis) {
+-		if (fd != -1)
+-			native_vibrate(fd, millis);
+-		else
+-			Slog.v("Vibrator", "vibration motor go burrrr for " + millis + "ms");
++		vibrate(VibrationEffect.createOneShot(millis, VibrationEffect.DEFAULT_AMPLITUDE));
+ 	}
+ 
+-	private Thread vibrateThread;
++	public void vibrate(long millis, AudioAttributes attributes) {
++		vibrate(millis);
++	}
+ 
+-	public void vibrate(final long[] pattern, int repeat) {
++	public void vibrate(long[] pattern, int repeat) {
+ 		if (repeat < -1 || repeat >= pattern.length)
+ 			throw new ArrayIndexOutOfBoundsException();
+-		vibrateThread = new Thread(new Runnable() {
+-			public void run() {
+-				for (int i = 0; i < pattern.length; i++) {
+-					if (i % 2 == 0)
+-						try {
+-							Thread.sleep(pattern[i]);
+-						} catch (InterruptedException e) {
+-							return;
++		vibrate(VibrationEffect.createWaveform(pattern, repeat));
++	}
++
++	public void vibrate(long[] pattern, int repeat, AudioAttributes attributes) {
++		vibrate(pattern, repeat);
++	}
++
++	public void vibrate(VibrationEffect effect, AudioAttributes attributes) {
++		vibrate(effect);
++	}
++
++	/** a new vibration ends the one before */
++	public void vibrate(final VibrationEffect effect) {
++		if (!hasVibrator())
++			return;
++		synchronized (Vibrator.class) {
++			stop();
++			if (service && effect.repeat == -1) {
++				play(effect, 0);
++				return;
++			}
++			playing = new Thread("vibration") {
++				@Override
++				public void run() {
++					try {
++						for (int from = 0; from >= 0; from = effect.repeat) {
++							long duration = 0;
++							for (int i = from; i < effect.timings.length; i++) {
++								duration += effect.timings[i];
++								if (!service && effect.timings[i] > 0) {
++									if (effect.amplitudes[i] != 0)
++										native_vibrate(fd, effect.timings[i]);
++									Thread.sleep(effect.timings[i]);
++								}
++							}
++							if (duration == 0)
++								return; // nothing that could repeat
++							if (service) {
++								synchronized (Vibrator.class) {
++									if (playing != this)
++										return;
++									play(effect, from);
++								}
++								Thread.sleep(duration);
++							}
+ 						}
+-					else
+-						vibrate(pattern[i]);
++					} catch (InterruptedException e) {
++						// cancelled
++					}
+ 				}
+-			}
+-		});
+-		vibrateThread.start();
++			};
++			playing.setDaemon(true);
++			playing.start();
++		}
++	}
++
++	private static void play(VibrationEffect effect, int from) {
++		int steps = effect.timings.length - from;
++		double[] strengths = new double[steps];
++		int[] millis = new int[steps];
++		for (int i = 0; i < steps; i++) {
++			int amplitude = effect.amplitudes[from + i];
++			strengths[i] = amplitude == VibrationEffect.DEFAULT_AMPLITUDE ? DEFAULT_STRENGTH : Math.min(amplitude, 255) / 255.0;
++			millis[i] = (int)Math.min(effect.timings[from + i], Integer.MAX_VALUE);
++		}
++		nativePlay(app(), strengths, millis);
++	}
++
++	private static String app() {
++		return android.atl.ATLLoadedApp.getPrimaryApplication().pkg.packageName;
++	}
++
++	private static void stop() {
++		if (playing != null)
++			playing.interrupt();
++		playing = null;
+ 	}
+ 
+ 	public void cancel() {
+-		if (vibrateThread != null) {
+-			vibrateThread.interrupt();
+-			vibrateThread = null;
++		if (!hasVibrator())
++			return;
++		synchronized (Vibrator.class) {
++			stop();
++			if (service)
++				nativePlay(app(), new double[0], new int[0]);
+ 		}
+ 	}
+ 
+-	private native void native_vibrate(int fd, long millis);
+-	private native int native_constructor();
++	private static native boolean nativeHasService();
++	/** no steps: silence. The user can switch vibration off for an app by its name */
++	private static native void nativePlay(String app, double[] strengths, int[] millis);
++	private static native void native_vibrate(int fd, long millis);
++	private static native int native_constructor();
+ }
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 156d5bd..7afb106 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -30,6 +30,7 @@ import android.os.IBinder;
+ import android.os.Looper;
+ import android.os.Parcelable;
+ import android.os.SystemClock;
++import android.os.VibrationEffect;
+ import android.os.Vibrator;
+ import android.util.AttributeSet;
+ import android.util.FloatProperty;
+@@ -1789,7 +1790,7 @@ public class View implements Drawable.Callback {
+ 	public boolean performHapticFeedback(int feedbackConstant, int flags) {
+ 		// arbitrary; TODO: better mimic what AOSP does
+ 		Vibrator vibrator = (Vibrator)getContext().getSystemService("vibrator");
+-		vibrator.vibrate(10);
++		vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+ 		return true; // FIXME why is it not void
+ 	}
+ 

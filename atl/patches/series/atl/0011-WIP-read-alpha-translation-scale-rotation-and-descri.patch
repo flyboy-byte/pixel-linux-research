@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:26:51 -0700
+Subject: [PATCH 011/110] WIP: read alpha, translation, scale, rotation and
+ description from layouts
+
+---
+ .../widgets/android_view_SurfaceView.c            |  2 ++
+ src/api-impl/android/view/View.java               | 15 +++++++++++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/src/api-impl-jni/widgets/android_view_SurfaceView.c b/src/api-impl-jni/widgets/android_view_SurfaceView.c
+index 11b6564..184a60d 100644
+--- a/src/api-impl-jni/widgets/android_view_SurfaceView.c
++++ b/src/api-impl-jni/widgets/android_view_SurfaceView.c
+@@ -47,6 +47,7 @@ static void surface_view_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapsho
+ 		return;
+ 	}
+ #endif
++
+ 	if (surface_view_widget->texture) {
+ 		graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, gtk_widget_get_width(widget), gtk_widget_get_height(widget));
+ 		if (surface_view_widget->needs_flip) {
+@@ -103,6 +104,7 @@ GtkWidget *surface_view_widget_new(void)
+ 
+ void surface_view_widget_set_texture(SurfaceViewWidget *surface_view_widget, GdkTexture *texture, gboolean needs_flip)
+ {
++
+ 	if (surface_view_widget->texture)
+ 		g_object_unref(surface_view_widget->texture);
+ 	surface_view_widget->texture = texture;
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 460fb47..11d6713 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1150,6 +1150,21 @@ public class View implements Drawable.Callback {
+ 			setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, resId));
+ 		}
+ 		duplicateParentState = a.getBoolean(com.android.internal.R.styleable.View_duplicateParentState, false);
++
++		if (a.hasValue(com.android.internal.R.styleable.View_alpha))
++			setAlpha(a.getFloat(com.android.internal.R.styleable.View_alpha, 1.f));
++		if (a.hasValue(com.android.internal.R.styleable.View_translationX))
++			setTranslationX(a.getDimensionPixelOffset(com.android.internal.R.styleable.View_translationX, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_translationY))
++			setTranslationY(a.getDimensionPixelOffset(com.android.internal.R.styleable.View_translationY, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_scaleX))
++			setScaleX(a.getFloat(com.android.internal.R.styleable.View_scaleX, 1.f));
++		if (a.hasValue(com.android.internal.R.styleable.View_scaleY))
++			setScaleY(a.getFloat(com.android.internal.R.styleable.View_scaleY, 1.f));
++		if (a.hasValue(com.android.internal.R.styleable.View_rotation))
++			setRotation(a.getFloat(com.android.internal.R.styleable.View_rotation, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_contentDescription))
++			setContentDescription(a.getText(com.android.internal.R.styleable.View_contentDescription));
+ 		a.recycle();
+ 	}
+ 

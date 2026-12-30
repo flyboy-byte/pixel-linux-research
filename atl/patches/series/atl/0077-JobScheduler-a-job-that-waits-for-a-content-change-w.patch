@@ -1,0 +1,285 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:31:18 -0700
+Subject: [PATCH 077/110] JobScheduler: a job that waits for a content change
+ waits for it; ContentResolver: tell observers about changes
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/app/job/JobInfo.java     | 34 ++++++++++-
+ .../android/app/job/JobParameters.java        | 11 +++-
+ .../android/app/job/JobScheduler.java         | 39 ++++++++++++-
+ .../android/content/ContentResolver.java      | 57 +++++++++++++++++++
+ 4 files changed, 135 insertions(+), 6 deletions(-)
+
+diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
+index 1947f8f..b27f63f 100644
+--- a/src/api-impl/android/app/job/JobInfo.java
++++ b/src/api-impl/android/app/job/JobInfo.java
+@@ -3,6 +3,8 @@ package android.app.job;
+ import android.content.ComponentName;
+ import android.net.Uri;
+ import android.os.PersistableBundle;
++import java.util.ArrayList;
++import java.util.List;
+ 
+ public class JobInfo {
+ 
+@@ -18,6 +20,8 @@ public class JobInfo {
+ 	long periodicMillis;
+ 	private int id;
+ 	long minLatencyMillis;
++	long maxDelayMillis = -1;
++	final List<TriggerContentUri> triggers = new ArrayList<>();
+ 
+ 	public JobInfo() {}
+ 
+@@ -94,7 +98,8 @@ public class JobInfo {
+ 			return this;
+ 		}
+ 
+-		public Builder setOverrideDeadline(long a) {
++		public Builder setOverrideDeadline(long maxDelayMillis) {
++			jobInfo.maxDelayMillis = maxDelayMillis;
+ 			return this;
+ 		}
+ 
+@@ -132,6 +137,7 @@ public class JobInfo {
+ 		}
+ 
+ 		public Builder addTriggerContentUri(TriggerContentUri triggerContentUri) {
++			jobInfo.triggers.add(triggerContentUri);
+ 			return this;
+ 		}
+ 
+@@ -140,7 +146,31 @@ public class JobInfo {
+ 		}
+ 	}
+ 
++	public TriggerContentUri[] getTriggerContentUris() {
++		return triggers.isEmpty() ? null : triggers.toArray(new TriggerContentUri[0]);
++	}
++
++	public long getMaxExecutionDelayMillis() {
++		return Math.max(maxDelayMillis, 0);
++	}
++
+ 	public static class TriggerContentUri {
+-		public TriggerContentUri(Uri uri, int flags) {}
++		public static final int FLAG_NOTIFY_FOR_DESCENDANTS = 1;
++
++		private final Uri uri;
++		private final int flags;
++
++		public TriggerContentUri(Uri uri, int flags) {
++			this.uri = uri;
++			this.flags = flags;
++		}
++
++		public Uri getUri() {
++			return uri;
++		}
++
++		public int getFlags() {
++			return flags;
++		}
+ 	}
+ }
+diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/android/app/job/JobParameters.java
+index cdb104f..cccee32 100644
+--- a/src/api-impl/android/app/job/JobParameters.java
++++ b/src/api-impl/android/app/job/JobParameters.java
+@@ -4,6 +4,8 @@ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Parcelable;
+ import android.os.PersistableBundle;
++import java.util.HashSet;
++import java.util.Set;
+ 
+ public class JobParameters implements Parcelable {
+ 
+@@ -41,10 +43,15 @@ public class JobParameters implements Parcelable {
+ 	}
+ 
+ 	public Uri[] getTriggeredContentUris() {
+-		return new Uri[0];
++		return job.changed.isEmpty() ? null : job.changed.toArray(new Uri[0]);
+ 	}
+ 
+ 	public String[] getTriggeredContentAuthorities() {
+-		return new String[0];
++		if (job.changed.isEmpty())
++			return null;
++		Set<String> authorities = new HashSet<>();
++		for (Uri uri : job.changed)
++			authorities.add(uri.getAuthority());
++		return authorities.toArray(new String[0]);
+ 	}
+ }
+diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
+index 9b5ef36..8f44ae4 100644
+--- a/src/api-impl/android/app/job/JobScheduler.java
++++ b/src/api-impl/android/app/job/JobScheduler.java
+@@ -4,6 +4,8 @@ import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.ServiceConnection;
++import android.database.ContentObserver;
++import android.net.Uri;
+ import android.os.Handler;
+ import android.os.IBinder;
+ import android.os.Looper;
+@@ -14,7 +16,8 @@ import java.util.List;
+ import java.util.Map;
+ 
+ /**
+- * Runs jobs inside the app's own process, while it is open. Conditions such as "only while charging" are taken as met.
++ * Runs jobs inside the app's own process, while it is open. Conditions such as "only while charging" are taken as met,
++ * but a job that waits for a change of some content waits for it: such jobs schedule themselves again each time they run.
+  * As on Android, a job's service is bound while the job runs, and the binder it returns belongs to a JobServiceEngine.
+  */
+ public class JobScheduler {
+@@ -33,6 +36,8 @@ public class JobScheduler {
+ 		int failures;
+ 		boolean bound;
+ 		JobServiceEngine engine; // set while the job runs
++		ContentObserver trigger; // set while the job waits for a change
++		final List<Uri> changed = new ArrayList<>();
+ 
+ 		Job(Context context, JobInfo info) {
+ 			this.context = context;
+@@ -46,8 +51,37 @@ public class JobScheduler {
+ 			}
+ 		}
+ 
++		/** Runs the job when its time comes, or when the content it waits for changes */
++		void start_waiting() {
++			if (info.triggers.isEmpty()) {
++				handler.postDelayed(this, info.minLatencyMillis);
++				return;
++			}
++			trigger = new ContentObserver(handler) {
++				@Override
++				public void onChange(boolean selfChange, Uri uri) {
++					if (trigger == null)
++						return;
++					changed.add(uri);
++					handler.removeCallbacks(Job.this);
++					handler.post(Job.this);
++				}
++			};
++			for (JobInfo.TriggerContentUri uri : info.triggers)
++				context.getContentResolver().registerContentObserver(uri.getUri(), (uri.getFlags() & JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS) != 0, trigger);
++			if (info.maxDelayMillis >= 0)
++				handler.postDelayed(this, info.maxDelayMillis);
++		}
++
++		void stop_waiting() {
++			if (trigger != null)
++				context.getContentResolver().unregisterContentObserver(trigger);
++			trigger = null;
++		}
++
+ 		@Override
+ 		public void run() {
++			stop_waiting();
+ 			if (!is_current())
+ 				return;
+ 			bound = true;
+@@ -122,7 +156,7 @@ public class JobScheduler {
+ 		synchronized (jobs) {
+ 			jobs.put(info.getId(), job);
+ 		}
+-		handler.postDelayed(job, info.minLatencyMillis);
++		job.start_waiting();
+ 		return RESULT_SUCCESS;
+ 	}
+ 
+@@ -203,6 +237,7 @@ public class JobScheduler {
+ 		if (job == null)
+ 			return;
+ 		handler.removeCallbacks(job);
++		job.stop_waiting();
+ 		handler.post(new Runnable() {
+ 			@Override
+ 			public void run() {
+diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
+index f2fd126..1528868 100644
+--- a/src/api-impl/android/content/ContentResolver.java
++++ b/src/api-impl/android/content/ContentResolver.java
+@@ -25,11 +25,67 @@ public class ContentResolver {
+ 
+ 	public static final String SYNC_EXTRAS_IGNORE_SETTINGS = "ignore_settings";
+ 
++	private static final class Registration {
++		final Uri uri;
++		final boolean descendants;
++		final ContentObserver observer;
++
++		Registration(Uri uri, boolean descendants, ContentObserver observer) {
++			this.uri = uri;
++			this.descendants = descendants;
++			this.observer = observer;
++		}
++
++		/** A change is told to who watches this uri, anything below it, or something above it with notifyForDescendants */
++		boolean wants(Uri changed) {
++			if (uri.getAuthority() == null || !uri.getAuthority().equals(changed.getAuthority()))
++				return false;
++			List<String> own = uri.getPathSegments();
++			List<String> other = changed.getPathSegments();
++			int common = Math.min(own.size(), other.size());
++			if (!own.subList(0, common).equals(other.subList(0, common)))
++				return false;
++			return own.size() >= other.size() || descendants;
++		}
++	}
++
++	/** Who watches what. Only changes made by this app itself are seen. */
++	private static final List<Registration> registrations = new ArrayList<>();
++
+ 	public final void registerContentObserver(Uri uri, boolean notifyForDescendants, ContentObserver observer) {
++		if (uri == null || observer == null)
++			throw new NullPointerException(uri == null ? "uri" : "observer");
++		synchronized (registrations) {
++			registrations.add(new Registration(uri, notifyForDescendants, observer));
++		}
+ 	}
+ 	public final void unregisterContentObserver(ContentObserver observer) {
++		if (observer == null)
++			throw new NullPointerException("observer");
++		synchronized (registrations) {
++			for (int i = registrations.size() - 1; i >= 0; i--) {
++				if (registrations.get(i).observer == observer)
++					registrations.remove(i);
++			}
++		}
+ 	}
+ 	public void notifyChange(Uri uri, ContentObserver observer) {
++		if (uri == null)
++			throw new NullPointerException("uri");
++		List<ContentObserver> told = new ArrayList<>();
++		synchronized (registrations) {
++			for (Registration registration : registrations) {
++				if (registration.wants(uri) && !told.contains(registration.observer))
++					told.add(registration.observer);
++			}
++		}
++		for (ContentObserver other : told) { // outside the lock: an observer without a handler runs right here
++			if (other != observer || other.deliverSelfNotifications())
++				other.dispatchChange(other == observer, uri);
++		}
++	}
++	public void notifyChange(Uri uri, ContentObserver observer, int flags) {
++		notifyChange(uri, observer);
+ 	}
+ 	public void notifyChange(Uri uri, ContentObserver observer, boolean syncToNetwork) {
+ 		notifyChange(uri, observer);
+@@ -38,6 +94,7 @@ public class ContentResolver {
+ 		return 0;
+ 	}
+ 	public final void registerContentObserver(Uri uri, boolean notifyForDescendants, ContentObserver observer, int userHandle) {
++		registerContentObserver(uri, notifyForDescendants, observer);
+ 	}
+ 
+ 	public ParcelFileDescriptor openFileDescriptor(Uri uri, String mode) throws FileNotFoundException {

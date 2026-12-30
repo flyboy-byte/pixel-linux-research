@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 16:50:47 -0700
+Subject: [PATCH 059/110] View: end the hovering before a press, as on Android
+
+---
+ src/api-impl-jni/views/android_view_View.c | 45 ++++++++++------------
+ src/api-impl-jni/widgets/WrapperWidget.h   |  2 +-
+ 2 files changed, 22 insertions(+), 25 deletions(-)
+
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 486556e..9cd370f 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -301,14 +301,16 @@ static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, Gdk
+ 		action = ACTION_CANCEL;
+ 	}
+ 
++	/* on Android the hovering ends before a press; composeUI apps take a hover that goes on for a second pointer and ignore the click */
++	if (action == ACTION_DOWN && wrapper->hovering) {
++		wrapper->hovering = FALSE;
++		call_hover_callback(wrapper->jobj, ACTION_HOVER_EXIT, x, y, raw_x, raw_y);
++	}
++
+ 	gboolean ret = call_ontouch_callback(wrapper, action, pointers, pointer_indices, phase, timestamp, event);
+ 	if (event_type == GDK_BUTTON_RELEASE || event_type == GDK_TOUCH_END) {
+ 		remove_pointer_fast(pointer_indices, &pointers[id]);
+ 	}
+-	if (pointer_indices->len == 0 && wrapper->hover_exit_pending) {
+-		wrapper->hover_exit_pending = FALSE;
+-		call_hover_callback(wrapper->jobj, ACTION_HOVER_EXIT, x, y, raw_x, raw_y);
+-	}
+ 	return ret;
+ }
+ 
+@@ -399,41 +401,36 @@ static gboolean scroll_cb(GtkEventControllerScroll *controller, gdouble dx, gdou
+ 		(*env)->ExceptionDescribe(env);
+ 
+ 	// HACK: replay last hover event to work around scrolling issues in composeUI apps
+-	if (wrapper->hover_x && wrapper->hover_y)
++	if (wrapper->hover_x && wrapper->hover_y) {
++		wrapper->hovering = TRUE;
+ 		call_hover_callback(this, ACTION_HOVER_MOVE, wrapper->hover_x, wrapper->hover_y, wrapper->hover_x, wrapper->hover_y);
++	}
+ 
+ 	return ret;
+ }
+ 
+-static void hover_enter_cb(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
++/* also the first motion after a press ended, as the press ended the hovering */
++static void hover_motion_cb(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
+ {
+ 	double raw_x;
+ 	double raw_y;
+ 	GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
+ 	gdk_event_get_position(event, &raw_x, &raw_y);
+-	wrapper->hover_exit_pending = FALSE;
+ 	wrapper->hover_x = x;
+ 	wrapper->hover_y = y;
+-	call_hover_callback(wrapper->jobj, ACTION_HOVER_ENTER, x, y, raw_x, raw_y);
++	if (pointer_indices->len) // not hovering while a pointer is down
++		return;
++	int action = wrapper->hovering ? ACTION_HOVER_MOVE : ACTION_HOVER_ENTER;
++	wrapper->hovering = TRUE;
++	call_hover_callback(wrapper->jobj, action, x, y, raw_x, raw_y);
+ }
+ 
+ static void hover_leave_cb(GtkEventControllerMotion *controller, WrapperWidget *wrapper)
+ {
+-	if (pointer_indices->len) // composeUI apps don't like ACTION_HOVER_EXIT events while a pointer is down
+-		wrapper->hover_exit_pending = TRUE;
+-	else
+-		call_hover_callback(wrapper->jobj, ACTION_HOVER_EXIT, 0, 0, 0, 0);
+-}
+-
+-static void hover_motion_cb(GtkEventControllerMotion *controller, double x, double y, WrapperWidget *wrapper)
+-{
+-	double raw_x;
+-	double raw_y;
+-	GdkEvent *event = gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
+-	gdk_event_get_position(event, &raw_x, &raw_y);
+-	wrapper->hover_x = x;
+-	wrapper->hover_y = y;
+-	call_hover_callback(wrapper->jobj, ACTION_HOVER_MOVE, x, y, raw_x, raw_y);
++	if (!wrapper->hovering)
++		return;
++	wrapper->hovering = FALSE;
++	call_hover_callback(wrapper->jobj, ACTION_HOVER_EXIT, 0, 0, 0, 0);
+ }
+ 
+ void _setOnTouchListener(JNIEnv *env, jobject this, GtkWidget *widget)
+@@ -653,7 +650,7 @@ JNIEXPORT jlong JNICALL Java_android_view_View_native_1constructor(JNIEnv *env,
+ 	if (_METHOD(class, "dispatchHoverEvent", "(Landroid/view/MotionEvent;)Z") != _CACHED_METHOD(View__dispatchHoverEvent)) {
+ 		GtkEventController *controller = gtk_event_controller_motion_new();
+ 
+-		g_signal_connect(controller, "enter", G_CALLBACK(hover_enter_cb), wrapper);
++		g_signal_connect(controller, "enter", G_CALLBACK(hover_motion_cb), wrapper);
+ 		g_signal_connect(controller, "leave", G_CALLBACK(hover_leave_cb), wrapper);
+ 		g_signal_connect(controller, "motion", G_CALLBACK(hover_motion_cb), wrapper);
+ 		gtk_widget_add_controller(GTK_WIDGET(wrapper), controller);
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index d3b5007..846f0ef 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -22,7 +22,7 @@ struct _WrapperWidget {
+ 	gboolean intercepting_touch;
+ 	guint taken_gesture; // the last gesture whose ACTION_DOWN this view took from GTK
+ 	gboolean custom_dispatch_touch;
+-	gboolean hover_exit_pending;
++	gboolean hovering;
+ 	int hover_x;
+ 	int hover_y;
+ 	bool have_custom_draw_method;

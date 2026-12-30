@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 18:40:11 -0700
+Subject: [PATCH 074/110] TextView: a word wider than the view is split, as on
+ Android
+
+---
+ src/api-impl-jni/widgets/android_widget_TextView.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index 6518db7..c0803e4 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -38,6 +38,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
+ 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+ 	GtkWidget *label = gtk_label_new(text);
+ 	gtk_label_set_wrap(GTK_LABEL(label), TRUE);
++	gtk_label_set_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR); // a word wider than the view is split, as on Android
+ 	gtk_label_set_xalign(GTK_LABEL(label), 0.f);
+ 	gtk_label_set_yalign(GTK_LABEL(label), 0.f);
+ 	gtk_widget_set_hexpand(label, TRUE);

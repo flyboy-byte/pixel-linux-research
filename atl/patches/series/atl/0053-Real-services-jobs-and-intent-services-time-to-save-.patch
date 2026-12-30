@@ -1,0 +1,1347 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:25:41 -0700
+Subject: [PATCH 053/110] Real services, jobs and intent services; time to save
+ after closing; clipChildren, orientation, layout requests during layout
+
+---
+ .../content/android_content_Context.c         |   8 +
+ src/api-impl-jni/defines.h                    |   1 +
+ .../generated_headers/android_app_Activity.h  |   4 +
+ .../android_app_NativeActivity.h              |   4 +
+ .../android_content_Context.h                 |   4 +
+ .../generated_headers/android_view_View.h     |   8 +
+ src/api-impl-jni/views/android_view_View.c    |  13 +-
+ src/api-impl-jni/widgets/WrapperWidget.c      |   5 +-
+ src/api-impl-jni/widgets/WrapperWidget.h      |   1 +
+ .../widgets/android_widget_TextView.c         |   7 +
+ src/api-impl/android/app/ContextImpl.java     |   5 +
+ src/api-impl/android/app/IntentService.java   |  48 +++-
+ src/api-impl/android/app/Service.java         |  33 ++-
+ src/api-impl/android/app/job/JobInfo.java     |  36 ++-
+ .../android/app/job/JobParameters.java        |  30 ++-
+ .../android/app/job/JobScheduler.java         | 230 ++++++++++++++----
+ src/api-impl/android/app/job/JobService.java  |  42 ++--
+ .../android/app/job/JobServiceEngine.java     |  32 +++
+ src/api-impl/android/app/job/JobWorkItem.java |  16 ++
+ src/api-impl/android/atl/ATLLoadedApp.java    | 165 +++++++++++--
+ src/api-impl/android/content/Context.java     |   6 +-
+ .../android/content/ContextWrapper.java       |   5 +
+ .../android/content/ServiceConnection.java    |   6 +
+ src/api-impl/android/media/Ringtone.java      |  15 +-
+ .../android/media/RingtoneManager.java        |   2 +-
+ src/api-impl/android/view/View.java           |  46 ++++
+ src/api-impl/android/view/ViewGroup.java      |  21 +-
+ src/api-impl/meson.build                      |   1 +
+ src/main-executable/main.c                    |  16 +-
+ 29 files changed, 687 insertions(+), 123 deletions(-)
+ create mode 100644 src/api-impl/android/app/job/JobServiceEngine.java
+
+diff --git a/src/api-impl-jni/content/android_content_Context.c b/src/api-impl-jni/content/android_content_Context.c
+index 8fa402c..a601413 100644
+--- a/src/api-impl-jni/content/android_content_Context.c
++++ b/src/api-impl-jni/content/android_content_Context.c
+@@ -29,6 +29,14 @@ static void monitor_changed_cb(GdkSurface *surface, GdkMonitor *monitor, jobject
+ 
+ 	_SET_INT_FIELD(configuration, "screenWidthDp", geometry.width);
+ 	_SET_INT_FIELD(configuration, "screenHeightDp", geometry.height);
++	// by the window, as in Android's split screen: a phone-shaped window on a wide screen is portrait
++	int width = _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_width");
++	int height = _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_height");
++	if (width <= 0 || height <= 0) {
++		width = geometry.width;
++		height = geometry.height;
++	}
++	_SET_INT_FIELD(configuration, "orientation", width > height ? /*ORIENTATION_LANDSCAPE*/ 2 : /*ORIENTATION_PORTRAIT*/ 1);
+ 	if (geometry.width >= 800 && geometry.height >= 800)
+ 		_SET_INT_FIELD(configuration, "screenLayout", /*SCREENLAYOUT_SIZE_LARGE*/ 0x03);
+ 	else
+diff --git a/src/api-impl-jni/defines.h b/src/api-impl-jni/defines.h
+index 4abfa32..d011cf5 100644
+--- a/src/api-impl-jni/defines.h
++++ b/src/api-impl-jni/defines.h
+@@ -39,6 +39,7 @@
+ #define _GET_BOOL_FIELD(object, field)                    ((*env)->GetBooleanField(env, object, _FIELD_ID(_CLASS(object), field, "Z")))
+ #define _GET_FLOAT_FIELD(object, field)                   ((*env)->GetFloatField(env, object, _FIELD_ID(_CLASS(object), field, "F")))
+ #define _SET_FLOAT_FIELD(object, field, value)            ((*env)->SetFloatField(env, object, _FIELD_ID(_CLASS(object), field, "F"), value))
++#define _GET_STATIC_INT_FIELD(class, field) ((*env)->GetStaticIntField(env, class, _STATIC_FIELD_ID(class, field, "I")))
+ #define _SET_STATIC_INT_FIELD(class, field, value)        ((*env)->SetStaticIntField(env, class, _STATIC_FIELD_ID(class, field, "I"), value))
+ #define _SET_STATIC_BOOL_FIELD(class, field, value)       ((*env)->SetStaticBooleanField(env, class, _STATIC_FIELD_ID(class, field, "Z"), value))
+ #define _SET_STATIC_OBJ_FIELD(class, field, type, value)  ((*env)->SetStaticObjectField(env, class, _STATIC_FIELD_ID(class, field, type), value))
+diff --git a/src/api-impl-jni/generated_headers/android_app_Activity.h b/src/api-impl-jni/generated_headers/android_app_Activity.h
+index 6c87454..0bb01f8 100644
+--- a/src/api-impl-jni/generated_headers/android_app_Activity.h
++++ b/src/api-impl-jni/generated_headers/android_app_Activity.h
+@@ -7,6 +7,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_app_Activity_BIND_AUTO_CREATE
++#define android_app_Activity_BIND_AUTO_CREATE 1L
++#undef android_app_Activity_MODE_APPEND
++#define android_app_Activity_MODE_APPEND 32768L
+ #undef android_app_Activity_MODE_PRIVATE
+ #define android_app_Activity_MODE_PRIVATE 0L
+ #undef android_app_Activity_CONTEXT_INCLUDE_CODE
+diff --git a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h b/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
+index 9844e48..0091889 100644
+--- a/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
++++ b/src/api-impl-jni/generated_headers/android_app_NativeActivity.h
+@@ -7,6 +7,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_app_NativeActivity_BIND_AUTO_CREATE
++#define android_app_NativeActivity_BIND_AUTO_CREATE 1L
++#undef android_app_NativeActivity_MODE_APPEND
++#define android_app_NativeActivity_MODE_APPEND 32768L
+ #undef android_app_NativeActivity_MODE_PRIVATE
+ #define android_app_NativeActivity_MODE_PRIVATE 0L
+ #undef android_app_NativeActivity_CONTEXT_INCLUDE_CODE
+diff --git a/src/api-impl-jni/generated_headers/android_content_Context.h b/src/api-impl-jni/generated_headers/android_content_Context.h
+index ef20117..ed2c3b9 100644
+--- a/src/api-impl-jni/generated_headers/android_content_Context.h
++++ b/src/api-impl-jni/generated_headers/android_content_Context.h
+@@ -7,6 +7,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_content_Context_BIND_AUTO_CREATE
++#define android_content_Context_BIND_AUTO_CREATE 1L
++#undef android_content_Context_MODE_APPEND
++#define android_content_Context_MODE_APPEND 32768L
+ #undef android_content_Context_MODE_PRIVATE
+ #define android_content_Context_MODE_PRIVATE 0L
+ #undef android_content_Context_CONTEXT_INCLUDE_CODE
+diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
+index 2a41433..de15fd6 100644
+--- a/src/api-impl-jni/generated_headers/android_view_View.h
++++ b/src/api-impl-jni/generated_headers/android_view_View.h
+@@ -493,6 +493,14 @@ JNIEXPORT jobject JNICALL Java_android_view_View_native_1findFocus
+ JNIEXPORT void JNICALL Java_android_view_View_native_1setClip
+   (JNIEnv *, jobject, jlong, jlong, jint, jint, jint, jint, jfloat);
+ 
++/*
++ * Class:     android_view_View
++ * Method:    native_setUnclipped
++ * Signature: (JZ)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_native_1setUnclipped
++  (JNIEnv *, jobject, jlong, jboolean);
++
+ /*
+  * Class:     android_view_View
+  * Method:    native_setForeground
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index b7035f6..9a0583e 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -461,7 +461,18 @@ void _setOnTouchListener(JNIEnv *env, jobject this, GtkWidget *widget)
+ 	if (first && (wrapper->real_width || wrapper->real_height) && !wrapper_widget_place(wrapper))
+ 		gtk_widget_size_allocate(GTK_WIDGET(wrapper), &(GtkAllocation){.x = 0, .y = 0, .width = wrapper->real_width, .height = wrapper->real_height}, 0);
+ 
+-	gtk_widget_set_overflow(GTK_WIDGET(wrapper), GTK_OVERFLOW_HIDDEN);
++	gtk_widget_set_overflow(GTK_WIDGET(wrapper), wrapper->unclipped ? GTK_OVERFLOW_VISIBLE : GTK_OVERFLOW_HIDDEN);
++}
++
++JNIEXPORT void JNICALL Java_android_view_View_native_1setUnclipped(JNIEnv *env, jobject this, jlong widget_ptr, jboolean unclipped)
++{
++	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
++	if (wrapper->unclipped == unclipped)
++		return;
++	wrapper->unclipped = unclipped;
++	if (wrapper->have_custom_draw_method)
++		gtk_widget_set_overflow(GTK_WIDGET(wrapper), unclipped ? GTK_OVERFLOW_VISIBLE : GTK_OVERFLOW_HIDDEN);
++	atl_widget_queue_draw_to_root(GTK_WIDGET(wrapper));
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_view_View_nativeSetOnTouchListener(JNIEnv *env, jobject this, jlong widget_ptr)
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index 26db9dd..f4eff15 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -248,7 +248,8 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 	GskPath *clip = wrapper->clip ? gsk_path_ref(wrapper->clip) : NULL;
+ 	if (clip)
+ 		gtk_snapshot_push_fill(snapshot, clip, GSK_FILL_RULE_WINDING);
+-	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
++	bool clip_to_bounds = !wrapper->unclipped && wrapper->real_height > 0 && wrapper->real_width > 0;
++	if (clip_to_bounds) {
+ 		gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, wrapper->real_width, wrapper->real_height));
+ 	}
+ 	if (wrapper->have_custom_draw_method) {
+@@ -269,7 +270,7 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 		gdk_paintable_snapshot(wrapper->foreground, snapshot,
+ 		                       wrapper->real_width > 0 ? wrapper->real_width : gtk_widget_get_width(widget),
+ 		                       wrapper->real_height > 0 ? wrapper->real_height : gtk_widget_get_height(widget));
+-	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
++	if (clip_to_bounds) {
+ 		gtk_snapshot_pop(snapshot);
+ 	}
+ 	if (clip) {
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index ccadf11..479c406 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -25,6 +25,7 @@ struct _WrapperWidget {
+ 	int hover_x;
+ 	int hover_y;
+ 	bool have_custom_draw_method;
++	bool unclipped; // the parent has clipChildren="false": may draw outside its own bounds
+ 	GdkRGBA background_color; // for views that draw themselves; for others GTK paints it
+ 	bool have_custom_computeScroll;
+ 	/* how the view is drawn, without a change to its layout */
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index c02da4b..6518db7 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -255,6 +255,13 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1style(JNI
+ 		pango_attr_list_insert_before(attrs, pango_attr_strikethrough_new(TRUE));
+ 	gtk_label_set_attributes(label, attrs);
+ 	pango_attr_list_unref(attrs);
++
++	/* Pango leaves the space after the last letter out of the width, but wants it when it breaks lines. So a button's label gets all the room there is */
++	GtkWidget *box = gtk_widget_get_parent(GTK_WIDGET(label));
++	if (letter_spacing > 0 && GTK_IS_BUTTON(widget) && gtk_widget_get_parent(box) == widget && gtk_widget_get_first_child(box) == gtk_widget_get_last_child(box)) {
++		gtk_widget_set_halign(box, GTK_ALIGN_FILL);
++		gtk_widget_set_hexpand(GTK_WIDGET(label), TRUE);
++	}
+ }
+ 
+ /* max_lines -1: no limit; ellipsize as in PangoEllipsizeMode */
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index 1c39248..6c9a385 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -315,6 +315,11 @@ public final class ContextImpl extends Context {
+ 		return targetApp.startOrBindService(intent, serviceConnection) != null;
+ 	}
+ 
++	@Override
++	public void unbindService(ServiceConnection serviceConnection) {
++		ATLLoadedApp.unbindService(serviceConnection);
++	}
++
+ 	@Override
+ 	public void startActivity(Intent intent) {
+ 		Slog.i(TAG, "startActivity(" + intent + ") called");
+diff --git a/src/api-impl/android/app/IntentService.java b/src/api-impl/android/app/IntentService.java
+index e7e5034..2a4ec5b 100644
+--- a/src/api-impl/android/app/IntentService.java
++++ b/src/api-impl/android/app/IntentService.java
+@@ -1,16 +1,60 @@
+ package android.app;
+ 
+ import android.content.Intent;
++import android.os.Handler;
++import android.os.HandlerThread;
+ import android.os.IBinder;
++import android.os.Looper;
++import android.os.Message;
+ 
++/** Handles its intents one after the other on a thread of its own, then stops */
+ public abstract class IntentService extends Service {
++	private final String name;
++	private volatile Looper looper;
++	private volatile Handler handler;
++	private boolean redelivery;
++
+ 	public IntentService(String name) {
++		super();
++		this.name = name;
++	}
++
++	public void setIntentRedelivery(boolean enabled) {
++		redelivery = enabled;
++	}
++
++	@Override
++	public void onCreate() {
++		super.onCreate();
++		HandlerThread thread = new HandlerThread("IntentService[" + name + "]");
++		thread.start();
++		looper = thread.getLooper();
++		handler = new Handler(looper) {
++			@Override
++			public void handleMessage(Message msg) {
++				onHandleIntent((Intent)msg.obj);
++				stopSelf(msg.arg1);
++			}
++		};
++	}
++
++	@Override
++	public void onStart(Intent intent, int startId) {
++		Message msg = handler.obtainMessage();
++		msg.arg1 = startId;
++		msg.obj = intent;
++		handler.sendMessage(msg);
+ 	}
+ 
+ 	@Override
+ 	public int onStartCommand(Intent intent, int flags, int startId) {
+-		this.onHandleIntent(intent);
+-		return 0;
++		onStart(intent, startId);
++		return redelivery ? START_REDELIVER_INTENT : START_NOT_STICKY;
++	}
++
++	@Override
++	public void onDestroy() {
++		looper.quit();
+ 	}
+ 
+ 	@Override
+diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Service.java
+index a3a52cd..cc909ec 100644
+--- a/src/api-impl/android/app/Service.java
++++ b/src/api-impl/android/app/Service.java
+@@ -7,6 +7,15 @@ import android.os.IBinder;
+ 
+ public abstract class Service extends ContextWrapper {
+ 
++	public static final int START_STICKY_COMPATIBILITY = 0;
++	public static final int START_STICKY = 1;
++	public static final int START_NOT_STICKY = 2;
++	public static final int START_REDELIVER_INTENT = 3;
++	public static final int START_FLAG_REDELIVERY = 1;
++	public static final int START_FLAG_RETRY = 2;
++	public static final int STOP_FOREGROUND_REMOVE = 1;
++	public static final int STOP_FOREGROUND_DETACH = 2;
++
+ 	private int notification_id;
+ 
+ 	public Service() {
+@@ -25,7 +34,8 @@ public abstract class Service extends ContextWrapper {
+ 
+ 	public int onStartCommand(Intent intent, int flags, int startId) {
+ 		System.out.println("Service.onStartCommand(" + intent + ", " + flags + ", " + startId + ") called");
+-		return 0;
++		onStart(intent, startId);
++		return START_STICKY;
+ 	}
+ 
+ 	public void startForeground(int id, Notification notification) {
+@@ -47,19 +57,26 @@ public abstract class Service extends ContextWrapper {
+ 		return this.get_atl_loaded_app().getApplication();
+ 	}
+ 
+-	public void stopSelf(int startId) {
+-		System.out.println("Service.stopSelf(" + startId + ") called");
++	public final void stopSelf() {
++		stopSelf(-1);
++	}
++
++	public final void stopSelf(int startId) {
++		stopSelfResult(startId);
+ 	}
+ 
+-	public void stopSelf() {
+-		System.out.println("Service.stopSelf() called");
++	public final boolean stopSelfResult(int startId) {
++		return this.get_atl_loaded_app().stopService(this.getClass().getName(), startId);
+ 	}
+ 
+-	public boolean stopSelfResult(int startId) {
+-		System.out.println("Service.stopSelfResult(" + startId + ") called");
+-		return true;
++	public boolean onUnbind(Intent intent) {
++		return false;
+ 	}
+ 
++	public void onRebind(Intent intent) {}
++
++	public void onStart(Intent intent, int startId) {}
++
+ 	public void attachBaseContext(Context newBase) {
+ 		super.attachBaseContext(newBase);
+ 		System.out.println("Service.attachBaseContext(" + newBase + ") called");
+diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
+index 1966125..1947f8f 100644
+--- a/src/api-impl/android/app/job/JobInfo.java
++++ b/src/api-impl/android/app/job/JobInfo.java
+@@ -6,13 +6,17 @@ import android.os.PersistableBundle;
+ 
+ public class JobInfo {
+ 
++	public static final int BACKOFF_POLICY_LINEAR = 0;
++	public static final int BACKOFF_POLICY_EXPONENTIAL = 1;
++	public static final long DEFAULT_INITIAL_BACKOFF_MILLIS = 30000L;
++	public static final long MAX_BACKOFF_DELAY_MILLIS = 5 * 60 * 60 * 1000;
++
+ 	private ComponentName service;
+-	long initialBackoffMillis;
+-	int backoffPolicy;
+-	private PersistableBundle extras;
++	long initialBackoffMillis = DEFAULT_INITIAL_BACKOFF_MILLIS;
++	int backoffPolicy = BACKOFF_POLICY_EXPONENTIAL;
++	private PersistableBundle extras = new PersistableBundle();
+ 	long periodicMillis;
+ 	private int id;
+-	boolean running;
+ 	long minLatencyMillis;
+ 
+ 	public JobInfo() {}
+@@ -29,6 +33,26 @@ public class JobInfo {
+ 		return id;
+ 	}
+ 
++	public boolean isPeriodic() {
++		return periodicMillis != 0;
++	}
++
++	public long getIntervalMillis() {
++		return periodicMillis;
++	}
++
++	public long getMinLatencyMillis() {
++		return minLatencyMillis;
++	}
++
++	public long getInitialBackoffMillis() {
++		return initialBackoffMillis;
++	}
++
++	public int getBackoffPolicy() {
++		return backoffPolicy;
++	}
++
+ 	public static long getMinPeriodMillis() {
+ 		return 1000;
+ 	}
+@@ -79,6 +103,10 @@ public class JobInfo {
+ 			return this;
+ 		}
+ 
++		public Builder setPeriodic(long intervalMillis, long flexMillis) {
++			return setPeriodic(intervalMillis);
++		}
++
+ 		public Builder setPersisted(boolean persisted) {
+ 			return this;
+ 		}
+diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/android/app/job/JobParameters.java
+index 4031bda..cdb104f 100644
+--- a/src/api-impl/android/app/job/JobParameters.java
++++ b/src/api-impl/android/app/job/JobParameters.java
+@@ -1,6 +1,7 @@
+ package android.app.job;
+ 
+ import android.net.Uri;
++import android.os.Bundle;
+ import android.os.Parcelable;
+ import android.os.PersistableBundle;
+ 
+@@ -8,14 +9,35 @@ public class JobParameters implements Parcelable {
+ 
+ 	public static final Creator<JobParameters> CREATOR = null;
+ 
+-	JobInfo jobInfo;
++	final JobScheduler.Job job;
+ 
+-	JobParameters(JobInfo jobInfo) {
+-		this.jobInfo = jobInfo;
++	JobParameters(JobScheduler.Job job) {
++		this.job = job;
++	}
++
++	public int getJobId() {
++		return job.info.getId();
++	}
++
++	public Bundle getTransientExtras() {
++		return new Bundle();
++	}
++
++	public boolean isOverrideDeadlineExpired() {
++		return false;
++	}
++
++	/** null when there is no more work; the job is over then, once all of it is completed */
++	public JobWorkItem dequeueWork() {
++		return JobScheduler.dequeue(job);
++	}
++
++	public void completeWork(JobWorkItem work) {
++		JobScheduler.complete(job, work);
+ 	}
+ 
+ 	public PersistableBundle getExtras() {
+-		return jobInfo.getExtras();
++		return job.info.getExtras();
+ 	}
+ 
+ 	public Uri[] getTriggeredContentUris() {
+diff --git a/src/api-impl/android/app/job/JobScheduler.java b/src/api-impl/android/app/job/JobScheduler.java
+index 97eea92..9b5ef36 100644
+--- a/src/api-impl/android/app/job/JobScheduler.java
++++ b/src/api-impl/android/app/job/JobScheduler.java
+@@ -1,17 +1,91 @@
+ package android.app.job;
+ 
+-import android.atl.ATLLoadedApp;
++import android.content.ComponentName;
+ import android.content.Context;
++import android.content.Intent;
++import android.content.ServiceConnection;
+ import android.os.Handler;
++import android.os.IBinder;
+ import android.os.Looper;
+ import android.util.Slog;
+-import java.util.*;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
+ 
++/**
++ * Runs jobs inside the app's own process, while it is open. Conditions such as "only while charging" are taken as met.
++ * As on Android, a job's service is bound while the job runs, and the binder it returns belongs to a JobServiceEngine.
++ */
+ public class JobScheduler {
+ 	private static final String TAG = "JobScheduler";
+ 
+-	static Map<Integer, JobInfo> pendingJobs = new HashMap<>();
+-	private static IdentityHashMap<Class<? extends JobService>, JobService> runningServices = new IdentityHashMap<>();
++	public static final int RESULT_FAILURE = 0;
++	public static final int RESULT_SUCCESS = 1;
++
++	/** One scheduled job */
++	static final class Job implements Runnable, ServiceConnection {
++		final Context context;
++		final JobInfo info;
++		final JobParameters params;
++		final List<JobWorkItem> pending = new ArrayList<>();
++		final List<JobWorkItem> executing = new ArrayList<>();
++		int failures;
++		boolean bound;
++		JobServiceEngine engine; // set while the job runs
++
++		Job(Context context, JobInfo info) {
++			this.context = context;
++			this.info = info;
++			this.params = new JobParameters(this);
++		}
++
++		boolean is_current() {
++			synchronized (jobs) {
++				return jobs.get(info.getId()) == this;
++			}
++		}
++
++		@Override
++		public void run() {
++			if (!is_current())
++				return;
++			bound = true;
++			Intent intent = new Intent();
++			intent.setComponent(info.getService());
++			if (!context.bindService(intent, this, Context.BIND_AUTO_CREATE))
++				Slog.e(TAG, "no service for " + info);
++		}
++
++		@Override
++		public void onServiceConnected(ComponentName name, IBinder binder) {
++			if (!is_current()) {
++				unbind();
++				return;
++			}
++			if (!(binder instanceof JobServiceEngine.JobBinder)) {
++				Slog.e(TAG, name + " does not run jobs");
++				finished(params, false);
++				return;
++			}
++			engine = ((JobServiceEngine.JobBinder)binder).engine;
++			if (!engine.onStartJob(params))
++				finished(params, false);
++		}
++
++		@Override
++		public void onServiceDisconnected(ComponentName name) {}
++
++		void unbind() {
++			if (bound)
++				context.unbindService(this);
++			bound = false;
++			engine = null;
++		}
++	}
++
++	static final Map<Integer, Job> jobs = new HashMap<>();
++	private static final Handler handler = new Handler(Looper.getMainLooper());
+ 
+ 	private final Context context;
+ 
+@@ -26,59 +100,121 @@ public class JobScheduler {
+ 	 *     currently started as well as those that are still waiting to run.
+ 	 */
+ 	public List<JobInfo> getAllPendingJobs() {
+-		return new ArrayList<>(pendingJobs.values());
+-	};
++		List<JobInfo> infos = new ArrayList<>();
++		synchronized (jobs) {
++			for (Job job : jobs.values())
++				infos.add(job.info);
++		}
++		return infos;
++	}
+ 
+-	public int enqueue(JobInfo job, JobWorkItem work) {
+-		return 1; //RESULT_SUCCESS
++	public JobInfo getPendingJob(int id) {
++		synchronized (jobs) {
++			Job job = jobs.get(id);
++			return job == null ? null : job.info;
++		}
+ 	}
+ 
+-	public int schedule(JobInfo job) {
+-		Slog.i(TAG, "JobScheduler.schedule() called with job: " + job);
+-		if (pendingJobs.containsKey(job.getId()))
+-			return 1; //RESULT_SUCCESS
+-		pendingJobs.put(job.getId(), job);
+-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+-			@Override
+-			public void run() {
+-				try {
+-					String className = job.getService().getClassName();
+-					Class<? extends JobService> cls = context.get_atl_loaded_app()
+-					                                      .loadClass(className)
+-					                                      .asSubclass(JobService.class);
+-					if (!runningServices.containsKey(cls)) {
+-						JobService service = cls.getConstructor().newInstance();
+-						ATLLoadedApp atlLoadedApp = context.get_atl_loaded_app();
+-						service.attachBaseContext(atlLoadedApp.createContext(null, null,
+-						                                                     atlLoadedApp.pkg.applicationInfo.theme));
+-						service.onCreate();
+-						runningServices.put(cls, service);
+-					}
+-					job.running = true;
+-					boolean result = runningServices.get(cls).onStartJob(new JobParameters(job));
+-					Slog.i(TAG, "onStartJob() returned " + result);
+-				} catch (ReflectiveOperationException e) {
+-					e.printStackTrace();
+-				}
++	public int schedule(JobInfo info) {
++		Slog.i(TAG, "JobScheduler.schedule() called with job: " + info);
++		cancel(info.getId()); // a job replaces an older one with the same id
++		Job job = new Job(context, info);
++		synchronized (jobs) {
++			jobs.put(info.getId(), job);
++		}
++		handler.postDelayed(job, info.minLatencyMillis);
++		return RESULT_SUCCESS;
++	}
++
++	/** Gives a job one more piece of work. The job asks for it with JobParameters.dequeueWork(), also while it is running */
++	public int enqueue(JobInfo info, JobWorkItem work) {
++		synchronized (jobs) {
++			Job job = jobs.get(info.getId());
++			boolean fresh = job == null;
++			if (fresh) {
++				job = new Job(context, info);
++				jobs.put(info.getId(), job);
+ 			}
+-		}, job.minLatencyMillis);
+-		return 1; //RESULT_SUCCESS
++			job.pending.add(work);
++			if (fresh)
++				handler.postDelayed(job, info.minLatencyMillis);
++		}
++		return RESULT_SUCCESS;
+ 	}
+ 
+-	public void cancel(int id) {
+-		JobInfo job = pendingJobs.remove(id);
+-		if (job != null && job.running) {
+-			new Handler(Looper.getMainLooper()).post(new Runnable() {
++	static JobWorkItem dequeue(Job job) {
++		synchronized (jobs) {
++			if (jobs.get(job.info.getId()) != job)
++				return null;
++			if (!job.pending.isEmpty()) {
++				JobWorkItem work = job.pending.remove(0);
++				work.delivery_count++;
++				job.executing.add(work);
++				return work;
++			}
++			if (job.executing.isEmpty()) // all done, and nobody will call jobFinished()
++				finished(job.params, false);
++			return null;
++		}
++	}
++
++	static void complete(Job job, JobWorkItem work) {
++		synchronized (jobs) {
++			if (!job.executing.remove(work))
++				throw new IllegalArgumentException("Given work is not active: " + work);
++		}
++	}
++
++	static void finished(JobParameters params, boolean needsReschedule) {
++		final Job job = params.job;
++		synchronized (jobs) {
++			if (jobs.get(job.info.getId()) != job)
++				return;
++			// work that was handed out but not completed is given out again
++			job.pending.addAll(0, job.executing);
++			job.executing.clear();
++			long delay;
++			if (needsReschedule) {
++				long factor = job.info.backoffPolicy == JobInfo.BACKOFF_POLICY_LINEAR ? job.failures + 1 : 1L << Math.min(job.failures, 20);
++				delay = Math.min(job.info.initialBackoffMillis * factor, JobInfo.MAX_BACKOFF_DELAY_MILLIS);
++				job.failures++;
++			} else {
++				job.failures = 0;
++				delay = job.info.periodicMillis != 0 ? job.info.periodicMillis : job.pending.isEmpty() ? -1 : 0;
++			}
++			if (delay < 0)
++				jobs.remove(job.info.getId());
++			handler.post(new Runnable() {
+ 				@Override
+ 				public void run() {
+-					JobService service = runningServices.get(job.getService().getClass());
+-					if (service != null) {
+-						JobParameters params = new JobParameters(job);
+-						service.onStopJob(params);
+-						job.running = false;
+-					}
++					job.unbind();
+ 				}
+ 			});
++			if (delay >= 0)
++				handler.postDelayed(job, delay);
++		}
++	}
++
++	public void cancel(int id) {
++		final Job job;
++		synchronized (jobs) {
++			job = jobs.remove(id);
+ 		}
++		if (job == null)
++			return;
++		handler.removeCallbacks(job);
++		handler.post(new Runnable() {
++			@Override
++			public void run() {
++				if (job.engine != null)
++					job.engine.onStopJob(job.params);
++				job.unbind();
++			}
++		});
++	}
++
++	public void cancelAll() {
++		for (JobInfo info : getAllPendingJobs())
++			cancel(info.getId());
+ 	}
+ }
+diff --git a/src/api-impl/android/app/job/JobService.java b/src/api-impl/android/app/job/JobService.java
+index 403c284..c2a96b5 100644
+--- a/src/api-impl/android/app/job/JobService.java
++++ b/src/api-impl/android/app/job/JobService.java
+@@ -1,31 +1,37 @@
+ package android.app.job;
+ 
+ import android.app.Service;
+-import android.os.Handler;
+-import android.os.Looper;
+-import android.util.Slog;
++import android.content.Intent;
++import android.os.IBinder;
+ 
+ public abstract class JobService extends Service {
+-	private static final String TAG = "JobService";
++	public static final String PERMISSION_BIND = "android.permission.BIND_JOB_SERVICE";
+ 
+-	public abstract boolean onStartJob(JobParameters params);
++	private JobServiceEngine engine;
+ 
+-	public abstract boolean onStopJob(JobParameters params);
++	@Override
++	public final IBinder onBind(Intent intent) {
++		if (engine == null) {
++			engine = new JobServiceEngine(this) {
++				@Override
++				public boolean onStartJob(JobParameters params) {
++					return JobService.this.onStartJob(params);
++				}
+ 
+-	public void jobFinished(JobParameters params, boolean needsReschedule) {
+-		Slog.i(TAG, "jobFinished(" + params + ", " + needsReschedule + ") called");
+-		params.jobInfo.running = false;
+-		if (needsReschedule || params.jobInfo.periodicMillis != 0) {
+-			new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+ 				@Override
+-				public void run() {
+-					params.jobInfo.running = true;
+-					boolean result = onStartJob(params);
+-					Slog.i(TAG, "onStartJob() returned " + result);
++				public boolean onStopJob(JobParameters params) {
++					return JobService.this.onStopJob(params);
+ 				}
+-			}, needsReschedule ? params.jobInfo.initialBackoffMillis : params.jobInfo.periodicMillis);
+-		} else {
+-			JobScheduler.pendingJobs.remove(params.jobInfo.getId());
++			};
+ 		}
++		return engine.getBinder();
++	}
++
++	public abstract boolean onStartJob(JobParameters params);
++
++	public abstract boolean onStopJob(JobParameters params);
++
++	public final void jobFinished(JobParameters params, boolean needsReschedule) {
++		JobScheduler.finished(params, needsReschedule);
+ 	}
+ }
+diff --git a/src/api-impl/android/app/job/JobServiceEngine.java b/src/api-impl/android/app/job/JobServiceEngine.java
+new file mode 100644
+index 0000000..df6e6e8
+--- /dev/null
++++ b/src/api-impl/android/app/job/JobServiceEngine.java
+@@ -0,0 +1,32 @@
++package android.app.job;
++
++import android.app.Service;
++import android.os.Binder;
++import android.os.IBinder;
++
++/** Lets any Service run jobs: its onBind() returns this engine's binder, see JobScheduler */
++public abstract class JobServiceEngine {
++	static final class JobBinder extends Binder {
++		final JobServiceEngine engine;
++
++		JobBinder(JobServiceEngine engine) {
++			this.engine = engine;
++		}
++	}
++
++	private final JobBinder binder = new JobBinder(this);
++
++	public JobServiceEngine(Service service) {}
++
++	public final IBinder getBinder() {
++		return binder;
++	}
++
++	public abstract boolean onStartJob(JobParameters params);
++
++	public abstract boolean onStopJob(JobParameters params);
++
++	public void jobFinished(JobParameters params, boolean needsReschedule) {
++		JobScheduler.finished(params, needsReschedule);
++	}
++}
+diff --git a/src/api-impl/android/app/job/JobWorkItem.java b/src/api-impl/android/app/job/JobWorkItem.java
+index 4347861..371bb8a 100644
+--- a/src/api-impl/android/app/job/JobWorkItem.java
++++ b/src/api-impl/android/app/job/JobWorkItem.java
+@@ -3,6 +3,22 @@ package android.app.job;
+ import android.content.Intent;
+ 
+ final public class JobWorkItem {
++	private final Intent intent;
++	int delivery_count;
++
+ 	public JobWorkItem(Intent intent) {
++		this.intent = intent;
++	}
++
++	public JobWorkItem(Intent intent, long downloadBytes, long uploadBytes) {
++		this(intent);
++	}
++
++	public Intent getIntent() {
++		return intent;
++	}
++
++	public int getDeliveryCount() {
++		return delivery_count;
+ 	}
+ }
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index fe16dd4..821d238 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -40,7 +40,9 @@ public final class ATLLoadedApp {
+ 	public final PackageParser.Package pkg;
+ 	public final int effective_sdk_compat;
+ 	private final Object init_lock;
+-	private final HashMap<String, Service> running_services;
++	private final HashMap<String, RunningService> running_services;
++	/** For all apps in this process: which service a client is bound to */
++	private static final HashMap<ServiceConnection, Binding> bindings = new HashMap<>();
+ 	private Application application;
+ 	private Resources.Theme default_theme;
+ 
+@@ -257,47 +259,156 @@ public final class ATLLoadedApp {
+ 		final String className = component.getClassName();
+ 		final ComponentName resolvedComponent = component;
+ 
++		final Binding binding = new Binding(this, className);
++		if (serviceConnection != null) {
++			synchronized (bindings) {
++				bindings.put(serviceConnection, binding);
++			}
++		}
+ 		new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 			@Override
+ 			public void run() {
+-				try {
+-					Service service = running_services.get(className);
+-					if (service == null) {
+-						Class<? extends Service> cls = ATLLoadedApp.this.loadClass(className).asSubclass(Service.class);
+-						service = cls.getConstructor().newInstance();
+-						service.attachBaseContext(new ContextImpl(
+-						    ATLLoadedApp.this.createDefaultResources(), ATLLoadedApp.this,
+-						    pkg.applicationInfo.theme));
+-						service.onCreate();
+-						running_services.put(className, service);
+-					}
+-
+-					if (serviceConnection != null) {
+-						serviceConnection.onServiceConnected(resolvedComponent, service.onBind(intent));
+-					} else {
+-						service.onStartCommand(intent, 0, 0);
++				if (serviceConnection == null) {
++					RunningService running = getRunningService(className);
++					if (running != null) {
++						running.started = true;
++						running.service.onStartCommand(intent, 0, ++running.start_id);
+ 					}
+-				} catch (ReflectiveOperationException e) {
+-					Slog.e(TAG, "startService: failed to start service " + className, e);
++					return;
++				}
++				synchronized (bindings) {
++					if (bindings.get(serviceConnection) != binding)
++						return; // unbound again in the meantime
++				}
++				RunningService running = getRunningService(className);
++				if (running == null)
++					return;
++				running.connections.add(serviceConnection);
++				if (!running.has_binder) { // asked once, all clients get the same one
++					running.binder = running.service.onBind(intent);
++					running.has_binder = true;
++				} else if (running.rebind) {
++					running.service.onRebind(intent);
+ 				}
++				running.rebind = false;
++				running.bind_intent = intent;
++				if (running.binder != null)
++					serviceConnection.onServiceConnected(resolvedComponent, running.binder);
++				else
++					serviceConnection.onNullBinding(resolvedComponent);
+ 			}
+ 		});
+ 
+ 		return component;
+ 	}
+ 
+-	public boolean stopService(Intent intent) {
+-		if (intent.getComponent() == null)
+-			return false;
+-		String className = intent.getComponent().getClassName();
+-		Service service = running_services.get(className);
+-		if (service == null)
++	private static final class Binding {
++		final ATLLoadedApp app;
++		final String className;
++
++		Binding(ATLLoadedApp app, String className) {
++			this.app = app;
++			this.className = className;
++		}
++	}
++
++	/** A service that has been created. Only used on the main thread, except for start_id */
++	private static final class RunningService {
++		Service service;
++		volatile int start_id;
++		boolean started;
++		final HashSet<ServiceConnection> connections = new HashSet<>();
++		Intent bind_intent;
++		android.os.IBinder binder;
++		boolean has_binder;
++		boolean rebind;
++	}
++
++	private RunningService getRunningService(String className) {
++		synchronized (running_services) {
++			if (running_services.containsKey(className))
++				return running_services.get(className);
++		}
++		RunningService running = new RunningService();
++		try {
++			running.service = this.loadClass(className).asSubclass(Service.class).getConstructor().newInstance();
++		} catch (ReflectiveOperationException e) {
++			Slog.e(TAG, "failed to start service " + className, e);
++			return null;
++		}
++		running.service.attachBaseContext(new ContextImpl(this.createDefaultResources(), this, pkg.applicationInfo.theme));
++		synchronized (running_services) {
++			running_services.put(className, running);
++		}
++		running.service.onCreate();
++		return running;
++	}
++
++	/** A service lives as long as it is started or somebody is bound to it */
++	private void destroyIfUnused(String className, RunningService running) {
++		if (running.started || !running.connections.isEmpty())
++			return;
++		synchronized (running_services) {
++			if (running_services.get(className) != running)
++				return;
++			running_services.remove(className);
++		}
++		running.service.onDestroy();
++	}
++
++	public static void unbindService(final ServiceConnection serviceConnection) {
++		final Binding binding;
++		synchronized (bindings) {
++			binding = bindings.remove(serviceConnection);
++		}
++		if (binding == null) {
++			Slog.w(TAG, "unbindService: not bound: " + serviceConnection);
++			return;
++		}
++		new Handler(Looper.getMainLooper()).post(new Runnable() {
++			@Override
++			public void run() {
++				binding.app.disconnect(binding.className, serviceConnection);
++			}
++		});
++	}
++
++	private void disconnect(String className, ServiceConnection serviceConnection) {
++		RunningService running;
++		synchronized (running_services) {
++			running = running_services.get(className);
++		}
++		if (running == null || !running.connections.remove(serviceConnection))
++			return;
++		if (running.connections.isEmpty())
++			running.rebind = running.service.onUnbind(running.bind_intent);
++		destroyIfUnused(className, running);
++	}
++
++	/** start_id: stop only if this was the last start, -1: always */
++	public boolean stopService(final String className, final int start_id) {
++		final RunningService running;
++		synchronized (running_services) {
++			running = running_services.get(className);
++		}
++		if (running == null || start_id >= 0 && start_id != running.start_id)
+ 			return false;
+-		service.onDestroy();
+-		running_services.remove(className);
++		new Handler(Looper.getMainLooper()).post(new Runnable() {
++			@Override
++			public void run() {
++				if (start_id >= 0 && start_id != running.start_id)
++					return;
++				running.started = false;
++				destroyIfUnused(className, running);
++			}
++		});
+ 		return true;
+ 	}
+ 
++	public boolean stopService(Intent intent) {
++		return intent.getComponent() != null && stopService(intent.getComponent().getClassName(), -1);
++	}
++
+ 	public void receiveBroadcast(Context context, Intent intent) {
+ 		for (PackageParser.Activity receiver : pkg.receivers) {
+ 			if (receiver.intents == null)
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index ac41f5e..6d02862 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -78,6 +78,8 @@ import java.util.Map;
+ import java.util.concurrent.ConcurrentHashMap;
+ 
+ public abstract class Context {
++	public static final int BIND_AUTO_CREATE = 0x0001;
++	public static final int MODE_APPEND = 0x8000;
+ 	private final static String TAG = "Context";
+ 
+ 	public static final int MODE_PRIVATE = 0;
+@@ -426,7 +428,7 @@ public abstract class Context {
+ 	public FileOutputStream openFileOutput(String name, int mode) throws java.io.FileNotFoundException {
+ 		if (Log.isLoggable(TAG, Log.VERBOSE))
+ 			Slog.v(TAG, "openFileOutput called for: '" + name + "'");
+-		return new FileOutputStream(android.os.Environment.getExternalStorageDirectory().getPath() + "/files/" + name);
++		return new FileOutputStream(new File(getFilesDir(), name), (mode & MODE_APPEND) != 0);
+ 	}
+ 
+ 	public int checkCallingOrSelfPermission(String permission) {
+@@ -539,7 +541,7 @@ public abstract class Context {
+ 
+ 	public abstract boolean stopService(Intent intent);
+ 
+-	public void unbindService(ServiceConnection serviceConnection) {}
++	public abstract void unbindService(ServiceConnection serviceConnection);
+ 
+ 	public void unregisterReceiver(BroadcastReceiver receiver) {
+ 		while (receiverMap.values().remove(receiver))
+diff --git a/src/api-impl/android/content/ContextWrapper.java b/src/api-impl/android/content/ContextWrapper.java
+index 1dfe508..d67fcb7 100644
+--- a/src/api-impl/android/content/ContextWrapper.java
++++ b/src/api-impl/android/content/ContextWrapper.java
+@@ -71,6 +71,11 @@ public class ContextWrapper extends Context {
+ 		return this.baseContext.bindService(intent, serviceConnection, flags);
+ 	}
+ 
++	@Override
++	public void unbindService(ServiceConnection serviceConnection) {
++		this.baseContext.unbindService(serviceConnection);
++	}
++
+ 	@Override
+ 	public void startActivity(Intent intent) {
+ 		this.baseContext.startActivity(intent);
+diff --git a/src/api-impl/android/content/ServiceConnection.java b/src/api-impl/android/content/ServiceConnection.java
+index 1579e64..6a058e9 100644
+--- a/src/api-impl/android/content/ServiceConnection.java
++++ b/src/api-impl/android/content/ServiceConnection.java
+@@ -4,4 +4,10 @@ import android.os.IBinder;
+ 
+ public interface ServiceConnection {
+ 	public void onServiceConnected(ComponentName name, IBinder service);
++
++	public default void onServiceDisconnected(ComponentName name) {}
++
++	public default void onBindingDied(ComponentName name) {}
++
++	public default void onNullBinding(ComponentName name) {}
+ }
+diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/media/Ringtone.java
+index d4fe91c..431f66c 100644
+--- a/src/api-impl/android/media/Ringtone.java
++++ b/src/api-impl/android/media/Ringtone.java
+@@ -1,9 +1,20 @@
+ package android.media;
+ 
+ import android.content.Context;
++import android.net.Uri;
+ 
+ public class Ringtone {
++	private final Uri uri;
++
++	Ringtone(Uri uri) {
++		this.uri = uri;
++	}
++
+ 	public String getTitle(Context context) {
+-		return "FIXME: Ringtone.getTitle()";
++		String name = uri == null ? null : uri.getLastPathSegment();
++		if (name == null || name.isEmpty())
++			return "Default";
++		int dot = name.lastIndexOf('.');
++		return dot > 0 ? name.substring(0, dot) : name;
+ 	}
+-};
++}
+diff --git a/src/api-impl/android/media/RingtoneManager.java b/src/api-impl/android/media/RingtoneManager.java
+index 042f6bb..1587af4 100644
+--- a/src/api-impl/android/media/RingtoneManager.java
++++ b/src/api-impl/android/media/RingtoneManager.java
+@@ -5,7 +5,7 @@ import android.net.Uri;
+ 
+ public class RingtoneManager {
+ 	public static Ringtone getRingtone(Context context, Uri uri) {
+-		return new Ringtone();
++		return new Ringtone(uri);
+ 	}
+ 
+ 	public static Uri getDefaultUri(int type) {
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 5d9bb71..2c9c8f5 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1310,6 +1310,7 @@ public class View implements Drawable.Callback {
+ 		native_setLayoutParams(widget, params.width, params.height, leftMargin, topMargin, rightMargin, bottomMargin);
+ 
+ 		layout_params = params;
++		requestLayout();
+ 	}
+ 
+ 	public ViewGroup.LayoutParams getLayoutParams() {
+@@ -1997,9 +1998,19 @@ public class View implements Drawable.Callback {
+ 
+ 	private boolean layouted = false;
+ 	private boolean in_layout = false;
++	/* GTK drops requests that are made during a layout. As on Android, a view that asked and was not measured or
++	 * moved since gets another pass, but no endless row of them. */
++	private static int layouts_running;
++	private static final ArrayList<View> layout_requesters = new ArrayList<>();
++	private boolean requestedInLayout;
++	private int latePasses;
+ 
+ 	public void layout(int l, int t, int r, int b) {
+ 		this.layouted = true;
++		if (l != left || t != top || r != right || b != bottom) {
++			requestedInLayout = false;
++			latePasses = 0;
++		}
+ 		this.left = l;
+ 		this.top = t;
+ 		this.right = r;
+@@ -2013,6 +2024,34 @@ public class View implements Drawable.Callback {
+ 	/** Helper function to be called from GTKs LayoutManager via JNI */
+ 	@Export
+ 	private void layoutInternal(int width, int height) {
++		layouts_running++;
++		try {
++			doLayout(width, height);
++		} finally {
++			if (--layouts_running == 0 && !layout_requesters.isEmpty()) {
++				final ArrayList<View> requesters = new ArrayList<>(layout_requesters);
++				layout_requesters.clear();
++				new Handler(Looper.getMainLooper()).post(new Runnable() {
++					@Override
++					public void run() {
++						for (View view : requesters) {
++							if (!view.requestedInLayout)
++								continue;
++							view.requestedInLayout = false;
++							// laid out in the meantime, or asks again every time without a result
++							if (!view.layoutRequested || view.latePasses++ >= 2)
++								continue;
++							for (View v = view; v != null; v = v.parent instanceof View ? (View)v.parent : null)
++								v.layoutRequested = true;
++							view.native_requestLayout(view.widget);
++						}
++					}
++				});
++			}
++		}
++	}
++
++	private void doLayout(int width, int height) {
+ 		in_layout = true;
+ 		// if the layout is triggered from a native widget, we might not have measured yet
+ 		if (!(parent instanceof ViewGroup) && (width != getMeasuredWidth() || height != getMeasuredHeight())) {
+@@ -2120,6 +2159,12 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void requestLayout() {
++		if (layouts_running > 0 && Looper.myLooper() == Looper.getMainLooper()) {
++			requestedInLayout = true;
++			layout_requesters.add(this);
++		} else {
++			latePasses = 0;
++		}
+ 		native_requestLayout(widget);
+ 		View view = this;
+ 		while (!view.layoutRequested) {
+@@ -2618,6 +2663,7 @@ public class View implements Drawable.Callback {
+ 	public boolean isPaddingRelative() { return false; }
+ 
+ 	private Drawable foreground;
++	native void native_setUnclipped(long widget, boolean unclipped);
+ 	private native void native_setForeground(long widget, long paintable);
+ 
+ 	/** drawn over the view and its children */
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index 3e0d972..c95c5fd 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -64,6 +64,9 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 		children = new ArrayList<View>();
+ 		detachedChildren = new ArrayList<View>();
++		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ViewGroup, defStyleAttr, defStyleRes);
++		setClipChildren(a.getBoolean(com.android.internal.R.styleable.ViewGroup_clipChildren, true));
++		a.recycle();
+ 	}
+ 
+ 	public void addView(View child) {
+@@ -124,6 +127,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 			}
+ 		}
+ 		native_addView(widget, child.widget, sortedIndex, params);
++		child.native_setUnclipped(child.widget, !clipChildren);
+ 		if (callOnViewAdded) {
+ 			onViewAdded(child);
+ 			if (onHierarchyChangeListener != null)
+@@ -583,7 +587,19 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 	public void setTouchscreenBlocksFocus(boolean touchscreenBlocksFocus) {}
+ 
+-	public void setClipChildren(boolean clipChildren) {}
++	private boolean clipChildren = true;
++
++	public void setClipChildren(boolean clipChildren) {
++		if (this.clipChildren == clipChildren)
++			return;
++		this.clipChildren = clipChildren;
++		for (View child : children)
++			child.native_setUnclipped(child.widget, !clipChildren);
++	}
++
++	public boolean getClipChildren() {
++		return clipChildren;
++	}
+ 
+ 	@Override
+ 	/* Copyright (C) 2006 The Android Open Source Project */
+@@ -862,9 +878,6 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 	public void requestChildFocus(View child, View focused) {}
+ 
+-	public boolean getClipChildren() {
+-		return false;
+-	}
+ 
+ 	@Override
+ 	public void onDescendantInvalidated(View child, View target) {}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 9626e72..7939ff7 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -92,6 +92,7 @@ srcs = [
+ 	'android/app/job/JobParameters.java',
+ 	'android/app/job/JobScheduler.java',
+ 	'android/app/job/JobService.java',
++	'android/app/job/JobServiceEngine.java',
+ 	'android/app/job/JobWorkItem.java',
+ 	'android/app/usage/NetworkStats.java',
+ 	'android/app/usage/NetworkStatsManager.java',
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index e15621b..21a6088 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -44,10 +44,24 @@ char *apk_path;
+ 
+ // standard Gtk Application stuff, more or less
+ 
++static gboolean quit_app(gpointer application)
++{
++	g_application_quit(G_APPLICATION(application));
++	return G_SOURCE_REMOVE;
++}
++
+ gboolean app_exit(GtkWindow *self, JNIEnv *env) // TODO: do more cleanup?
+ {
++	static bool closing = false;
++	if (closing)
++		return true;
++	closing = true;
+ 	activity_close_all();
+-	return false;
++	/* On Android a process outlives its activities, and apps rely on it: many save on a background thread
++	 * that they start in onPause(). So only hide the window, and give them time to finish. */
++	gtk_widget_set_visible(GTK_WIDGET(self), false);
++	g_timeout_add_seconds(3, quit_app, g_application_get_default());
++	return true;
+ }
+ 
+ // this is the equivalent of /data/data/com.example.app/

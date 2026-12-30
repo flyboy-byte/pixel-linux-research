@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:35:58 -0700
+Subject: [PATCH 021/110] WIP: text laid out on a background thread uses the
+ window's font, not Pango's serif default
+
+---
+ src/api-impl-jni/text/android_text_Layout.c | 21 ++++++++++++++++++---
+ 1 file changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 1643c51..5327fcc 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -26,18 +26,33 @@ void atl_text_unlock(GRecMutex **mutex)
+ 	g_rec_mutex_unlock(*mutex);
+ }
+ 
++/* call with the text lock held */
+ PangoContext *atl_text_get_context(void)
+ {
+ 	static PangoContext *background_context;
+-
+-	if (getpid() == gettid())
+-		return gtk_widget_get_pango_context(window);
++	static PangoFontDescription *window_font;
++	static bool window_font_applied;
++
++	if (getpid() == gettid()) {
++		PangoContext *context = gtk_widget_get_pango_context(window);
++		if (!window_font && pango_context_get_font_description(context))
++			window_font = pango_font_description_copy(pango_context_get_font_description(context));
++		return context;
++	}
+ 	if (!background_context) {
+ 		PangoFontMap *font_map = pango_cairo_font_map_new();
+ 		background_context = pango_font_map_create_context(font_map);
+ 		pango_context_set_round_glyph_positions(background_context, FALSE);
++		// Pango's own default is a serif font
++		PangoFontDescription *sans = pango_font_description_from_string("Sans");
++		pango_context_set_font_description(background_context, sans);
++		pango_font_description_free(sans);
+ 		g_object_unref(font_map);
+ 	}
++	if (window_font && !window_font_applied) {
++		pango_context_set_font_description(background_context, window_font);
++		window_font_applied = true;
++	}
+ 	return background_context;
+ }
+ 

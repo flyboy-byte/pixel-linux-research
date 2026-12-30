@@ -1,0 +1,335 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 04:10:52 -0700
+Subject: [PATCH 028/110] WIP: drawable levels, app-drawn progress bars,
+ insets, backgrounds that fill the view and keep their shape
+
+---
+ src/api-impl-jni/widgets/WrapperWidget.c      |  1 +
+ .../widgets/android_widget_Progressbar.c      |  1 +
+ .../android/graphics/drawable/Drawable.java   | 14 +++-
+ .../graphics/drawable/DrawableWrapper.java    |  4 +-
+ .../graphics/drawable/InsetDrawable.java      | 77 ++++++++++++++++++-
+ src/api-impl/android/view/View.java           |  4 +-
+ src/api-impl/android/widget/AbsSeekBar.java   |  5 ++
+ src/api-impl/android/widget/ProgressBar.java  | 50 +++++++++++-
+ 8 files changed, 144 insertions(+), 12 deletions(-)
+
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index 411cd9e..e0b2276 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -530,6 +530,7 @@ void wrapper_widget_set_background(WrapperWidget *wrapper, GdkPaintable *paintab
+ 	}
+ 	if (!wrapper->background) {
+ 		wrapper->background = gtk_picture_new();
++		gtk_picture_set_content_fit(GTK_PICTURE(wrapper->background), GTK_CONTENT_FIT_FILL); // a background covers the whole view
+ 		gtk_widget_insert_after(wrapper->background, GTK_WIDGET(wrapper), NULL);
+ 	}
+ 	gtk_picture_set_paintable(GTK_PICTURE(wrapper->background), paintable);
+diff --git a/src/api-impl-jni/widgets/android_widget_Progressbar.c b/src/api-impl-jni/widgets/android_widget_Progressbar.c
+index d63ac3a..195d706 100644
+--- a/src/api-impl-jni/widgets/android_widget_Progressbar.c
++++ b/src/api-impl-jni/widgets/android_widget_Progressbar.c
+@@ -19,6 +19,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_ProgressBar_native_1constructor(JNIE
+ 	gtk_box_append(GTK_BOX(box), spinner);
+ 	gtk_widget_set_name(box, "ProgressBar");
+ 	gtk_widget_set_visible(spinner, FALSE);
++	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+ 	return _INTPTR(box);
+ }
+ 
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index 3611150..37ad00a 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -191,8 +191,18 @@ public class Drawable {
+ 
+ 	public void clearColorFilter() {}
+ 
+-	public final int getLevel() { return 0; }
+-	public final boolean setLevel(int level) { return false; }
++	private int level = 0;
++
++	public final int getLevel() { return level; }
++
++	public final boolean setLevel(int level) {
++		if (this.level == level)
++			return false;
++		this.level = level;
++		return onLevelChange(level);
++	}
++
++	protected boolean onLevelChange(int level) { return false; }
+ 
+ 	public void setColorFilter(int color, PorterDuff.Mode mode) {
+ 		setColorFilter(new PorterDuffColorFilter(color, mode));
+diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+index 4bffe1a..a4ed61e 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
++++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+@@ -363,10 +363,10 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 		}
+ 	}
+ 
+-	/*@Override
++	@Override
+ 	protected boolean onLevelChange(int level) {
+ 		return mDrawable != null && mDrawable.setLevel(level);
+-	}*/
++	}
+ 
+ 	@Override
+ 	protected void onBoundsChange(@NonNull Rect bounds) {
+diff --git a/src/api-impl/android/graphics/drawable/InsetDrawable.java b/src/api-impl/android/graphics/drawable/InsetDrawable.java
+index 526ffb9..cee3eb6 100644
+--- a/src/api-impl/android/graphics/drawable/InsetDrawable.java
++++ b/src/api-impl/android/graphics/drawable/InsetDrawable.java
+@@ -1,23 +1,98 @@
+ package android.graphics.drawable;
+ 
+ import android.content.res.Resources;
++import android.content.res.Resources.Theme;
++import android.content.res.TypedArray;
+ import android.graphics.Rect;
++import android.util.AttributeSet;
++import android.util.TypedValue;
++import com.android.internal.R;
++import java.io.IOException;
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
+ 
+ public class InsetDrawable extends DrawableWrapper {
+ 
++	/** left, top, right, bottom: in pixels, plus a fraction of the size */
++	private final int[] insets = new int[4];
++	private final float[] fractions = new float[4];
++
+ 	public InsetDrawable(Drawable drawable, int insetLeft, int insetTop, int insetRight, int insetBottom) {
+ 		super(drawable);
++		insets[0] = insetLeft;
++		insets[1] = insetTop;
++		insets[2] = insetRight;
++		insets[3] = insetBottom;
+ 	}
+ 
+ 	public InsetDrawable(Drawable drawable, int inset) {
++		this(drawable, inset, inset, inset, inset);
++	}
++
++	public InsetDrawable(Drawable drawable, float inset) {
+ 		super(drawable);
++		java.util.Arrays.fill(fractions, inset);
+ 	}
+ 
+ 	InsetDrawable() {
+ 		super(new InsetState(null, null), null);
+ 	}
+ 
+-	public boolean getPadding(Rect padding) { return false; }
++	@Override
++	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme) throws XmlPullParserException, IOException {
++		TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.InsetDrawable);
++		int[] sides = {R.styleable.InsetDrawable_insetLeft, R.styleable.InsetDrawable_insetTop,
++		               R.styleable.InsetDrawable_insetRight, R.styleable.InsetDrawable_insetBottom};
++		for (int i = 0; i < 4; i++) {
++			readInset(a, R.styleable.InsetDrawable_inset, i);
++			readInset(a, sides[i], i);
++		}
++		a.recycle();
++		super.inflate(r, parser, attrs, theme);
++	}
++
++	private void readInset(TypedArray a, int index, int side) {
++		TypedValue value = a.peekValue(index);
++		if (value == null)
++			return;
++		boolean isFraction = value.type == TypedValue.TYPE_FRACTION;
++		fractions[side] = isFraction ? value.getFraction(1.f, 1.f) : 0.f;
++		insets[side] = isFraction ? 0 : a.getDimensionPixelOffset(index, 0);
++	}
++
++	@Override
++	protected void onBoundsChange(Rect bounds) {
++		super.onBoundsChange(new Rect(
++		    bounds.left + insets[0] + (int)(bounds.width() * fractions[0]),
++		    bounds.top + insets[1] + (int)(bounds.height() * fractions[1]),
++		    bounds.right - insets[2] - (int)(bounds.width() * fractions[2]),
++		    bounds.bottom - insets[3] - (int)(bounds.height() * fractions[3])));
++	}
++
++	@Override
++	public int getIntrinsicWidth() {
++		return outerSize(super.getIntrinsicWidth(), insets[0] + insets[2], fractions[0] + fractions[2]);
++	}
++
++	@Override
++	public int getIntrinsicHeight() {
++		return outerSize(super.getIntrinsicHeight(), insets[1] + insets[3], fractions[1] + fractions[3]);
++	}
++
++	private static int outerSize(int size, int inset, float fraction) {
++		return size < 0 || fraction >= 1.f ? -1 : (int)(size / (1.f - fraction)) + inset;
++	}
++
++	@Override
++	public boolean getPadding(Rect padding) {
++		boolean hasPadding = super.getPadding(padding);
++		Rect bounds = getBounds();
++		padding.left += insets[0] + (int)(bounds.width() * fractions[0]);
++		padding.top += insets[1] + (int)(bounds.height() * fractions[1]);
++		padding.right += insets[2] + (int)(bounds.width() * fractions[2]);
++		padding.bottom += insets[3] + (int)(bounds.height() * fractions[3]);
++		return hasPadding || (padding.left | padding.top | padding.right | padding.bottom) != 0;
++	}
+ 
+ 	static final class InsetState extends DrawableWrapper.DrawableWrapperState {
+ 
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 415c53c..2c6058b 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1603,9 +1603,7 @@ public class View implements Drawable.Callback {
+ 
+ 	protected native void native_setBackgroundColor(long widget, int color);
+ 	public void setBackgroundColor(int color) {
+-		background = new ColorDrawable(color);
+-		background.setCallback(this);
+-		native_setBackgroundColor(widget, color);
++		setBackground(new ColorDrawable(color)); // views override setBackgroundDrawable() to shape their background
+ 	}
+ 
+ 	native void native_setVisibility(long widget, int visibility, float alpha, boolean sensitive);
+diff --git a/src/api-impl/android/widget/AbsSeekBar.java b/src/api-impl/android/widget/AbsSeekBar.java
+index 6adc9a5..c1a87c6 100644
+--- a/src/api-impl/android/widget/AbsSeekBar.java
++++ b/src/api-impl/android/widget/AbsSeekBar.java
+@@ -15,6 +15,11 @@ public abstract class AbsSeekBar extends ProgressBar {
+ 		super(context, attributeSet);
+ 	}
+ 
++	@Override
++	boolean canDrawProgressDrawable() {
++		return false; // drawn by GTK's own slider
++	}
++
+ 	public Drawable getThumb() {
+ 		return new Drawable();
+ 	}
+diff --git a/src/api-impl/android/widget/ProgressBar.java b/src/api-impl/android/widget/ProgressBar.java
+index a7199e6..bb2c732 100644
+--- a/src/api-impl/android/widget/ProgressBar.java
++++ b/src/api-impl/android/widget/ProgressBar.java
+@@ -6,6 +6,7 @@ import android.content.res.TypedArray;
+ import android.graphics.Canvas;
+ import android.graphics.PorterDuff;
+ import android.graphics.drawable.Drawable;
++import android.graphics.drawable.LayerDrawable;
+ import android.util.AttributeSet;
+ import android.view.View;
+ 
+@@ -16,6 +17,8 @@ public class ProgressBar extends View {
+ 	private boolean indeterminate = false;
+ 	private Drawable indeterminateDrawable;
+ 	private Drawable progressDrawable = new Drawable();
++	private boolean ownProgressDrawable = false; // the app brings its own, so GTK's bar is not used
++	private int secondaryProgress = 0;
+ 
+ 	public ProgressBar(Context context, AttributeSet attrs, int defStyle) {
+ 		super(context, attrs, defStyle);
+@@ -23,8 +26,11 @@ public class ProgressBar extends View {
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ProgressBar, defStyle, 0);
+ 		setIndeterminateDrawable(a.getDrawable(com.android.internal.R.styleable.ProgressBar_indeterminateDrawable));
+ 		Drawable progressDrawable = a.getDrawable(com.android.internal.R.styleable.ProgressBar_progressDrawable);
+-		if (progressDrawable != null)
++		if (progressDrawable != null) {
+ 			setProgressDrawable(progressDrawable);
++			// the ones of the framework's styles start with 0x01; GTK's bar stands in for them
++			ownProgressDrawable = a.getResourceId(com.android.internal.R.styleable.ProgressBar_progressDrawable, 0) >>> 24 != 0x01;
++		}
+ 		indeterminate = a.getBoolean(com.android.internal.R.styleable.ProgressBar_indeterminate, false)
+ 		             || a.getBoolean(com.android.internal.R.styleable.ProgressBar_indeterminateOnly, false);
+ 		native_setIndeterminate(indeterminate);
+@@ -58,7 +64,33 @@ public class ProgressBar extends View {
+ 
+ 	public void setIndeterminate(boolean indeterminate) {
+ 		native_setIndeterminate(indeterminate);
+-		indeterminate = true;
++		this.indeterminate = indeterminate;
++		invalidate();
++	}
++
++	/** SeekBar and others have a widget of their own */
++	boolean canDrawProgressDrawable() {
++		return true;
++	}
++
++	private void setDrawableLevel(int id, int progress) {
++		Drawable drawable = progressDrawable instanceof LayerDrawable ? ((LayerDrawable)progressDrawable).findDrawableByLayerId(id) : null;
++		if (drawable == null && id == android.R.id.progress)
++			drawable = progressDrawable;
++		if (drawable != null)
++			drawable.setLevel(max > 0 ? (int)(10000L * progress / max) : 0);
++	}
++
++	@Override
++	public void onDraw(Canvas canvas) {
++		if (!ownProgressDrawable || indeterminate || !canDrawProgressDrawable()) {
++			super.onDraw(canvas);
++			return;
++		}
++		progressDrawable.setBounds(getPaddingLeft(), getPaddingTop(), getWidth() - getPaddingRight(), getHeight() - getPaddingBottom());
++		setDrawableLevel(android.R.id.secondaryProgress, secondaryProgress);
++		setDrawableLevel(android.R.id.progress, progress);
++		progressDrawable.draw(canvas);
+ 	}
+ 
+ 	public Drawable getProgressDrawable() {
+@@ -72,6 +104,8 @@ public class ProgressBar extends View {
+ 	public void setMax(int max) {
+ 		this.max = max;
+ 		native_setProgress(widget, progress / (float)max);
++		if (ownProgressDrawable)
++			invalidate();
+ 	}
+ 
+ 	public int getMax() {
+@@ -85,13 +119,19 @@ public class ProgressBar extends View {
+ 			progress = 0;
+ 		this.progress = progress;
+ 		native_setProgress(widget, progress / (float)max);
++		if (ownProgressDrawable)
++			invalidate();
+ 	}
+ 
+ 	public void setProgress(int progress, boolean animate) {
+ 		setProgress(progress);
+ 	}
+ 
+-	public void setSecondaryProgress(int secondaryProgress) {}
++	public void setSecondaryProgress(int secondaryProgress) {
++		this.secondaryProgress = Math.max(0, Math.min(secondaryProgress, max));
++		if (ownProgressDrawable)
++			invalidate();
++	}
+ 
+ 	public int getProgress() {
+ 		return progress;
+@@ -103,6 +143,8 @@ public class ProgressBar extends View {
+ 
+ 	public void setProgressDrawable(Drawable progressDrawable) {
+ 		this.progressDrawable = progressDrawable;
++		ownProgressDrawable = progressDrawable != null;
++		invalidate();
+ 	}
+ 
+ 	public native void native_setIndeterminate(boolean indeterminate);
+@@ -112,7 +154,7 @@ public class ProgressBar extends View {
+ 	}
+ 
+ 	public int getSecondaryProgress() {
+-		return 0;
++		return secondaryProgress;
+ 	}
+ 
+ 	public void setIndeterminateTintList(ColorStateList tint) {}

@@ -1,0 +1,298 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 07:14:15 -0700
+Subject: [PATCH 108/110] Closed dialogs and popups can be freed; widgets are
+ released on GTK's thread
+
+The native side kept a strong reference to every dialog, and GTK keeps every window that is not destroyed. So each closed
+dialog stayed with all its views and pictures: Clock grew by 150 MB and 460 open files in an hour with about 100 dialogs.
+Finalizers of views, pictures and popups dropped the last reference to a widget on the garbage collector's thread.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl-jni/android_view_Window.c        |  3 ++-
+ .../app/android_app_AlertDialog.c             |  7 +++--
+ src/api-impl-jni/app/android_app_Dialog.c     | 26 ++++++++++++++++---
+ .../generated_headers/android_app_Dialog.h    |  8 ++++++
+ .../android_graphics_drawable_Drawable.c      |  2 +-
+ src/api-impl-jni/util.c                       | 25 ++++++++++++++++++
+ src/api-impl-jni/util.h                       |  3 +++
+ src/api-impl-jni/views/android_view_View.c    |  2 +-
+ .../widgets/android_widget_PopupWindow.c      |  2 +-
+ src/api-impl/android/app/AlertDialog.java     |  2 ++
+ src/api-impl/android/app/Dialog.java          | 12 +++++++++
+ src/api-impl/android/view/Window.java         |  3 +++
+ 12 files changed, 86 insertions(+), 9 deletions(-)
+
+diff --git a/src/api-impl-jni/android_view_Window.c b/src/api-impl-jni/android_view_Window.c
+index 6933e7e..d581a9c 100644
+--- a/src/api-impl-jni/android_view_Window.c
++++ b/src/api-impl-jni/android_view_Window.c
+@@ -1,6 +1,7 @@
+ #include <gtk/gtk.h>
+ 
+ #include "defines.h"
++#include "util.h"
+ 
+ #include "generated_headers/android_view_Window.h"
+ 
+@@ -46,7 +47,7 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1layout(JNIEnv *env, jobject
+ 
+ JNIEXPORT void JNICALL Java_android_view_Window_set_1jobject(JNIEnv *env, jclass this, jlong window, jobject window_jobj)
+ {
+-	g_object_set_data(G_OBJECT(window), "jobject", _WEAK_REF(window_jobj));
++	g_object_set_data_full(G_OBJECT(window), "jobject", _WEAK_REF(window_jobj), atl_weak_unref);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_view_Window_remove_1gtk_1background(JNIEnv *env, jobject this, jlong window)
+diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
+index ea9a0be..6b23a51 100644
+--- a/src/api-impl-jni/app/android_app_AlertDialog.c
++++ b/src/api-impl-jni/app/android_app_AlertDialog.c
+@@ -194,8 +194,11 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems(JNIEnv *env,
+ 	gtk_list_view_set_model(list, model);
+ 	gtk_widget_set_visible(gtk_widget_get_ancestor(GTK_WIDGET(list), GTK_TYPE_SCROLLED_WINDOW), TRUE);
+ 
+-	g_object_set_data(G_OBJECT(list), "this", _REF(this));
+-	g_object_set_data(G_OBJECT(list), "on_click", _REF(on_click));
++	g_object_unref(model);
++
++	/* weak, or the dialog would never be freed; the Java side keeps the listener */
++	g_object_set_data_full(G_OBJECT(list), "this", _WEAK_REF(this), atl_weak_unref);
++	g_object_set_data_full(G_OBJECT(list), "on_click", on_click ? _WEAK_REF(on_click) : NULL, atl_weak_unref);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView(JNIEnv *env, jobject this, jlong ptr, jlong widget_ptr)
+diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
+index 8c7917e..97b1400 100644
+--- a/src/api-impl-jni/app/android_app_Dialog.c
++++ b/src/api-impl-jni/app/android_app_Dialog.c
+@@ -39,6 +39,8 @@ static gboolean on_touch_outside(GtkEventControllerLegacy *controller, GdkEvent
+ 	}
+ }
+ 
++static void cancel_pending_show(GtkWindow *dialog);
++
+ static void remove_touch_outside(GtkWindow *dialog)
+ {
+ 	struct touch_outside *outside = g_object_get_data(G_OBJECT(dialog), "touch-outside");
+@@ -47,7 +49,7 @@ static void remove_touch_outside(GtkWindow *dialog)
+ 
+ 	JNIEnv *env = get_jni_env();
+ 	gtk_widget_remove_controller(GTK_WIDGET(window), outside->controller);
+-	_UNREF(outside->jobj);
++	_WEAK_UNREF(outside->jobj);
+ 	g_free(outside);
+ 	g_object_set_data(G_OBJECT(dialog), "touch-outside", NULL);
+ }
+@@ -319,10 +321,28 @@ JNIEXPORT jlong JNICALL Java_android_app_Dialog_nativeInit(JNIEnv *env, jobject
+ 	gtk_window_set_transient_for(GTK_WINDOW(dialog), window);
+ 	g_object_set_data(G_OBJECT(dialog), "layer-ok", GINT_TO_POINTER(1)); // not for subclasses that make their own window
+ 	gtk_window_set_child(GTK_WINDOW(dialog), gtk_widget_get_parent(decor_view));
+-	g_signal_connect(GTK_WINDOW(dialog), "close-request", G_CALLBACK(on_close_request), _REF(this));
++	/* weak: a strong reference would keep the dialog, all its views and their pictures for as long as the app runs.
++	 * Dialog.atlShowing holds the ones on the screen */
++	g_signal_connect_data(GTK_WINDOW(dialog), "close-request", G_CALLBACK(on_close_request), _WEAK_REF(this), atl_weak_unref_closure, 0);
+ 	return _INTPTR(g_object_ref(dialog));
+ }
+ 
++static gboolean destroy_dialog(GtkWindow *dialog)
++{
++	close_layer(dialog);
++	remove_touch_outside(dialog);
++	cancel_pending_show(dialog);
++	gtk_window_destroy(dialog); // GTK holds a reference to every window until then
++	g_object_unref(dialog);
++	return G_SOURCE_REMOVE;
++}
++
++/* called by the garbage collector's thread, GTK wants its own */
++JNIEXPORT void JNICALL Java_android_app_Dialog_nativeDestroy(JNIEnv *env, jclass clazz, jlong ptr)
++{
++	g_idle_add_full(G_PRIORITY_DEFAULT, G_SOURCE_FUNC(destroy_dialog), _PTR(ptr), NULL);
++}
++
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetTitle(JNIEnv *env, jobject this, jlong ptr, jstring title)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+@@ -403,7 +423,7 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetCanceledOnTouchOutside(J
+ 
+ 	struct touch_outside *outside = g_new0(struct touch_outside, 1);
+ 	outside->dialog = dialog;
+-	outside->jobj = _REF(this);
++	outside->jobj = _WEAK_REF(this);
+ 
+ 	GtkEventController *controller = GTK_EVENT_CONTROLLER(gtk_event_controller_legacy_new());
+ 	/* capture phase on the toplevel runs before the view tree's own touch controllers */
+diff --git a/src/api-impl-jni/generated_headers/android_app_Dialog.h b/src/api-impl-jni/generated_headers/android_app_Dialog.h
+index 1cef413..cc97652 100644
+--- a/src/api-impl-jni/generated_headers/android_app_Dialog.h
++++ b/src/api-impl-jni/generated_headers/android_app_Dialog.h
+@@ -55,6 +55,14 @@ JNIEXPORT jboolean JNICALL Java_android_app_Dialog_nativeShowLayer
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeClose
+   (JNIEnv *, jobject, jlong);
+ 
++/*
++ * Class:     android_app_Dialog
++ * Method:    nativeDestroy
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_app_Dialog_nativeDestroy
++  (JNIEnv *, jclass, jlong);
++
+ /*
+  * Class:     android_app_Dialog
+  * Method:    nativeIsShowing
+diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
+index 05d8136..d015752 100644
+--- a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
++++ b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
+@@ -126,5 +126,5 @@ JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1ref(JNIEn
+ 
+ JNIEXPORT void JNICALL Java_android_graphics_drawable_Drawable_native_1unref(JNIEnv *env, jobject this, jlong paintable_ptr)
+ {
+-	g_object_unref(G_OBJECT(_PTR(paintable_ptr)));
++	atl_unref_on_main_thread(_PTR(paintable_ptr)); // it may be the last one, and widgets listen to a paintable
+ }
+diff --git a/src/api-impl-jni/util.c b/src/api-impl-jni/util.c
+index af28fa4..93d108d 100644
+--- a/src/api-impl-jni/util.c
++++ b/src/api-impl-jni/util.c
+@@ -404,3 +404,28 @@ GtkStack *atl_get_activity_stack(void)
+ 	extern GtkWindow *window; // main app window
+ 	return GTK_STACK(gtk_overlay_get_child(GTK_OVERLAY(gtk_window_get_child(window))));
+ }
++
++/* for objects that GTK or GLib own: give a weak reference back with them */
++void atl_weak_unref(gpointer ref)
++{
++	JNIEnv *env = get_jni_env();
++	if (ref)
++		_WEAK_UNREF(ref);
++}
++
++void atl_weak_unref_closure(gpointer ref, GClosure *closure)
++{
++	atl_weak_unref(ref);
++}
++
++static gboolean unref_object(gpointer object)
++{
++	g_object_unref(object);
++	return G_SOURCE_REMOVE;
++}
++
++/* for finalizers: they run on the garbage collector's thread, and the last reference to a widget must go on GTK's */
++void atl_unref_on_main_thread(gpointer object)
++{
++	g_idle_add_full(G_PRIORITY_DEFAULT, unref_object, object, NULL);
++}
+diff --git a/src/api-impl-jni/util.h b/src/api-impl-jni/util.h
+index 806bcc3..01f5ea0 100644
+--- a/src/api-impl-jni/util.h
++++ b/src/api-impl-jni/util.h
+@@ -52,6 +52,9 @@ void release_nio_buffer(JNIEnv *env, jarray array_ref, jbyte *array);
+ int get_nio_buffer_size(JNIEnv *env, jobject buffer);
+ 
+ GtkStack *atl_get_activity_stack(void);
++void atl_weak_unref(gpointer ref);
++void atl_weak_unref_closure(gpointer ref, GClosure *closure);
++void atl_unref_on_main_thread(gpointer object);
+ void atl_ensure_widget_snapshotability(GtkWidget *widget);
+ void atl_safe_gtk_label_set_text(GtkLabel *label, const char *str);
+ void atl_safe_gtk_widget_set_visible(GtkWidget *widget, gboolean visible);
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index bfd38ca..955c802 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -668,7 +668,7 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeInvalidate(JNIEnv *env, jcla
+ 
+ JNIEXPORT void JNICALL Java_android_view_View_native_1destructor(JNIEnv *env, jobject this, jlong widget_ptr)
+ {
+-	g_object_unref(gtk_widget_get_parent(_PTR(widget_ptr)));
++	atl_unref_on_main_thread(gtk_widget_get_parent(_PTR(widget_ptr))); // this is the garbage collector's
+ }
+ 
+ #define MEASURE_SPEC_UNSPECIFIED (0 << 30)
+diff --git a/src/api-impl-jni/widgets/android_widget_PopupWindow.c b/src/api-impl-jni/widgets/android_widget_PopupWindow.c
+index 70e8d82..51665e4 100644
+--- a/src/api-impl-jni/widgets/android_widget_PopupWindow.c
++++ b/src/api-impl-jni/widgets/android_widget_PopupWindow.c
+@@ -154,5 +154,5 @@ JNIEXPORT void JNICALL Java_android_widget_PopupWindow_native_1update(JNIEnv *en
+ 
+ JNIEXPORT void JNICALL Java_android_widget_PopupWindow_native_1destructor(JNIEnv *env, jobject this, jlong popover_ptr)
+ {
+-	g_object_unref(_PTR(popover_ptr));
++	atl_unref_on_main_thread(_PTR(popover_ptr));
+ }
+diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
+index d460a76..4171454 100644
+--- a/src/api-impl/android/app/AlertDialog.java
++++ b/src/api-impl/android/app/AlertDialog.java
+@@ -22,6 +22,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 
+ 	private Button[] buttons;
+ 	private View view;
++	private DialogInterface.OnClickListener itemsListener; // the native side has a weak reference only
+ 
+ 	private native void nativeConstruct(long ptr, long button_positive, long button_negative, long button_neutral);
+ 	private native void nativeSetTitleText(long ptr, String title);
+@@ -253,6 +254,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 			for (int i = 0; i < items.length; i++) {
+ 				stringItems[i] = String.valueOf(items[i]);
+ 			}
++			dialog.itemsListener = listener;
+ 			dialog.nativeSetItems(dialog.nativePtr, stringItems, listener);
+ 			return this;
+ 		}
+diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
+index fbcde1b..75e21ae 100644
+--- a/src/api-impl/android/app/Dialog.java
++++ b/src/api-impl/android/app/Dialog.java
+@@ -57,6 +57,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 	private native void nativeShow(long ptr);
+ 	private native boolean nativeShowLayer(long ptr, long activityDecorView, boolean show, int gravity, int x, int y, int width, int height, float dim);
+ 	private native void nativeClose(long ptr);
++	private static native void nativeDestroy(long ptr);
+ 	private native boolean nativeIsShowing(long ptr);
+ 	private native void nativeSetCanceledOnTouchOutside(long ptr, boolean cancel);
+ 
+@@ -88,6 +89,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		nativePtr = nativeInit(window.getDecorView().widget);
+ 
+ 		window.set_native_window(nativePtr);
++		window.atl_owner = this;
+ 		window.atl_on_layout_changed = new Runnable() {
+ 			@Override
+ 			public void run() {
+@@ -284,6 +286,16 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		}, 10);
+ 	}
+ 
++	@Override
++	protected void finalize() throws Throwable {
++		try {
++			if (nativePtr != 0)
++				nativeDestroy(nativePtr);
++		} finally {
++			super.finalize();
++		}
++	}
++
+ 	public Window getWindow() {
+ 		return window;
+ 	}
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index 28ce380..c71a148 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -114,6 +114,9 @@ public class Window {
+ 		decorView.setId(android.R.id.content);
+ 	}
+ 
++	/** the dialog this window belongs to: its native window goes away with it, so whoever holds this one needs both */
++	public Object atl_owner;
++
+ 	public void set_native_window(long native_window) {
+ 		this.native_window = native_window;
+ 		set_jobject(native_window, this);

@@ -1,0 +1,672 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 10:29:52 -0700
+Subject: [PATCH 049/110] WIP: views turn, scale, clip and come to the front;
+ include tags keep their visibility; apps get the real screen size from the
+ start
+
+---
+ .../generated_headers/android_view_View.h     |  16 ++
+ src/api-impl-jni/views/android_view_View.c    |  46 ++++++
+ src/api-impl-jni/widgets/WrapperWidget.c      |  23 ++-
+ src/api-impl-jni/widgets/WrapperWidget.h      |   7 +
+ .../android/graphics/drawable/Drawable.java   |   5 +
+ .../graphics/drawable/DrawableWrapper.java    |   4 +-
+ .../graphics/drawable/GradientDrawable.java   |  16 ++
+ .../graphics/drawable/LayerDrawable.java      |  13 ++
+ src/api-impl/android/view/LayoutInflater.java |  22 ++-
+ src/api-impl/android/view/View.java           | 142 +++++++++++++++---
+ src/api-impl/android/view/ViewGroup.java      |   7 +-
+ .../android/view/ViewOutlineProvider.java     |  35 ++++-
+ src/main-executable/main.c                    |  42 +++++-
+ 13 files changed, 343 insertions(+), 35 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
+index 99ece71..7c83e15 100644
+--- a/src/api-impl-jni/generated_headers/android_view_View.h
++++ b/src/api-impl-jni/generated_headers/android_view_View.h
+@@ -469,6 +469,14 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeWatchFocus
+ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow
+   (JNIEnv *, jobject, jlong);
+ 
++/*
++ * Class:     android_view_View
++ * Method:    native_setClip
++ * Signature: (JJIIIIF)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_native_1setClip
++  (JNIEnv *, jobject, jlong, jlong, jint, jint, jint, jint, jfloat);
++
+ /*
+  * Class:     android_view_View
+  * Method:    native_keep_screen_on
+@@ -493,6 +501,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect
+ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame
+   (JNIEnv *, jobject, jobject);
+ 
++/*
++ * Class:     android_view_View
++ * Method:    native_setTransform
++ * Signature: (JFFFZFF)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_native_1setTransform
++  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jboolean, jfloat, jfloat);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index acd8f30..b93b888 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -12,6 +12,8 @@
+ #include "../generated_headers/android_view_MotionEvent.h"
+ #include "../generated_headers/android_view_View.h"
+ 
++extern int snapshot_in_progress;
++
+ #define JAVA_ENUM_CLASS android_view_MotionEvent
+ enum {
+ 	JAVA_ENUM(ACTION_DOWN),
+@@ -1098,3 +1100,47 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1registerTouchEventPropagat
+ 	WRAPPER_WIDGET(wrapper)->custom_dispatch_touch = TRUE;
+ 	_setOnTouchListener(env, this, wrapper);
+ }
++
++static gboolean redraw_from_parent(gpointer data)
++{
++	atl_widget_queue_draw_to_root(GTK_WIDGET(data));
++	return G_SOURCE_REMOVE;
++}
++
++static void queue_redraw(WrapperWidget *wrapper)
++{
++	if (snapshot_in_progress)
++		g_idle_add_full(G_PRIORITY_HIGH_IDLE + 20, redraw_from_parent, g_object_ref(wrapper), g_object_unref);
++	else
++		atl_widget_queue_draw_to_root(GTK_WIDGET(wrapper));
++}
++
++JNIEXPORT void JNICALL Java_android_view_View_native_1setTransform(JNIEnv *env, jobject this, jlong widget_ptr, jfloat scale_x, jfloat scale_y, jfloat rotation, jboolean has_pivot, jfloat pivot_x, jfloat pivot_y)
++{
++	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
++	wrapper->transformed = scale_x != 1 || scale_y != 1 || rotation != 0;
++	wrapper->scale_x = scale_x;
++	wrapper->scale_y = scale_y;
++	wrapper->rotation = rotation;
++	wrapper->has_pivot = has_pivot;
++	wrapper->pivot_x = pivot_x;
++	wrapper->pivot_y = pivot_y;
++	queue_redraw(wrapper);
++}
++
++/* path 0: a rectangle with round corners, or no clip at all if radius is below 0 */
++JNIEXPORT void JNICALL Java_android_view_View_native_1setClip(JNIEnv *env, jobject this, jlong widget_ptr, jlong path_ptr, jint left, jint top, jint right, jint bottom, jfloat radius)
++{
++	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
++	g_clear_pointer(&wrapper->clip, gsk_path_unref);
++	if (path_ptr) {
++		wrapper->clip = gsk_path_ref(_PTR(path_ptr));
++	} else if (radius >= 0) {
++		GskRoundedRect rect;
++		gsk_rounded_rect_init_from_rect(&rect, &GRAPHENE_RECT_INIT(left, top, right - left, bottom - top), radius);
++		GskPathBuilder *builder = gsk_path_builder_new();
++		gsk_path_builder_add_rounded_rect(builder, &rect);
++		wrapper->clip = gsk_path_builder_free_to_path(builder);
++	}
++	queue_redraw(wrapper);
++}
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index edeb86c..6385a94 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -106,6 +106,7 @@ static void wrapper_widget_dispose(GObject *wrapper_widget)
+ 		child = _child;
+ 	}
+ 	WrapperWidget *wrapper = WRAPPER_WIDGET(wrapper_widget);
++	g_clear_pointer(&wrapper->clip, gsk_path_unref);
+ 	if (wrapper->jvm) {
+ 		JNIEnv *env;
+ 		(*wrapper->jvm)->GetEnv(wrapper->jvm, (void **)&env, JNI_VERSION_1_6);
+@@ -194,9 +195,24 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
+ 
+ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ {
++	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
++	if (wrapper->transformed && (wrapper->scale_x == 0 || wrapper->scale_y == 0))
++		return; // nothing to see
++
+ 	snapshot_in_progress++;
+ 
+-	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
++	gtk_snapshot_save(snapshot);
++	if (wrapper->transformed) {
++		float pivot_x = wrapper->has_pivot ? wrapper->pivot_x : (wrapper->real_width > 0 ? wrapper->real_width : gtk_widget_get_width(widget)) / 2.f;
++		float pivot_y = wrapper->has_pivot ? wrapper->pivot_y : (wrapper->real_height > 0 ? wrapper->real_height : gtk_widget_get_height(widget)) / 2.f;
++		gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(pivot_x, pivot_y));
++		gtk_snapshot_rotate(snapshot, wrapper->rotation);
++		gtk_snapshot_scale(snapshot, wrapper->scale_x, wrapper->scale_y);
++		gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(-pivot_x, -pivot_y));
++	}
++	GskPath *clip = wrapper->clip ? gsk_path_ref(wrapper->clip) : NULL;
++	if (clip)
++		gtk_snapshot_push_fill(snapshot, clip, GSK_FILL_RULE_WINDING);
+ 	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
+ 		gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(0, 0, wrapper->real_width, wrapper->real_height));
+ 	}
+@@ -217,6 +233,11 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 	if (wrapper->real_height > 0 && wrapper->real_width > 0) {
+ 		gtk_snapshot_pop(snapshot);
+ 	}
++	if (clip) {
++		gtk_snapshot_pop(snapshot);
++		gsk_path_unref(clip);
++	}
++	gtk_snapshot_restore(snapshot);
+ 
+ 	snapshot_in_progress--;
+ }
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index e5fde5a..4e61f24 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -26,6 +26,13 @@ struct _WrapperWidget {
+ 	bool have_custom_draw_method;
+ 	GdkRGBA background_color; // for views that draw themselves; for others GTK paints it
+ 	bool have_custom_computeScroll;
++	/* how the view is drawn, without a change to its layout */
++	bool transformed;
++	float scale_x, scale_y;
++	float rotation;
++	bool has_pivot; // else around the middle
++	float pivot_x, pivot_y;
++	GskPath *clip; // View.setClipToOutline
+ };
+ 
+ struct _WrapperWidgetClass {
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index fc3445f..9131bdc 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -441,6 +441,11 @@ public class Drawable {
+ 
+ 	public int getAlpha() { return 0xFF; }
+ 
++	public void getOutline(android.graphics.Outline outline) {
++		outline.setRect(getBounds());
++		outline.setAlpha(0);
++	}
++
+ 	public Insets getOpticalInsets() {
+ 		return Insets.NONE;
+ 	}
+diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+index b796a83..b13f4f1 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
++++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+@@ -390,14 +390,14 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 		return mDrawable != null ? mDrawable.getIntrinsicHeight() : -1;
+ 	}
+ 
+-	/*@Override
++	@Override
+ 	public void getOutline(@NonNull Outline outline) {
+ 		if (mDrawable != null) {
+ 			mDrawable.getOutline(outline);
+ 		} else {
+ 			super.getOutline(outline);
+ 		}
+-	}*/
++	}
+ 
+ 	/*@Override
+ 	@Nullable
+diff --git a/src/api-impl/android/graphics/drawable/GradientDrawable.java b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+index f2c3b54..1137ba3 100644
+--- a/src/api-impl/android/graphics/drawable/GradientDrawable.java
++++ b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+@@ -660,6 +660,22 @@ public class GradientDrawable extends Drawable {
+ 	}
+ 
+ 	//@Override
++	@Override
++	public void getOutline(android.graphics.Outline outline) {
++		final GradientState st = mGradientState;
++		final Rect bounds = getBounds();
++		outline.setAlpha(getAlpha() / 255.0f);
++		if (st.mShape == OVAL) {
++			outline.setOval(bounds);
++		} else if (st.mShape == RECTANGLE && st.mRadiusArray != null) {
++			Path path = new Path();
++			path.addRoundRect(new RectF(bounds), st.mRadiusArray, Path.Direction.CW);
++			outline.setPath(path);
++		} else if (st.mShape == RECTANGLE) {
++			outline.setRoundRect(bounds, Math.min(st.mRadius, Math.min(bounds.width(), bounds.height()) * 0.5f));
++		}
++	}
++
+ 	public int getAlpha() {
+ 		return mAlpha;
+ 	}
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index 81dccbb..a49e48f 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -428,6 +428,19 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		}
+ 	}*/
+ 
++	/** that of the first layer that has one */
++	@Override
++	public void getOutline(android.graphics.Outline outline) {
++		for (int i = 0; i < mLayerState.mNum; i++) {
++			final Drawable layer = mLayerState.mChildren[i].mDrawable;
++			if (layer == null)
++				continue;
++			layer.getOutline(outline);
++			if (!outline.isEmpty())
++				return;
++		}
++	}
++
+ 	/*@Override
+ 	public int getAlpha() {
+ 		final ChildDrawable[] array = mLayerState.mChildren;
+diff --git a/src/api-impl/android/view/LayoutInflater.java b/src/api-impl/android/view/LayoutInflater.java
+index 1aa81d3..6dc70ee 100644
+--- a/src/api-impl/android/view/LayoutInflater.java
++++ b/src/api-impl/android/view/LayoutInflater.java
+@@ -324,6 +324,12 @@ public class LayoutInflater {
+ 		int type;
+ 
+ 		int layout = attrs.getAttributeResourceValue(null, "layout", 0);
++		if (layout == 0) { // layout="?attr/name"
++			String value = attrs.getAttributeValue(null, "layout");
++			android.util.TypedValue resolved = new android.util.TypedValue();
++			if (value != null && value.startsWith("?") && context.getTheme().resolveAttribute(Integer.parseInt(value.substring(1)), resolved, true))
++				layout = resolved.resourceId;
++		}
+ 
+ 		final XmlResourceParser childParser = context.getResources().getLayout(layout);
+ 		final AttributeSet childAttrs = Xml.asAttributeSet(childParser);
+@@ -357,10 +363,22 @@ public class LayoutInflater {
+ 			// Inflate all children.
+ 			rInflate(childParser, view, childAttrs, true);
+ 
+-			TypedArray ta = context.obtainStyledAttributes(attrs, new int[] {com.android.internal.R.attr.id});
+-			int id = ta.getResourceId(0, 0);
++			// what <include> says about these two wins
++			TypedArray ta = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.Include);
++			int id = ta.getResourceId(com.android.internal.R.styleable.Include_id, 0);
+ 			if (id != 0)
+ 				view.setId(id);
++			switch (ta.getInt(com.android.internal.R.styleable.Include_visibility, -1)) {
++				case 0:
++					view.setVisibility(View.VISIBLE);
++					break;
++				case 1:
++					view.setVisibility(View.INVISIBLE);
++					break;
++				case 2:
++					view.setVisibility(View.GONE);
++					break;
++			}
+ 			ta.recycle();
+ 
+ 			group.addView(view);
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 69be1bd..fc0939b 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1167,6 +1167,23 @@ public class View implements Drawable.Callback {
+ 			setScaleY(a.getFloat(com.android.internal.R.styleable.View_scaleY, 1.f));
+ 		if (a.hasValue(com.android.internal.R.styleable.View_rotation))
+ 			setRotation(a.getFloat(com.android.internal.R.styleable.View_rotation, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_transformPivotX))
++			setPivotX(a.getDimension(com.android.internal.R.styleable.View_transformPivotX, 0));
++		if (a.hasValue(com.android.internal.R.styleable.View_transformPivotY))
++			setPivotY(a.getDimension(com.android.internal.R.styleable.View_transformPivotY, 0));
++		switch (a.getInt(com.android.internal.R.styleable.View_outlineProvider, 0)) {
++			case 1:
++				setOutlineProvider(null);
++				break;
++			case 2:
++				setOutlineProvider(ViewOutlineProvider.BOUNDS);
++				break;
++			case 3:
++				setOutlineProvider(ViewOutlineProvider.PADDED_BOUNDS);
++				break;
++		}
++		if (a.getBoolean(com.android.internal.R.styleable.View_clipToOutline, false))
++			setClipToOutline(true);
+ 		if (a.hasValue(com.android.internal.R.styleable.View_contentDescription))
+ 			setContentDescription(a.getText(com.android.internal.R.styleable.View_contentDescription));
+ 		a.recycle();
+@@ -1976,6 +1993,12 @@ public class View implements Drawable.Callback {
+ 			onSizeChanged(width, height, oldWidth, oldHeight);
+ 		bottom = top + height;
+ 		right = left + width;
++		if (changed) {
++			if (clipToOutline)
++				invalidateOutline();
++			if (hasPivotX != hasPivotY) // the other one is the middle
++				updateTransform();
++		}
+ 		if (this instanceof ViewGroup) {
+ 			for (View child : ((ViewGroup)this).children)
+ 				child.layouted = false;
+@@ -2041,12 +2064,16 @@ public class View implements Drawable.Callback {
+ 		if (backgroundDrawable instanceof ColorDrawable) {
+ 			backgroundDrawable.setCallback(this);
+ 			native_setBackgroundColor(widget, ((ColorDrawable)backgroundDrawable).getColor());
++			if (clipToOutline)
++				invalidateOutline();
+ 			return;
+ 		}
+ 		if (backgroundDrawable != null) {
+ 			backgroundDrawable.setCallback(this);
+ 		}
+ 		native_setBackgroundDrawable(widget, backgroundDrawable != null ? backgroundDrawable.paintable : 0);
++		if (clipToOutline)
++			invalidateOutline();
+ 	}
+ 
+ 	public int getOverScrollMode() { return 0; }
+@@ -2176,9 +2203,12 @@ public class View implements Drawable.Callback {
+ 		}
+ 	}
+ 
+-	public float getRotation() { return 0.f; }
++	public float getRotation() { return rotation; }
+ 
+-	public void bringToFront() {}
++	public void bringToFront() {
++		if (parent instanceof ViewGroup)
++			((ViewGroup)parent).bringChildToFront(this);
++	}
+ 
+ 	public boolean isEnabled() { return atl_enabled; }
+ 	private static native boolean nativeHasFocus(long widget);
+@@ -2471,7 +2501,34 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean isNestedScrollingEnabled() { return false; }
+ 
+-	public void setClipToOutline(boolean clipToOutline) {}
++	private boolean clipToOutline = false;
++	private boolean clipped = false;
++	private ViewOutlineProvider outlineProvider = ViewOutlineProvider.BACKGROUND;
++
++	private native void native_setClip(long widget, long path, int left, int top, int right, int bottom, float radius);
++
++	public void setClipToOutline(boolean clipToOutline) {
++		this.clipToOutline = clipToOutline;
++		invalidateOutline();
++	}
++
++	public final boolean getClipToOutline() { return clipToOutline; }
++
++	public void invalidateOutline() {
++		if (!clipToOutline || outlineProvider == null || getWidth() <= 0 || getHeight() <= 0) {
++			if (clipped)
++				native_setClip(widget, 0, 0, 0, 0, 0, -1);
++			clipped = false;
++			return;
++		}
++		android.graphics.Outline outline = new android.graphics.Outline();
++		outlineProvider.getOutline(this, outline);
++		clipped = !outline.isEmpty();
++		if (outline.mMode == android.graphics.Outline.MODE_PATH)
++			native_setClip(widget, outline.mPath.getGskPath(), 0, 0, 0, 0, 0);
++		else
++			native_setClip(widget, 0, outline.mRect.left, outline.mRect.top, outline.mRect.right, outline.mRect.bottom, clipped ? Math.max(outline.mRadius, 0) : -1);
++	}
+ 
+ 	public boolean hasTransientState() { return false; }
+ 
+@@ -2479,8 +2536,11 @@ public class View implements Drawable.Callback {
+ 		cancelLongPress();
+ 	}
+ 
+-	public ViewOutlineProvider getOutlineProvider() { return new ViewOutlineProvider(); }
+-	public void setOutlineProvider(ViewOutlineProvider provider) {}
++	public ViewOutlineProvider getOutlineProvider() { return outlineProvider; }
++	public void setOutlineProvider(ViewOutlineProvider provider) {
++		outlineProvider = provider;
++		invalidateOutline();
++	}
+ 
+ 	public void setStateListAnimator(StateListAnimator stateListAnimator) {
+ 		if (stateListAnimator != null && stateListAnimator.enabledAnimator != null) {
+@@ -2619,7 +2679,6 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setAccessibilityLiveRegion(int mode) {}
+ 
+-	public void invalidateOutline() {}
+ 
+ 	public int getMeasuredWidthAndState() {
+ 		return measuredWidth;
+@@ -2701,24 +2760,68 @@ public class View implements Drawable.Callback {
+ 
+ 	public native void getWindowVisibleDisplayFrame(Rect rect);
+ 
+-	public void setRotation(float rotation) {}
+-	public void setRotationX(float deg) {}
+-	public void setRotationY(float deg) {}
++	// Only drawn like this. TODO: a touch still finds the view where it would be without
++	private float rotation;
++	private float rotationX; // TODO: not drawn
++	private float rotationY;
++	private float scaleX = 1.f;
++	private float scaleY = 1.f;
++	private float pivotX;
++	private float pivotY;
++	private boolean hasPivotX = false; // else the middle
++	private boolean hasPivotY = false;
++
++	private native void native_setTransform(long widget, float scaleX, float scaleY, float rotation, boolean hasPivot, float pivotX, float pivotY);
++	private void updateTransform() {
++		native_setTransform(widget, scaleX, scaleY, rotation, hasPivotX || hasPivotY, getPivotX(), getPivotY());
++	}
++
++	public void setRotation(float rotation) {
++		if (rotation == this.rotation)
++			return;
++		this.rotation = rotation;
++		updateTransform();
++	}
++	public void setRotationX(float deg) { rotationX = deg; }
++	public void setRotationY(float deg) { rotationY = deg; }
+ 
+-	public float getRotationX() { return 0.f; }
+-	public float getRotationY() { return 0.f; }
++	public float getRotationX() { return rotationX; }
++	public float getRotationY() { return rotationY; }
+ 
+-	public void setScaleX(float scaleX) {}
+-	public void setScaleY(float scaleY) {}
++	public void setScaleX(float scaleX) {
++		if (scaleX == this.scaleX)
++			return;
++		this.scaleX = scaleX;
++		updateTransform();
++	}
++	public void setScaleY(float scaleY) {
++		if (scaleY == this.scaleY)
++			return;
++		this.scaleY = scaleY;
++		updateTransform();
++	}
+ 
+-	public float getScaleX() { return 1.f; }
+-	public float getScaleY() { return 1.f; }
++	public float getScaleX() { return scaleX; }
++	public float getScaleY() { return scaleY; }
+ 
+-	public void setPivotX(float pivot_x) {}
+-	public void setPivotY(float pivot_y) {}
++	public void setPivotX(float pivot_x) {
++		pivotX = pivot_x;
++		hasPivotX = true;
++		updateTransform();
++	}
++	public void setPivotY(float pivot_y) {
++		pivotY = pivot_y;
++		hasPivotY = true;
++		updateTransform();
++	}
++	public boolean isPivotSet() { return hasPivotX || hasPivotY; }
++	public void resetPivot() {
++		hasPivotX = hasPivotY = false;
++		updateTransform();
++	}
+ 
+-	public float getPivotX() { return 0.f; }
+-	public float getPivotY() { return 0.f; }
++	public float getPivotX() { return hasPivotX ? pivotX : getWidth() / 2.f; }
++	public float getPivotY() { return hasPivotY ? pivotY : getHeight() / 2.f; }
+ 
+ 	public float getTranslationZ() { return 0.f; }
+ 
+@@ -2800,7 +2903,6 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setClipBounds(Rect clipBounds) {}
+ 
+-	public boolean getClipToOutline() { return false; }
+ 
+ 	public void setLeft(int left) {
+ 		layout(left, top, right, bottom);
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index 266b52d..610349a 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -341,7 +341,12 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 	}
+ 
+ 	public void bringChildToFront(View child) {
+-		// TODO: actually implement this (might make sense to implement it in the subclasses instead), when applicable
++		if (children.size() < 2 || !children.remove(child))
++			return;
++		children.add(child);
++		native_addView(widget, child.widget, children.size(), child.getLayoutParams()); // moves it behind the others
++		requestLayout();
++		invalidate();
+ 	}
+ 
+ 	/**
+diff --git a/src/api-impl/android/view/ViewOutlineProvider.java b/src/api-impl/android/view/ViewOutlineProvider.java
+index 2a9873f..9348244 100644
+--- a/src/api-impl/android/view/ViewOutlineProvider.java
++++ b/src/api-impl/android/view/ViewOutlineProvider.java
+@@ -1,7 +1,34 @@
+ package android.view;
+ 
+-public class ViewOutlineProvider {
+-	public static final ViewOutlineProvider BACKGROUND = new ViewOutlineProvider();
+-	public static final ViewOutlineProvider BOUNDS = new ViewOutlineProvider();
+-	public static final ViewOutlineProvider PADDED_BOUNDS = new ViewOutlineProvider();
++import android.graphics.Outline;
++import android.graphics.drawable.Drawable;
++
++public abstract class ViewOutlineProvider {
++	public static final ViewOutlineProvider BACKGROUND = new ViewOutlineProvider() {
++		@Override
++		public void getOutline(View view, Outline outline) {
++			Drawable background = view.getBackground();
++			if (background != null) {
++				background.setBounds(0, 0, view.getWidth(), view.getHeight()); // it hears of a new size only when it is drawn
++				background.getOutline(outline);
++			} else {
++				outline.setRect(0, 0, view.getWidth(), view.getHeight());
++				outline.setAlpha(0.0f);
++			}
++		}
++	};
++	public static final ViewOutlineProvider BOUNDS = new ViewOutlineProvider() {
++		@Override
++		public void getOutline(View view, Outline outline) {
++			outline.setRect(0, 0, view.getWidth(), view.getHeight());
++		}
++	};
++	public static final ViewOutlineProvider PADDED_BOUNDS = new ViewOutlineProvider() {
++		@Override
++		public void getOutline(View view, Outline outline) {
++			outline.setRect(view.getPaddingLeft(), view.getPaddingTop(), view.getWidth() - view.getPaddingRight(), view.getHeight() - view.getPaddingBottom());
++		}
++	};
++
++	public abstract void getOutline(View view, Outline outline);
+ }
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index 8a040fa..e15621b 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -234,6 +234,29 @@ struct jni_callback_data {
+ 	char *sdk_int;
+ };
+ 
++/* Apps read the size of the screen as soon as they start, long before the window is there, and some lay out whole pages for
++ * it. On a small screen the window will fill it, so say so from the start. */
++static void choose_window_size(int *width, int *height)
++{
++	int default_width = 960;
++	int default_height = 540;
++	GdkDisplay *display = gdk_display_get_default();
++	GdkMonitor *monitor = display ? g_list_model_get_item(gdk_display_get_monitors(display), 0) : NULL;
++	if (monitor) {
++		GdkRectangle geometry;
++		gdk_monitor_get_geometry(monitor, &geometry);
++		if (geometry.width > 0 && geometry.height > 0 && MIN(geometry.width, geometry.height) < 600) {
++			default_width = geometry.width;
++			default_height = geometry.height;
++		}
++		g_object_unref(monitor);
++	}
++	if (*width <= 0)
++		*width = default_width;
++	if (*height <= 0)
++		*height = default_height;
++}
++
+ static char *uri_option = NULL;
+ 
+ static void parse_string_extras(JNIEnv *env, char **extra_string_keys, jobject intent)
+@@ -450,8 +473,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	free(app_lib_dir);
+ 
+ 	jclass display_class = _CACHED_CLASS(Display);
+-	_SET_STATIC_INT_FIELD(display_class, "window_width", d->window_width);
+-	_SET_STATIC_INT_FIELD(display_class, "window_height", d->window_height);
++	int window_width = d->window_width;
++	int window_height = d->window_height;
++	choose_window_size(&window_width, &window_height);
++	_SET_STATIC_INT_FIELD(display_class, "window_width", window_width);
++	// what the app gets is the window without its title bar; a page as tall as the screen would not fit
++	GtkWidget *sample_bar = g_object_ref_sink(gtk_header_bar_new());
++	gtk_header_bar_pack_start(GTK_HEADER_BAR(sample_bar), gtk_button_new_from_icon_name("go-previous-symbolic"));
++	int bar_height = 0;
++	gtk_widget_measure(sample_bar, GTK_ORIENTATION_VERTICAL, -1, &bar_height, NULL, NULL, NULL);
++	g_object_unref(sample_bar);
++	_SET_STATIC_INT_FIELD(display_class, "window_height", window_height > bar_height ? window_height - bar_height : window_height);
+ 
+ 	/* -- register our JNI library under the appropriate classloader -- */
+ 
+@@ -679,7 +711,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 
+ 	if (!d->apk_instrumentation_class)
+ 		gtk_window_set_title(GTK_WINDOW(window), package_name);
+-	gtk_window_set_default_size(GTK_WINDOW(window), d->window_width, d->window_height);
++	gtk_window_set_default_size(GTK_WINDOW(window), window_width, window_height);
+ 	g_signal_connect(window, "close-request", G_CALLBACK(app_exit), env);
+ 
+ 	GtkWidget *header_bar = gtk_header_bar_new();
+@@ -840,8 +872,8 @@ int main(int argc, char **argv)
+ 	struct jni_callback_data *callback_data = malloc(sizeof(struct jni_callback_data));
+ 	callback_data->apk_main_activity_class = NULL;
+ 	callback_data->apk_instrumentation_class = NULL;
+-	callback_data->window_width = 960;
+-	callback_data->window_height = 540;
++	callback_data->window_width = 0; // see choose_window_size()
++	callback_data->window_height = 0;
+ 	callback_data->install = FALSE;
+ 	callback_data->install_internal = FALSE;
+ 	callback_data->prgname = argv[0];

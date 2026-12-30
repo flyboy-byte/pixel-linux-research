@@ -1,0 +1,1060 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 04:37:39 -0700
+Subject: [PATCH 030/110] WIP: TextView and Button: fonts, lines, spacing,
+ sizes
+
+---
+ .../android_widget_TextView.h                 |  24 +
+ src/api-impl-jni/views/android_view_View.c    |   4 +
+ .../widgets/android_widget_Button.c           |   8 +-
+ .../widgets/android_widget_TextView.c         | 125 ++++-
+ src/api-impl/android/graphics/Typeface.java   |  44 +-
+ src/api-impl/android/view/View.java           |  13 +-
+ src/api-impl/android/widget/Button.java       |   8 +-
+ src/api-impl/android/widget/CheckBox.java     |   3 -
+ .../android/widget/CompoundButton.java        |   2 -
+ src/api-impl/android/widget/RadioButton.java  |   2 -
+ src/api-impl/android/widget/TextView.java     | 431 ++++++++++++++----
+ 11 files changed, 528 insertions(+), 136 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index 01cc8e7..c239449 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -269,6 +269,22 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor
+   (JNIEnv *, jobject, jint);
+ 
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_text_style
++ * Signature: (Ljava/lang/String;IZFFZZ)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1style
++  (JNIEnv *, jobject, jstring, jint, jboolean, jfloat, jfloat, jboolean, jboolean);
++
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_lines
++ * Signature: (IZI)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1lines
++  (JNIEnv *, jobject, jint, jboolean, jint);
++
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_set_text_position
+@@ -277,6 +293,14 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position
+   (JNIEnv *, jobject, jfloat, jfloat);
+ 
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_drawable_padding
++ * Signature: (I)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1drawable_1padding
++  (JNIEnv *, jobject, jint);
++
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_setCompoundDrawables
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 44e8f1f..c1bdade 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -730,6 +730,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+ 		css_color = 0;
+ 	}
+ 
++	if (GTK_IS_BUTTON(widget)) // the background of an Android button is all of its look
++		gtk_widget_add_css_class(widget, "ATL-no-border");
+ 	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
+ 
+ 	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
+@@ -756,6 +758,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+ 	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
+ 	GdkPaintable *paintable = GDK_PAINTABLE(_PTR(paintable_ptr));
+ 	wrapper_widget_set_background(WRAPPER_WIDGET(gtk_widget_get_parent(widget)), paintable);
++	if (GTK_IS_BUTTON(widget)) // the background of an Android button is all of its look
++		gtk_widget_add_css_class(widget, "ATL-no-border");
+ 	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
+ 
+ 	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "background_style_provider");
+diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
+index ee4bd32..84208d2 100644
+--- a/src/api-impl-jni/widgets/android_widget_Button.c
++++ b/src/api-impl-jni/widgets/android_widget_Button.c
+@@ -69,9 +69,11 @@ JNIEXPORT jobject JNICALL Java_android_widget_Button_getText(JNIEnv *env, jobjec
+ 
+ JNIEXPORT void JNICALL Java_android_widget_Button_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable_ptr)
+ {
+-	GtkButton *button = GTK_BUTTON(_PTR(widget_ptr));
+-	GdkPaintable *paintable = GDK_PAINTABLE(_PTR(paintable_ptr));
+-	GtkWidget *box = gtk_button_get_child(button);
++	GtkButton *button = _PTR(widget_ptr);
++	GdkPaintable *paintable = _PTR(paintable_ptr);
++	GtkWidget *box = GTK_IS_BUTTON(button) ? gtk_button_get_child(button) : NULL;
++	if (!GTK_IS_BOX(box))
++		return;
+ 	GtkWidget *picture = gtk_widget_get_first_child(box);
+ 	if (GTK_IS_PICTURE(picture)) {
+ 		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index 4b9b8ae..6a872e8 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -1,4 +1,5 @@
+ #include <gtk/gtk.h>
++#include <math.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
+@@ -7,12 +8,24 @@
+ 
+ #include "../generated_headers/android_widget_TextView.h"
+ 
+-static GtkLabel *box_get_label(JNIEnv *env, GtkWidget *box)
++/* Also for buttons and check boxes. NULL for text fields, which have no label. */
++static GtkLabel *find_label(GtkWidget *widget)
+ {
+-	GtkWidget *label = gtk_widget_get_last_child(GTK_WIDGET(box));
+-	if (!GTK_IS_LABEL(label))
+-		label = gtk_widget_get_prev_sibling(label);
+-	return GTK_LABEL(label);
++	if (GTK_IS_LABEL(widget))
++		return GTK_LABEL(widget);
++	if (GTK_IS_EDITABLE(widget) || GTK_IS_TEXT_VIEW(widget))
++		return NULL;
++	for (GtkWidget *child = gtk_widget_get_last_child(widget); child; child = gtk_widget_get_prev_sibling(child)) {
++		GtkLabel *label = find_label(child);
++		if (label)
++			return label;
++	}
++	return NULL;
++}
++
++static GtkLabel *get_label(JNIEnv *env, jobject this)
++{
++	return find_label(_PTR(_GET_LONG_FIELD(this, "widget")));
+ }
+ 
+ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+@@ -42,8 +55,11 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor(JNIEnv
+ 
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setText(JNIEnv *env, jobject this, jobject charseq)
+ {
++	GtkLabel *label = get_label(env, this);
++	if (!label)
++		return;
+ 	const char *text = charseq ? (*env)->GetStringUTFChars(env, charseq, NULL) : NULL;
+-	atl_safe_gtk_label_set_text(box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget"))), text ?: "");
++	atl_safe_gtk_label_set_text(label, text ?: "");
+ 	if (text)
+ 		(*env)->ReleaseStringUTFChars(env, charseq, text);
+ }
+@@ -74,8 +90,10 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
+ 
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize(JNIEnv *env, jobject this, jfloat size)
+ {
+-	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	GtkLabel *label = get_label(env, this);
+ 	PangoAttrList *attrs;
++	if (!label)
++		return;
+ 
+ 	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
+ 	if (old_attrs)
+@@ -96,7 +114,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position(
+ 	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
+ 	if (!GTK_IS_BOX(widget)) // buttons and text fields place their text themselves
+ 		return;
+-	GtkLabel *label = box_get_label(env, widget);
++	GtkLabel *label = get_label(env, this);
+ 	gtk_label_set_xalign(label, x);
+ 	gtk_label_set_yalign(label, y);
+ 	gtk_label_set_justify(label, x == 0.5f ? GTK_JUSTIFY_CENTER : x == 1.f ? GTK_JUSTIFY_RIGHT : GTK_JUSTIFY_LEFT);
+@@ -104,9 +122,9 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position(
+ 
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *env, jobject this, jint value)
+ {
+-	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
+-
+-	gtk_label_set_use_markup(label, value);
++	GtkLabel *label = get_label(env, this);
++	if (label)
++		gtk_label_set_use_markup(label, value);
+ }
+ 
+ static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
+@@ -117,7 +135,9 @@ static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
+ /* replace the styles of single runs of text, but keep the ones for the whole label */
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *env, jobject this, jlong layout)
+ {
+-	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	GtkLabel *label = get_label(env, this);
++	if (!label)
++		return;
+ 	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
+ 	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
+ 	PangoAttrList *run_attrs = pango_attr_list_filter(attrs, attr_is_for_run, NULL);
+@@ -142,6 +162,8 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong left, jlong top, jlong right, jlong bottom)
+ {
+ 	GtkWidget *box = GTK_WIDGET(_PTR(widget_ptr));
++	if (!GTK_IS_BOX(box))
++		return;
+ 	gtk_orientable_set_orientation(GTK_ORIENTABLE(box), (left || right) ? GTK_ORIENTATION_HORIZONTAL : GTK_ORIENTATION_VERTICAL);
+ 
+ 	GdkPaintable *paintable = _PTR(left ?: top); // paintable before text
+@@ -162,3 +184,82 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables
+ 		gtk_widget_insert_before(picture, box, NULL);
+ 	}
+ }
++
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1drawable_1padding(JNIEnv *env, jobject this, jint padding)
++{
++	GtkWidget *box = _PTR(_GET_LONG_FIELD(this, "widget"));
++	if (GTK_IS_BUTTON(box))
++		box = gtk_button_get_child(GTK_BUTTON(box));
++	if (GTK_IS_BOX(box))
++		gtk_box_set_spacing(GTK_BOX(box), MAX(padding, 0));
++}
++
++static gboolean attr_is_text_style(PangoAttribute *attr, gpointer user_data)
++{
++	if (attr_is_for_run(attr, NULL))
++		return FALSE;
++	switch (attr->klass->type) {
++		case PANGO_ATTR_FAMILY:
++		case PANGO_ATTR_WEIGHT:
++		case PANGO_ATTR_STYLE:
++		case PANGO_ATTR_LETTER_SPACING:
++		case PANGO_ATTR_LINE_HEIGHT:
++		case PANGO_ATTR_UNDERLINE:
++		case PANGO_ATTR_STRIKETHROUGH:
++			return TRUE;
++		default:
++			return FALSE;
++	}
++}
++
++/* weight 0: the default font; letter_spacing in pixels; line_height as a factor */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1style(JNIEnv *env, jobject this, jstring family_jstr, jint weight, jboolean italic, jfloat letter_spacing, jfloat line_height, jboolean underline, jboolean strikethrough)
++{
++	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
++	GtkLabel *label = find_label(widget);
++	if (!label) { // a text field
++		(weight >= 600 ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(widget, "ATL-font-bold");
++		(italic ? gtk_widget_add_css_class : gtk_widget_remove_css_class)(widget, "ATL-font-italic");
++		return;
++	}
++	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++	PangoAttrList *removed = pango_attr_list_filter(attrs, attr_is_text_style, NULL);
++	if (removed)
++		pango_attr_list_unref(removed);
++	if (family_jstr) {
++		const char *family = (*env)->GetStringUTFChars(env, family_jstr, NULL);
++		pango_attr_list_insert_before(attrs, pango_attr_family_new(family));
++		(*env)->ReleaseStringUTFChars(env, family_jstr, family);
++	}
++	/* before the others, so that the styles of single runs win */
++	if (weight > 0) {
++		pango_attr_list_insert_before(attrs, pango_attr_weight_new(weight));
++		pango_attr_list_insert_before(attrs, pango_attr_style_new(italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL));
++	}
++	if (letter_spacing != 0)
++		pango_attr_list_insert_before(attrs, pango_attr_letter_spacing_new(letter_spacing * PANGO_SCALE));
++	if (line_height > 0 && fabsf(line_height - 1) > 0.001f)
++		pango_attr_list_insert_before(attrs, pango_attr_line_height_new(line_height));
++	if (underline)
++		pango_attr_list_insert_before(attrs, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
++	if (strikethrough)
++		pango_attr_list_insert_before(attrs, pango_attr_strikethrough_new(TRUE));
++	gtk_label_set_attributes(label, attrs);
++	pango_attr_list_unref(attrs);
++}
++
++/* max_lines -1: no limit; ellipsize as in PangoEllipsizeMode */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1lines(JNIEnv *env, jobject this, jint max_lines, jboolean single_line, jint ellipsize)
++{
++	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
++	if (!GTK_IS_BOX(widget)) // buttons place their text themselves
++		return;
++	GtkLabel *label = find_label(widget);
++	if (!label)
++		return;
++	bool limited = max_lines > 0;
++	gtk_label_set_wrap(label, !single_line);
++	gtk_label_set_lines(label, limited ? max_lines : -1);
++	gtk_label_set_ellipsize(label, limited ? (PangoEllipsizeMode)ellipsize : PANGO_ELLIPSIZE_NONE);
++}
+diff --git a/src/api-impl/android/graphics/Typeface.java b/src/api-impl/android/graphics/Typeface.java
+index cec8233..f0b6bbb 100644
+--- a/src/api-impl/android/graphics/Typeface.java
++++ b/src/api-impl/android/graphics/Typeface.java
+@@ -20,19 +20,19 @@ public class Typeface {
+ 	 * bold, depending on what fonts are installed. Call getStyle() to know
+ 	 * for sure.
+ 	 */
+-	public static final Typeface DEFAULT_BOLD = create((String)null, 0);
++	public static final Typeface DEFAULT_BOLD = create((String)null, 1);
+ 	/**
+ 	 * The NORMAL style of the default sans serif typeface.
+ 	 */
+-	public static final Typeface SANS_SERIF = create((String)null, 0);
++	public static final Typeface SANS_SERIF = create("sans-serif", 0);
+ 	/**
+ 	 * The NORMAL style of the default serif typeface.
+ 	 */
+-	public static final Typeface SERIF = create((String)null, 0);
++	public static final Typeface SERIF = create("serif", 0);
+ 	/**
+ 	 * The NORMAL style of the default monospace typeface.
+ 	 */
+-	public static final Typeface MONOSPACE = create((String)null, 0);
++	public static final Typeface MONOSPACE = create("monospace", 0);
+ 
+ 	// Style
+ 	public static final int NORMAL = 0;
+@@ -74,11 +74,15 @@ public class Typeface {
+ 
+ 	/** null when there is no such asset */
+ 	private static Typeface load(AssetManager mgr, String path) {
+-		String key = "asset:" + path;
++		return load(mgr, path, false);
++	}
++
++	private static Typeface load(AssetManager mgr, String path, boolean nonAsset) {
++		String key = (nonAsset ? "apk:" : "asset:") + path;
+ 		synchronized (loaded) {
+ 			Typeface typeface = loaded.get(key);
+ 			if (typeface == null) {
+-				try (InputStream in = mgr.open(path)) {
++				try (InputStream in = nonAsset ? mgr.openNonAsset(path) : mgr.open(path)) {
+ 					File file = File.createTempFile("font", null);
+ 					file.deleteOnExit();
+ 					Files.copy(in, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+@@ -93,7 +97,8 @@ public class Typeface {
+ 		}
+ 	}
+ 
+-	String getFamily() {
++	/** null for the default font */
++	public String getFamily() {
+ 		return family;
+ 	}
+ 
+@@ -116,8 +121,31 @@ public class Typeface {
+ 		return typeface;
+ 	}
+ 
++	/** Like Android, unknown names give the default font. TODO: the condensed ones */
+ 	public static Typeface create(String family_name, int style) {
+-		return styled(null, (style & BOLD) != 0 ? 700 : 400, (style & ITALIC) != 0);
++		String name = family_name == null ? "" : family_name.toLowerCase(java.util.Locale.ROOT);
++		String family = null;
++		int weight = 400;
++		if (name.contains("monospace") || name.startsWith("courier"))
++			family = "Monospace";
++		else if (name.equals("serif") || name.equals("times") || name.equals("times new roman") || name.equals("georgia"))
++			family = "Serif";
++		else if (name.endsWith("-thin"))
++			weight = 100;
++		else if (name.endsWith("-light"))
++			weight = 300;
++		else if (name.endsWith("-medium"))
++			weight = 500;
++		else if (name.endsWith("-black"))
++			weight = 900;
++		if ((style & BOLD) != 0)
++			weight = Math.max(weight, 700);
++		return styled(family, weight, (style & ITALIC) != 0);
++	}
++
++	/** @param path of a font in the APK, such as res/font/x.ttf; null when it can't be used */
++	public static Typeface createFromResourcePath(AssetManager mgr, String path) {
++		return load(mgr, path, true);
+ 	}
+ 
+ 	public static Typeface create(Typeface typeface, int style) {
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 2c6058b..782b39d 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1459,8 +1459,19 @@ public class View implements Drawable.Callback {
+ 	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+ 		if (haveCustomMeasure) // calling native_measure here would create infinite loop
+ 			setMeasuredDimension(getDefaultSize(getSuggestedMinimumWidth(), widthMeasureSpec), getDefaultSize(getSuggestedMinimumHeight(), heightMeasureSpec));
+-		else
++		else {
+ 			native_measure(widget, widthMeasureSpec, heightMeasureSpec);
++			int width = atLeast(getMeasuredWidth(), getSuggestedMinimumWidth(), widthMeasureSpec);
++			int height = atLeast(getMeasuredHeight(), getSuggestedMinimumHeight(), heightMeasureSpec);
++			if (width != getMeasuredWidth() || height != getMeasuredHeight())
++				setMeasuredDimension(width, height);
++		}
++	}
++
++	private static int atLeast(int size, int minimum, int measureSpec) {
++		if (size >= minimum || MeasureSpec.getMode(measureSpec) == MeasureSpec.EXACTLY)
++			return size;
++		return MeasureSpec.getMode(measureSpec) == MeasureSpec.AT_MOST ? Math.max(size, Math.min(minimum, MeasureSpec.getSize(measureSpec))) : minimum;
+ 	}
+ 
+ 	/* Copyright (C) 2006 The Android Open Source Project */
+diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
+index da92d88..cc2820f 100644
+--- a/src/api-impl/android/widget/Button.java
++++ b/src/api-impl/android/widget/Button.java
+@@ -15,7 +15,7 @@ public class Button extends TextView {
+ 	}
+ 
+ 	public Button(Context context, AttributeSet attributeSet) {
+-		this(context, attributeSet, 0);
++		this(context, attributeSet, com.android.internal.R.attr.buttonStyle);
+ 	}
+ 
+ 	public Button(Context context, AttributeSet attrs, int defStyleAttr) {
+@@ -30,9 +30,6 @@ public class Button extends TextView {
+ 			setText(a.getText(com.android.internal.R.styleable.TextView_text));
+ 		}
+ 
+-		if (getBackground() != null) {
+-			native_addClass(widget, "ATL-no-border");
+-		}
+ 		a.recycle();
+ 	}
+ 
+@@ -59,9 +56,6 @@ public class Button extends TextView {
+ 	@Override
+ 	public native CharSequence getText();
+ 
+-	@Override
+-	void applyTextSize(float size) {}
+-
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
+ 		compoundDrawableLeft = left;
+diff --git a/src/api-impl/android/widget/CheckBox.java b/src/api-impl/android/widget/CheckBox.java
+index 0fed717..7b382f7 100644
+--- a/src/api-impl/android/widget/CheckBox.java
++++ b/src/api-impl/android/widget/CheckBox.java
+@@ -37,9 +37,6 @@ public class CheckBox extends CompoundButton {
+ 	public void setOnClickListener(final OnClickListener l) {}
+ 	@Override
+ 	public void setTextColor(int color) {}
+-	@Override
+-	void applyTextSize(float size) {}
+-
+ 	@Override
+ 	public native void native_setText(long widget, String text);
+ }
+diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
+index f9f92b5..5d60e4a 100644
+--- a/src/api-impl/android/widget/CompoundButton.java
++++ b/src/api-impl/android/widget/CompoundButton.java
+@@ -87,8 +87,6 @@ public abstract class CompoundButton extends Button implements Checkable {
+ 	@Override
+ 	public void setTextColor(int color) {}
+ 	@Override
+-	void applyTextSize(float size) {}
+-	@Override
+ 	public CharSequence getText() {
+ 		return "FIXME CompoundButton.getText()";
+ 	}
+diff --git a/src/api-impl/android/widget/RadioButton.java b/src/api-impl/android/widget/RadioButton.java
+index 77dea71..c34a0cd 100644
+--- a/src/api-impl/android/widget/RadioButton.java
++++ b/src/api-impl/android/widget/RadioButton.java
+@@ -33,6 +33,4 @@ public class RadioButton extends CompoundButton {
+ 	public void setOnClickListener(final OnClickListener l) {}
+ 	@Override
+ 	public void setTextColor(int color) {}
+-	@Override
+-	void applyTextSize(float size) {}
+ }
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 04e8a6c..571dcef 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -5,6 +5,7 @@ import android.atl.annotation.Export;
+ import android.content.Context;
+ import android.content.res.ColorStateList;
+ import android.content.res.TypedArray;
++import android.graphics.Paint;
+ import android.graphics.Typeface;
+ import android.graphics.drawable.Drawable;
+ import android.os.Bundle;
+@@ -68,28 +69,48 @@ public class TextView extends View {
+ 				setHint(a.getText(com.android.internal.R.styleable.TextView_hint));
+ 			}
+ 
++			FontChoice font = new FontChoice();
+ 			int ap = a.getResourceId(com.android.internal.R.styleable.TextView_textAppearance, -1);
+-			if (ap != -1) {
+-				TypedArray aa = context.obtainStyledAttributes(ap, com.android.internal.R.styleable.TextAppearance);
+-				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textColor)) {
+-					setTextColor(aa.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
+-				}
+-				if (aa.hasValue(com.android.internal.R.styleable.TextAppearance_textSize)) {
+-					setTextSize(TypedValue.COMPLEX_UNIT_PX, aa.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
+-				}
+-				aa.recycle();
+-			}
++			if (ap != -1)
++				applyTextAppearance(ap, font);
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textColor)) {
+ 				setTextColor(a.getColorStateList(com.android.internal.R.styleable.TextView_textColor));
+ 			}
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textSize)) {
+ 				setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_textSize, 10));
+ 			}
+-
+-			if (a.hasValue(com.android.internal.R.styleable.TextView_textStyle)) {
+-				int textStyle = a.getInt(com.android.internal.R.styleable.TextView_textStyle, 0);
+-				setTypeface(getTypeface(), textStyle);
+-			}
++			if (a.hasValue(com.android.internal.R.styleable.TextView_letterSpacing))
++				setLetterSpacing(a.getFloat(com.android.internal.R.styleable.TextView_letterSpacing, 0));
++			font.read(a, com.android.internal.R.styleable.TextView_fontFamily, com.android.internal.R.styleable.TextView_typeface,
++			          com.android.internal.R.styleable.TextView_textStyle, com.android.internal.R.styleable.TextView_textFontWeight);
++			font.apply();
++			setLineSpacing(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_lineSpacingExtra, 0),
++			               a.getFloat(com.android.internal.R.styleable.TextView_lineSpacingMultiplier, 1));
++			if (a.hasValue(com.android.internal.R.styleable.TextView_lineHeight))
++				setLineHeight(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_lineHeight, 0));
++
++			singleLine = a.getBoolean(com.android.internal.R.styleable.TextView_singleLine, false);
++			maxLines = a.getInt(com.android.internal.R.styleable.TextView_maxLines, a.getInt(com.android.internal.R.styleable.TextView_lines, singleLine ? 1 : Integer.MAX_VALUE));
++			minLines = a.getInt(com.android.internal.R.styleable.TextView_minLines, a.getInt(com.android.internal.R.styleable.TextView_lines, 0));
++			int ellipsis = a.getInt(com.android.internal.R.styleable.TextView_ellipsize, 0);
++			if (ellipsis > 0 && ellipsis <= ELLIPSIZE.length)
++				ellipsize = ELLIPSIZE[ellipsis - 1];
++			updateLines();
++			maxWidth = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxWidth, Integer.MAX_VALUE);
++			maxHeight = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxHeight, Integer.MAX_VALUE);
++
++			Drawable left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableStart);
++			if (left == null)
++				left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableLeft);
++			Drawable right = a.getDrawable(com.android.internal.R.styleable.TextView_drawableEnd);
++			if (right == null)
++				right = a.getDrawable(com.android.internal.R.styleable.TextView_drawableRight);
++			Drawable top = a.getDrawable(com.android.internal.R.styleable.TextView_drawableTop);
++			Drawable bottom = a.getDrawable(com.android.internal.R.styleable.TextView_drawableBottom);
++			if (left != null || top != null || right != null || bottom != null)
++				setCompoundDrawables(left, top, right, bottom);
++			if (a.hasValue(com.android.internal.R.styleable.TextView_drawablePadding))
++				setCompoundDrawablePadding(a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_drawablePadding, 0));
+ 
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_gravity) || getTextAlignment() != TEXT_ALIGNMENT_GRAVITY) {
+ 				setGravity(a.getInt(com.android.internal.R.styleable.TextView_gravity, gravity));
+@@ -105,6 +126,8 @@ public class TextView extends View {
+ 		}
+ 
+ 		a.recycle();
++		if (text_size == 0)
++			paint.setTextSize(getTextSize()); // for measuring
+ 		haveCustomMeasure = false;
+ 	}
+ 
+@@ -121,7 +144,7 @@ public class TextView extends View {
+ 
+ 	public void setText(CharSequence text, BufferType type) {
+ 		this.text = text == null ? "" : text;
+-		native_setText(text != null ? text.toString() : null);
++		native_setText(textForLabel());
+ 
+ 		long styles = 0;
+ 		if (text instanceof android.text.Spanned) {
+@@ -158,6 +181,8 @@ public class TextView extends View {
+ 		text_size = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
+ 		paint.setTextSize(text_size);
+ 		applyTextSize(text_size);
++		if (letterSpacing != 0 || lineSpacingExtra != 0)
++			updateTextStyle();
+ 	}
+ 
+ 	public void setTextSize(float size) {
+@@ -209,27 +234,275 @@ public class TextView extends View {
+ 			}
+ 		}
+ 	}
++	/** What a style says about the font; the parts only make sense together */
++	private class FontChoice {
++		private String family;
++		private int kind; // sans, serif or monospace
++		private int style = -1;
++		private int weight = -1;
++
++		void read(TypedArray a, int familyIndex, int typefaceIndex, int styleIndex, int weightIndex) {
++			if (a.hasValue(typefaceIndex)) {
++				kind = a.getInt(typefaceIndex, 0);
++				family = null;
++			}
++			TypedValue value = a.peekValue(familyIndex);
++			if (value != null && value.type == TypedValue.TYPE_STRING)
++				family = value.string.toString();
++			style = a.getInt(styleIndex, style);
++			weight = a.getInt(weightIndex, weight);
++		}
++
++		void apply() {
++			Typeface typeface = null;
++			if (family != null && family.startsWith("res/")) // TODO: font families in XML
++				typeface = family.endsWith(".xml") ? null : Typeface.createFromResourcePath(getResources().getAssets(), family);
++			else if (family != null)
++				typeface = Typeface.create(family, 0);
++			else if (kind > 0)
++				typeface = kind == 2 ? Typeface.SERIF : kind == 3 ? Typeface.MONOSPACE : Typeface.SANS_SERIF;
++			if (weight > 0)
++				typeface = Typeface.create(typeface, weight, style > 0 && (style & Typeface.ITALIC) != 0);
++			else if (style > 0)
++				typeface = Typeface.create(typeface, style);
++			if (typeface != null || style == 0)
++				setTypeface(typeface);
++		}
++	}
++
++	private void applyTextAppearance(int resId, FontChoice font) {
++		TypedArray a = getContext().obtainStyledAttributes(resId, com.android.internal.R.styleable.TextAppearance);
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_textColor))
++			setTextColor(a.getColorStateList(com.android.internal.R.styleable.TextAppearance_textColor));
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_textSize))
++			setTextSize(TypedValue.COMPLEX_UNIT_PX, a.getDimensionPixelSize(com.android.internal.R.styleable.TextAppearance_textSize, 10));
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_textAllCaps))
++			setAllCaps(a.getBoolean(com.android.internal.R.styleable.TextAppearance_textAllCaps, false));
++		if (a.hasValue(com.android.internal.R.styleable.TextAppearance_letterSpacing))
++			setLetterSpacing(a.getFloat(com.android.internal.R.styleable.TextAppearance_letterSpacing, 0));
++		font.read(a, com.android.internal.R.styleable.TextAppearance_fontFamily, com.android.internal.R.styleable.TextAppearance_typeface,
++		          com.android.internal.R.styleable.TextAppearance_textStyle, com.android.internal.R.styleable.TextAppearance_textFontWeight);
++		a.recycle();
++	}
++
++	public void setTextAppearance(int resId) {
++		FontChoice font = new FontChoice();
++		applyTextAppearance(resId, font);
++		font.apply();
++	}
++
++	public void setTextAppearance(Context context, int resId) {
++		setTextAppearance(resId);
++	}
++
++	private float letterSpacing = 0; // in em
++	private float lineSpacingExtra = 0;
++	private float lineSpacingMultiplier = 1;
++	private int paintFlags = 0;
++
+ 	public void setTypeface(Typeface tf, int style) {
+-		String[] classesToRemove = {"ATL-font-bold", "ATL-font-italic"};
+-		native_removeClasses(widget, classesToRemove);
++		setTypeface(style > 0 ? Typeface.create(tf, style) : tf);
++	}
+ 
+-		switch (style) {
+-			case Typeface.BOLD:
+-				native_addClass(widget, "ATL-font-bold");
+-				break;
+-			case Typeface.ITALIC:
+-				native_addClass(widget, "ATL-font-italic");
+-				break;
+-			case Typeface.BOLD_ITALIC:
+-				native_addClass(widget, "ATL-font-bold");
+-				native_addClass(widget, "ATL-font-italic");
+-				break;
+-			default:
+-				break;
++	public void setTypeface(Typeface tf) {
++		paint.setTypeface(tf);
++		typeface = tf;
++		updateTextStyle();
++	}
++
++	private Typeface typeface;
++
++	public Typeface getTypeface() { return typeface; }
++
++	public void setLetterSpacing(float letterSpacing) {
++		if (this.letterSpacing == letterSpacing)
++			return;
++		this.letterSpacing = letterSpacing;
++		updateTextStyle();
++	}
++
++	public float getLetterSpacing() { return letterSpacing; }
++
++	public void setLineSpacing(float add, float mult) {
++		if (lineSpacingExtra == add && lineSpacingMultiplier == mult)
++			return;
++		lineSpacingExtra = add;
++		lineSpacingMultiplier = mult;
++		updateTextStyle();
++	}
++
++	public void setLineHeight(int lineHeight) {
++		setLineSpacing(lineHeight - paint.getFontMetricsInt(null), 1);
++	}
++
++	public float getLineSpacingExtra() { return lineSpacingExtra; }
++
++	public float getLineSpacingMultiplier() { return lineSpacingMultiplier; }
++
++	public int getPaintFlags() { return paintFlags; }
++
++	public void setPaintFlags(int flags) {
++		if (paintFlags == flags)
++			return;
++		paintFlags = flags;
++		updateTextStyle();
++	}
++
++	private void updateTextStyle() {
++		float lineHeight = paint.getFontMetricsInt(null);
++		native_set_text_style(typeface != null ? typeface.getFamily() : null, typeface != null ? typeface.getWeight() : 0, typeface != null && typeface.isItalic(),
++		                      letterSpacing * getTextSize(), lineHeight > 0 ? lineSpacingMultiplier + lineSpacingExtra / lineHeight : 1,
++		                      (paintFlags & Paint.UNDERLINE_TEXT_FLAG) != 0, (paintFlags & Paint.STRIKE_THRU_TEXT_FLAG) != 0);
++		requestLayout();
++	}
++
++	private native final void native_set_text_style(String family, int weight, boolean italic, float letterSpacing, float lineHeight, boolean underline, boolean strikethrough);
++
++	private static final TextUtils.TruncateAt[] ELLIPSIZE = {TextUtils.TruncateAt.START, TextUtils.TruncateAt.MIDDLE, TextUtils.TruncateAt.END, TextUtils.TruncateAt.MARQUEE};
++	private TextUtils.TruncateAt ellipsize;
++	private boolean singleLine = false;
++	private int maxLines = Integer.MAX_VALUE;
++	private int minLines = 0;
++	private int maxWidth = Integer.MAX_VALUE;
++	private int maxHeight = Integer.MAX_VALUE;
++
++	private void updateLines() {
++		// GTK can only limit the lines of a text that it may cut with dots
++		native_set_lines(maxLines == Integer.MAX_VALUE ? -1 : maxLines, singleLine, ellipsize == TextUtils.TruncateAt.START ? 1 : ellipsize == TextUtils.TruncateAt.MIDDLE ? 2 : 3);
++		if (TextUtils.indexOf(text, '\n') >= 0)
++			native_setText(textForLabel());
++		requestLayout();
++	}
++
++	private native final void native_set_lines(int maxLines, boolean singleLine, int ellipsize);
++
++	/** GTK's limit is for each paragraph, so leave out the ones that can't be seen */
++	private String textForLabel() {
++		String s = text.toString();
++		if (singleLine)
++			return s.replace('\n', ' ');
++		if (maxLines == Integer.MAX_VALUE)
++			return s;
++		int end = -1;
++		for (int i = 0; i < Math.max(maxLines, 1); i++) {
++			end = s.indexOf('\n', end + 1);
++			if (end < 0)
++				return s;
++		}
++		return s.substring(0, end) + (ellipsize != null ? "\u2026" : "");
++	}
++
++	public void setSingleLine() {
++		setSingleLine(true);
++	}
++
++	public void setSingleLine(boolean singleLine) {
++		if (this.singleLine == singleLine)
++			return;
++		this.singleLine = singleLine;
++		maxLines = singleLine ? 1 : Integer.MAX_VALUE;
++		updateLines();
++	}
++
++	public void setMaxLines(int maxLines) {
++		if (this.maxLines == maxLines)
++			return;
++		this.maxLines = maxLines;
++		updateLines();
++	}
++
++	public int getMaxLines() { return maxLines; }
++
++	public void setMinLines(int lines) {
++		minLines = lines;
++		requestLayout();
++	}
++
++	public int getMinLines() { return minLines; }
++
++	public void setLines(int lines) {
++		setMinLines(lines);
++		setMaxLines(lines);
++	}
++
++	public void setEllipsize(TextUtils.TruncateAt truncateAt) {
++		if (ellipsize == truncateAt)
++			return;
++		ellipsize = truncateAt;
++		updateLines();
++	}
++
++	public TextUtils.TruncateAt getEllipsize() { return ellipsize; }
++
++	public int getLineHeight() {
++		return Math.round(paint.getFontMetricsInt(null) * lineSpacingMultiplier + lineSpacingExtra);
++	}
++
++	public void setMinWidth(int minWidth) {
++		setMinimumWidth(minWidth);
++		requestLayout();
++	}
++
++	public int getMinWidth() { return getMinimumWidth(); }
++
++	public void setMinHeight(int minHeight) {
++		setMinimumHeight(minHeight);
++		requestLayout();
++	}
++
++	public int getMinHeight() { return getMinimumHeight(); }
++
++	public void setMaxWidth(int maxWidth) {
++		this.maxWidth = maxWidth;
++		requestLayout();
++	}
++
++	public int getMaxWidth() { return maxWidth; }
++
++	public void setMaxHeight(int maxHeight) {
++		this.maxHeight = maxHeight;
++		requestLayout();
++	}
++
++	public int getMaxHeight() { return maxHeight; }
++
++	public void setWidth(int width) {
++		setMinWidth(width);
++		setMaxWidth(width);
++	}
++
++	public void setHeight(int height) {
++		setMinHeight(height);
++		setMaxHeight(height);
++	}
++
++	@Override
++	protected int getSuggestedMinimumHeight() {
++		int lines = minLines > 0 ? minLines * getLineHeight() + getPaddingTop() + getPaddingBottom() : 0;
++		return Math.max(super.getSuggestedMinimumHeight(), lines);
++	}
++
++	@Override
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		widthMeasureSpec = atMost(widthMeasureSpec, maxWidth);
++		super.onMeasure(widthMeasureSpec, atMost(heightMeasureSpec, maxHeight));
++		if (letterSpacing > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
++			// Pango leaves the space after the last letter out of the width, but wants it when it breaks lines
++			int width = getMeasuredWidth() + (int)Math.ceil(letterSpacing * getTextSize());
++			if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST)
++				width = Math.min(width, MeasureSpec.getSize(widthMeasureSpec));
++			super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), atMost(heightMeasureSpec, maxHeight));
+ 		}
+ 	}
+-	public void setTypeface(Typeface tf) {}
+-	public void setLineSpacing(float add, float mult) {}
++
++	private static int atMost(int measureSpec, int maximum) {
++		int mode = MeasureSpec.getMode(measureSpec);
++		if (maximum < 0 || maximum == Integer.MAX_VALUE || mode == MeasureSpec.EXACTLY)
++			return measureSpec;
++		int size = mode == MeasureSpec.AT_MOST ? Math.min(MeasureSpec.getSize(measureSpec), maximum) : maximum;
++		return MeasureSpec.makeMeasureSpec(size, MeasureSpec.AT_MOST);
++	}
++
+ 	public final void setLinksClickable(boolean whether) {}
+ 
+ 	public void setInputType(int type) {}
+@@ -292,7 +565,6 @@ public class TextView extends View {
+ 	public void setHintTextColor(int i) {}
+ 	public void setLinkTextColor(ColorStateList colorStateList) {}
+ 
+-	public void setSingleLine() {}
+ 	public void setSelection(int i) {}
+ 	public void setSelection(int i, int j) {}
+ 
+@@ -304,17 +576,6 @@ public class TextView extends View {
+ 		return 0;
+ 	}
+ 
+-	public void setEllipsize(TextUtils.TruncateAt truncateAt) {}
+-
+-	public void setTextAppearance(Context context, int appearance) {}
+-
+-	public void setMaxLines(int maxLines) {}
+-
+-	public void setMinWidth(int minWidth) {}
+-	public void setMaxWidth(int maxWidth) {}
+-
+-	public Typeface getTypeface() { return null; }
+-
+ 	private float text_size; // in pixels, 0 when never set
+ 
+ 	public float getTextSize() {
+@@ -374,7 +635,16 @@ public class TextView extends View {
+ 		return text;
+ 	};
+ 
+-	public void setCompoundDrawablePadding(int pad) {}
++	private int compoundDrawablePadding = 0;
++
++	public void setCompoundDrawablePadding(int pad) {
++		compoundDrawablePadding = pad;
++		native_set_drawable_padding(pad);
++	}
++
++	public int getCompoundDrawablePadding() { return compoundDrawablePadding; }
++
++	private native final void native_set_drawable_padding(int pad);
+ 
+ 	protected native void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom);
+ 
+@@ -419,8 +689,6 @@ public class TextView extends View {
+ 
+ 	public InputFilter[] getFilters() { return new InputFilter[0]; }
+ 
+-	public int getMaxLines() { return -1; }
+-
+ 	public void setCompoundDrawablesRelative(Drawable start, Drawable top, Drawable end, Drawable bottom) {
+ 		setCompoundDrawables(start, top, end, bottom);
+ 	}
+@@ -439,11 +707,6 @@ public class TextView extends View {
+ 
+ 	public CharSequence getHint() { return "HINT"; }
+ 
+-	public int getMinHeight() { return 0; }
+-	public int getMinWidth() { return 0; }
+-	public void setMinHeight(int minHeight) {}
+-	public void setMaxHeight(int maxHeight) {}
+-
+ 	public void setHorizontallyScrolling(boolean whether) {}
+ 	public boolean getHorizontallyScrolling() {
+ 		return false;
+@@ -468,8 +731,6 @@ public class TextView extends View {
+ 		return curTextColor;
+ 	}
+ 
+-	public void setSingleLine(boolean singleLine) {}
+-
+ 	public int getCompoundPaddingLeft() { return 0; }
+ 
+ 	public int getCompoundPaddingRight() { return 0; }
+@@ -478,27 +739,35 @@ public class TextView extends View {
+ 		setHint(getContext().getResources().getText(resId));
+ 	}
+ 
+-	public float getLetterSpacing() { return 0.f; }
++	private Drawable drawableOrNull(int resId) {
++		return resId != 0 ? getContext().getDrawable(resId) : null;
++	}
+ 
+-	public void setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom) {}
++	public void setCompoundDrawablesRelativeWithIntrinsicBounds(int start, int top, int end, int bottom) {
++		setCompoundDrawablesWithIntrinsicBounds(start, top, end, bottom);
++	}
+ 
+-	public void setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable start, Drawable top, Drawable end, Drawable bottom) {}
++	public void setCompoundDrawablesRelativeWithIntrinsicBounds(Drawable start, Drawable top, Drawable end, Drawable bottom) {
++		setCompoundDrawables(start, top, end, bottom);
++	}
+ 
+ 	public boolean getLinksClickable() { return true; }
+ 
+ 	public boolean isTextSelectable() { return true; }
+ 
+-	public void setCompoundDrawablesWithIntrinsicBounds(int left, int top, int right, int bottom) {}
++	public void setCompoundDrawablesWithIntrinsicBounds(int left, int top, int right, int bottom) {
++		setCompoundDrawables(drawableOrNull(left), drawableOrNull(top), drawableOrNull(right), drawableOrNull(bottom));
++	}
+ 
+-	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
++	public void setCompoundDrawablesWithIntrinsicBounds(Drawable left, Drawable top, Drawable right, Drawable bottom) {
++		setCompoundDrawables(left, top, right, bottom);
++	}
+ 
+ 	public void setHint(CharSequence s) {}
+ 
+-	public Drawable[] getCompoundDrawablesRelative() { return new Drawable[4]; }
++	public Drawable[] getCompoundDrawablesRelative() { return getCompoundDrawables(); }
+ 
+-	public Drawable[] getCompoundDrawables() { return new Drawable[4]; }
+-
+-	public void setTextAppearance(int dummy) {}
++	public Drawable[] getCompoundDrawables() { return new Drawable[] {drawableLeft, drawableTop, drawableRight, drawableBottom}; }
+ 
+ 	public int length() {
+ 		return getText().length();
+@@ -510,8 +779,6 @@ public class TextView extends View {
+ 		return new SpannableStringBuilder(getText());
+ 	}
+ 
+-	public int getMaxWidth() { return 1000; }
+-
+ 	public void nullLayouts() {}
+ 
+ 	public void setLinkTextColor(int color) {}
+@@ -522,32 +789,8 @@ public class TextView extends View {
+ 
+ 	public void setRawInputType(int type) {}
+ 
+-	public TextUtils.TruncateAt getEllipsize() { return null; }
+-
+-	public void setLines(int lines) {}
+-
+-	public int getMinLines() {
+-		return -1;
+-	}
+-
+-	public void setMinLines(int lines) {}
+-
+ 	public void setSelectAllOnFocus(boolean selectAllOnFocus) {}
+ 
+-	public int getCompoundDrawablePadding() { return 0; }
+-
+-	public int getPaintFlags() { return 0; }
+-
+-	public void setPaintFlags(int flags) {}
+-
+-	public int getLineHeight() {
+-		return 10; // FIXME
+-	}
+-
+-	public int getMaxHeight() {
+-		return -1;
+-	}
+-
+ 	public boolean isAllCaps() { return false; }
+ 
+ 	public int getAutoSizeStepGranularity() {
+@@ -572,10 +815,6 @@ public class TextView extends View {
+ 		include_padding = includePadding;
+ 	}
+ 
+-	public float getLineSpacingExtra() { return 0.f; }
+-
+-	public float getLineSpacingMultiplier() { return 1.f; }
+-
+ 	public TextDirectionHeuristic getTextDirectionHeuristic() {
+ 		return TextDirectionHeuristics.LTR;
+ 	}
+@@ -616,13 +855,9 @@ public class TextView extends View {
+ 
+ 	public int getAutoLinkMask() { return 0; }
+ 
+-	public void setWidth(int width) {}
+-	public void setHeight(int height) {}
+ 
+ 	public void setFreezesText(boolean freezesText) {}
+ 
+-	public void setLetterSpacing(float letterSpacing) {}
+-
+ 	public void setMarqueeRepeatLimit(int marqueeLimit) {}
+ 
+ 	public void setShowSoftInputOnFocus(boolean showSoftInputOnFocus) {}

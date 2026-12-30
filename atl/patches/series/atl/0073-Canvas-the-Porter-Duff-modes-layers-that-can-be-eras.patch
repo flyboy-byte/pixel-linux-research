@@ -1,0 +1,800 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:54:47 -0700
+Subject: [PATCH 073/110] Canvas: the Porter-Duff modes, layers that can be
+ erased, setLayerType() and drawColor() with a mode
+
+---
+ .../generated_headers/android_atl_GskCanvas.h |  24 +++
+ .../generated_headers/android_graphics_Path.h |   8 +-
+ .../android_view_SurfaceView.h                |   6 +
+ .../generated_headers/android_view_View.h     |   6 +
+ .../android_view_ViewGroup.h                  |   6 +
+ .../android_webkit_WebView.h                  |   6 +
+ .../generated_headers/android_widget_Button.h |   6 +
+ .../android_widget_CompoundButton.h           |   6 +
+ .../android_widget_DatePicker.h               |   6 +
+ .../android_widget_EditText.h                 |   6 +
+ .../android_widget_HorizontalScrollView.h     |   6 +
+ .../android_widget_ImageButton.h              |   6 +
+ .../android_widget_ImageView.h                |   6 +
+ .../android_widget_ScrollView.h               |   6 +
+ .../android_widget_TextView.h                 |   6 +
+ .../android_widget_TimePicker.h               |   6 +
+ .../graphics/android_atl_GskCanvas.c          |  35 ++++
+ .../graphics/android_view_RenderNode.c        |  20 ++
+ src/api-impl/android/atl/GskCanvas.java       | 181 +++++++++++++++---
+ src/api-impl/android/graphics/Canvas.java     |  27 ++-
+ src/api-impl/android/graphics/Paint.java      |  10 +
+ src/api-impl/android/view/View.java           |  15 +-
+ 22 files changed, 369 insertions(+), 35 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h b/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h
+index 00defe1..4b0805d 100644
+--- a/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h
++++ b/src/api-impl-jni/generated_headers/android_atl_GskCanvas.h
+@@ -147,6 +147,30 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1clipPath
+ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1pushOpacity
+   (JNIEnv *, jobject, jlong, jfloat);
+ 
++/*
++ * Class:     android_atl_GskCanvas
++ * Method:    native_pushIsolation
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1pushIsolation
++  (JNIEnv *, jclass, jlong);
++
++/*
++ * Class:     android_atl_GskCanvas
++ * Method:    native_beginComposite
++ * Signature: ()J
++ */
++JNIEXPORT jlong JNICALL Java_android_atl_GskCanvas_native_1beginComposite
++  (JNIEnv *, jclass);
++
++/*
++ * Class:     android_atl_GskCanvas
++ * Method:    native_finishComposite
++ * Signature: (JJI)V
++ */
++JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1finishComposite
++  (JNIEnv *, jclass, jlong, jlong, jint);
++
+ /*
+  * Class:     android_atl_GskCanvas
+  * Method:    native_pop
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_Path.h b/src/api-impl-jni/generated_headers/android_graphics_Path.h
+index c53f46f..32429f6 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_Path.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_Path.h
+@@ -138,18 +138,18 @@ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1path
+ /*
+  * Class:     android_graphics_Path
+  * Method:    native_add_rect
+- * Signature: (JFFFF)V
++ * Signature: (JFFFFZ)V
+  */
+ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1rect
+-  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat);
++  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jboolean);
+ 
+ /*
+  * Class:     android_graphics_Path
+  * Method:    native_add_round_rect
+- * Signature: (JFFFF[F)V
++ * Signature: (JFFFF[FZ)V
+  */
+ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1round_1rect
+-  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jfloatArray);
++  (JNIEnv *, jclass, jlong, jfloat, jfloat, jfloat, jfloat, jfloatArray, jboolean);
+ 
+ /*
+  * Class:     android_graphics_Path
+diff --git a/src/api-impl-jni/generated_headers/android_view_SurfaceView.h b/src/api-impl-jni/generated_headers/android_view_SurfaceView.h
+index 81176d1..9b9d6ba 100644
+--- a/src/api-impl-jni/generated_headers/android_view_SurfaceView.h
++++ b/src/api-impl-jni/generated_headers/android_view_SurfaceView.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_view_SurfaceView_PFLAG_HOVERED 268435456L
+ #undef android_view_SurfaceView_PFLAG_ACTIVATED
+ #define android_view_SurfaceView_PFLAG_ACTIVATED 1073741824L
++#undef android_view_SurfaceView_LAYER_TYPE_NONE
++#define android_view_SurfaceView_LAYER_TYPE_NONE 0L
++#undef android_view_SurfaceView_LAYER_TYPE_SOFTWARE
++#define android_view_SurfaceView_LAYER_TYPE_SOFTWARE 1L
++#undef android_view_SurfaceView_LAYER_TYPE_HARDWARE
++#define android_view_SurfaceView_LAYER_TYPE_HARDWARE 2L
+ /*
+  * Class:     android_view_SurfaceView
+  * Method:    native_constructor
+diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
+index de15fd6..78d3067 100644
+--- a/src/api-impl-jni/generated_headers/android_view_View.h
++++ b/src/api-impl-jni/generated_headers/android_view_View.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_view_View_PFLAG_HOVERED 268435456L
+ #undef android_view_View_PFLAG_ACTIVATED
+ #define android_view_View_PFLAG_ACTIVATED 1073741824L
++#undef android_view_View_LAYER_TYPE_NONE
++#define android_view_View_LAYER_TYPE_NONE 0L
++#undef android_view_View_LAYER_TYPE_SOFTWARE
++#define android_view_View_LAYER_TYPE_SOFTWARE 1L
++#undef android_view_View_LAYER_TYPE_HARDWARE
++#define android_view_View_LAYER_TYPE_HARDWARE 2L
+ /*
+  * Class:     android_view_View
+  * Method:    nativeSetOnTouchListener
+diff --git a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
+index 9866814..ce1a3da 100644
+--- a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
++++ b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_view_ViewGroup_PFLAG_HOVERED 268435456L
+ #undef android_view_ViewGroup_PFLAG_ACTIVATED
+ #define android_view_ViewGroup_PFLAG_ACTIVATED 1073741824L
++#undef android_view_ViewGroup_LAYER_TYPE_NONE
++#define android_view_ViewGroup_LAYER_TYPE_NONE 0L
++#undef android_view_ViewGroup_LAYER_TYPE_SOFTWARE
++#define android_view_ViewGroup_LAYER_TYPE_SOFTWARE 1L
++#undef android_view_ViewGroup_LAYER_TYPE_HARDWARE
++#define android_view_ViewGroup_LAYER_TYPE_HARDWARE 2L
+ #undef android_view_ViewGroup_FLAG_CLIP_CHILDREN
+ #define android_view_ViewGroup_FLAG_CLIP_CHILDREN 1L
+ #undef android_view_ViewGroup_FLAG_INVALIDATE_REQUIRED
+diff --git a/src/api-impl-jni/generated_headers/android_webkit_WebView.h b/src/api-impl-jni/generated_headers/android_webkit_WebView.h
+index c64bc20..f71c6ee 100644
+--- a/src/api-impl-jni/generated_headers/android_webkit_WebView.h
++++ b/src/api-impl-jni/generated_headers/android_webkit_WebView.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_webkit_WebView_PFLAG_HOVERED 268435456L
+ #undef android_webkit_WebView_PFLAG_ACTIVATED
+ #define android_webkit_WebView_PFLAG_ACTIVATED 1073741824L
++#undef android_webkit_WebView_LAYER_TYPE_NONE
++#define android_webkit_WebView_LAYER_TYPE_NONE 0L
++#undef android_webkit_WebView_LAYER_TYPE_SOFTWARE
++#define android_webkit_WebView_LAYER_TYPE_SOFTWARE 1L
++#undef android_webkit_WebView_LAYER_TYPE_HARDWARE
++#define android_webkit_WebView_LAYER_TYPE_HARDWARE 2L
+ #undef android_webkit_WebView_FLAG_CLIP_CHILDREN
+ #define android_webkit_WebView_FLAG_CLIP_CHILDREN 1L
+ #undef android_webkit_WebView_FLAG_INVALIDATE_REQUIRED
+diff --git a/src/api-impl-jni/generated_headers/android_widget_Button.h b/src/api-impl-jni/generated_headers/android_widget_Button.h
+index 3285b78..3ec711c 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_Button.h
++++ b/src/api-impl-jni/generated_headers/android_widget_Button.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_Button_PFLAG_HOVERED 268435456L
+ #undef android_widget_Button_PFLAG_ACTIVATED
+ #define android_widget_Button_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_Button_LAYER_TYPE_NONE
++#define android_widget_Button_LAYER_TYPE_NONE 0L
++#undef android_widget_Button_LAYER_TYPE_SOFTWARE
++#define android_widget_Button_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_Button_LAYER_TYPE_HARDWARE
++#define android_widget_Button_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_Button_AUTO_SIZE_TEXT_TYPE_NONE
+ #define android_widget_Button_AUTO_SIZE_TEXT_TYPE_NONE 0L
+ #undef android_widget_Button_AUTO_SIZE_TEXT_TYPE_UNIFORM
+diff --git a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
+index 7ec9628..29d350f 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
++++ b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_CompoundButton_PFLAG_HOVERED 268435456L
+ #undef android_widget_CompoundButton_PFLAG_ACTIVATED
+ #define android_widget_CompoundButton_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_CompoundButton_LAYER_TYPE_NONE
++#define android_widget_CompoundButton_LAYER_TYPE_NONE 0L
++#undef android_widget_CompoundButton_LAYER_TYPE_SOFTWARE
++#define android_widget_CompoundButton_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_CompoundButton_LAYER_TYPE_HARDWARE
++#define android_widget_CompoundButton_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_NONE
+ #define android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_NONE 0L
+ #undef android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_UNIFORM
+diff --git a/src/api-impl-jni/generated_headers/android_widget_DatePicker.h b/src/api-impl-jni/generated_headers/android_widget_DatePicker.h
+index 88ba0c2..2422ad6 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_DatePicker.h
++++ b/src/api-impl-jni/generated_headers/android_widget_DatePicker.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_DatePicker_PFLAG_HOVERED 268435456L
+ #undef android_widget_DatePicker_PFLAG_ACTIVATED
+ #define android_widget_DatePicker_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_DatePicker_LAYER_TYPE_NONE
++#define android_widget_DatePicker_LAYER_TYPE_NONE 0L
++#undef android_widget_DatePicker_LAYER_TYPE_SOFTWARE
++#define android_widget_DatePicker_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_DatePicker_LAYER_TYPE_HARDWARE
++#define android_widget_DatePicker_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_DatePicker_FLAG_CLIP_CHILDREN
+ #define android_widget_DatePicker_FLAG_CLIP_CHILDREN 1L
+ #undef android_widget_DatePicker_FLAG_INVALIDATE_REQUIRED
+diff --git a/src/api-impl-jni/generated_headers/android_widget_EditText.h b/src/api-impl-jni/generated_headers/android_widget_EditText.h
+index b516679..4d221e6 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_EditText.h
++++ b/src/api-impl-jni/generated_headers/android_widget_EditText.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_EditText_PFLAG_HOVERED 268435456L
+ #undef android_widget_EditText_PFLAG_ACTIVATED
+ #define android_widget_EditText_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_EditText_LAYER_TYPE_NONE
++#define android_widget_EditText_LAYER_TYPE_NONE 0L
++#undef android_widget_EditText_LAYER_TYPE_SOFTWARE
++#define android_widget_EditText_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_EditText_LAYER_TYPE_HARDWARE
++#define android_widget_EditText_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_EditText_AUTO_SIZE_TEXT_TYPE_NONE
+ #define android_widget_EditText_AUTO_SIZE_TEXT_TYPE_NONE 0L
+ #undef android_widget_EditText_AUTO_SIZE_TEXT_TYPE_UNIFORM
+diff --git a/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h b/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h
+index 58cce07..8045ac1 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_HorizontalScrollView.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_HorizontalScrollView_PFLAG_HOVERED 268435456L
+ #undef android_widget_HorizontalScrollView_PFLAG_ACTIVATED
+ #define android_widget_HorizontalScrollView_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_HorizontalScrollView_LAYER_TYPE_NONE
++#define android_widget_HorizontalScrollView_LAYER_TYPE_NONE 0L
++#undef android_widget_HorizontalScrollView_LAYER_TYPE_SOFTWARE
++#define android_widget_HorizontalScrollView_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_HorizontalScrollView_LAYER_TYPE_HARDWARE
++#define android_widget_HorizontalScrollView_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_HorizontalScrollView_FLAG_CLIP_CHILDREN
+ #define android_widget_HorizontalScrollView_FLAG_CLIP_CHILDREN 1L
+ #undef android_widget_HorizontalScrollView_FLAG_INVALIDATE_REQUIRED
+diff --git a/src/api-impl-jni/generated_headers/android_widget_ImageButton.h b/src/api-impl-jni/generated_headers/android_widget_ImageButton.h
+index 5a93077..7e7162f 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_ImageButton.h
++++ b/src/api-impl-jni/generated_headers/android_widget_ImageButton.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_ImageButton_PFLAG_HOVERED 268435456L
+ #undef android_widget_ImageButton_PFLAG_ACTIVATED
+ #define android_widget_ImageButton_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_ImageButton_LAYER_TYPE_NONE
++#define android_widget_ImageButton_LAYER_TYPE_NONE 0L
++#undef android_widget_ImageButton_LAYER_TYPE_SOFTWARE
++#define android_widget_ImageButton_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_ImageButton_LAYER_TYPE_HARDWARE
++#define android_widget_ImageButton_LAYER_TYPE_HARDWARE 2L
+ /*
+  * Class:     android_widget_ImageButton
+  * Method:    native_constructor
+diff --git a/src/api-impl-jni/generated_headers/android_widget_ImageView.h b/src/api-impl-jni/generated_headers/android_widget_ImageView.h
+index b9a3a5e..03d921a 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_ImageView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_ImageView.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_ImageView_PFLAG_HOVERED 268435456L
+ #undef android_widget_ImageView_PFLAG_ACTIVATED
+ #define android_widget_ImageView_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_ImageView_LAYER_TYPE_NONE
++#define android_widget_ImageView_LAYER_TYPE_NONE 0L
++#undef android_widget_ImageView_LAYER_TYPE_SOFTWARE
++#define android_widget_ImageView_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_ImageView_LAYER_TYPE_HARDWARE
++#define android_widget_ImageView_LAYER_TYPE_HARDWARE 2L
+ /*
+  * Class:     android_widget_ImageView
+  * Method:    native_constructor
+diff --git a/src/api-impl-jni/generated_headers/android_widget_ScrollView.h b/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
+index e3fe535..ad51aa0 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_ScrollView.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_ScrollView_PFLAG_HOVERED 268435456L
+ #undef android_widget_ScrollView_PFLAG_ACTIVATED
+ #define android_widget_ScrollView_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_ScrollView_LAYER_TYPE_NONE
++#define android_widget_ScrollView_LAYER_TYPE_NONE 0L
++#undef android_widget_ScrollView_LAYER_TYPE_SOFTWARE
++#define android_widget_ScrollView_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_ScrollView_LAYER_TYPE_HARDWARE
++#define android_widget_ScrollView_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_ScrollView_FLAG_CLIP_CHILDREN
+ #define android_widget_ScrollView_FLAG_CLIP_CHILDREN 1L
+ #undef android_widget_ScrollView_FLAG_INVALIDATE_REQUIRED
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index 07bdabb..730dc04 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_TextView_PFLAG_HOVERED 268435456L
+ #undef android_widget_TextView_PFLAG_ACTIVATED
+ #define android_widget_TextView_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_TextView_LAYER_TYPE_NONE
++#define android_widget_TextView_LAYER_TYPE_NONE 0L
++#undef android_widget_TextView_LAYER_TYPE_SOFTWARE
++#define android_widget_TextView_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_TextView_LAYER_TYPE_HARDWARE
++#define android_widget_TextView_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_TextView_AUTO_SIZE_TEXT_TYPE_NONE
+ #define android_widget_TextView_AUTO_SIZE_TEXT_TYPE_NONE 0L
+ #undef android_widget_TextView_AUTO_SIZE_TEXT_TYPE_UNIFORM
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TimePicker.h b/src/api-impl-jni/generated_headers/android_widget_TimePicker.h
+index aeb33aa..c16a57c 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TimePicker.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TimePicker.h
+@@ -221,6 +221,12 @@ extern "C" {
+ #define android_widget_TimePicker_PFLAG_HOVERED 268435456L
+ #undef android_widget_TimePicker_PFLAG_ACTIVATED
+ #define android_widget_TimePicker_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_TimePicker_LAYER_TYPE_NONE
++#define android_widget_TimePicker_LAYER_TYPE_NONE 0L
++#undef android_widget_TimePicker_LAYER_TYPE_SOFTWARE
++#define android_widget_TimePicker_LAYER_TYPE_SOFTWARE 1L
++#undef android_widget_TimePicker_LAYER_TYPE_HARDWARE
++#define android_widget_TimePicker_LAYER_TYPE_HARDWARE 2L
+ #undef android_widget_TimePicker_FLAG_CLIP_CHILDREN
+ #define android_widget_TimePicker_FLAG_CLIP_CHILDREN 1L
+ #undef android_widget_TimePicker_FLAG_INVALIDATE_REQUIRED
+diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+index f9103fe..b587f33 100644
+--- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
++++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+@@ -296,3 +296,38 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1clipPath(JNIEnv *env,
+ 	gtk_snapshot_append_fill(snapshot, path, fill_rule, &(GdkRGBA){1, 1, 1, 1});
+ 	gtk_snapshot_pop(snapshot);
+ }
++
++JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1pushIsolation(JNIEnv *env, jclass this_class, jlong snapshot_ptr)
++{
++	gtk_snapshot_push_isolation(GTK_SNAPSHOT(_PTR(snapshot_ptr)), GSK_ISOLATION_BACKGROUND);
++}
++
++JNIEXPORT jlong JNICALL Java_android_atl_GskCanvas_native_1beginComposite(JNIEnv *env, jclass this_class)
++{
++	return _INTPTR(gtk_snapshot_new());
++}
++
++/* Puts what was drawn since beginComposite() on the canvas, with one of the Porter-Duff modes */
++JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1finishComposite(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jlong drawn_ptr, jint mode)
++{
++	/* in the order of PorterDuff.Mode; CLEAR comes with an opaque paint */
++	static const GskPorterDuff operators[] = {
++		GSK_PORTER_DUFF_DEST_OUT_SOURCE, GSK_PORTER_DUFF_SOURCE, GSK_PORTER_DUFF_DEST, GSK_PORTER_DUFF_SOURCE_OVER_DEST,
++		GSK_PORTER_DUFF_DEST_OVER_SOURCE, GSK_PORTER_DUFF_SOURCE_IN_DEST, GSK_PORTER_DUFF_DEST_IN_SOURCE, GSK_PORTER_DUFF_SOURCE_OUT_DEST,
++		GSK_PORTER_DUFF_DEST_OUT_SOURCE, GSK_PORTER_DUFF_SOURCE_ATOP_DEST, GSK_PORTER_DUFF_DEST_ATOP_SOURCE, GSK_PORTER_DUFF_XOR,
++	};
++	GtkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
++	GskRenderNode *node = gtk_snapshot_free_to_node(GTK_SNAPSHOT(_PTR(drawn_ptr)));
++	if (!node)
++		return;
++	if (mode >= 0 && mode < (int)G_N_ELEMENTS(operators)) {
++		graphene_rect_t bounds;
++		gsk_render_node_get_bounds(node, &bounds);
++		gtk_snapshot_push_composite(snapshot, operators[mode]);
++		gtk_snapshot_append_color(snapshot, &(GdkRGBA){1, 1, 1, 1}, &bounds);
++		gtk_snapshot_pop(snapshot);
++		gtk_snapshot_append_node(snapshot, node);
++		gtk_snapshot_pop(snapshot);
++	}
++	gsk_render_node_unref(node);
++}
+diff --git a/src/api-impl-jni/graphics/android_view_RenderNode.c b/src/api-impl-jni/graphics/android_view_RenderNode.c
+index 9dff64a..009cc8b 100644
+--- a/src/api-impl-jni/graphics/android_view_RenderNode.c
++++ b/src/api-impl-jni/graphics/android_view_RenderNode.c
+@@ -110,6 +110,26 @@ static GskRenderNode *patch_node(GskRenderNode *node, GskRenderNode *old_child,
+ 			gsk_render_node_unref(second);
+ 			break;
+ 		}
++		case GSK_COMPOSITE_NODE: {
++			GskRenderNode *first = patch_node(gsk_composite_node_get_child(node), old_child, new_child);
++			GskRenderNode *second = patch_node(gsk_composite_node_get_mask(node), old_child, new_child);
++			if (first != gsk_composite_node_get_child(node) || second != gsk_composite_node_get_mask(node))
++				new_node = gsk_composite_node_new(first, second, gsk_composite_node_get_operator(node));
++			else
++				new_node = gsk_render_node_ref(node);
++			gsk_render_node_unref(first);
++			gsk_render_node_unref(second);
++			break;
++		}
++		case GSK_ISOLATION_NODE: {
++			GskRenderNode *child = patch_node(gsk_isolation_node_get_child(node), old_child, new_child);
++			if (child != gsk_isolation_node_get_child(node))
++				new_node = gsk_isolation_node_new(child, gsk_isolation_node_get_isolations(node));
++			else
++				new_node = gsk_render_node_ref(node);
++			gsk_render_node_unref(child);
++			break;
++		}
+ 		case GSK_COLOR_MATRIX_NODE: {
+ 			GskRenderNode *child = patch_node(gsk_color_matrix_node_get_child(node), old_child, new_child);
+ 			if (child != gsk_color_matrix_node_get_child(node))
+diff --git a/src/api-impl/android/atl/GskCanvas.java b/src/api-impl/android/atl/GskCanvas.java
+index d5f35e0..6187d06 100644
+--- a/src/api-impl/android/atl/GskCanvas.java
++++ b/src/api-impl/android/atl/GskCanvas.java
+@@ -17,6 +17,9 @@ public class GskCanvas extends DisplayListCanvas {
+ 	private Stack<Matrix> state_stack = new Stack<>();
+ 	private Stack<RectF> clip_stack = new Stack<>(); // the box around the clip on the canvas, null = everything
+ 
++	private Stack<Boolean> layer_stack = new Stack<>(); // whether the drawing has a layer of its own, which erasing needs
++	private long composite_target; // the snapshot to go back to after composite()
++
+ 	private static Paint default_paint = new Paint();
+ 
+ 	protected int width;
+@@ -38,10 +41,13 @@ public class GskCanvas extends DisplayListCanvas {
+ 		this.snapshot = snapshot;
+ 		state_stack.push(new Matrix());
+ 		clip_stack.push(null);
++		layer_stack.push(false);
+ 	}
+ 
++	/** draws into a bitmap or another picture of its own */
+ 	public GskCanvas(long snapshot, int width, int height) {
+ 		this(snapshot);
++		layer_stack.set(0, true);
+ 		this.width = width;
+ 		this.height = height;
+ 	}
+@@ -52,6 +58,8 @@ public class GskCanvas extends DisplayListCanvas {
+ 		width = view.getWidth();
+ 		height = view.getHeight();
+ 		int count = save();
++		if (view.getLayerType() != android.view.View.LAYER_TYPE_NONE)
++			pushLayer();
+ 		try {
+ 			view.draw(this);
+ 		} finally {
+@@ -77,6 +85,7 @@ public class GskCanvas extends DisplayListCanvas {
+ 		native_save(snapshot);
+ 		state_stack.push(new Matrix(state_stack.peek()));
+ 		clip_stack.push(clip_stack.peek());
++		layer_stack.push(layer_stack.peek());
+ 		return getSaveCount() - 1;
+ 	}
+ 
+@@ -91,6 +100,7 @@ public class GskCanvas extends DisplayListCanvas {
+ 		}
+ 		state_stack.pop();
+ 		clip_stack.pop();
++		layer_stack.pop();
+ 		native_restore(snapshot);
+ 	}
+ 
+@@ -145,9 +155,78 @@ public class GskCanvas extends DisplayListCanvas {
+ 			native_pushOpacity(snapshot, Math.max(alpha, 0) / 255.f);
+ 			pushed();
+ 		}
++		pushLayer();
+ 		return saved;
+ 	}
+ 
++	@Override
++	public int saveLayer(RectF bounds, Paint paint) {
++		return saveLayerAlpha(bounds, paint == null ? 255 : paint.getAlpha());
++	}
++
++	/** Until the next restore(), what is erased is only what was drawn since */
++	private void pushLayer() {
++		native_pushIsolation(snapshot);
++		pushed();
++		layer_stack.pop();
++		layer_stack.push(true);
++	}
++
++	/**
++	 * For a paint that does something else than drawing over what is there: catches the drawing.
++	 * Returns false when nothing is to be drawn. finish() has to follow otherwise.
++	 */
++	private boolean begin(Paint paint) {
++		if (paint == null || paint.atl_drawsOver())
++			return true;
++		PorterDuff.Mode mode = paint.atl_getMode();
++		switch (mode) {
++			case CLEAR:
++			case DST_IN:
++			case DST_OUT:
++			case DST_OVER:
++			case DST_ATOP:
++			case SRC_OUT:
++			case XOR:
++				if (!layer_stack.peek())
++					return false; // it would make a hole in the window
++				break;
++			case SRC:
++			case SRC_IN:
++			case SRC_ATOP:
++				if (!layer_stack.peek())
++					return true; // on a window, which is opaque, the same as drawing over it
++				break;
++			case DST:
++				return false;
++			default:
++				return true; // TODO: the modes that mix colors
++		}
++		composite_target = snapshot;
++		snapshot = native_beginComposite();
++		return true;
++	}
++
++	/** CLEAR removes the whole shape, whatever its color */
++	private Paint shapeOnly(Paint paint) {
++		if (composite_target == 0 || paint.atl_getMode() != PorterDuff.Mode.CLEAR)
++			return paint;
++		Paint opaque = new Paint(paint);
++		opaque.setColorFilter(null);
++		opaque.setShader(null);
++		opaque.setColor(Color.BLACK);
++		return opaque;
++	}
++
++	private void finish(Paint paint) {
++		if (composite_target == 0)
++			return;
++		long drawn = snapshot;
++		snapshot = composite_target;
++		composite_target = 0;
++		native_finishComposite(snapshot, drawn, paint.atl_getMode().nativeInt);
++	}
++
+ 	private void addClip(RectF rect) {
+ 		state_stack.peek().mapRect(rect);
+ 		RectF old = clip_stack.peek();
+@@ -202,10 +281,22 @@ public class GskCanvas extends DisplayListCanvas {
+ 
+ 	@Override
+ 	public void drawBitmap(Bitmap bitmap, Rect src, Rect dst, Paint paint) {
+-		if (src == null)
+-			native_drawBitmap(snapshot, bitmap.getTexture(), dst.left, dst.top, dst.width(), dst.height(), paint != null ? paint.paint : default_paint.paint);
+-		else
+-			native_drawBitmap(snapshot, bitmap.getTexture(), dst.left, dst.top, dst.width(), dst.height(), src.left, src.top, src.width(), src.height(), paint != null ? paint.paint : default_paint.paint);
++		if (!begin(paint))
++			return;
++		Paint given = paint;
++		paint = shapeOnly(paint);
++		try {
++			if (paint != null && paint.atl_getMode() == PorterDuff.Mode.CLEAR) {
++				Paint fill = new Paint(paint); // erases all of the rectangle, whatever is in the picture
++				fill.setStyle(Paint.Style.FILL);
++				native_drawRect(snapshot, dst.left, dst.top, dst.right, dst.bottom, fill.paint);
++			} else if (src == null)
++				native_drawBitmap(snapshot, bitmap.getTexture(), dst.left, dst.top, dst.width(), dst.height(), paint != null ? paint.paint : default_paint.paint);
++			else
++				native_drawBitmap(snapshot, bitmap.getTexture(), dst.left, dst.top, dst.width(), dst.height(), src.left, src.top, src.width(), src.height(), paint != null ? paint.paint : default_paint.paint);
++		} finally {
++			finish(given);
++		}
+ 	}
+ 
+ 	/** GSK has no bitmap shaders, so fill the shape by clipping the bitmap to it */
+@@ -225,38 +316,67 @@ public class GskCanvas extends DisplayListCanvas {
+ 
+ 	@Override
+ 	public void drawPath(Path path, Paint paint) {
+-		if (path != null && drawBitmapShader(path, paint))
++		if (!begin(paint))
+ 			return;
+-		if (path != null)
+-			native_drawPath(snapshot, path.getGskPath(), path.getFillType().fill_rule, paint != null ? paint.paint : default_paint.paint);
++		Paint given = paint;
++		paint = shapeOnly(paint);
++		try {
++			if (path != null && drawBitmapShader(path, paint))
++				return;
++			if (path != null)
++				native_drawPath(snapshot, path.getGskPath(), path.getFillType().fill_rule, paint != null ? paint.paint : default_paint.paint);
++		} finally {
++			finish(given);
++		}
+ 	}
+ 
+ 	@Override
+ 	public void drawRect(float left, float top, float right, float bottom, Paint paint) {
+-		// TODO: implement xfermode using gtk_snapshot_push_composite in GTK >= 4.22
+-		if (paint != null && !paint.atl_drawsOver())
++		if (!begin(paint))
+ 			return;
+-		if (hasBitmapShader(paint)) {
+-			Path path = new Path();
+-			path.addRect(left, top, right, bottom, Path.Direction.CW);
+-			if (drawBitmapShader(path, paint))
+-				return;
++		Paint given = paint;
++		paint = shapeOnly(paint);
++		try {
++			if (hasBitmapShader(paint)) {
++				Path path = new Path();
++				path.addRect(left, top, right, bottom, Path.Direction.CW);
++				if (drawBitmapShader(path, paint))
++					return;
++			}
++			native_drawRect(snapshot, left, top, right, bottom, paint != null ? paint.paint : default_paint.paint);
++		} finally {
++			finish(given);
+ 		}
+-		native_drawRect(snapshot, left, top, right, bottom, paint != null ? paint.paint : default_paint.paint);
+ 	}
+ 
+ 	@Override
+ 	public void drawText(String text, float x, float y, Paint paint) {
+-		if (text == null) {
+-			new Exception("drawText: text is null; stack trace:").printStackTrace();
++		if (!begin(paint))
+ 			return;
++		Paint given = paint;
++		paint = shapeOnly(paint);
++		try {
++			if (text == null) {
++				new Exception("drawText: text is null; stack trace:").printStackTrace();
++				return;
++			}
++			native_drawText(snapshot, text, x, y, paint != null ? paint.paint : default_paint.paint);
++		} finally {
++			finish(given);
+ 		}
+-		native_drawText(snapshot, text, x, y, paint != null ? paint.paint : default_paint.paint);
+ 	}
+ 
+ 	@Override
+ 	public void drawLine(float startX, float startY, float stopX, float stopY, Paint paint) {
+-		native_drawLine(snapshot, startX, startY, stopX, stopY, paint != null ? paint.paint : default_paint.paint);
++		if (!begin(paint))
++			return;
++		Paint given = paint;
++		paint = shapeOnly(paint);
++		try {
++			native_drawLine(snapshot, startX, startY, stopX, stopY, paint != null ? paint.paint : default_paint.paint);
++		} finally {
++			finish(given);
++		}
+ 	}
+ 
+ 	@Override
+@@ -268,13 +388,21 @@ public class GskCanvas extends DisplayListCanvas {
+ 
+ 	@Override
+ 	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
+-		if (hasBitmapShader(paint)) {
+-			Path path = new Path();
+-			path.addRoundRect(left, top, right, bottom, rx, ry, Path.Direction.CW);
+-			if (drawBitmapShader(path, paint))
+-				return;
++		if (!begin(paint))
++			return;
++		Paint given = paint;
++		paint = shapeOnly(paint);
++		try {
++			if (hasBitmapShader(paint)) {
++				Path path = new Path();
++				path.addRoundRect(left, top, right, bottom, rx, ry, Path.Direction.CW);
++				if (drawBitmapShader(path, paint))
++					return;
++			}
++			native_drawRoundRect(snapshot, left, top, right, bottom, rx, ry, paint != null ? paint.paint : default_paint.paint);
++		} finally {
++			finish(given);
+ 		}
+-		native_drawRoundRect(snapshot, left, top, right, bottom, rx, ry, paint != null ? paint.paint : default_paint.paint);
+ 	}
+ 
+ 	@Override
+@@ -314,6 +442,9 @@ public class GskCanvas extends DisplayListCanvas {
+ 	protected native void native_clipRect(long snapshot, float left, float top, float right, float bottom);
+ 	protected native void native_clipPath(long snapshot, long path, int fill_rule);
+ 	protected native void native_pushOpacity(long snapshot, float opacity);
++	private static native void native_pushIsolation(long snapshot);
++	private static native long native_beginComposite();
++	private static native void native_finishComposite(long snapshot, long drawn, int mode);
+ 	protected native void native_pop(long snapshot, int pop_count);
+ 	protected native void native_drawRenderNode(long snapshot, long render_node);
+ }
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index e96580e..aaef145 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -82,7 +82,7 @@ public class Canvas {
+ 	 */
+ 	public void drawRect(float left, float top, float right, float bottom, Paint paint) {
+ 		synchronized (bitmap) {
+-			if (paint != null && paint.getXfermode() instanceof PorterDuffXfermode && ((PorterDuffXfermode)paint.getXfermode()).porterDuffMode == PorterDuff.Mode.CLEAR.nativeInt) {
++			if (paint != null && clearsAll(left, top, right, bottom, 0, paint)) {
+ 				int oldSaveCount = gsk_canvas.getSaveCount();
+ 				gsk_canvas.restoreToCount(1);
+ 				bitmap.eraseColor(0);
+@@ -454,9 +454,25 @@ public class Canvas {
+ 			restore();
+ 	}
+ 
++	/** Emptying the whole picture starts a new one, rather than keeping what can't be seen any more */
++	private boolean clearsAll(float left, float top, float right, float bottom, float radius, Paint paint) {
++		if (radius > 0 || paint.atl_getMode() != PorterDuff.Mode.CLEAR)
++			return false;
++		Rect clip = new Rect();
++		Matrix matrix = new Matrix();
++		gsk_canvas.getMatrix(matrix);
++		gsk_canvas.getClipBounds(clip);
++		RectF area = new RectF(left, top, right, bottom);
++		matrix.mapRect(area);
++		RectF seen = new RectF(clip);
++		matrix.mapRect(seen);
++		RectF all = new RectF(0, 0, bitmap.getWidth(), bitmap.getHeight());
++		return area.contains(all) && seen.contains(all);
++	}
++
+ 	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
+ 		synchronized (bitmap) {
+-			if (paint.getXfermode() instanceof PorterDuffXfermode && ((PorterDuffXfermode)paint.getXfermode()).porterDuffMode == PorterDuff.Mode.CLEAR.nativeInt) {
++			if (clearsAll(left, top, right, bottom, Math.max(rx, ry), paint)) {
+ 				int oldSaveCount = gsk_canvas.getSaveCount();
+ 				gsk_canvas.restoreToCount(1);
+ 				bitmap.eraseColor(0);
+@@ -569,7 +585,7 @@ public class Canvas {
+ 	}
+ 
+ 	public int saveLayer(RectF bounds, Paint paint) {
+-		return paint == null || paint.getAlpha() == 255 ? save() : saveLayerAlpha(bounds, paint.getAlpha());
++		return saveLayerAlpha(bounds, paint == null ? 255 : paint.getAlpha());
+ 	}
+ 
+ 	public int saveLayer(float left, float top, float right, float bottom, Paint paint) {
+@@ -581,7 +597,10 @@ public class Canvas {
+ 	}
+ 
+ 	public void drawColor(int color, PorterDuff.Mode mode) {
+-		Log.w("Canvas", "STUB: drawColor(" + String.format("0x%08x", color) + ", " + mode + ")");
++		Paint paint = new Paint();
++		paint.setColor(color);
++		paint.setXfermode(new PorterDuffXfermode(mode));
++		drawPaint(paint);
+ 	}
+ 
+ 	public boolean clipRect(int left, int top, int right, int bottom) {
+diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
+index 5add48f..76729b5 100644
+--- a/src/api-impl/android/graphics/Paint.java
++++ b/src/api-impl/android/graphics/Paint.java
+@@ -318,6 +318,16 @@ public class Paint {
+ 		return xfermode == null || xfermode instanceof PorterDuffXfermode && ((PorterDuffXfermode)xfermode).porterDuffMode == PorterDuff.Mode.SRC_OVER.nativeInt;
+ 	}
+ 
++	/** how the paint mixes with what is there */
++	public PorterDuff.Mode atl_getMode() {
++		if (xfermode instanceof PorterDuffXfermode) {
++			for (PorterDuff.Mode mode : PorterDuff.Mode.values())
++				if (mode.nativeInt == ((PorterDuffXfermode)xfermode).porterDuffMode)
++					return mode;
++		}
++		return PorterDuff.Mode.SRC_OVER;
++	}
++
+ 	public Xfermode getXfermode() {
+ 		return xfermode;
+ 	}
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 7d7c10b..156d5bd 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -2736,7 +2736,18 @@ public class View implements Drawable.Callback {
+ 			native_keep_screen_on(widget, false);
+ 	}
+ 
+-	public void setLayerType(int layerType, Paint paint) {}
++	public static final int LAYER_TYPE_NONE = 0;
++	public static final int LAYER_TYPE_SOFTWARE = 1;
++	public static final int LAYER_TYPE_HARDWARE = 2;
++	private int layer_type = LAYER_TYPE_NONE;
++
++	/** TODO: the paint */
++	public void setLayerType(int layerType, Paint paint) {
++		if (layer_type != layerType) {
++			layer_type = layerType;
++			invalidate();
++		}
++	}
+ 
+ 	public float getZ() {
+ 		return elevation;
+@@ -3298,7 +3309,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setAccessibilityTraversalBefore(int id) {}
+ 
+-	public int getLayerType() { return 0; /* LAYER_TYPE_NONE */ }
++	public int getLayerType() { return layer_type; }
+ 
+ 	public boolean isAccessibilityFocused() { return false; }
+ 

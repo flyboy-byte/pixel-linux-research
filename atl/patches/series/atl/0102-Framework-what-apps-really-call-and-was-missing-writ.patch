@@ -1,0 +1,4940 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 04:05:23 -0700
+Subject: [PATCH 102/110] Framework: what apps really call and was missing,
+ written by hand; the desktop's media keys do what they say; listeners have
+ their methods
+
+MediaController drives the app's session and MediaMetadata, MediaDescription and PlaybackState keep what is put in them. ImageDecoder, account listeners, RenderScript's blur, number-only fields and Network's sockets work; what can't work says so the way Android does (MediaDrm, PixelCopy, MediaBrowser).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android_media_session_MediaSession.h      |  24 +-
+ .../android_net_ConnectivityManager.h         |   2 +
+ .../android_os_PowerManager.h                 |   2 +
+ .../android_speech_tts_TextToSpeech.h         |  58 ++-
+ .../android_view_MotionEvent.h                |   2 +
+ .../graphics/android_graphics_BitmapFactory.c |  20 +-
+ .../android_media_session_MediaSession.c      |  81 ++--
+ .../android/accounts/AccountManager.java      |  69 +++-
+ .../android/accounts/AccountsException.java   |  11 +
+ .../accounts/AuthenticatorException.java      |  11 +
+ .../accounts/NetworkErrorException.java       |  11 +
+ .../accounts/OperationCanceledException.java  |  11 +
+ .../android/animation/LayoutTransition.java   |  14 +
+ .../android/animation/TimeAnimator.java       |   4 +-
+ src/api-impl/android/app/Activity.java        |  11 +
+ .../android/app/AppComponentFactory.java      |  31 ++
+ src/api-impl/android/app/AppOpsManager.java   |   9 +
+ src/api-impl/android/app/Notification.java    |  15 +
+ .../android/app/NotificationChannel.java      |   4 +
+ .../android/app/NotificationManager.java      |   6 +
+ src/api-impl/android/app/PendingIntent.java   |   4 +
+ src/api-impl/android/app/job/JobInfo.java     |   4 +
+ .../android/app/job/JobParameters.java        |   3 +
+ .../android/bluetooth/BluetoothProfile.java   |   5 +-
+ .../android/content/ComponentCallbacks.java   |   5 +-
+ .../android/content/ContentResolver.java      |   7 +
+ src/api-impl/android/content/Context.java     |   3 +
+ .../android/content/SyncStatusObserver.java   |   5 +
+ .../android/content/pm/ShortcutManager.java   |   6 +
+ src/api-impl/android/gesture/Gesture.java     |   3 +
+ .../android/gesture/GestureOverlayView.java   |   1 +
+ src/api-impl/android/graphics/Canvas.java     |  27 ++
+ .../android/graphics/ImageDecoder.java        | 216 +++++++++++
+ .../android/graphics/SurfaceTexture.java      |   6 +-
+ .../graphics/drawable/Animatable2.java        |   6 +-
+ .../graphics/drawable/LayerDrawable.java      |  14 +
+ src/api-impl/android/hardware/Camera.java     |  12 +-
+ .../android/hardware/TriggerEvent.java        |  11 +
+ .../hardware/TriggerEventListener.java        |   5 +
+ .../hardware/biometrics/BiometricPrompt.java  |  20 +
+ .../hardware/display/DisplayManager.java      |   6 +-
+ .../fingerprint/FingerprintManager.java       |  19 +
+ .../android/location/LocationManager.java     |   3 +
+ .../android/media/AudioAttributes.java        |   4 +
+ src/api-impl/android/media/AudioManager.java  |   9 +
+ src/api-impl/android/media/AudioRecord.java   |   5 +
+ .../media/AudioRecordingConfiguration.java    |   6 +
+ src/api-impl/android/media/AudioRouting.java  |  15 +
+ src/api-impl/android/media/AudioTrack.java    |   8 +
+ src/api-impl/android/media/MediaCodec.java    |  26 +-
+ .../android/media/MediaCodecInfo.java         |   7 +
+ .../android/media/MediaDataSource.java        |  10 +
+ .../android/media/MediaDescription.java       |  61 ++-
+ src/api-impl/android/media/MediaDrm.java      |  31 ++
+ .../android/media/MediaDrmException.java      |   5 +
+ src/api-impl/android/media/MediaMetadata.java | 135 ++++++-
+ src/api-impl/android/media/MediaRecorder.java |   8 +-
+ .../media/UnsupportedSchemeException.java     |   5 +
+ .../android/media/VolumeProvider.java         |  37 ++
+ .../android/media/browse/MediaBrowser.java    |  82 ++++
+ .../media/session/MediaController.java        | 363 +++++++++++++++++-
+ .../android/media/session/MediaSession.java   | 176 +++++++--
+ .../media/session/MediaSessionManager.java    |  35 ++
+ .../android/media/session/PlaybackState.java  | 147 ++++++-
+ .../android/net/ConnectivityManager.java      |  15 +
+ src/api-impl/android/net/LinkProperties.java  |  36 ++
+ src/api-impl/android/net/Network.java         |  17 +
+ src/api-impl/android/net/nsd/NsdManager.java  |  17 +
+ .../android/net/nsd/NsdServiceInfo.java       |  25 ++
+ src/api-impl/android/opengl/GLException.java  |  16 +
+ src/api-impl/android/os/Build.java            |   3 +
+ src/api-impl/android/os/FileObserver.java     |   4 +-
+ src/api-impl/android/os/MessageQueue.java     |   8 +
+ src/api-impl/android/os/PowerManager.java     |  30 ++
+ .../provider/SearchRecentSuggestions.java     |  58 +++
+ src/api-impl/android/provider/Settings.java   |   6 +
+ .../android/renderscript/Allocation.java      |  55 +++
+ .../android/renderscript/BaseObj.java         |   7 +
+ .../android/renderscript/Element.java         |  15 +
+ .../renderscript/RSRuntimeException.java      |   5 +
+ .../android/renderscript/RenderScript.java    |  20 +
+ .../renderscript/ScriptIntrinsicBlur.java     |  54 +++
+ src/api-impl/android/renderscript/Type.java   |  39 ++
+ .../security/KeyChainAliasCallback.java       |   5 +
+ .../android/speech/RecognitionListener.java   |  15 +
+ src/api-impl/android/text/Html.java           |   4 +
+ src/api-impl/android/text/InputType.java      |  47 +++
+ src/api-impl/android/text/StaticLayout.java   |   2 +
+ src/api-impl/android/text/TextUtils.java      |   4 +
+ .../text/method/DigitsKeyListener.java        |  35 +-
+ .../android/text/method/KeyListener.java      |   5 +
+ .../text/method/NumberKeyListener.java        |  41 +-
+ .../android/text/style/ImageSpan.java         |  22 +-
+ src/api-impl/android/text/util/Linkify.java   |   8 +-
+ .../android/transition/PathMotion.java        |  13 +
+ .../android/transition/Transition.java        |  16 +-
+ src/api-impl/android/util/IntProperty.java    |  14 +
+ src/api-impl/android/util/Size.java           |  22 ++
+ src/api-impl/android/view/ActionProvider.java |  35 ++
+ .../android/view/CollapsibleActionView.java   |   6 +
+ src/api-impl/android/view/Display.java        |  16 +
+ src/api-impl/android/view/DragEvent.java      |  27 ++
+ src/api-impl/android/view/FrameMetrics.java   |   7 +
+ src/api-impl/android/view/LayoutInflater.java |   1 +
+ src/api-impl/android/view/MotionEvent.java    |   4 +
+ .../view/OrientationEventListener.java        |   6 +-
+ src/api-impl/android/view/PixelCopy.java      |  38 ++
+ src/api-impl/android/view/TextureView.java    |   7 +-
+ src/api-impl/android/view/View.java           |  89 ++++-
+ src/api-impl/android/view/Window.java         |  15 +-
+ .../accessibility/AccessibilityManager.java   |   8 +-
+ .../view/autofill/AutofillManager.java        |  10 +-
+ .../contentcapture/ContentCaptureSession.java |   6 +
+ .../view/inspector/InspectionCompanion.java   |   6 +
+ .../view/inspector/PropertyMapper.java        |   4 +
+ .../view/inspector/PropertyReader.java        |   3 +
+ src/api-impl/android/webkit/WebMessage.java   |  19 +
+ .../android/webkit/WebMessagePort.java        |  15 +
+ src/api-impl/android/webkit/WebView.java      |   8 +
+ .../android/webkit/WebViewRenderProcess.java  |   5 +
+ .../webkit/WebViewRenderProcessClient.java    |   7 +
+ src/api-impl/android/widget/EditText.java     |  21 +
+ .../android/widget/RemoteViewsService.java    |  23 ++
+ src/api-impl/android/widget/TextView.java     |   8 +
+ .../android/widget/ThemedSpinnerAdapter.java  |   2 +
+ .../android/widget/ZoomButtonsController.java |   5 +-
+ src/api-impl/meson.build                      |  48 +++
+ 127 files changed, 2925 insertions(+), 169 deletions(-)
+ create mode 100644 src/api-impl/android/accounts/AccountsException.java
+ create mode 100644 src/api-impl/android/accounts/AuthenticatorException.java
+ create mode 100644 src/api-impl/android/accounts/NetworkErrorException.java
+ create mode 100644 src/api-impl/android/accounts/OperationCanceledException.java
+ create mode 100644 src/api-impl/android/app/AppComponentFactory.java
+ create mode 100644 src/api-impl/android/content/SyncStatusObserver.java
+ create mode 100644 src/api-impl/android/gesture/Gesture.java
+ create mode 100644 src/api-impl/android/graphics/ImageDecoder.java
+ create mode 100644 src/api-impl/android/hardware/TriggerEvent.java
+ create mode 100644 src/api-impl/android/hardware/TriggerEventListener.java
+ create mode 100644 src/api-impl/android/hardware/biometrics/BiometricPrompt.java
+ create mode 100644 src/api-impl/android/media/AudioRecordingConfiguration.java
+ create mode 100644 src/api-impl/android/media/AudioRouting.java
+ create mode 100644 src/api-impl/android/media/MediaDataSource.java
+ create mode 100644 src/api-impl/android/media/MediaDrm.java
+ create mode 100644 src/api-impl/android/media/MediaDrmException.java
+ create mode 100644 src/api-impl/android/media/UnsupportedSchemeException.java
+ create mode 100644 src/api-impl/android/media/VolumeProvider.java
+ create mode 100644 src/api-impl/android/media/browse/MediaBrowser.java
+ create mode 100644 src/api-impl/android/net/nsd/NsdServiceInfo.java
+ create mode 100644 src/api-impl/android/opengl/GLException.java
+ create mode 100644 src/api-impl/android/provider/SearchRecentSuggestions.java
+ create mode 100644 src/api-impl/android/renderscript/Allocation.java
+ create mode 100644 src/api-impl/android/renderscript/BaseObj.java
+ create mode 100644 src/api-impl/android/renderscript/Element.java
+ create mode 100644 src/api-impl/android/renderscript/RSRuntimeException.java
+ create mode 100644 src/api-impl/android/renderscript/RenderScript.java
+ create mode 100644 src/api-impl/android/renderscript/ScriptIntrinsicBlur.java
+ create mode 100644 src/api-impl/android/renderscript/Type.java
+ create mode 100644 src/api-impl/android/security/KeyChainAliasCallback.java
+ create mode 100644 src/api-impl/android/speech/RecognitionListener.java
+ create mode 100644 src/api-impl/android/text/InputType.java
+ create mode 100644 src/api-impl/android/transition/PathMotion.java
+ create mode 100644 src/api-impl/android/util/IntProperty.java
+ create mode 100644 src/api-impl/android/view/ActionProvider.java
+ create mode 100644 src/api-impl/android/view/CollapsibleActionView.java
+ create mode 100644 src/api-impl/android/view/DragEvent.java
+ create mode 100644 src/api-impl/android/view/FrameMetrics.java
+ create mode 100644 src/api-impl/android/view/PixelCopy.java
+ create mode 100644 src/api-impl/android/view/contentcapture/ContentCaptureSession.java
+ create mode 100644 src/api-impl/android/view/inspector/InspectionCompanion.java
+ create mode 100644 src/api-impl/android/view/inspector/PropertyMapper.java
+ create mode 100644 src/api-impl/android/view/inspector/PropertyReader.java
+ create mode 100644 src/api-impl/android/webkit/WebMessage.java
+ create mode 100644 src/api-impl/android/webkit/WebMessagePort.java
+ create mode 100644 src/api-impl/android/webkit/WebViewRenderProcess.java
+ create mode 100644 src/api-impl/android/webkit/WebViewRenderProcessClient.java
+ create mode 100644 src/api-impl/android/widget/RemoteViewsService.java
+
+diff --git a/src/api-impl-jni/generated_headers/android_media_session_MediaSession.h b/src/api-impl-jni/generated_headers/android_media_session_MediaSession.h
+index 8acb067..ad6c0c4 100644
+--- a/src/api-impl-jni/generated_headers/android_media_session_MediaSession.h
++++ b/src/api-impl-jni/generated_headers/android_media_session_MediaSession.h
+@@ -7,20 +7,34 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_media_session_MediaSession_PLAY
++#define android_media_session_MediaSession_PLAY 0L
++#undef android_media_session_MediaSession_PAUSE
++#define android_media_session_MediaSession_PAUSE 1L
++#undef android_media_session_MediaSession_PLAY_PAUSE
++#define android_media_session_MediaSession_PLAY_PAUSE 2L
++#undef android_media_session_MediaSession_NEXT
++#define android_media_session_MediaSession_NEXT 3L
++#undef android_media_session_MediaSession_PREVIOUS
++#define android_media_session_MediaSession_PREVIOUS 4L
++#undef android_media_session_MediaSession_SEEK_TO
++#define android_media_session_MediaSession_SEEK_TO 5L
++#undef android_media_session_MediaSession_SEEK_BY
++#define android_media_session_MediaSession_SEEK_BY 6L
+ /*
+  * Class:     android_media_session_MediaSession
+  * Method:    nativeSetState
+- * Signature: (IJJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
++ * Signature: (IJJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V
+  */
+ JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState
+-  (JNIEnv *, jobject, jint, jlong, jlong, jlong, jstring, jstring, jstring);
++  (JNIEnv *, jobject, jint, jlong, jlong, jlong, jstring, jstring, jstring, jlong);
+ 
+ /*
+  * Class:     android_media_session_MediaSession
+- * Method:    nativeSetCallback
+- * Signature: (Landroid/media/session/MediaSession/Callback;)V
++ * Method:    nativeSetReceiver
++ * Signature: (Landroid/media/session/MediaSession;)V
+  */
+-JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetCallback
++JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetReceiver
+   (JNIEnv *, jobject, jobject);
+ 
+ #ifdef __cplusplus
+diff --git a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
+index a7eb30e..e2b38e3 100644
+--- a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
++++ b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
+@@ -7,6 +7,8 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_DISABLED
++#define android_net_ConnectivityManager_RESTRICT_BACKGROUND_STATUS_DISABLED 1L
+ #undef android_net_ConnectivityManager_TYPE_MOBILE
+ #define android_net_ConnectivityManager_TYPE_MOBILE 0L
+ #undef android_net_ConnectivityManager_TYPE_WIFI
+diff --git a/src/api-impl-jni/generated_headers/android_os_PowerManager.h b/src/api-impl-jni/generated_headers/android_os_PowerManager.h
+index 27bd70b..fbcf1a7 100644
+--- a/src/api-impl-jni/generated_headers/android_os_PowerManager.h
++++ b/src/api-impl-jni/generated_headers/android_os_PowerManager.h
+@@ -7,6 +7,8 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_os_PowerManager_THERMAL_STATUS_NONE
++#define android_os_PowerManager_THERMAL_STATUS_NONE 0L
+ #undef android_os_PowerManager_PARTIAL_WAKE_LOCK
+ #define android_os_PowerManager_PARTIAL_WAKE_LOCK 1L
+ #undef android_os_PowerManager_SCREEN_DIM_WAKE_LOCK
+diff --git a/src/api-impl-jni/generated_headers/android_speech_tts_TextToSpeech.h b/src/api-impl-jni/generated_headers/android_speech_tts_TextToSpeech.h
+index 1106a04..9815739 100644
+--- a/src/api-impl-jni/generated_headers/android_speech_tts_TextToSpeech.h
++++ b/src/api-impl-jni/generated_headers/android_speech_tts_TextToSpeech.h
+@@ -11,25 +11,51 @@ extern "C" {
+ #define android_speech_tts_TextToSpeech_ERROR -1L
+ #undef android_speech_tts_TextToSpeech_SUCCESS
+ #define android_speech_tts_TextToSpeech_SUCCESS 0L
++#undef android_speech_tts_TextToSpeech_STOPPED
++#define android_speech_tts_TextToSpeech_STOPPED -2L
++#undef android_speech_tts_TextToSpeech_ERROR_SERVICE
++#define android_speech_tts_TextToSpeech_ERROR_SERVICE -4L
++#undef android_speech_tts_TextToSpeech_QUEUE_FLUSH
++#define android_speech_tts_TextToSpeech_QUEUE_FLUSH 0L
++#undef android_speech_tts_TextToSpeech_QUEUE_ADD
++#define android_speech_tts_TextToSpeech_QUEUE_ADD 1L
+ #undef android_speech_tts_TextToSpeech_LANG_NOT_SUPPORTED
+ #define android_speech_tts_TextToSpeech_LANG_NOT_SUPPORTED -2L
++#undef android_speech_tts_TextToSpeech_LANG_MISSING_DATA
++#define android_speech_tts_TextToSpeech_LANG_MISSING_DATA -1L
++#undef android_speech_tts_TextToSpeech_LANG_AVAILABLE
++#define android_speech_tts_TextToSpeech_LANG_AVAILABLE 0L
++#undef android_speech_tts_TextToSpeech_LANG_COUNTRY_AVAILABLE
++#define android_speech_tts_TextToSpeech_LANG_COUNTRY_AVAILABLE 1L
+ #undef android_speech_tts_TextToSpeech_LANG_COUNTRY_VAR_AVAILABLE
+ #define android_speech_tts_TextToSpeech_LANG_COUNTRY_VAR_AVAILABLE 2L
++#undef android_speech_tts_TextToSpeech_EVENT_BEGIN
++#define android_speech_tts_TextToSpeech_EVENT_BEGIN 0L
++#undef android_speech_tts_TextToSpeech_EVENT_END
++#define android_speech_tts_TextToSpeech_EVENT_END 1L
+ /*
+  * Class:     android_speech_tts_TextToSpeech
+- * Method:    native_initializer
+- * Signature: (Ljava/lang/String;)J
++ * Method:    native_open
++ * Signature: (Ljava/lang/String;Landroid/speech/tts/TextToSpeech;)J
+  */
+-JNIEXPORT jlong JNICALL Java_android_speech_tts_TextToSpeech_native_1initializer
+-  (JNIEnv *, jclass, jstring);
++JNIEXPORT jlong JNICALL Java_android_speech_tts_TextToSpeech_native_1open
++  (JNIEnv *, jclass, jstring, jobject);
+ 
+ /*
+  * Class:     android_speech_tts_TextToSpeech
+- * Method:    native_setOnUtteranceCompletedListener
+- * Signature: (JLandroid/speech/tts/TextToSpeech/OnUtteranceCompletedListener;)V
++ * Method:    native_close
++ * Signature: (J)V
+  */
+-JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1setOnUtteranceCompletedListener
+-  (JNIEnv *, jclass, jlong, jobject);
++JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1close
++  (JNIEnv *, jclass, jlong);
++
++/*
++ * Class:     android_speech_tts_TextToSpeech
++ * Method:    native_stop
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1stop
++  (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_speech_tts_TextToSpeech
+@@ -47,6 +73,22 @@ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1speak
+ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setLanguage
+   (JNIEnv *, jclass, jlong, jstring);
+ 
++/*
++ * Class:     android_speech_tts_TextToSpeech
++ * Method:    native_setRate
++ * Signature: (JI)Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setRate
++  (JNIEnv *, jclass, jlong, jint);
++
++/*
++ * Class:     android_speech_tts_TextToSpeech
++ * Method:    native_setPitch
++ * Signature: (JI)Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setPitch
++  (JNIEnv *, jclass, jlong, jint);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/api-impl-jni/generated_headers/android_view_MotionEvent.h b/src/api-impl-jni/generated_headers/android_view_MotionEvent.h
+index 1e0e0d5..b741d13 100644
+--- a/src/api-impl-jni/generated_headers/android_view_MotionEvent.h
++++ b/src/api-impl-jni/generated_headers/android_view_MotionEvent.h
+@@ -13,6 +13,8 @@ extern "C" {
+ #define android_view_MotionEvent_PARCEL_TOKEN_KEY_EVENT 2L
+ #undef android_view_MotionEvent_TRACK_RECYCLED_LOCATION
+ #define android_view_MotionEvent_TRACK_RECYCLED_LOCATION 0L
++#undef android_view_MotionEvent_CLASSIFICATION_NONE
++#define android_view_MotionEvent_CLASSIFICATION_NONE 0L
+ #undef android_view_MotionEvent_NS_PER_MS
+ #define android_view_MotionEvent_NS_PER_MS 1000000LL
+ #undef android_view_MotionEvent_INVALID_POINTER_ID
+diff --git a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+index b9c5567..8cd9e3c 100644
+--- a/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
++++ b/src/api-impl-jni/graphics/android_graphics_BitmapFactory.c
+@@ -58,8 +58,26 @@ JNIEXPORT jlong JNICALL Java_android_graphics_BitmapFactory_nativeDecodeStream(J
+ {
+ 	GInputStream *stream = java_input_stream_new(env, is, storage);
+ 
+-	GdkPixbuf *pixbuf = gdk_pixbuf_new_from_stream(stream, NULL, NULL);
++	GdkPixbufLoader *loader = gdk_pixbuf_loader_new();
++	guchar part[16384];
++	gssize n;
++	gboolean ok = TRUE;
++	while (ok && (n = g_input_stream_read(stream, part, sizeof(part), NULL, NULL)) > 0)
++		ok = gdk_pixbuf_loader_write(loader, part, n, NULL);
++	ok = gdk_pixbuf_loader_close(loader, NULL) && ok;
+ 	g_object_unref(stream);
++	GdkPixbufFormat *format = gdk_pixbuf_loader_get_format(loader);
++	GdkPixbuf *pixbuf = ok ? gdk_pixbuf_loader_get_pixbuf(loader) : NULL;
++	if (pixbuf) {
++		g_object_ref(pixbuf);
++		if (opts && format) {
++			gchar **types = gdk_pixbuf_format_get_mime_types(format);
++			if (types[0])
++				_SET_OBJ_FIELD(opts, "outMimeType", "Ljava/lang/String;", _JSTRING(types[0]));
++			g_strfreev(types);
++		}
++	}
++	g_object_unref(loader);
+ 	if (!pixbuf) // not a picture, or a broken one
+ 		return 0;
+ 	GdkTexture *texture = gdk_texture_new_for_pixbuf(pixbuf);
+diff --git a/src/api-impl-jni/media/android_media_session_MediaSession.c b/src/api-impl-jni/media/android_media_session_MediaSession.c
+index 1cb56fd..b14c9e9 100644
+--- a/src/api-impl-jni/media/android_media_session_MediaSession.c
++++ b/src/api-impl-jni/media/android_media_session_MediaSession.c
+@@ -4,50 +4,42 @@
+ #include "mpris-dbus.h"
+ 
+ #include "../generated_headers/android_media_session_MediaSession.h"
+-#include "../generated_headers/android_os_SystemClock.h"
+ 
+ #define MPRIS_OBJECT_NAME "/org/mpris/MediaPlayer2"
+ 
+ MediaPlayer2Player *mpris_player = NULL;
+-static jobject callback = NULL;
+-static jlong last_position = 0; // playback_position - SystemClock.elapsedRealtime in ms
++static jobject session = NULL; // the one that was given a callback last
+ 
+-static gboolean on_media_player_handle_action(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, bool is_playing)
++// as in MediaSession.java
++enum { PLAY, PAUSE, PLAY_PAUSE, NEXT, PREVIOUS, SEEK_TO, SEEK_BY };
++
++static void tell(int action, gint64 position_us)
+ {
+-	if (callback) {
+-		JNIEnv *env = get_jni_env();
+-		if (is_playing)
+-			J__MediaSession__Callback__onPause(env, callback);
+-		else
+-			J__MediaSession__Callback__onPlay(env, callback);
+-	}
+-	g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
+-	return TRUE;
++	if (!session)
++		return;
++	JNIEnv *env = get_jni_env();
++	J__MediaSession__onDesktop(env, session, action, position_us / 1000);
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
+ }
+ 
+-static gboolean on_media_player_handle_play_pause(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gpointer user_data)
++static gboolean on_action(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gpointer action)
+ {
+-	gboolean is_playing = !strcmp("Playing", media_player2_player_get_playback_status(mpris_player));
+-	return on_media_player_handle_action(mpris_player, invocation, is_playing);
++	tell(GPOINTER_TO_INT(action), 0);
++	g_dbus_method_invocation_return_value(invocation, g_variant_new("()"));
++	return TRUE;
+ }
+ 
+-static gboolean on_media_player_handle_seek(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gint64 offset_us, gpointer user_data)
++static gboolean on_seek(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, gint64 offset_us, gpointer user_data)
+ {
+-	if (callback) {
+-		JNIEnv *env = get_jni_env();
+-		last_position += offset_us / 1000;
+-		J__MediaSession__Callback__onSeekTo(env, callback, last_position + Java_android_os_SystemClock_elapsedRealtime(env, NULL));
+-	}
++	tell(SEEK_BY, offset_us);
+ 	media_player2_player_complete_seek(mpris_player, invocation);
+ 	return TRUE;
+ }
+ 
+-static gboolean on_media_player_handle_set_position(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, GVariant *trackid, gint64 pos_us, gpointer user_data)
++static gboolean on_set_position(MediaPlayer2Player *mpris_player, GDBusMethodInvocation *invocation, const gchar *track, gint64 position_us, gpointer user_data)
+ {
+-	if (callback) {
+-		JNIEnv *env = get_jni_env();
+-		J__MediaSession__Callback__onSeekTo(env, callback, pos_us / 1000);
+-	}
++	tell(SEEK_TO, position_us);
+ 	media_player2_player_complete_set_position(mpris_player, invocation);
+ 	return TRUE;
+ }
+@@ -59,24 +51,22 @@ static gboolean on_media_player_handle_set_position(MediaPlayer2Player *mpris_pl
+ #define ACTION_SEEK_TO          (1 << 8)
+ 
+ JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JNIEnv *env, jobject this, jint state,
+-                                                                              jlong actions, jlong position, jlong update_time, jstring title_str, jstring artist_str, jstring art_url_str)
++                                                                              jlong actions, jlong position, jlong update_time, jstring title_str, jstring artist_str, jstring art_url_str, jlong duration)
+ {
+-	const char *playback_states[] = {"None", "Stopped", "Paused", "Playing"};
+ 	if (!mpris_player) {
+ 		mpris_player = media_player2_player_skeleton_new();
+ 		g_object_connect(mpris_player,
+-		                 "signal::handle-play", on_media_player_handle_action, "onPlay",
+-		                 "signal::handle-pause", on_media_player_handle_action, "onPause",
+-		                 "signal::handle-next", on_media_player_handle_action, "onSkipToNext",
+-		                 "signal::handle-previous", on_media_player_handle_action, "onSkipToPrevious",
+-		                 "signal::handle-play-pause", on_media_player_handle_play_pause, NULL,
+-		                 "signal::handle-seek", on_media_player_handle_seek, NULL,
+-		                 "signal::handle-set-position", on_media_player_handle_set_position, NULL,
++		                 "signal::handle-play", on_action, GINT_TO_POINTER(PLAY),
++		                 "signal::handle-pause", on_action, GINT_TO_POINTER(PAUSE),
++		                 "signal::handle-play-pause", on_action, GINT_TO_POINTER(PLAY_PAUSE),
++		                 "signal::handle-next", on_action, GINT_TO_POINTER(NEXT),
++		                 "signal::handle-previous", on_action, GINT_TO_POINTER(PREVIOUS),
++		                 "signal::handle-seek", on_seek, NULL,
++		                 "signal::handle-set-position", on_set_position, NULL,
+ 		                 NULL);
+ 	}
+-	media_player2_player_set_playback_status(mpris_player, playback_states[state < 4 ? state : 0]);
++	media_player2_player_set_playback_status(mpris_player, state <= 1 || state == 7 /* error */ ? "Stopped" : state == 2 ? "Paused" : "Playing");
+ 	media_player2_player_set_position(mpris_player, position * 1000);
+-	last_position = position - update_time;
+ 	media_player2_player_set_can_control(mpris_player, !!(actions));
+ 	media_player2_player_set_can_play(mpris_player, !!(actions & ACTION_PLAY));
+ 	media_player2_player_set_can_pause(mpris_player, !!(actions & ACTION_PAUSE));
+@@ -86,7 +76,9 @@ JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JN
+ 
+ 	GVariantDict dict;
+ 	g_variant_dict_init(&dict, NULL);
+-	g_variant_dict_insert(&dict, "mpris:trackid", "s", MPRIS_OBJECT_NAME "/Track/0");
++	g_variant_dict_insert(&dict, "mpris:trackid", "o", MPRIS_OBJECT_NAME "/Track/0");
++	if (duration > 0)
++		g_variant_dict_insert(&dict, "mpris:length", "x", (gint64)duration * 1000);
+ 	if (art_url_str) {
+ 		const char *art_url = (*env)->GetStringUTFChars(env, art_url_str, NULL);
+ 		g_variant_dict_insert(&dict, "mpris:artUrl", "s", art_url);
+@@ -99,13 +91,18 @@ JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetState(JN
+ 	}
+ 	if (artist_str) {
+ 		const char *artist = (*env)->GetStringUTFChars(env, artist_str, NULL);
+-		g_variant_dict_insert(&dict, "xesam:artist", "s", artist);
++		const char *artists[] = {artist, NULL};
++		g_variant_dict_insert(&dict, "xesam:artist", "^as", artists);
+ 		(*env)->ReleaseStringUTFChars(env, artist_str, artist);
+ 	}
+ 	media_player2_player_set_metadata(mpris_player, g_variant_dict_end(&dict));
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetCallback(JNIEnv *env, jobject this, jobject new_callback)
++JNIEXPORT void JNICALL Java_android_media_session_MediaSession_nativeSetReceiver(JNIEnv *env, jobject this, jobject receiver)
+ {
+-	callback = _REF(new_callback);
++	if (!receiver && session && !(*env)->IsSameObject(env, session, this))
++		return; // another one has taken over
++	if (session)
++		_UNREF(session);
++	session = receiver ? _REF(receiver) : NULL;
+ }
+diff --git a/src/api-impl/android/accounts/AccountManager.java b/src/api-impl/android/accounts/AccountManager.java
+index 98b4bad..58577cc 100644
+--- a/src/api-impl/android/accounts/AccountManager.java
++++ b/src/api-impl/android/accounts/AccountManager.java
+@@ -73,6 +73,7 @@ public class AccountManager {
+ 			for (String key : extras.keySet())
+ 				setUserData(account, key, extras.getString(key));
+ 		}
++		tellAll();
+ 		return true;
+ 	}
+ 
+@@ -102,7 +103,10 @@ public class AccountManager {
+ 		return runAsync(new Callable<Boolean>() {
+ 			@Override
+ 			public Boolean call() {
+-				return nativeRemove(account.type, account.name);
++				boolean removed = nativeRemove(account.type, account.name);
++				if (removed)
++					tellAll();
++				return removed;
+ 			}
+ 		}, callback, handler);
+ 	}
+@@ -178,11 +182,70 @@ public class AccountManager {
+ 		return true;
+ 	}
+ 
+-	public void addOnAccountsUpdatedListener(final OnAccountsUpdateListener listener,
+-	                                         Handler handler, boolean updateImmediately, String[] accountTypes) {
++	private static final Map<OnAccountsUpdateListener, Handler> listeners = new HashMap<>();
++	private static final Map<OnAccountsUpdateListener, String[]> listenerTypes = new HashMap<>();
++
++	public void addOnAccountsUpdatedListener(OnAccountsUpdateListener listener, Handler handler, boolean updateImmediately) {
++		addOnAccountsUpdatedListener(listener, handler, updateImmediately, null);
++	}
++
++	public void addOnAccountsUpdatedListener(OnAccountsUpdateListener listener, Handler handler, boolean updateImmediately, String[] accountTypes) {
++		synchronized (listeners) {
++			if (listeners.containsKey(listener))
++				throw new IllegalStateException("this listener is already added");
++			listeners.put(listener, handler != null ? handler : new Handler(Looper.getMainLooper()));
++			listenerTypes.put(listener, accountTypes);
++		}
++		if (updateImmediately)
++			tell(listener);
+ 	}
+ 
+ 	public void removeOnAccountsUpdatedListener(OnAccountsUpdateListener listener) {
++		synchronized (listeners) {
++			listeners.remove(listener);
++			listenerTypes.remove(listener);
++		}
++	}
++
++	private void tell(final OnAccountsUpdateListener listener) {
++		final Handler handler;
++		final String[] types;
++		synchronized (listeners) {
++			handler = listeners.get(listener);
++			types = listenerTypes.get(listener);
++		}
++		if (handler == null)
++			return;
++		AsyncTask.THREAD_POOL_EXECUTOR.execute(new Runnable() { // the keyring may take its time
++			@Override
++			public void run() {
++				ArrayList<Account> accounts = new ArrayList<>();
++				for (Account account : getAccounts()) {
++					if (types == null || java.util.Arrays.asList(types).contains(account.type))
++						accounts.add(account);
++				}
++				final Account[] all = accounts.toArray(new Account[0]);
++				handler.post(new Runnable() {
++					@Override
++					public void run() {
++						synchronized (listeners) {
++							if (!listeners.containsKey(listener))
++								return;
++						}
++						listener.onAccountsUpdated(all);
++					}
++				});
++			}
++		});
++	}
++
++	private void tellAll() {
++		ArrayList<OnAccountsUpdateListener> all;
++		synchronized (listeners) {
++			all = new ArrayList<>(listeners.keySet());
++		}
++		for (OnAccountsUpdateListener listener : all)
++			tell(listener);
+ 	}
+ 
+ 	public Map<Account, Integer> getAccountsAndVisibilityForPackage(String packageName,
+diff --git a/src/api-impl/android/accounts/AccountsException.java b/src/api-impl/android/accounts/AccountsException.java
+new file mode 100644
+index 0000000..608673e
+--- /dev/null
++++ b/src/api-impl/android/accounts/AccountsException.java
+@@ -0,0 +1,11 @@
++package android.accounts;
++
++public class AccountsException extends Exception {
++	public AccountsException() {}
++
++	public AccountsException(String message) { super(message); }
++
++	public AccountsException(String message, Throwable cause) { super(message, cause); }
++
++	public AccountsException(Throwable cause) { super(cause); }
++}
+diff --git a/src/api-impl/android/accounts/AuthenticatorException.java b/src/api-impl/android/accounts/AuthenticatorException.java
+new file mode 100644
+index 0000000..18cfdaf
+--- /dev/null
++++ b/src/api-impl/android/accounts/AuthenticatorException.java
+@@ -0,0 +1,11 @@
++package android.accounts;
++
++public class AuthenticatorException extends AccountsException {
++	public AuthenticatorException() {}
++
++	public AuthenticatorException(String message) { super(message); }
++
++	public AuthenticatorException(String message, Throwable cause) { super(message, cause); }
++
++	public AuthenticatorException(Throwable cause) { super(cause); }
++}
+diff --git a/src/api-impl/android/accounts/NetworkErrorException.java b/src/api-impl/android/accounts/NetworkErrorException.java
+new file mode 100644
+index 0000000..35d39b8
+--- /dev/null
++++ b/src/api-impl/android/accounts/NetworkErrorException.java
+@@ -0,0 +1,11 @@
++package android.accounts;
++
++public class NetworkErrorException extends AccountsException {
++	public NetworkErrorException() {}
++
++	public NetworkErrorException(String message) { super(message); }
++
++	public NetworkErrorException(String message, Throwable cause) { super(message, cause); }
++
++	public NetworkErrorException(Throwable cause) { super(cause); }
++}
+diff --git a/src/api-impl/android/accounts/OperationCanceledException.java b/src/api-impl/android/accounts/OperationCanceledException.java
+new file mode 100644
+index 0000000..8820de1
+--- /dev/null
++++ b/src/api-impl/android/accounts/OperationCanceledException.java
+@@ -0,0 +1,11 @@
++package android.accounts;
++
++public class OperationCanceledException extends AccountsException {
++	public OperationCanceledException() {}
++
++	public OperationCanceledException(String message) { super(message); }
++
++	public OperationCanceledException(String message, Throwable cause) { super(message, cause); }
++
++	public OperationCanceledException(Throwable cause) { super(cause); }
++}
+diff --git a/src/api-impl/android/animation/LayoutTransition.java b/src/api-impl/android/animation/LayoutTransition.java
+index 63e3eb8..9ae26d9 100644
+--- a/src/api-impl/android/animation/LayoutTransition.java
++++ b/src/api-impl/android/animation/LayoutTransition.java
+@@ -1,6 +1,20 @@
+ package android.animation;
+ 
+ public class LayoutTransition {
++	public interface TransitionListener {
++		void startTransition(LayoutTransition transition, android.view.ViewGroup container, android.view.View view, int transitionType);
++		void endTransition(LayoutTransition transition, android.view.ViewGroup container, android.view.View view, int transitionType);
++	}
++
++	private final java.util.ArrayList<TransitionListener> listeners = new java.util.ArrayList<>();
++
++	// layouts change at once, so there is no start or end to tell them about
++	public void addTransitionListener(TransitionListener listener) { listeners.add(listener); }
++
++	public void removeTransitionListener(TransitionListener listener) { listeners.remove(listener); }
++
++	public java.util.List<TransitionListener> getTransitionListeners() { return listeners; }
++
+ 
+ 	public void enableTransitionType(int transitionType) {}
+ 
+diff --git a/src/api-impl/android/animation/TimeAnimator.java b/src/api-impl/android/animation/TimeAnimator.java
+index cffd3bf..09fa297 100644
+--- a/src/api-impl/android/animation/TimeAnimator.java
++++ b/src/api-impl/android/animation/TimeAnimator.java
+@@ -2,7 +2,9 @@ package android.animation;
+ 
+ public class TimeAnimator extends Animator {
+ 
+-	public interface TimeListener {}
++	public interface TimeListener {
++		void onTimeUpdate(android.animation.TimeAnimator timeAnimator, long time, long time2);
++	}
+ 
+ 	public void setTimeListener(TimeListener listener) {}
+ 
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index b336395..5ffe6d3 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -41,6 +41,17 @@ import java.util.List;
+ import java.util.Map;
+ 
+ public class Activity extends ContextThemeWrapper implements Window.Callback, LayoutInflater.Factory2 {
++	private android.media.session.MediaController mediaController;
++
++	public final void setMediaController(android.media.session.MediaController controller) { mediaController = controller; }
++
++	public final android.media.session.MediaController getMediaController() { return mediaController; }
++
++	// what is shown over the lock screen is the desktop's decision
++	public void setShowWhenLocked(boolean showWhenLocked) {}
++
++	public void setTurnScreenOn(boolean turnScreenOn) {}
++
+ 	private final static String TAG = "Activity";
+ 
+ 	public static final int RESULT_CANCELED = 0;
+diff --git a/src/api-impl/android/app/AppComponentFactory.java b/src/api-impl/android/app/AppComponentFactory.java
+new file mode 100644
+index 0000000..658f10b
+--- /dev/null
++++ b/src/api-impl/android/app/AppComponentFactory.java
+@@ -0,0 +1,31 @@
++package android.app;
++
++import android.content.BroadcastReceiver;
++import android.content.ContentProvider;
++import android.content.Intent;
++import android.content.pm.ApplicationInfo;
++
++/** makes an app's parts; the app may bring its own */
++public class AppComponentFactory {
++	public ClassLoader instantiateClassLoader(ClassLoader cl, ApplicationInfo info) { return cl; }
++
++	public Application instantiateApplication(ClassLoader cl, String className) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
++		return (Application)cl.loadClass(className).newInstance();
++	}
++
++	public Activity instantiateActivity(ClassLoader cl, String className, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
++		return (Activity)cl.loadClass(className).newInstance();
++	}
++
++	public BroadcastReceiver instantiateReceiver(ClassLoader cl, String className, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
++		return (BroadcastReceiver)cl.loadClass(className).newInstance();
++	}
++
++	public Service instantiateService(ClassLoader cl, String className, Intent intent) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
++		return (Service)cl.loadClass(className).newInstance();
++	}
++
++	public ContentProvider instantiateProvider(ClassLoader cl, String className) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
++		return (ContentProvider)cl.loadClass(className).newInstance();
++	}
++}
+diff --git a/src/api-impl/android/app/AppOpsManager.java b/src/api-impl/android/app/AppOpsManager.java
+index b72ca54..264bbec 100644
+--- a/src/api-impl/android/app/AppOpsManager.java
++++ b/src/api-impl/android/app/AppOpsManager.java
+@@ -9,6 +9,15 @@ import java.util.Locale;
+ import java.util.Map;
+ 
+ public class AppOpsManager {
++	public interface OnOpChangedListener {
++		void onOpChanged(String op, String packageName);
++	}
++
++	/** what an app may do doesn't change while it runs */
++	public void startWatchingMode(String op, String packageName, OnOpChangedListener callback) {}
++
++	public void stopWatchingMode(OnOpChangedListener callback) {}
++
+ 
+ 	public static final int MODE_ALLOWED = 0;
+ 	public static final int MODE_IGNORED = 1;
+diff --git a/src/api-impl/android/app/Notification.java b/src/api-impl/android/app/Notification.java
+index 9415f48..821838c 100644
+--- a/src/api-impl/android/app/Notification.java
++++ b/src/api-impl/android/app/Notification.java
+@@ -15,6 +15,10 @@ import java.util.ArrayList;
+ import java.util.List;
+ 
+ public class Notification implements Parcelable {
++	public static final class BubbleMetadata {
++		private BubbleMetadata() {}
++	}
++
+ 
+ 	public static final AudioAttributes AUDIO_ATTRIBUTES_DEFAULT = new AudioAttributes();
+ 
+@@ -117,6 +121,12 @@ public class Notification implements Parcelable {
+ 	}
+ 
+ 	public static class Builder {
++		/** there are no bubbles here: the notification is shown like any other */
++		public Builder setBubbleMetadata(BubbleMetadata data) { return this; }
++
++		public Builder setAllowSystemGeneratedContextualActions(boolean allowed) { return this; }
++
++
+ 		private final Context mContext;
+ 		private Notification notification;
+ 
+@@ -332,6 +342,11 @@ public class Notification implements Parcelable {
+ 		}
+ 
+ 		public static final class Builder {
++			public Builder setSemanticAction(int semanticAction) { return this; }
++
++			public Builder setContextual(boolean isContextual) { return this; }
++
++
+ 
+ 			private Action action;
+ 			public Builder(int icon, CharSequence title, PendingIntent intent) {
+diff --git a/src/api-impl/android/app/NotificationChannel.java b/src/api-impl/android/app/NotificationChannel.java
+index 2683d95..e4957aa 100644
+--- a/src/api-impl/android/app/NotificationChannel.java
++++ b/src/api-impl/android/app/NotificationChannel.java
+@@ -5,6 +5,10 @@ import android.net.Uri;
+ import android.os.Parcelable;
+ 
+ public class NotificationChannel implements Parcelable {
++	public void setAllowBubbles(boolean allowBubbles) {}
++
++	public boolean canBubble() { return false; }
++
+ 	public static final String DEFAULT_CHANNEL_ID = "miscellaneous";
+ 
+ 	private final String id;
+diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/android/app/NotificationManager.java
+index d8e5a9c..38969c4 100644
+--- a/src/api-impl/android/app/NotificationManager.java
++++ b/src/api-impl/android/app/NotificationManager.java
+@@ -14,6 +14,12 @@ import java.util.List;
+ import java.util.Map;
+ 
+ public class NotificationManager {
++	private String delegate;
++
++	public void setNotificationDelegate(String delegate) { this.delegate = delegate; }
++
++	public String getNotificationDelegate() { return delegate; }
++
+ 	public static final int IMPORTANCE_UNSPECIFIED = -1000;
+ 	public static final int IMPORTANCE_NONE = 0;
+ 	public static final int IMPORTANCE_MIN = 1;
+diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
+index 18b23eb..ccf2e01 100644
+--- a/src/api-impl/android/app/PendingIntent.java
++++ b/src/api-impl/android/app/PendingIntent.java
+@@ -9,6 +9,10 @@ import android.os.Parcelable;
+ import android.view.GestureDetector;
+ 
+ public class PendingIntent implements Parcelable {
++	public interface OnFinished {
++		void onSendFinished(PendingIntent pendingIntent, Intent intent, int resultCode, String resultData, android.os.Bundle resultExtras);
++	}
++
+ 
+ 	int requestCode;
+ 	Intent intent;
+diff --git a/src/api-impl/android/app/job/JobInfo.java b/src/api-impl/android/app/job/JobInfo.java
+index b27f63f..f085b69 100644
+--- a/src/api-impl/android/app/job/JobInfo.java
++++ b/src/api-impl/android/app/job/JobInfo.java
+@@ -73,6 +73,10 @@ public class JobInfo {
+ 	}
+ 
+ 	public static final class Builder {
++		public Builder setImportantWhileForeground(boolean importantWhileForeground) { return this; }
++
++		public Builder setPrefetch(boolean prefetch) { return this; }
++
+ 
+ 		private JobInfo jobInfo;
+ 
+diff --git a/src/api-impl/android/app/job/JobParameters.java b/src/api-impl/android/app/job/JobParameters.java
+index cccee32..1c47c2b 100644
+--- a/src/api-impl/android/app/job/JobParameters.java
++++ b/src/api-impl/android/app/job/JobParameters.java
+@@ -8,6 +8,9 @@ import java.util.HashSet;
+ import java.util.Set;
+ 
+ public class JobParameters implements Parcelable {
++	/** jobs here start without waiting for a network, so none was picked for them */
++	public android.net.Network getNetwork() { return null; }
++
+ 
+ 	public static final Creator<JobParameters> CREATOR = null;
+ 
+diff --git a/src/api-impl/android/bluetooth/BluetoothProfile.java b/src/api-impl/android/bluetooth/BluetoothProfile.java
+index 6b1a61d..a68af3f 100644
+--- a/src/api-impl/android/bluetooth/BluetoothProfile.java
++++ b/src/api-impl/android/bluetooth/BluetoothProfile.java
+@@ -2,5 +2,8 @@ package android.bluetooth;
+ 
+ public class BluetoothProfile {
+ 
+-	public interface ServiceListener {}
++	public interface ServiceListener {
++		void onServiceConnected(int value, android.bluetooth.BluetoothProfile bluetoothProfile);
++		void onServiceDisconnected(int value);
++	}
+ }
+diff --git a/src/api-impl/android/content/ComponentCallbacks.java b/src/api-impl/android/content/ComponentCallbacks.java
+index 0a0a9da..195711a 100644
+--- a/src/api-impl/android/content/ComponentCallbacks.java
++++ b/src/api-impl/android/content/ComponentCallbacks.java
+@@ -1,3 +1,6 @@
+ package android.content;
+ 
+-public interface ComponentCallbacks {}
++public interface ComponentCallbacks {
++	void onConfigurationChanged(android.content.res.Configuration configuration);
++	void onLowMemory();
++}
+diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
+index 1528868..303124e 100644
+--- a/src/api-impl/android/content/ContentResolver.java
++++ b/src/api-impl/android/content/ContentResolver.java
+@@ -21,6 +21,13 @@ import java.util.Collections;
+ import java.util.List;
+ 
+ public class ContentResolver {
++	/** nothing is synchronized in the background here, so there is nothing to tell */
++	public static Object addStatusChangeListener(int mask, SyncStatusObserver callback) {
++		return new Object();
++	}
++
++	public static void removeStatusChangeListener(Object handle) {}
++
+ 	public static final String SCHEME_CONTENT = "content";
+ 
+ 	public static final String SYNC_EXTRAS_IGNORE_SETTINGS = "ignore_settings";
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 4a4f192..60fb94a 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -78,6 +78,9 @@ import java.util.Map;
+ import java.util.concurrent.ConcurrentHashMap;
+ 
+ public abstract class Context {
++	/** no other app is ever calling, and without a caller Android says no */
++	public int checkCallingPermission(String permission) { return android.content.pm.PackageManager.PERMISSION_DENIED; }
++
+ 	public static final int BIND_AUTO_CREATE = 0x0001;
+ 	public static final int MODE_APPEND = 0x8000;
+ 	private final static String TAG = "Context";
+diff --git a/src/api-impl/android/content/SyncStatusObserver.java b/src/api-impl/android/content/SyncStatusObserver.java
+new file mode 100644
+index 0000000..50ecac9
+--- /dev/null
++++ b/src/api-impl/android/content/SyncStatusObserver.java
+@@ -0,0 +1,5 @@
++package android.content;
++
++public interface SyncStatusObserver {
++	void onStatusChanged(int which);
++}
+diff --git a/src/api-impl/android/content/pm/ShortcutManager.java b/src/api-impl/android/content/pm/ShortcutManager.java
+index 75de985..ca7374f 100644
+--- a/src/api-impl/android/content/pm/ShortcutManager.java
++++ b/src/api-impl/android/content/pm/ShortcutManager.java
+@@ -4,6 +4,12 @@ import java.util.Collections;
+ import java.util.List;
+ 
+ public class ShortcutManager {
++	public void disableShortcuts(List<String> shortcutIds) {}
++
++	public void disableShortcuts(List<String> shortcutIds, CharSequence disabledMessage) {}
++
++	public void enableShortcuts(List<String> shortcutIds) {}
++
+ 	public void removeAllDynamicShortcuts() {
+ 	}
+ 
+diff --git a/src/api-impl/android/gesture/Gesture.java b/src/api-impl/android/gesture/Gesture.java
+new file mode 100644
+index 0000000..3c6c456
+--- /dev/null
++++ b/src/api-impl/android/gesture/Gesture.java
+@@ -0,0 +1,3 @@
++package android.gesture;
++
++public class Gesture {}
+diff --git a/src/api-impl/android/gesture/GestureOverlayView.java b/src/api-impl/android/gesture/GestureOverlayView.java
+index 86debe2..14b4830 100644
+--- a/src/api-impl/android/gesture/GestureOverlayView.java
++++ b/src/api-impl/android/gesture/GestureOverlayView.java
+@@ -22,5 +22,6 @@ public class GestureOverlayView extends ViewGroup {
+ 	}
+ 
+ 	public interface OnGesturePerformedListener {
++		void onGesturePerformed(android.gesture.GestureOverlayView gestureOverlayView, android.gesture.Gesture gesture);
+ 	}
+ }
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index aaef145..fe152b7 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -6,6 +6,33 @@ import android.content.res.Resources;
+ import android.util.Log;
+ 
+ public class Canvas {
++	/** everything but the path */
++	public boolean clipOutPath(Path path) {
++		Path rest = new Path();
++		rest.addRect(-1e6f, -1e6f, 1e6f, 1e6f, Path.Direction.CW);
++		rest.addPath(path);
++		rest.setFillType(Path.FillType.EVEN_ODD);
++		return clipPath(rest);
++	}
++
++	public boolean clipOutRect(float left, float top, float right, float bottom) {
++		Path path = new Path();
++		path.addRect(left, top, right, bottom, Path.Direction.CW);
++		return clipOutPath(path);
++	}
++
++	public boolean clipOutRect(int left, int top, int right, int bottom) {
++		return clipOutRect((float)left, top, right, bottom);
++	}
++
++	public boolean clipOutRect(Rect rect) {
++		return clipOutRect((float)rect.left, rect.top, rect.right, rect.bottom);
++	}
++
++	public boolean clipOutRect(RectF rect) {
++		return clipOutRect(rect.left, rect.top, rect.right, rect.bottom);
++	}
++
+ 
+ 	public static enum EdgeType {
+ 		BW;
+diff --git a/src/api-impl/android/graphics/ImageDecoder.java b/src/api-impl/android/graphics/ImageDecoder.java
+new file mode 100644
+index 0000000..f10dc13
+--- /dev/null
++++ b/src/api-impl/android/graphics/ImageDecoder.java
+@@ -0,0 +1,216 @@
++package android.graphics;
++
++import android.content.ContentResolver;
++import android.content.res.AssetManager;
++import android.content.res.Resources;
++import android.graphics.drawable.BitmapDrawable;
++import android.graphics.drawable.Drawable;
++import android.net.Uri;
++import android.util.Size;
++import java.io.ByteArrayInputStream;
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.nio.ByteBuffer;
++
++/** Pictures through BitmapFactory. Animated ones show their first picture */
++public final class ImageDecoder implements AutoCloseable {
++	public static final int ALLOCATOR_DEFAULT = 0;
++	public static final int ALLOCATOR_SOFTWARE = 1;
++	public static final int ALLOCATOR_SHARED_MEMORY = 2;
++	public static final int ALLOCATOR_HARDWARE = 3;
++	public static final int MEMORY_POLICY_LOW_RAM = 0;
++	public static final int MEMORY_POLICY_DEFAULT = 1;
++
++	public abstract static class Source {
++		Source() {}
++
++		abstract InputStream open() throws IOException;
++	}
++
++	public static class ImageInfo {
++		private final Size size;
++		private final String mimeType;
++
++		ImageInfo(Size size, String mimeType) {
++			this.size = size;
++			this.mimeType = mimeType;
++		}
++
++		public Size getSize() { return size; }
++
++		public String getMimeType() { return mimeType; }
++
++		public boolean isAnimated() { return false; }
++	}
++
++	public static final class DecodeException extends IOException {
++		public static final int SOURCE_EXCEPTION = 1;
++		public static final int SOURCE_INCOMPLETE = 2;
++		public static final int SOURCE_MALFORMED_DATA = 3;
++
++		private final int error;
++		private final Source source;
++
++		DecodeException(int error, Source source) {
++			super("can't decode the picture");
++			this.error = error;
++			this.source = source;
++		}
++
++		public int getError() { return error; }
++
++		public Source getSource() { return source; }
++	}
++
++	public interface OnHeaderDecodedListener {
++		void onHeaderDecoded(ImageDecoder decoder, ImageInfo info, Source source);
++	}
++
++	public interface OnPartialImageListener {
++		boolean onPartialImage(DecodeException exception);
++	}
++
++	private final int width, height;
++	private int targetWidth, targetHeight;
++	private Rect crop;
++	private boolean mutable;
++
++	private ImageDecoder(int width, int height) {
++		this.width = targetWidth = width;
++		this.height = targetHeight = height;
++	}
++
++	public static Source createSource(final File file) {
++		return new Source() {
++			@Override
++			InputStream open() throws IOException {
++				return new FileInputStream(file);
++			}
++		};
++	}
++
++	public static Source createSource(ByteBuffer buffer) {
++		ByteBuffer from = buffer.duplicate();
++		final byte[] data = new byte[from.remaining()];
++		from.get(data);
++		return new Source() {
++			@Override
++			InputStream open() {
++				return new ByteArrayInputStream(data);
++			}
++		};
++	}
++
++	public static Source createSource(final Resources res, final int resId) {
++		return new Source() {
++			@Override
++			InputStream open() {
++				return res.openRawResource(resId);
++			}
++		};
++	}
++
++	public static Source createSource(final AssetManager assets, final String fileName) {
++		return new Source() {
++			@Override
++			InputStream open() throws IOException {
++				return assets.open(fileName);
++			}
++		};
++	}
++
++	public static Source createSource(final ContentResolver resolver, final Uri uri) {
++		return new Source() {
++			@Override
++			InputStream open() throws IOException {
++				return resolver.openInputStream(uri);
++			}
++		};
++	}
++
++	public static Bitmap decodeBitmap(Source source) throws IOException {
++		return decodeBitmap(source, null);
++	}
++
++	public static Bitmap decodeBitmap(Source source, OnHeaderDecodedListener listener) throws IOException {
++		BitmapFactory.Options options = new BitmapFactory.Options();
++		options.inJustDecodeBounds = true;
++		read(source, options);
++		if (options.outWidth <= 0 || options.outHeight <= 0)
++			throw new DecodeException(DecodeException.SOURCE_MALFORMED_DATA, source);
++		ImageDecoder decoder = new ImageDecoder(options.outWidth, options.outHeight);
++		if (listener != null)
++			listener.onHeaderDecoded(decoder, new ImageInfo(new Size(options.outWidth, options.outHeight), options.outMimeType), source);
++
++		options = new BitmapFactory.Options();
++		options.inMutable = decoder.mutable;
++		options.inScaled = false;
++		int sample = 1;
++		while (decoder.width / (sample * 2) >= decoder.targetWidth && decoder.height / (sample * 2) >= decoder.targetHeight)
++			sample *= 2;
++		options.inSampleSize = sample;
++		Bitmap bitmap = read(source, options);
++		if (bitmap == null)
++			throw new DecodeException(DecodeException.SOURCE_MALFORMED_DATA, source);
++		if (bitmap.getWidth() != decoder.targetWidth || bitmap.getHeight() != decoder.targetHeight)
++			bitmap = Bitmap.createScaledBitmap(bitmap, decoder.targetWidth, decoder.targetHeight, true);
++		if (decoder.crop != null)
++			bitmap = Bitmap.createBitmap(bitmap, decoder.crop.left, decoder.crop.top, decoder.crop.width(), decoder.crop.height());
++		return bitmap;
++	}
++
++	private static Bitmap read(Source source, BitmapFactory.Options options) throws IOException {
++		try (InputStream in = source.open()) {
++			if (in == null)
++				throw new DecodeException(DecodeException.SOURCE_EXCEPTION, source);
++			return BitmapFactory.decodeStream(in, null, options);
++		}
++	}
++
++	public static Drawable decodeDrawable(Source source) throws IOException {
++		return decodeDrawable(source, null);
++	}
++
++	public static Drawable decodeDrawable(Source source, OnHeaderDecodedListener listener) throws IOException {
++		return new BitmapDrawable(decodeBitmap(source, listener));
++	}
++
++	public void setTargetSize(int width, int height) {
++		if (width <= 0 || height <= 0)
++			throw new IllegalArgumentException("the size must be more than 0");
++		targetWidth = width;
++		targetHeight = height;
++	}
++
++	public void setTargetSampleSize(int sampleSize) {
++		setTargetSize(Math.max(1, width / sampleSize), Math.max(1, height / sampleSize));
++	}
++
++	public void setCrop(Rect subset) { crop = subset; }
++
++	public Rect getCrop() { return crop; }
++
++	public void setMutableRequired(boolean mutable) { this.mutable = mutable; }
++
++	public boolean isMutableRequired() { return mutable; }
++
++	// how the memory is shared with the graphics chip is GTK's business
++	public void setAllocator(int allocator) {}
++
++	public int getAllocator() { return ALLOCATOR_DEFAULT; }
++
++	public void setMemorySizePolicy(int policy) {}
++
++	public int getMemorySizePolicy() { return MEMORY_POLICY_DEFAULT; }
++
++	public void setTargetColorSpace(ColorSpace colorSpace) {}
++
++	public void setUnpremultipliedRequired(boolean unpremultipliedRequired) {}
++
++	public void setOnPartialImageListener(OnPartialImageListener listener) {}
++
++	@Override
++	public void close() {}
++}
+diff --git a/src/api-impl/android/graphics/SurfaceTexture.java b/src/api-impl/android/graphics/SurfaceTexture.java
+index 1be3b78..2f2492f 100644
+--- a/src/api-impl/android/graphics/SurfaceTexture.java
++++ b/src/api-impl/android/graphics/SurfaceTexture.java
+@@ -1,8 +1,12 @@
+ package android.graphics;
+ 
+ public class SurfaceTexture {
++	public SurfaceTexture(boolean singleBufferMode) {}
+ 
+-	public static interface OnFrameAvailableListener {}
++
++	public static interface OnFrameAvailableListener {
++		void onFrameAvailable(android.graphics.SurfaceTexture surfaceTexture);
++	}
+ 
+ 	public SurfaceTexture(int texName) {}
+ 
+diff --git a/src/api-impl/android/graphics/drawable/Animatable2.java b/src/api-impl/android/graphics/drawable/Animatable2.java
+index 94b9c8b..643a6dc 100644
+--- a/src/api-impl/android/graphics/drawable/Animatable2.java
++++ b/src/api-impl/android/graphics/drawable/Animatable2.java
+@@ -2,5 +2,9 @@ package android.graphics.drawable;
+ 
+ public interface Animatable2 {
+ 
+-	abstract static class AnimationCallback {}
++	public abstract static class AnimationCallback {
++		public void onAnimationStart(Drawable drawable) {}
++
++		public void onAnimationEnd(Drawable drawable) {}
++	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index a9f2ec5..1d48236 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -288,6 +288,20 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		return mLayerState.mChildren[index].mId;
+ 	}
+ 
++	public void setDrawable(int index, Drawable drawable) {
++		if (index < 0 || index >= mLayerState.mNum)
++			throw new IndexOutOfBoundsException();
++		ChildDrawable layer = mLayerState.mChildren[index];
++		if (layer.mDrawable != null) {
++			if (drawable != null)
++				drawable.setBounds(layer.mDrawable.getBounds());
++			layer.mDrawable.setCallback(null);
++		}
++		if (drawable != null)
++			drawable.setCallback(this);
++		layer.mDrawable = drawable;
++	}
++
+ 	/**
+ 	 * Sets (or replaces) the {@link Drawable} for the layer with the given id.
+ 	 *
+diff --git a/src/api-impl/android/hardware/Camera.java b/src/api-impl/android/hardware/Camera.java
+index 51cad27..8c78a26 100644
+--- a/src/api-impl/android/hardware/Camera.java
++++ b/src/api-impl/android/hardware/Camera.java
+@@ -2,11 +2,17 @@ package android.hardware;
+ 
+ public class Camera {
+ 
+-	public interface PreviewCallback {}
++	public interface PreviewCallback {
++		void onPreviewFrame(byte[] data, android.hardware.Camera camera);
++	}
+ 
+-	public interface AutoFocusCallback {}
++	public interface AutoFocusCallback {
++		void onAutoFocus(boolean on, android.hardware.Camera camera);
++	}
+ 
+-	public interface ErrorCallback {}
++	public interface ErrorCallback {
++		void onError(int value, android.hardware.Camera camera);
++	}
+ 
+ 	public static int getNumberOfCameras() { return 0; }
+ 
+diff --git a/src/api-impl/android/hardware/TriggerEvent.java b/src/api-impl/android/hardware/TriggerEvent.java
+new file mode 100644
+index 0000000..cf84c62
+--- /dev/null
++++ b/src/api-impl/android/hardware/TriggerEvent.java
+@@ -0,0 +1,11 @@
++package android.hardware;
++
++public final class TriggerEvent {
++	public final float[] values;
++	public Sensor sensor;
++	public long timestamp;
++
++	TriggerEvent(int size) {
++		values = new float[size];
++	}
++}
+diff --git a/src/api-impl/android/hardware/TriggerEventListener.java b/src/api-impl/android/hardware/TriggerEventListener.java
+new file mode 100644
+index 0000000..901b422
+--- /dev/null
++++ b/src/api-impl/android/hardware/TriggerEventListener.java
+@@ -0,0 +1,5 @@
++package android.hardware;
++
++public abstract class TriggerEventListener {
++	public abstract void onTrigger(TriggerEvent event);
++}
+diff --git a/src/api-impl/android/hardware/biometrics/BiometricPrompt.java b/src/api-impl/android/hardware/biometrics/BiometricPrompt.java
+new file mode 100644
+index 0000000..0ace70d
+--- /dev/null
++++ b/src/api-impl/android/hardware/biometrics/BiometricPrompt.java
+@@ -0,0 +1,20 @@
++package android.hardware.biometrics;
++
++/** there is no way to ask for a finger here: see BiometricManager */
++public class BiometricPrompt {
++	private BiometricPrompt() {}
++
++	public abstract static class AuthenticationCallback {
++		public void onAuthenticationError(int errorCode, CharSequence errString) {}
++
++		public void onAuthenticationHelp(int helpCode, CharSequence helpString) {}
++
++		public void onAuthenticationSucceeded(AuthenticationResult result) {}
++
++		public void onAuthenticationFailed() {}
++	}
++
++	public static class AuthenticationResult {
++		private AuthenticationResult() {}
++	}
++}
+diff --git a/src/api-impl/android/hardware/display/DisplayManager.java b/src/api-impl/android/hardware/display/DisplayManager.java
+index 26e6399..ecdd3b8 100644
+--- a/src/api-impl/android/hardware/display/DisplayManager.java
++++ b/src/api-impl/android/hardware/display/DisplayManager.java
+@@ -4,7 +4,11 @@ import android.os.Handler;
+ import android.view.Display;
+ 
+ public final class DisplayManager {
+-	public static interface DisplayListener {}
++	public static interface DisplayListener {
++		void onDisplayAdded(int value);
++		void onDisplayChanged(int value);
++		void onDisplayRemoved(int value);
++	}
+ 
+ 	public Display getDisplay(int dummy) {
+ 		return new Display();
+diff --git a/src/api-impl/android/hardware/fingerprint/FingerprintManager.java b/src/api-impl/android/hardware/fingerprint/FingerprintManager.java
+index a6a7ba6..94783d9 100644
+--- a/src/api-impl/android/hardware/fingerprint/FingerprintManager.java
++++ b/src/api-impl/android/hardware/fingerprint/FingerprintManager.java
+@@ -1,6 +1,25 @@
+ package android.hardware.fingerprint;
+ 
+ public class FingerprintManager {
++	public abstract static class AuthenticationCallback {
++		public void onAuthenticationError(int errorCode, CharSequence errString) {}
++
++		public void onAuthenticationHelp(int helpCode, CharSequence helpString) {}
++
++		public void onAuthenticationSucceeded(AuthenticationResult result) {}
++
++		public void onAuthenticationFailed() {}
++	}
++
++	public static class AuthenticationResult {
++		private AuthenticationResult() {}
++	}
++
++	/** fingers belong to the desktop */
++	public boolean hasEnrolledFingerprints() {
++		return false;
++	}
++
+ 
+ 	public boolean isHardwareDetected() {
+ 		return false;
+diff --git a/src/api-impl/android/location/LocationManager.java b/src/api-impl/android/location/LocationManager.java
+index 750a4fa..fe82fb0 100644
+--- a/src/api-impl/android/location/LocationManager.java
++++ b/src/api-impl/android/location/LocationManager.java
+@@ -12,6 +12,9 @@ import java.util.List;
+ import java.util.Set;
+ 
+ public class LocationManager {
++	/** nothing was ever registered with one */
++	public void removeUpdates(android.app.PendingIntent intent) {}
++
+ 
+ 	static Set<LocationListener> listeners = new HashSet<>();
+ 
+diff --git a/src/api-impl/android/media/AudioAttributes.java b/src/api-impl/android/media/AudioAttributes.java
+index 1b56f83..d8997b0 100644
+--- a/src/api-impl/android/media/AudioAttributes.java
++++ b/src/api-impl/android/media/AudioAttributes.java
+@@ -65,6 +65,10 @@ public class AudioAttributes implements Parcelable {
+ 	}
+ 
+ 	public static class Builder {
++		public Builder setHapticChannelsMuted(boolean muted) { return this; }
++
++		public Builder setAllowedCapturePolicy(int capturePolicy) { return this; }
++
+ 		private int usage, contentType, flags;
+ 
+ 		public Builder() {}
+diff --git a/src/api-impl/android/media/AudioManager.java b/src/api-impl/android/media/AudioManager.java
+index b281f5c..e0fba48 100644
+--- a/src/api-impl/android/media/AudioManager.java
++++ b/src/api-impl/android/media/AudioManager.java
+@@ -3,6 +3,14 @@ package android.media;
+ import android.os.Handler;
+ 
+ public class AudioManager {
++	public abstract static class AudioRecordingCallback {
++		public void onRecordingConfigChanged(java.util.List<AudioRecordingConfiguration> configs) {}
++	}
++
++	public static boolean isOffloadedPlaybackSupported(AudioFormat format, AudioAttributes attributes) { return false; }
++
++	public String getParameters(String keys) { return ""; }
++
+ 	public static final String PROPERTY_OUTPUT_FRAMES_PER_BUFFER = "android.media.property.OUTPUT_FRAMES_PER_BUFFER";
+ 	public static final String PROPERTY_OUTPUT_SAMPLE_RATE = "android.media.property.OUTPUT_SAMPLE_RATE";
+ 
+@@ -57,6 +65,7 @@ public class AudioManager {
+ 	}
+ 
+ 	public interface OnAudioFocusChangeListener {
++		void onAudioFocusChange(int value);
+ 	}
+ 
+ 	public static final int AUDIOFOCUS_NONE = 0;
+diff --git a/src/api-impl/android/media/AudioRecord.java b/src/api-impl/android/media/AudioRecord.java
+index ae1144c..ac896cd 100644
+--- a/src/api-impl/android/media/AudioRecord.java
++++ b/src/api-impl/android/media/AudioRecord.java
+@@ -1,6 +1,11 @@
+ package android.media;
+ 
+ public class AudioRecord {
++	public interface OnRecordPositionUpdateListener {
++		void onMarkerReached(AudioRecord recorder);
++		void onPeriodicNotification(AudioRecord recorder);
++	}
++
+ 
+ 	public static final int RECORDSTATE_STOPPED = 1;
+ 	public static final int RECORDSTATE_RECORDING = 3;
+diff --git a/src/api-impl/android/media/AudioRecordingConfiguration.java b/src/api-impl/android/media/AudioRecordingConfiguration.java
+new file mode 100644
+index 0000000..88b98df
+--- /dev/null
++++ b/src/api-impl/android/media/AudioRecordingConfiguration.java
+@@ -0,0 +1,6 @@
++package android.media;
++
++/** another app that records; they are not told about each other */
++public final class AudioRecordingConfiguration {
++	private AudioRecordingConfiguration() {}
++}
+diff --git a/src/api-impl/android/media/AudioRouting.java b/src/api-impl/android/media/AudioRouting.java
+new file mode 100644
+index 0000000..7ca10ee
+--- /dev/null
++++ b/src/api-impl/android/media/AudioRouting.java
+@@ -0,0 +1,15 @@
++package android.media;
++
++import android.os.Handler;
++
++public interface AudioRouting {
++	interface OnRoutingChangedListener {
++		void onRoutingChanged(AudioRouting router);
++	}
++
++	boolean setPreferredDevice(AudioDeviceInfo deviceInfo);
++	AudioDeviceInfo getPreferredDevice();
++	AudioDeviceInfo getRoutedDevice();
++	void addOnRoutingChangedListener(OnRoutingChangedListener listener, Handler handler);
++	void removeOnRoutingChangedListener(OnRoutingChangedListener listener);
++}
+diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
+index 76a24c7..dc75b41 100644
+--- a/src/api-impl/android/media/AudioTrack.java
++++ b/src/api-impl/android/media/AudioTrack.java
+@@ -4,6 +4,14 @@ import android.atl.annotation.Export;
+ import java.nio.ByteBuffer;
+ 
+ public class AudioTrack {
++	public abstract static class StreamEventCallback {
++		public void onDataRequest(AudioTrack track, int sizeInFrames) {}
++
++		public void onTearDown(AudioTrack track) {}
++
++		public void onPresentationEnded(AudioTrack track) {}
++	}
++
+ 	public interface OnPlaybackPositionUpdateListener {
+ 		void onMarkerReached(AudioTrack track);
+ 
+diff --git a/src/api-impl/android/media/MediaCodec.java b/src/api-impl/android/media/MediaCodec.java
+index 91dff7f..325b9fe 100644
+--- a/src/api-impl/android/media/MediaCodec.java
++++ b/src/api-impl/android/media/MediaCodec.java
+@@ -10,6 +10,28 @@ import java.util.ArrayDeque;
+ import java.util.Queue;
+ 
+ public class MediaCodec {
++	public static final class CodecException extends IllegalStateException {
++		private CodecException(String message) { super(message); }
++
++		public String getDiagnosticInfo() { return getMessage(); }
++
++		public int getErrorCode() { return -1; }
++
++		public boolean isRecoverable() { return false; }
++
++		public boolean isTransient() { return false; }
++	}
++
++	public abstract static class Callback {
++		public abstract void onInputBufferAvailable(MediaCodec codec, int index);
++
++		public abstract void onOutputBufferAvailable(MediaCodec codec, int index, BufferInfo info);
++
++		public abstract void onError(MediaCodec codec, CodecException e);
++
++		public abstract void onOutputFormatChanged(MediaCodec codec, MediaFormat format);
++	}
++
+ 
+ 	public static final int BUFFER_FLAG_END_OF_STREAM = 0x4;
+ 
+@@ -290,5 +312,7 @@ public class MediaCodec {
+ 		public long presentationTimeUs;
+ 	}
+ 
+-	public static interface OnFrameRenderedListener {}
++	public static interface OnFrameRenderedListener {
++		void onFrameRendered(android.media.MediaCodec mediaCodec, long time, long time2);
++	}
+ }
+diff --git a/src/api-impl/android/media/MediaCodecInfo.java b/src/api-impl/android/media/MediaCodecInfo.java
+index 42f4611..19d9078 100644
+--- a/src/api-impl/android/media/MediaCodecInfo.java
++++ b/src/api-impl/android/media/MediaCodecInfo.java
+@@ -220,6 +220,13 @@ public class MediaCodecInfo {
+ 	}
+ 
+ 	public static class VideoCapabilities {
++		/** null: not known */
++		public java.util.List<PerformancePoint> getSupportedPerformancePoints() { return null; }
++
++		public static final class PerformancePoint {
++			private PerformancePoint() {}
++		}
++
+ 
+ 		private static final int MAX_WIDTH = 4096;
+ 		private static final int MAX_HEIGHT = 4096;
+diff --git a/src/api-impl/android/media/MediaDataSource.java b/src/api-impl/android/media/MediaDataSource.java
+new file mode 100644
+index 0000000..99343d2
+--- /dev/null
++++ b/src/api-impl/android/media/MediaDataSource.java
+@@ -0,0 +1,10 @@
++package android.media;
++
++import java.io.Closeable;
++import java.io.IOException;
++
++public abstract class MediaDataSource implements Closeable {
++	public abstract int readAt(long position, byte[] buffer, int offset, int size) throws IOException;
++
++	public abstract long getSize() throws IOException;
++}
+diff --git a/src/api-impl/android/media/MediaDescription.java b/src/api-impl/android/media/MediaDescription.java
+index 65e8023..ea21647 100644
+--- a/src/api-impl/android/media/MediaDescription.java
++++ b/src/api-impl/android/media/MediaDescription.java
+@@ -5,16 +5,45 @@ import android.net.Uri;
+ import android.os.Bundle;
+ 
+ public class MediaDescription {
++	private String mediaId;
++	private CharSequence title;
++	private CharSequence subtitle;
++	private CharSequence description;
++	private Bitmap iconBitmap;
++	private Uri iconUri;
++	private Uri mediaUri;
++	private Bundle extras;
+ 
+-	public Uri iconUri;
+-	public CharSequence title;
+-	public CharSequence subtitle;
++	private MediaDescription() {}
+ 
+-	public static class Builder {
++	public String getMediaId() { return mediaId; }
++
++	public CharSequence getTitle() { return title; }
++
++	public CharSequence getSubtitle() { return subtitle; }
++
++	public CharSequence getDescription() { return description; }
++
++	public Bitmap getIconBitmap() { return iconBitmap; }
++
++	public Uri getIconUri() { return iconUri; }
+ 
+-		MediaDescription description = new MediaDescription();
++	public Uri getMediaUri() { return mediaUri; }
+ 
+-		public Builder setMediaId(String mediaId) { return this; }
++	public Bundle getExtras() { return extras; }
++
++	@Override
++	public String toString() {
++		return title + ", " + subtitle + ", " + description;
++	}
++
++	public static class Builder {
++		private MediaDescription description = new MediaDescription();
++
++		public Builder setMediaId(String mediaId) {
++			description.mediaId = mediaId;
++			return this;
++		}
+ 
+ 		public Builder setTitle(CharSequence title) {
+ 			description.title = title;
+@@ -26,18 +55,30 @@ public class MediaDescription {
+ 			return this;
+ 		}
+ 
+-		public Builder setDescription(CharSequence description) { return this; }
++		public Builder setDescription(CharSequence text) {
++			description.description = text;
++			return this;
++		}
+ 
+-		public Builder setIconBitmap(Bitmap iconBitmap) { return this; }
++		public Builder setIconBitmap(Bitmap iconBitmap) {
++			description.iconBitmap = iconBitmap;
++			return this;
++		}
+ 
+ 		public Builder setIconUri(Uri iconUri) {
+ 			description.iconUri = iconUri;
+ 			return this;
+ 		}
+ 
+-		public Builder setExtras(Bundle extras) { return this; }
++		public Builder setExtras(Bundle extras) {
++			description.extras = extras;
++			return this;
++		}
+ 
+-		public Builder setMediaUri(Uri mediaUri) { return this; }
++		public Builder setMediaUri(Uri mediaUri) {
++			description.mediaUri = mediaUri;
++			return this;
++		}
+ 
+ 		public MediaDescription build() {
+ 			return description;
+diff --git a/src/api-impl/android/media/MediaDrm.java b/src/api-impl/android/media/MediaDrm.java
+new file mode 100644
+index 0000000..77c2681
+--- /dev/null
++++ b/src/api-impl/android/media/MediaDrm.java
+@@ -0,0 +1,31 @@
++package android.media;
++
++import java.util.List;
++import java.util.UUID;
++
++/** There are no keys for protected films here, and apps are told so the way Android tells them */
++public final class MediaDrm {
++	public interface OnEventListener {
++		void onEvent(MediaDrm md, byte[] sessionId, int event, int extra, byte[] data);
++	}
++
++	public interface OnExpirationUpdateListener {
++		void onExpirationUpdate(MediaDrm md, byte[] sessionId, long expirationTime);
++	}
++
++	public interface OnKeyStatusChangeListener {
++		void onKeyStatusChange(MediaDrm md, byte[] sessionId, List<KeyStatus> keyInformation, boolean hasNewUsableKey);
++	}
++
++	public static final class KeyStatus {
++		private KeyStatus() {}
++	}
++
++	public MediaDrm(UUID uuid) throws UnsupportedSchemeException {
++		throw new UnsupportedSchemeException("no " + uuid);
++	}
++
++	public static boolean isCryptoSchemeSupported(UUID uuid) { return false; }
++
++	public static boolean isCryptoSchemeSupported(UUID uuid, String mimeType) { return false; }
++}
+diff --git a/src/api-impl/android/media/MediaDrmException.java b/src/api-impl/android/media/MediaDrmException.java
+new file mode 100644
+index 0000000..d51ef46
+--- /dev/null
++++ b/src/api-impl/android/media/MediaDrmException.java
+@@ -0,0 +1,5 @@
++package android.media;
++
++public class MediaDrmException extends Exception {
++	public MediaDrmException(String detailMessage) { super(detailMessage); }
++}
+diff --git a/src/api-impl/android/media/MediaMetadata.java b/src/api-impl/android/media/MediaMetadata.java
+index 2c7f0af..af4b03e 100644
+--- a/src/api-impl/android/media/MediaMetadata.java
++++ b/src/api-impl/android/media/MediaMetadata.java
+@@ -1,21 +1,108 @@
+ package android.media;
+ 
+ import android.graphics.Bitmap;
++import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Parcel;
+-import android.os.Parcelable.Creator;
++import android.os.Parcelable;
++import java.util.Set;
+ 
+-public class MediaMetadata {
++public final class MediaMetadata implements Parcelable {
++	public static final String METADATA_KEY_TITLE = "android.media.metadata.TITLE";
++	public static final String METADATA_KEY_ARTIST = "android.media.metadata.ARTIST";
++	public static final String METADATA_KEY_DURATION = "android.media.metadata.DURATION";
++	public static final String METADATA_KEY_ALBUM = "android.media.metadata.ALBUM";
++	public static final String METADATA_KEY_AUTHOR = "android.media.metadata.AUTHOR";
++	public static final String METADATA_KEY_WRITER = "android.media.metadata.WRITER";
++	public static final String METADATA_KEY_COMPOSER = "android.media.metadata.COMPOSER";
++	public static final String METADATA_KEY_COMPILATION = "android.media.metadata.COMPILATION";
++	public static final String METADATA_KEY_DATE = "android.media.metadata.DATE";
++	public static final String METADATA_KEY_YEAR = "android.media.metadata.YEAR";
++	public static final String METADATA_KEY_GENRE = "android.media.metadata.GENRE";
++	public static final String METADATA_KEY_TRACK_NUMBER = "android.media.metadata.TRACK_NUMBER";
++	public static final String METADATA_KEY_NUM_TRACKS = "android.media.metadata.NUM_TRACKS";
++	public static final String METADATA_KEY_DISC_NUMBER = "android.media.metadata.DISC_NUMBER";
++	public static final String METADATA_KEY_ALBUM_ARTIST = "android.media.metadata.ALBUM_ARTIST";
++	public static final String METADATA_KEY_ART = "android.media.metadata.ART";
++	public static final String METADATA_KEY_ART_URI = "android.media.metadata.ART_URI";
++	public static final String METADATA_KEY_ALBUM_ART = "android.media.metadata.ALBUM_ART";
++	public static final String METADATA_KEY_ALBUM_ART_URI = "android.media.metadata.ALBUM_ART_URI";
++	public static final String METADATA_KEY_DISPLAY_TITLE = "android.media.metadata.DISPLAY_TITLE";
++	public static final String METADATA_KEY_DISPLAY_SUBTITLE = "android.media.metadata.DISPLAY_SUBTITLE";
++	public static final String METADATA_KEY_DISPLAY_DESCRIPTION = "android.media.metadata.DISPLAY_DESCRIPTION";
++	public static final String METADATA_KEY_DISPLAY_ICON = "android.media.metadata.DISPLAY_ICON";
++	public static final String METADATA_KEY_DISPLAY_ICON_URI = "android.media.metadata.DISPLAY_ICON_URI";
++	public static final String METADATA_KEY_MEDIA_ID = "android.media.metadata.MEDIA_ID";
++	public static final String METADATA_KEY_MEDIA_URI = "android.media.metadata.MEDIA_URI";
++
++	private final Bundle bundle;
++
++	private MediaMetadata(Bundle bundle) {
++		this.bundle = bundle;
++	}
++
++	public boolean containsKey(String key) { return bundle.containsKey(key); }
++
++	public CharSequence getText(String key) { return bundle.getCharSequence(key); }
++
++	public String getString(String key) {
++		CharSequence text = getText(key);
++		return text == null ? null : text.toString();
++	}
++
++	public long getLong(String key) { return bundle.getLong(key, 0); }
++
++	public Bitmap getBitmap(String key) {
++		Object value = bundle.get(key);
++		return value instanceof Bitmap ? (Bitmap)value : null;
++	}
++
++	public Rating getRating(String key) {
++		Object value = bundle.get(key);
++		return value instanceof Rating ? (Rating)value : null;
++	}
++
++	public int size() { return bundle.size(); }
++
++	public Set<String> keySet() { return bundle.keySet(); }
++
++	private String first(String... keys) {
++		for (String key : keys) {
++			String value = getString(key);
++			if (value != null && !value.isEmpty())
++				return value;
++		}
++		return null;
++	}
++
++	/** what is shown for it */
++	public MediaDescription getDescription() {
++		Bitmap icon = getBitmap(METADATA_KEY_DISPLAY_ICON);
++		if (icon == null)
++			icon = getBitmap(METADATA_KEY_ART);
++		if (icon == null)
++			icon = getBitmap(METADATA_KEY_ALBUM_ART);
++		String iconUri = first(METADATA_KEY_DISPLAY_ICON_URI, METADATA_KEY_ART_URI, METADATA_KEY_ALBUM_ART_URI);
++		String mediaUri = getString(METADATA_KEY_MEDIA_URI);
++		return new MediaDescription.Builder()
++		    .setMediaId(getString(METADATA_KEY_MEDIA_ID))
++		    .setTitle(first(METADATA_KEY_DISPLAY_TITLE, METADATA_KEY_TITLE))
++		    .setSubtitle(first(METADATA_KEY_DISPLAY_SUBTITLE, METADATA_KEY_ARTIST, METADATA_KEY_ALBUM_ARTIST, METADATA_KEY_AUTHOR))
++		    .setDescription(first(METADATA_KEY_DISPLAY_DESCRIPTION, METADATA_KEY_ALBUM))
++		    .setIconBitmap(icon)
++		    .setIconUri(iconUri == null ? null : Uri.parse(iconUri))
++		    .setMediaUri(mediaUri == null ? null : Uri.parse(mediaUri))
++		    .build();
++	}
+ 
+ 	public static final Creator<MediaMetadata> CREATOR = new Creator<MediaMetadata>() {
+ 		@Override
+ 		public MediaMetadata createFromParcel(Parcel source) {
+ 			try {
+-				source.readBundle();
++				return new MediaMetadata(source.readBundle());
+ 			} catch (ReflectiveOperationException e) {
+ 				throw new RuntimeException(e);
+ 			}
+-			return new MediaMetadata();
+ 		}
+ 
+ 		@Override
+@@ -24,27 +111,53 @@ public class MediaMetadata {
+ 		}
+ 	};
+ 
+-	public static class Builder {
++	@Override
++	public int describeContents() { return 0; }
++
++	/** exactly one bundle, so that ExoPlayer can read it into a MediaMetadataCompat */
++	@Override
++	public void writeToParcel(Parcel dest, int flags) {
++		dest.writeBundle(bundle);
++	}
++
++	public static final class Builder {
++		private final Bundle bundle;
++
++		public Builder() {
++			bundle = new Bundle();
++		}
++
++		public Builder(MediaMetadata from) {
++			bundle = new Bundle(from.bundle);
++		}
+ 
+ 		public Builder putText(String key, CharSequence value) {
++			bundle.putCharSequence(key, value);
++			return this;
++		}
++
++		public Builder putString(String key, String value) {
++			bundle.putCharSequence(key, value);
+ 			return this;
+ 		}
+ 
+ 		public Builder putLong(String key, long value) {
++			bundle.putLong(key, value);
++			return this;
++		}
++
++		public Builder putRating(String key, Rating value) {
++			bundle.putParcelable(key, value);
+ 			return this;
+ 		}
+ 
+ 		public Builder putBitmap(String key, Bitmap value) {
++			bundle.putParcelable(key, value);
+ 			return this;
+ 		}
+ 
+ 		public MediaMetadata build() {
+-			return new MediaMetadata();
++			return new MediaMetadata(new Bundle(bundle));
+ 		}
+ 	}
+-
+-	public void writeToParcel(Parcel dest, int flags) {
+-		// Must write exactly one bundle, so that ExoPlayer can read it into a MediaMetadataCompat
+-		dest.writeBundle(Bundle.EMPTY);
+-	}
+ }
+diff --git a/src/api-impl/android/media/MediaRecorder.java b/src/api-impl/android/media/MediaRecorder.java
+index 0dac607..a6d8ecc 100644
+--- a/src/api-impl/android/media/MediaRecorder.java
++++ b/src/api-impl/android/media/MediaRecorder.java
+@@ -23,8 +23,12 @@ public class MediaRecorder {
+ 	public class VideoEncoder {}
+ 	public class VideoSource {}
+ 
+-	public interface OnErrorListener {}
+-	public interface OnInfoListener {}
++	public interface OnErrorListener {
++		void onError(android.media.MediaRecorder mediaRecorder, int value, int value2);
++	}
++	public interface OnInfoListener {
++		void onInfo(android.media.MediaRecorder mediaRecorder, int value, int value2);
++	}
+ 
+ 	public MediaRecorder() {}
+ 	public MediaRecorder(Context context) {}
+diff --git a/src/api-impl/android/media/UnsupportedSchemeException.java b/src/api-impl/android/media/UnsupportedSchemeException.java
+new file mode 100644
+index 0000000..4aed852
+--- /dev/null
++++ b/src/api-impl/android/media/UnsupportedSchemeException.java
+@@ -0,0 +1,5 @@
++package android.media;
++
++public final class UnsupportedSchemeException extends MediaDrmException {
++	public UnsupportedSchemeException(String detailMessage) { super(detailMessage); }
++}
+diff --git a/src/api-impl/android/media/VolumeProvider.java b/src/api-impl/android/media/VolumeProvider.java
+new file mode 100644
+index 0000000..b50b2bf
+--- /dev/null
++++ b/src/api-impl/android/media/VolumeProvider.java
+@@ -0,0 +1,37 @@
++package android.media;
++
++/** The volume of something that plays elsewhere */
++public abstract class VolumeProvider {
++	public static final int VOLUME_CONTROL_FIXED = 0;
++	public static final int VOLUME_CONTROL_RELATIVE = 1;
++	public static final int VOLUME_CONTROL_ABSOLUTE = 2;
++
++	private final int control, max;
++	private final String id;
++	private int current;
++
++	public VolumeProvider(int volumeControl, int maxVolume, int currentVolume) {
++		this(volumeControl, maxVolume, currentVolume, null);
++	}
++
++	public VolumeProvider(int volumeControl, int maxVolume, int currentVolume, String volumeControlId) {
++		control = volumeControl;
++		max = maxVolume;
++		current = currentVolume;
++		id = volumeControlId;
++	}
++
++	public final int getVolumeControl() { return control; }
++
++	public final int getMaxVolume() { return max; }
++
++	public final int getCurrentVolume() { return current; }
++
++	public final void setCurrentVolume(int currentVolume) { current = currentVolume; }
++
++	public final String getVolumeControlId() { return id; }
++
++	public void onSetVolumeTo(int volume) {}
++
++	public void onAdjustVolume(int direction) {}
++}
+diff --git a/src/api-impl/android/media/browse/MediaBrowser.java b/src/api-impl/android/media/browse/MediaBrowser.java
+new file mode 100644
+index 0000000..35650cb
+--- /dev/null
++++ b/src/api-impl/android/media/browse/MediaBrowser.java
+@@ -0,0 +1,82 @@
++package android.media.browse;
++
++import android.content.ComponentName;
++import android.content.Context;
++import android.media.MediaDescription;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++import java.util.List;
++
++/** For players in other apps, which can't be reached here: connecting always fails, and the app is told */
++public final class MediaBrowser {
++	public static class ConnectionCallback {
++		public void onConnected() {}
++
++		public void onConnectionSuspended() {}
++
++		public void onConnectionFailed() {}
++	}
++
++	public abstract static class SubscriptionCallback {
++		public void onChildrenLoaded(String parentId, List<MediaItem> children) {}
++
++		public void onChildrenLoaded(String parentId, List<MediaItem> children, Bundle options) {}
++
++		public void onError(String parentId) {}
++
++		public void onError(String parentId, Bundle options) {}
++	}
++
++	public abstract static class ItemCallback {
++		public void onItemLoaded(MediaItem item) {}
++
++		public void onError(String itemId) {}
++	}
++
++	public static class MediaItem {
++		public static final int FLAG_BROWSABLE = 1;
++		public static final int FLAG_PLAYABLE = 2;
++
++		private final MediaDescription description;
++		private final int flags;
++
++		public MediaItem(MediaDescription description, int flags) {
++			this.description = description;
++			this.flags = flags;
++		}
++
++		public int getFlags() { return flags; }
++
++		public boolean isBrowsable() { return (flags & FLAG_BROWSABLE) != 0; }
++
++		public boolean isPlayable() { return (flags & FLAG_PLAYABLE) != 0; }
++
++		public MediaDescription getDescription() { return description; }
++
++		public String getMediaId() { return description.getMediaId(); }
++	}
++
++	private final ComponentName service;
++	private final ConnectionCallback callback;
++
++	public MediaBrowser(Context context, ComponentName serviceComponent, ConnectionCallback callback, Bundle rootHints) {
++		service = serviceComponent;
++		this.callback = callback;
++	}
++
++	public void connect() {
++		new Handler(Looper.getMainLooper()).post(new Runnable() {
++			@Override
++			public void run() {
++				callback.onConnectionFailed();
++			}
++		});
++	}
++
++	public void disconnect() {}
++
++	public boolean isConnected() { return false; }
++
++	public ComponentName getServiceComponent() { return service; }
++}
+diff --git a/src/api-impl/android/media/session/MediaController.java b/src/api-impl/android/media/session/MediaController.java
+index 457462d..d5dc405 100644
+--- a/src/api-impl/android/media/session/MediaController.java
++++ b/src/api-impl/android/media/session/MediaController.java
+@@ -1,17 +1,370 @@
+ package android.media.session;
+ 
++import android.app.PendingIntent;
+ import android.content.Context;
+ import android.media.MediaMetadata;
++import android.net.Uri;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.ResultReceiver;
++import android.view.KeyEvent;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
+ 
++/** Controls a session of this same app */
+ public class MediaController {
++	private final MediaSession.Token token;
++	private final MediaSession session;
++	private final TransportControls controls = new TransportControls();
++	private final Map<Callback, Handler> callbacks = new HashMap<>();
+ 
+-	public MediaController(Context context, MediaSession.Token token) {}
++	public MediaController(Context context, MediaSession.Token token) {
++		if (token == null)
++			throw new IllegalArgumentException("token is null");
++		this.token = token;
++		session = token.session;
++	}
++
++	public MediaSession.Token getSessionToken() { return token; }
++
++	public TransportControls getTransportControls() { return controls; }
++
++	public MediaMetadata getMetadata() { return session.metadata; }
++
++	public PlaybackState getPlaybackState() { return session.playbackState; }
++
++	public List<MediaSession.QueueItem> getQueue() { return session.getQueue(); }
++
++	public CharSequence getQueueTitle() { return session.queueTitle; }
++
++	public Bundle getExtras() { return session.extras; }
++
++	public PendingIntent getSessionActivity() { return session.sessionActivity; }
++
++	public int getRatingType() { return session.ratingType; }
++
++	public long getFlags() { return session.flags; }
++
++	public PlaybackInfo getPlaybackInfo() { return new PlaybackInfo(); }
++
++	/** the volume keys are the desktop's */
++	public void setVolumeTo(int value, int flags) {}
++
++	public void adjustVolume(int direction, int flags) {}
++
++	public boolean dispatchMediaButtonEvent(KeyEvent event) {
++		if (event.getAction() != KeyEvent.ACTION_DOWN)
++			return true;
++		switch (event.getKeyCode()) {
++			case KeyEvent.KEYCODE_MEDIA_PLAY:
++				controls.play();
++				return true;
++			case KeyEvent.KEYCODE_MEDIA_PAUSE:
++				controls.pause();
++				return true;
++			case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
++				if (session.playbackState != null && session.playbackState.state == /*STATE_PLAYING*/ 3)
++					controls.pause();
++				else
++					controls.play();
++				return true;
++			case KeyEvent.KEYCODE_MEDIA_NEXT:
++				controls.skipToNext();
++				return true;
++			case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
++				controls.skipToPrevious();
++				return true;
++			case KeyEvent.KEYCODE_MEDIA_STOP:
++				controls.stop();
++				return true;
++			default:
++				return false;
++		}
++	}
++
++	public void sendCommand(final String command, final Bundle args, final ResultReceiver cb) {
++		session.order(new MediaSession.Order() {
++			@Override
++			public void give(MediaSession.Callback callback) {
++				callback.onCommand(command, args, cb);
++			}
++		});
++	}
++
++	public void registerCallback(Callback callback) {
++		registerCallback(callback, null);
++	}
++
++	public void registerCallback(Callback callback, Handler handler) {
++		synchronized (callbacks) {
++			callbacks.put(callback, handler != null ? handler : new Handler(Looper.myLooper() != null ? Looper.myLooper() : Looper.getMainLooper()));
++		}
++		session.addController(this);
++	}
++
++	public void unregisterCallback(Callback callback) {
++		synchronized (callbacks) {
++			callbacks.remove(callback);
++			if (callbacks.isEmpty())
++				session.removeController(this);
++		}
++	}
++
++	private interface Tell {
++		void to(Callback callback);
++	}
++
++	private void tell(final Tell what) {
++		synchronized (callbacks) {
++			for (final Map.Entry<Callback, Handler> e : callbacks.entrySet()) {
++				final Callback callback = e.getKey();
++				e.getValue().post(new Runnable() {
++					@Override
++					public void run() {
++						synchronized (callbacks) {
++							if (!callbacks.containsKey(callback))
++								return;
++						}
++						what.to(callback);
++					}
++				});
++			}
++		}
++	}
++
++	void tellState(final PlaybackState state) {
++		tell(new Tell() {
++			@Override
++			public void to(Callback callback) {
++				callback.onPlaybackStateChanged(state);
++			}
++		});
++	}
++
++	void tellMetadata(final MediaMetadata metadata) {
++		tell(new Tell() {
++			@Override
++			public void to(Callback callback) {
++				callback.onMetadataChanged(metadata);
++			}
++		});
++	}
++
++	void tellDestroyed() {
++		tell(new Tell() {
++			@Override
++			public void to(Callback callback) {
++				callback.onSessionDestroyed();
++			}
++		});
++	}
+ 
+-	public MediaMetadata getMetadata() {
+-		return new MediaMetadata();
++	void tellEvent(final String event, final Bundle extras) {
++		tell(new Tell() {
++			@Override
++			public void to(Callback callback) {
++				callback.onSessionEvent(event, extras);
++			}
++		});
+ 	}
+ 
+-	public CharSequence getQueueTitle() {
+-		return null;
++	public abstract static class Callback {
++		public void onSessionDestroyed() {}
++
++		public void onSessionEvent(String event, Bundle extras) {}
++
++		public void onPlaybackStateChanged(PlaybackState state) {}
++
++		public void onMetadataChanged(MediaMetadata metadata) {}
++
++		public void onQueueChanged(List<MediaSession.QueueItem> queue) {}
++
++		public void onQueueTitleChanged(CharSequence title) {}
++
++		public void onExtrasChanged(Bundle extras) {}
++
++		public void onAudioInfoChanged(PlaybackInfo info) {}
++	}
++
++	public static final class PlaybackInfo {
++		public static final int PLAYBACK_TYPE_LOCAL = 1;
++
++		public int getPlaybackType() { return PLAYBACK_TYPE_LOCAL; }
++
++		public android.media.AudioAttributes getAudioAttributes() { return new android.media.AudioAttributes.Builder().build(); }
++
++		public int getVolumeControl() { return android.media.VolumeProvider.VOLUME_CONTROL_ABSOLUTE; }
++
++		public int getMaxVolume() { return 100; }
++
++		public int getCurrentVolume() { return 100; }
++	}
++
++	public final class TransportControls {
++		TransportControls() {}
++
++		public void play() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPlay();
++				}
++			});
++		}
++
++		public void pause() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPause();
++				}
++			});
++		}
++
++		public void stop() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onStop();
++				}
++			});
++		}
++
++		public void prepare() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPrepare();
++				}
++			});
++		}
++
++		public void skipToNext() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onSkipToNext();
++				}
++			});
++		}
++
++		public void skipToPrevious() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onSkipToPrevious();
++				}
++			});
++		}
++
++		public void fastForward() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onFastForward();
++				}
++			});
++		}
++
++		public void rewind() {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onRewind();
++				}
++			});
++		}
++
++		public void seekTo(final long pos) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onSeekTo(pos);
++				}
++			});
++		}
++
++		public void skipToQueueItem(final long id) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onSkipToQueueItem(id);
++				}
++			});
++		}
++
++		public void setPlaybackSpeed(final float speed) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onSetPlaybackSpeed(speed);
++				}
++			});
++		}
++
++		public void prepareFromMediaId(final String what, final Bundle extras) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPrepareFromMediaId(what, extras);
++				}
++			});
++		}
++
++		public void prepareFromSearch(final String what, final Bundle extras) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPrepareFromSearch(what, extras);
++				}
++			});
++		}
++
++		public void prepareFromUri(final Uri what, final Bundle extras) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPrepareFromUri(what, extras);
++				}
++			});
++		}
++
++		public void playFromMediaId(final String what, final Bundle extras) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPlayFromMediaId(what, extras);
++				}
++			});
++		}
++
++		public void playFromSearch(final String what, final Bundle extras) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPlayFromSearch(what, extras);
++				}
++			});
++		}
++
++		public void playFromUri(final Uri what, final Bundle extras) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onPlayFromUri(what, extras);
++				}
++			});
++		}
++
++		public void sendCustomAction(final String action, final Bundle args) {
++			session.order(new MediaSession.Order() {
++				@Override
++				public void give(MediaSession.Callback callback) {
++					callback.onCustomAction(action, args);
++				}
++			});
++		}
+ 	}
+ }
+diff --git a/src/api-impl/android/media/session/MediaSession.java b/src/api-impl/android/media/session/MediaSession.java
+index d1ad72e..307807d 100644
+--- a/src/api-impl/android/media/session/MediaSession.java
++++ b/src/api-impl/android/media/session/MediaSession.java
+@@ -1,5 +1,6 @@
+ package android.media.session;
+ 
++import android.os.Looper;
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.app.PendingIntent;
+@@ -19,7 +20,55 @@ public class MediaSession {
+ 
+ 	private List<QueueItem> queue;
+ 
+-	public static final class Token {}
++	/** the session itself: what controls it is in this same app */
++	public static final class Token {
++		final MediaSession session;
++
++		Token(MediaSession session) {
++			this.session = session;
++		}
++	}
++
++	private final Token token = new Token(this);
++	private final java.util.concurrent.CopyOnWriteArrayList<MediaController> controllers = new java.util.concurrent.CopyOnWriteArrayList<>();
++	private MediaController controller;
++	private Callback callback;
++	private Handler callbackHandler;
++	private boolean active;
++	PlaybackState playbackState;
++	MediaMetadata metadata;
++	Bundle extras;
++	CharSequence queueTitle;
++	PendingIntent sessionActivity;
++	int ratingType, flags;
++
++	List<QueueItem> getQueue() {
++		return queue;
++	}
++
++	void addController(MediaController controller) {
++		controllers.addIfAbsent(controller);
++	}
++
++	void removeController(MediaController controller) {
++		controllers.remove(controller);
++	}
++
++	interface Order {
++		void give(Callback callback);
++	}
++
++	/** on the thread the session wants */
++	void order(final Order order) {
++		final Callback to = callback;
++		if (to != null)
++			(callbackHandler != null ? callbackHandler : new Handler(Looper.getMainLooper())).post(new Runnable() {
++				@Override
++				public void run() {
++					order.give(to);
++				}
++			});
++	}
+ 
+ 	public static class QueueItem {
+ 		long id;
+@@ -29,67 +78,139 @@ public class MediaSession {
+ 			this.description = description;
+ 			this.id = id;
+ 		}
++
++		public MediaDescription getDescription() { return description; }
++
++		public long getQueueId() { return id; }
+ 	}
+ 
+ 	public MediaSession(Context context, String tag) {}
+ 
++	public MediaSession(Context context, String tag, Bundle sessionInfo) {}
++
++	public MediaController getController() {
++		if (controller == null)
++			controller = new MediaController(null, token);
++		return controller;
++	}
++
++	/** volume keys stay the desktop's */
++	public void setPlaybackToRemote(android.media.VolumeProvider volumeProvider) {}
++
++	public void sendSessionEvent(String event, Bundle extras) {
++		for (MediaController c : controllers)
++			c.tellEvent(event, extras);
++	}
++
+ 	public Token getSessionToken() {
+-		return new Token();
++		return token;
+ 	}
+ 
+-	public void setFlags(int flags) {}
++	public void setFlags(int flags) { this.flags = flags; }
+ 
+ 	public void setCallback(Callback callback, Handler handler) {
+-		nativeSetCallback(callback);
++		this.callback = callback;
++		callbackHandler = handler;
++		nativeSetReceiver(callback == null ? null : this);
+ 	}
+ 
+ 	public void setCallback(Callback callback) {
+-		nativeSetCallback(callback);
++		setCallback(callback, null);
+ 	}
+ 
+ 	public void setMediaButtonReceiver(PendingIntent pendingIntent) {}
+ 
+-	public void setActive(boolean active) {}
++	public void setActive(boolean active) { this.active = active; }
+ 
+ 	public void setPlaybackState(PlaybackState state) {
+-		String title = null;
+-		String subTitle = null;
+-		String artUrl = null;
+-		if (queue != null)
++		playbackState = state;
++		for (MediaController c : controllers)
++			c.tellState(state);
++		if (state == null)
++			return;
++		tellDesktop();
++	}
++
++	/** what the desktop's media keys and its player widget show and may do */
++	private void tellDesktop() {
++		if (playbackState == null)
++			return;
++		MediaDescription shown = metadata == null ? null : metadata.getDescription();
++		if (queue != null) {
+ 			for (QueueItem item : queue) {
+-				if (item.id == state.activeQueueItemId) {
+-					title = item.description.title.toString();
+-					subTitle = item.description.subtitle.toString();
+-					artUrl = item.description.iconUri == null ? null : item.description.iconUri.toString();
+-					break;
+-				}
++				if (item.id == playbackState.activeQueueItemId)
++					shown = item.description;
+ 			}
+-		nativeSetState(state.state, state.actions, state.position, state.updateTime, title, subTitle, artUrl);
++		}
++		nativeSetState(playbackState.state, playbackState.actions, playbackState.position, playbackState.updateTime,
++		               shown == null ? null : text(shown.getTitle()), shown == null ? null : text(shown.getSubtitle()), shown == null ? null : text(shown.getIconUri()),
++		               metadata == null ? 0 : metadata.getLong(MediaMetadata.METADATA_KEY_DURATION));
++	}
++
++	private static String text(Object o) {
++		return o == null ? null : o.toString();
++	}
++
++	// as in android_media_session_MediaSession.c
++	private static final int PLAY = 0, PAUSE = 1, PLAY_PAUSE = 2, NEXT = 3, PREVIOUS = 4, SEEK_TO = 5, SEEK_BY = 6;
++
++	/** from the desktop */
++	@Export
++	private void onDesktop(int action, long position) {
++		MediaController.TransportControls controls = getController().getTransportControls();
++		boolean playing = playbackState != null && playbackState.isActive();
++		if (action == PLAY || action == PLAY_PAUSE && !playing)
++			controls.play();
++		else if (action == PAUSE || action == PLAY_PAUSE)
++			controls.pause();
++		else if (action == NEXT)
++			controls.skipToNext();
++		else if (action == PREVIOUS)
++			controls.skipToPrevious();
++		else if (action == SEEK_TO)
++			controls.seekTo(position);
++		else if (action == SEEK_BY && playbackState != null) {
++			long now = playbackState.position;
++			if (playbackState.state == PlaybackState.STATE_PLAYING && playbackState.updateTime != 0)
++				now += (long)((android.os.SystemClock.elapsedRealtime() - playbackState.updateTime) * playbackState.playbackSpeed);
++			controls.seekTo(Math.max(0, now + position));
++		}
+ 	}
+ 
+-	public void setMetadata(MediaMetadata metadata) {}
++	public void setMetadata(MediaMetadata metadata) {
++		this.metadata = metadata;
++		tellDesktop();
++		for (MediaController c : controllers)
++			c.tellMetadata(metadata);
++	}
+ 
+ 	public void setQueue(List<QueueItem> queue) {
+ 		this.queue = queue;
+ 	}
+ 
+-	public void release() {}
++	public void release() {
++		active = false;
++		setCallback(null);
++		for (MediaController c : controllers)
++			c.tellDestroyed();
++		controllers.clear();
++	}
+ 
+ 	public void setPlaybackToLocal(AudioAttributes audioAttributes) {}
+ 
+-	public void setExtras(Bundle extras) {}
++	public void setExtras(Bundle extras) { this.extras = extras; }
+ 
+-	public void setSessionActivity(PendingIntent pendingIntent) {}
++	public void setSessionActivity(PendingIntent pendingIntent) { sessionActivity = pendingIntent; }
+ 
+ 	public boolean isActive() {
+-		return true;
++		return active;
+ 	}
+ 
+-	public void setRatingType(int ratingType) {}
++	public void setRatingType(int ratingType) { this.ratingType = ratingType; }
+ 
+-	public void setQueueTitle(CharSequence title) {}
+-	protected native void nativeSetState(int state, long actions, long position, long updateTime, String title, String subTitle, String artUrl);
+-	protected native void nativeSetCallback(Callback callback);
++	public void setQueueTitle(CharSequence title) { queueTitle = title; }
++	protected native void nativeSetState(int state, long actions, long position, long updateTime, String title, String subTitle, String artUrl, long duration);
++	protected native void nativeSetReceiver(MediaSession session);
+ 
+ 	public abstract static class Callback {
+ 		public Callback() {}
+@@ -106,7 +227,6 @@ public class MediaSession {
+ 
+ 		public void onPrepareFromUri(Uri uri, Bundle extras) {}
+ 
+-		@Export
+ 		public void onPlay() {}
+ 
+ 		public void onPlayFromSearch(String query, Bundle extras) {}
+@@ -117,7 +237,6 @@ public class MediaSession {
+ 
+ 		public void onSkipToQueueItem(long id) {}
+ 
+-		@Export
+ 		public void onPause() {}
+ 
+ 		public void onSkipToNext() {}
+@@ -130,7 +249,6 @@ public class MediaSession {
+ 
+ 		public void onStop() {}
+ 
+-		@Export
+ 		public void onSeekTo(long pos) {}
+ 
+ 		//public void onSetRating(@NonNull Rating rating) {}
+diff --git a/src/api-impl/android/media/session/MediaSessionManager.java b/src/api-impl/android/media/session/MediaSessionManager.java
+index 3eb0d4b..b273846 100644
+--- a/src/api-impl/android/media/session/MediaSessionManager.java
++++ b/src/api-impl/android/media/session/MediaSessionManager.java
+@@ -1,4 +1,39 @@
+ package android.media.session;
+ 
+ public class MediaSessionManager {
++	public interface OnActiveSessionsChangedListener {
++		void onActiveSessionsChanged(java.util.List<MediaController> controllers);
++	}
++
++	/** who controls a session */
++	public static final class RemoteUserInfo {
++		private final String packageName;
++		private final int pid, uid;
++
++		public RemoteUserInfo(String packageName, int pid, int uid) {
++			this.packageName = packageName;
++			this.pid = pid;
++			this.uid = uid;
++		}
++
++		public String getPackageName() { return packageName; }
++
++		public int getPid() { return pid; }
++
++		public int getUid() { return uid; }
++
++		@Override
++		public boolean equals(Object o) {
++			return o instanceof RemoteUserInfo && ((RemoteUserInfo)o).packageName.equals(packageName) && ((RemoteUserInfo)o).pid == pid && ((RemoteUserInfo)o).uid == uid;
++		}
++
++		@Override
++		public int hashCode() {
++			return packageName.hashCode() * 31 + pid * 7 + uid;
++		}
++	}
++
++	public boolean isTrustedForMediaControl(RemoteUserInfo userInfo) {
++		return userInfo.getUid() == android.os.Process.myUid();
++	}
+ }
+diff --git a/src/api-impl/android/media/session/PlaybackState.java b/src/api-impl/android/media/session/PlaybackState.java
+index ec75849..9067cc7 100644
+--- a/src/api-impl/android/media/session/PlaybackState.java
++++ b/src/api-impl/android/media/session/PlaybackState.java
+@@ -1,26 +1,86 @@
+ package android.media.session;
+ 
+ import android.os.Bundle;
++import android.os.SystemClock;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
+ 
+ public class PlaybackState {
++	public static final int STATE_NONE = 0;
++	public static final int STATE_STOPPED = 1;
++	public static final int STATE_PAUSED = 2;
++	public static final int STATE_PLAYING = 3;
++	public static final int STATE_FAST_FORWARDING = 4;
++	public static final int STATE_REWINDING = 5;
++	public static final int STATE_BUFFERING = 6;
++	public static final int STATE_ERROR = 7;
++	public static final int STATE_CONNECTING = 8;
++	public static final int STATE_SKIPPING_TO_PREVIOUS = 9;
++	public static final int STATE_SKIPPING_TO_NEXT = 10;
++	public static final int STATE_SKIPPING_TO_QUEUE_ITEM = 11;
++
++	public static final long PLAYBACK_POSITION_UNKNOWN = -1;
++
++	int state;
++	long position;
++	long bufferedPosition;
++	float playbackSpeed;
++	long updateTime;
++	long actions;
++	long activeQueueItemId = -1;
++	CharSequence errorMessage;
++	List<CustomAction> customActions = new ArrayList<>();
++	Bundle extras;
++
++	private PlaybackState() {}
++
++	private PlaybackState(PlaybackState from) {
++		state = from.state;
++		position = from.position;
++		bufferedPosition = from.bufferedPosition;
++		playbackSpeed = from.playbackSpeed;
++		updateTime = from.updateTime;
++		actions = from.actions;
++		activeQueueItemId = from.activeQueueItemId;
++		errorMessage = from.errorMessage;
++		customActions = new ArrayList<>(from.customActions);
++		extras = from.extras;
++	}
+ 
+-	public int state;
+-	public long position;
+-	public float playbackSpeed;
+-	public long updateTime;
+-	public long actions;
+-	public long activeQueueItemId;
++	public int getState() { return state; }
+ 
+-	public static class Builder {
++	public long getPosition() { return position; }
++
++	public long getBufferedPosition() { return bufferedPosition; }
++
++	public float getPlaybackSpeed() { return playbackSpeed; }
++
++	public long getLastPositionUpdateTime() { return updateTime; }
++
++	public long getActions() { return actions; }
++
++	public long getActiveQueueItemId() { return activeQueueItemId; }
++
++	public CharSequence getErrorMessage() { return errorMessage; }
+ 
+-		PlaybackState state;
++	public List<CustomAction> getCustomActions() { return Collections.unmodifiableList(customActions); }
++
++	public Bundle getExtras() { return extras; }
++
++	public boolean isActive() {
++		return state >= STATE_PLAYING && state != STATE_ERROR && state <= STATE_SKIPPING_TO_QUEUE_ITEM;
++	}
++
++	public static class Builder {
++		private final PlaybackState state;
+ 
+ 		public Builder() {
+ 			state = new PlaybackState();
+ 		}
+ 
+ 		public Builder(PlaybackState from) {
+-			state = from;
++			state = new PlaybackState(from);
+ 		}
+ 
+ 		public Builder setState(int state, long position, float playbackSpeed, long updateTime) {
+@@ -31,37 +91,88 @@ public class PlaybackState {
+ 			return this;
+ 		}
+ 
+-		public Builder setBufferedPosition(long bufferedPosition) { return this; }
++		public Builder setState(int state, long position, float playbackSpeed) {
++			return setState(state, position, playbackSpeed, SystemClock.elapsedRealtime());
++		}
++
++		public Builder setBufferedPosition(long bufferedPosition) {
++			state.bufferedPosition = bufferedPosition;
++			return this;
++		}
+ 
+ 		public Builder setActions(long actions) {
+ 			state.actions = actions;
+ 			return this;
+ 		}
+ 
+-		public Builder setErrorMessage(CharSequence errorMessage) { return this; }
++		public Builder setErrorMessage(CharSequence errorMessage) {
++			state.errorMessage = errorMessage;
++			return this;
++		}
+ 
+ 		public Builder setActiveQueueItemId(long activeQueueItemId) {
+ 			state.activeQueueItemId = activeQueueItemId;
+ 			return this;
+ 		}
+ 
+-		public Builder addCustomAction(CustomAction action) { return this; }
++		public Builder addCustomAction(String action, String name, int icon) {
++			return addCustomAction(new CustomAction.Builder(action, name, icon).build());
++		}
+ 
+-		public Builder setExtras(Bundle bundle) { return this; }
++		public Builder addCustomAction(CustomAction action) {
++			state.customActions.add(action);
++			return this;
++		}
++
++		public Builder setExtras(Bundle extras) {
++			state.extras = extras;
++			return this;
++		}
+ 
+ 		public PlaybackState build() {
+-			return state;
++			return new PlaybackState(state);
+ 		}
+ 	}
+ 
+ 	public static class CustomAction {
++		private final String action;
++		private final CharSequence name;
++		private final int icon;
++		private final Bundle extras;
++
++		private CustomAction(String action, CharSequence name, int icon, Bundle extras) {
++			this.action = action;
++			this.name = name;
++			this.icon = icon;
++			this.extras = extras;
++		}
+ 
+-		public static class Builder {
+-			public Builder(String action, CharSequence label, int icon) {}
++		public String getAction() { return action; }
+ 
+-			public Builder setExtras(Bundle extras) { return this; }
++		public CharSequence getName() { return name; }
+ 
+-			public CustomAction build() { return new CustomAction(); }
++		public int getIcon() { return icon; }
++
++		public Bundle getExtras() { return extras; }
++
++		public static class Builder {
++			private final String action;
++			private final CharSequence name;
++			private final int icon;
++			private Bundle extras;
++
++			public Builder(String action, CharSequence name, int icon) {
++				this.action = action;
++				this.name = name;
++				this.icon = icon;
++			}
++
++			public Builder setExtras(Bundle extras) {
++				this.extras = extras;
++				return this;
++			}
++
++			public CustomAction build() { return new CustomAction(action, name, icon, extras); }
+ 		}
+ 	}
+ }
+diff --git a/src/api-impl/android/net/ConnectivityManager.java b/src/api-impl/android/net/ConnectivityManager.java
+index 36d6809..88f67d5 100644
+--- a/src/api-impl/android/net/ConnectivityManager.java
++++ b/src/api-impl/android/net/ConnectivityManager.java
+@@ -15,6 +15,21 @@ class ProxyInfo {}
+  * whether it costs by the byte. It doesn't say what kind it is; one that costs is called mobile data here, any other Wi-Fi.
+  */
+ public class ConnectivityManager {
++	/** told when it is a good moment to send; the radio needs no such care here */
++	public interface OnNetworkActiveListener {
++		void onNetworkActive();
++	}
++
++	public void addDefaultNetworkActiveListener(OnNetworkActiveListener listener) {}
++
++	public void removeDefaultNetworkActiveListener(OnNetworkActiveListener listener) {}
++
++	public boolean isDefaultNetworkActive() { return getActiveNetwork() != null; }
++
++	public static final int RESTRICT_BACKGROUND_STATUS_DISABLED = 1;
++
++	public int getRestrictBackgroundStatus() { return RESTRICT_BACKGROUND_STATUS_DISABLED; }
++
+ 	public static final String CONNECTIVITY_ACTION = "android.net.conn.CONNECTIVITY_CHANGE";
+ 	public static final String EXTRA_NO_CONNECTIVITY = "noConnectivity";
+ 
+diff --git a/src/api-impl/android/net/LinkProperties.java b/src/api-impl/android/net/LinkProperties.java
+index 1ef518b..31b8ea8 100644
+--- a/src/api-impl/android/net/LinkProperties.java
++++ b/src/api-impl/android/net/LinkProperties.java
+@@ -1,4 +1,40 @@
+ package android.net;
+ 
++import java.io.BufferedReader;
++import java.io.FileReader;
++import java.io.IOException;
++import java.net.InetAddress;
++import java.util.ArrayList;
++import java.util.List;
++
+ public class LinkProperties {
++	private final List<InetAddress> dnsServers = new ArrayList<>();
++	private String domains;
++
++	public LinkProperties() {
++		try (BufferedReader reader = new BufferedReader(new FileReader("/etc/resolv.conf"))) {
++			String line;
++			while ((line = reader.readLine()) != null) {
++				String[] words = line.trim().split("\\s+");
++				if (words.length < 2)
++					continue;
++				if (words[0].equals("nameserver") && words[1].matches("[0-9a-fA-F.:]+")) // an address, so nothing is looked up
++					dnsServers.add(InetAddress.getByName(words[1]));
++				else if (words[0].equals("search") || words[0].equals("domain"))
++					domains = words[1];
++			}
++		} catch (IOException e) {
++			// without it there are none
++		}
++	}
++
++	public List<InetAddress> getDnsServers() { return dnsServers; }
++
++	public String getDomains() { return domains; }
++
++	public String getInterfaceName() { return null; }
++
++	public boolean isPrivateDnsActive() { return false; }
++
++	public String getPrivateDnsServerName() { return null; }
+ }
+diff --git a/src/api-impl/android/net/Network.java b/src/api-impl/android/net/Network.java
+index cbe3188..4f9c987 100644
+--- a/src/api-impl/android/net/Network.java
++++ b/src/api-impl/android/net/Network.java
+@@ -1,6 +1,23 @@
+ package android.net;
+ 
+ public class Network {
++	// there is one network at a time, so whatever is opened uses it
++	public void bindSocket(java.net.Socket socket) throws java.io.IOException {}
++
++	public void bindSocket(java.net.DatagramSocket socket) throws java.io.IOException {}
++
++	public void bindSocket(java.io.FileDescriptor fd) throws java.io.IOException {}
++
++	public javax.net.SocketFactory getSocketFactory() { return javax.net.SocketFactory.getDefault(); }
++
++	public java.net.URLConnection openConnection(java.net.URL url) throws java.io.IOException { return url.openConnection(); }
++
++	public java.net.URLConnection openConnection(java.net.URL url, java.net.Proxy proxy) throws java.io.IOException { return url.openConnection(proxy); }
++
++	public java.net.InetAddress[] getAllByName(String host) throws java.net.UnknownHostException { return java.net.InetAddress.getAllByName(host); }
++
++	public java.net.InetAddress getByName(String host) throws java.net.UnknownHostException { return java.net.InetAddress.getByName(host); }
++
+ 	private final long id;
+ 
+ 	/** @hide */
+diff --git a/src/api-impl/android/net/nsd/NsdManager.java b/src/api-impl/android/net/nsd/NsdManager.java
+index 5c90f39..b6a2a2e 100644
+--- a/src/api-impl/android/net/nsd/NsdManager.java
++++ b/src/api-impl/android/net/nsd/NsdManager.java
+@@ -1,4 +1,21 @@
+ package android.net.nsd;
+ 
+ public class NsdManager {
++	public static final int PROTOCOL_DNS_SD = 1;
++	public static final int FAILURE_INTERNAL_ERROR = 0;
++
++	public interface DiscoveryListener {
++		void onStartDiscoveryFailed(String serviceType, int errorCode);
++		void onStopDiscoveryFailed(String serviceType, int errorCode);
++		void onDiscoveryStarted(String serviceType);
++		void onDiscoveryStopped(String serviceType);
++		void onServiceFound(NsdServiceInfo serviceInfo);
++		void onServiceLost(NsdServiceInfo serviceInfo);
++	}
++
++	public interface ResolveListener {
++		void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode);
++		void onServiceResolved(NsdServiceInfo serviceInfo);
++	}
++
+ }
+diff --git a/src/api-impl/android/net/nsd/NsdServiceInfo.java b/src/api-impl/android/net/nsd/NsdServiceInfo.java
+new file mode 100644
+index 0000000..d6a6d1d
+--- /dev/null
++++ b/src/api-impl/android/net/nsd/NsdServiceInfo.java
+@@ -0,0 +1,25 @@
++package android.net.nsd;
++
++import java.net.InetAddress;
++
++public final class NsdServiceInfo {
++	private String name, type;
++	private InetAddress host;
++	private int port;
++
++	public String getServiceName() { return name; }
++
++	public void setServiceName(String s) { name = s; }
++
++	public String getServiceType() { return type; }
++
++	public void setServiceType(String s) { type = s; }
++
++	public InetAddress getHost() { return host; }
++
++	public void setHost(InetAddress s) { host = s; }
++
++	public int getPort() { return port; }
++
++	public void setPort(int p) { port = p; }
++}
+diff --git a/src/api-impl/android/opengl/GLException.java b/src/api-impl/android/opengl/GLException.java
+new file mode 100644
+index 0000000..73242bc
+--- /dev/null
++++ b/src/api-impl/android/opengl/GLException.java
+@@ -0,0 +1,16 @@
++package android.opengl;
++
++public class GLException extends RuntimeException {
++	private final int error;
++
++	public GLException(int error) {
++		this(error, "error " + error);
++	}
++
++	public GLException(int error, String string) {
++		super(string);
++		this.error = error;
++	}
++
++	public int getError() { return error; }
++}
+diff --git a/src/api-impl/android/os/Build.java b/src/api-impl/android/os/Build.java
+index 6b182da..0dbd016 100644
+--- a/src/api-impl/android/os/Build.java
++++ b/src/api-impl/android/os/Build.java
+@@ -26,6 +26,9 @@ import java.util.Objects;
+  * Information about the current build, extracted from system properties.
+  */
+ public class Build {
++	/** ordinary apps don't get it on Android either */
++	public static String getSerial() { return "unknown"; }
++
+ 	/**
+ 	 * Value used for when a build property is unknown.
+ 	 */
+diff --git a/src/api-impl/android/os/FileObserver.java b/src/api-impl/android/os/FileObserver.java
+index 06bd39f..094b518 100644
+--- a/src/api-impl/android/os/FileObserver.java
++++ b/src/api-impl/android/os/FileObserver.java
+@@ -1,6 +1,8 @@
+ package android.os;
+ 
+-public class FileObserver {
++public abstract class FileObserver {
++	public abstract void onEvent(int event, String path);
++
+ 
+ 	public FileObserver(String path, int mask) {}
+ 
+diff --git a/src/api-impl/android/os/MessageQueue.java b/src/api-impl/android/os/MessageQueue.java
+index c0950d9..5d7950b 100644
+--- a/src/api-impl/android/os/MessageQueue.java
++++ b/src/api-impl/android/os/MessageQueue.java
+@@ -30,6 +30,14 @@ import java.util.ArrayList;
+  * {@link Looper#myQueue() Looper.myQueue()}.
+  */
+ public final class MessageQueue {
++	public interface OnFileDescriptorEventListener {
++		int EVENT_INPUT = 1;
++		int EVENT_OUTPUT = 2;
++		int EVENT_ERROR = 4;
++
++		int onFileDescriptorEvents(java.io.FileDescriptor fd, int events);
++	}
++
+ 	// True if the message queue can be quit.
+ 	private final boolean mQuitAllowed;
+ 
+diff --git a/src/api-impl/android/os/PowerManager.java b/src/api-impl/android/os/PowerManager.java
+index f1533b3..40304fe 100644
+--- a/src/api-impl/android/os/PowerManager.java
++++ b/src/api-impl/android/os/PowerManager.java
+@@ -1,6 +1,36 @@
+ package android.os;
+ 
+ public final class PowerManager {
++	public static final int THERMAL_STATUS_NONE = 0;
++
++	public interface OnThermalStatusChangedListener {
++		void onThermalStatusChanged(int status);
++	}
++
++	public int getCurrentThermalStatus() { return THERMAL_STATUS_NONE; }
++
++	/** told once, as on Android; there is nothing here that would tell about changes */
++	public void addThermalStatusListener(java.util.concurrent.Executor executor, final OnThermalStatusChangedListener listener) {
++		executor.execute(new Runnable() {
++			@Override
++			public void run() {
++				listener.onThermalStatusChanged(THERMAL_STATUS_NONE);
++			}
++		});
++	}
++
++	public void addThermalStatusListener(OnThermalStatusChangedListener listener) {
++		final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
++		addThermalStatusListener(new java.util.concurrent.Executor() {
++			@Override
++			public void execute(Runnable what) {
++				main.post(what);
++			}
++		}, listener);
++	}
++
++	public void removeThermalStatusListener(OnThermalStatusChangedListener listener) {}
++
+ 	public static final int PARTIAL_WAKE_LOCK = 0x01;
+ 	public static final int SCREEN_DIM_WAKE_LOCK = 0x06;
+ 	public static final int SCREEN_BRIGHT_WAKE_LOCK = 0x0a;
+diff --git a/src/api-impl/android/provider/SearchRecentSuggestions.java b/src/api-impl/android/provider/SearchRecentSuggestions.java
+new file mode 100644
+index 0000000..c77c240
+--- /dev/null
++++ b/src/api-impl/android/provider/SearchRecentSuggestions.java
+@@ -0,0 +1,58 @@
++package android.provider;
++
++import android.content.ContentResolver;
++import android.content.ContentValues;
++import android.content.Context;
++import android.net.Uri;
++import android.os.AsyncTask;
++import android.util.Log;
++
++/** Keeps what was searched for in the app's own provider */
++public class SearchRecentSuggestions {
++	private final Context context;
++	private final Uri uri;
++	private final boolean twoLines;
++
++	public SearchRecentSuggestions(Context context, String authority, int mode) {
++		if (authority == null || (mode & /*DATABASE_MODE_QUERIES*/ 1) == 0)
++			throw new IllegalArgumentException();
++		this.context = context;
++		twoLines = (mode & /*DATABASE_MODE_2LINES*/ 2) != 0;
++		uri = Uri.parse("content://" + authority + "/suggestions");
++	}
++
++	public void saveRecentQuery(String queryString, String line2) {
++		if (queryString == null || queryString.isEmpty())
++			return;
++		if (!twoLines && line2 != null && !line2.isEmpty())
++			throw new IllegalArgumentException();
++		final ContentValues values = new ContentValues();
++		values.put("display1", queryString);
++		if (twoLines)
++			values.put("display2", line2);
++		values.put("query", queryString);
++		values.put("date", System.currentTimeMillis());
++		change(values);
++	}
++
++	public void clearHistory() {
++		change(null);
++	}
++
++	private void change(final ContentValues values) {
++		AsyncTask.THREAD_POOL_EXECUTOR.execute(new Runnable() {
++			@Override
++			public void run() {
++				ContentResolver resolver = context.getContentResolver();
++				try {
++					if (values != null)
++						resolver.insert(uri, values);
++					else
++						resolver.delete(uri, null, null);
++				} catch (RuntimeException e) {
++					Log.e("SearchSuggestions", "recent searches", e);
++				}
++			}
++		});
++	}
++}
+diff --git a/src/api-impl/android/provider/Settings.java b/src/api-impl/android/provider/Settings.java
+index ddee1de..ecd2e45 100644
+--- a/src/api-impl/android/provider/Settings.java
++++ b/src/api-impl/android/provider/Settings.java
+@@ -87,6 +87,12 @@ public class Settings {
+ 	}
+ 
+ 	public static final class System extends NameValueTable {
++		/** null for a setting that isn't there, as on Android */
++		public static String getString(ContentResolver resolver, String name) {
++			Integer value = getIntOrNull(resolver, name);
++			return value == null ? null : value.toString();
++		}
++
+ 		private final static String TAG = "Settings$System";
+ 		public static final Uri CONTENT_URI = Uri.parse("content://settings/system");
+ 
+diff --git a/src/api-impl/android/renderscript/Allocation.java b/src/api-impl/android/renderscript/Allocation.java
+new file mode 100644
+index 0000000..60c453c
+--- /dev/null
++++ b/src/api-impl/android/renderscript/Allocation.java
+@@ -0,0 +1,55 @@
++package android.renderscript;
++
++import android.graphics.Bitmap;
++
++public class Allocation extends BaseObj {
++	public static final int USAGE_SCRIPT = 1;
++	public static final int USAGE_SHARED = 128;
++
++	public enum MipmapControl { MIPMAP_NONE, MIPMAP_FULL, MIPMAP_ON_SYNC_TO_TEXTURE }
++
++	private final Type type;
++	int[] pixels;
++
++	private Allocation(Type type) {
++		if (type.element != Element.U8_4(null))
++			throw new RSRuntimeException("only pictures in RGBA_8888 are supported");
++		this.type = type;
++		pixels = new int[type.x * type.y];
++	}
++
++	public static Allocation createFromBitmap(RenderScript rs, Bitmap b) {
++		Allocation a = new Allocation(new Type(Element.U8_4(rs), b.getWidth(), b.getHeight()));
++		a.copyFrom(b);
++		return a;
++	}
++
++	public static Allocation createFromBitmap(RenderScript rs, Bitmap b, MipmapControl mips, int usage) { return createFromBitmap(rs, b); }
++
++	public static Allocation createTyped(RenderScript rs, Type type) { return new Allocation(type); }
++
++	public static Allocation createTyped(RenderScript rs, Type type, int usage) { return new Allocation(type); }
++
++	public static Allocation createTyped(RenderScript rs, Type type, MipmapControl mips, int usage) { return new Allocation(type); }
++
++	private void check(Bitmap b) {
++		if (b.getWidth() != type.x || b.getHeight() != type.y)
++			throw new RSRuntimeException("the picture has another size");
++	}
++
++	public void copyFrom(Bitmap b) {
++		check(b);
++		b.getPixels(pixels, 0, type.x, 0, 0, type.x, type.y);
++	}
++
++	public void copyTo(Bitmap b) {
++		check(b);
++		b.setPixels(pixels, 0, type.x, 0, 0, type.x, type.y);
++	}
++
++	public Type getType() { return type; }
++
++	public Element getElement() { return type.element; }
++
++	public int getBytesSize() { return pixels.length * 4; }
++}
+diff --git a/src/api-impl/android/renderscript/BaseObj.java b/src/api-impl/android/renderscript/BaseObj.java
+new file mode 100644
+index 0000000..8baaddb
+--- /dev/null
++++ b/src/api-impl/android/renderscript/BaseObj.java
+@@ -0,0 +1,7 @@
++package android.renderscript;
++
++public class BaseObj {
++	BaseObj() {}
++
++	public void destroy() {}
++}
+diff --git a/src/api-impl/android/renderscript/Element.java b/src/api-impl/android/renderscript/Element.java
+new file mode 100644
+index 0000000..73674e5
+--- /dev/null
++++ b/src/api-impl/android/renderscript/Element.java
+@@ -0,0 +1,15 @@
++package android.renderscript;
++
++public class Element extends BaseObj {
++	private static final Element U8_4 = new Element(), U8 = new Element();
++
++	private Element() {}
++
++	public static Element U8_4(RenderScript rs) { return U8_4; }
++
++	public static Element RGBA_8888(RenderScript rs) { return U8_4; }
++
++	public static Element U8(RenderScript rs) { return U8; }
++
++	public boolean isCompatible(Element e) { return e == this; }
++}
+diff --git a/src/api-impl/android/renderscript/RSRuntimeException.java b/src/api-impl/android/renderscript/RSRuntimeException.java
+new file mode 100644
+index 0000000..bb4ba30
+--- /dev/null
++++ b/src/api-impl/android/renderscript/RSRuntimeException.java
+@@ -0,0 +1,5 @@
++package android.renderscript;
++
++public class RSRuntimeException extends RuntimeException {
++	public RSRuntimeException(String string) { super(string); }
++}
+diff --git a/src/api-impl/android/renderscript/RenderScript.java b/src/api-impl/android/renderscript/RenderScript.java
+new file mode 100644
+index 0000000..5cc10fb
+--- /dev/null
++++ b/src/api-impl/android/renderscript/RenderScript.java
+@@ -0,0 +1,20 @@
++package android.renderscript;
++
++import android.content.Context;
++
++/** Only what blurs pictures: that is what apps still use RenderScript for. It runs in Java, on the calling thread */
++public class RenderScript {
++	public enum ContextType { NORMAL, DEBUG, PROFILE }
++
++	private RenderScript() {}
++
++	public static RenderScript create(Context ctx) { return new RenderScript(); }
++
++	public static RenderScript create(Context ctx, ContextType ct) { return new RenderScript(); }
++
++	public void finish() {}
++
++	public void destroy() {}
++
++	public static void releaseAllContexts() {}
++}
+diff --git a/src/api-impl/android/renderscript/ScriptIntrinsicBlur.java b/src/api-impl/android/renderscript/ScriptIntrinsicBlur.java
+new file mode 100644
+index 0000000..2f80228
+--- /dev/null
++++ b/src/api-impl/android/renderscript/ScriptIntrinsicBlur.java
+@@ -0,0 +1,54 @@
++package android.renderscript;
++
++/** Three box blurs after each other, which come close to a Gaussian one */
++public final class ScriptIntrinsicBlur extends BaseObj {
++	private float radius = 5;
++	private Allocation input;
++
++	private ScriptIntrinsicBlur() {}
++
++	public static ScriptIntrinsicBlur create(RenderScript rs, Element e) { return new ScriptIntrinsicBlur(); }
++
++	public void setInput(Allocation ain) { input = ain; }
++
++	public void setRadius(float radius) {
++		if (radius <= 0 || radius > 25)
++			throw new RSRuntimeException("Radius out of range (0 < r <= 25).");
++		this.radius = radius;
++	}
++
++	public void forEach(Allocation aout) {
++		int w = input.getType().getX(), h = input.getType().getY();
++		int[] from = input.pixels.clone(), to = new int[from.length];
++		// as wide as Android's: sigma = 0.4 * radius + 0.6, and a box of 2r + 1 has the variance r(r + 1) / 3
++		double variance = Math.pow(0.4 * radius + 0.6, 2);
++		int r = Math.max(1, (int)Math.round((Math.sqrt(1 + 4 * variance) - 1) / 2));
++		for (int pass = 0; pass < 3; pass++) {
++			for (int y = 0; y < h; y++)
++				line(from, to, y * w, 1, w, r);
++			for (int x = 0; x < w; x++)
++				line(to, from, x, w, h, r);
++		}
++		aout.pixels = from;
++	}
++
++	/** one line of n pixels; what lies outside is like the pixel at the edge */
++	private static void line(int[] from, int[] to, int start, int step, int n, int r) {
++		int a = 0, red = 0, green = 0, blue = 0, all = 2 * r + 1;
++		for (int i = -r; i <= r; i++) {
++			int p = from[start + Math.max(0, Math.min(n - 1, i)) * step];
++			a += p >>> 24;
++			red += p >> 16 & 255;
++			green += p >> 8 & 255;
++			blue += p & 255;
++		}
++		for (int i = 0; i < n; i++) {
++			to[start + i * step] = (a + r) / all << 24 | (red + r) / all << 16 | (green + r) / all << 8 | (blue + r) / all;
++			int out = from[start + Math.max(0, i - r) * step], in = from[start + Math.min(n - 1, i + r + 1) * step];
++			a += (in >>> 24) - (out >>> 24);
++			red += (in >> 16 & 255) - (out >> 16 & 255);
++			green += (in >> 8 & 255) - (out >> 8 & 255);
++			blue += (in & 255) - (out & 255);
++		}
++	}
++}
+diff --git a/src/api-impl/android/renderscript/Type.java b/src/api-impl/android/renderscript/Type.java
+new file mode 100644
+index 0000000..f57e9c6
+--- /dev/null
++++ b/src/api-impl/android/renderscript/Type.java
+@@ -0,0 +1,39 @@
++package android.renderscript;
++
++public class Type extends BaseObj {
++	final Element element;
++	final int x, y;
++
++	Type(Element element, int x, int y) {
++		this.element = element;
++		this.x = x;
++		this.y = y;
++	}
++
++	public Element getElement() { return element; }
++
++	public int getX() { return x; }
++
++	public int getY() { return y; }
++
++	public static class Builder {
++		private final Element element;
++		private int x = 1, y = 1;
++
++		public Builder(RenderScript rs, Element e) {
++			element = e;
++		}
++
++		public Builder setX(int value) {
++			x = value;
++			return this;
++		}
++
++		public Builder setY(int value) {
++			y = value;
++			return this;
++		}
++
++		public Type create() { return new Type(element, x, y); }
++	}
++}
+diff --git a/src/api-impl/android/security/KeyChainAliasCallback.java b/src/api-impl/android/security/KeyChainAliasCallback.java
+new file mode 100644
+index 0000000..258f2b4
+--- /dev/null
++++ b/src/api-impl/android/security/KeyChainAliasCallback.java
+@@ -0,0 +1,5 @@
++package android.security;
++
++public interface KeyChainAliasCallback {
++	void alias(String alias);
++}
+diff --git a/src/api-impl/android/speech/RecognitionListener.java b/src/api-impl/android/speech/RecognitionListener.java
+new file mode 100644
+index 0000000..8cb9c84
+--- /dev/null
++++ b/src/api-impl/android/speech/RecognitionListener.java
+@@ -0,0 +1,15 @@
++package android.speech;
++
++import android.os.Bundle;
++
++public interface RecognitionListener {
++	void onReadyForSpeech(Bundle params);
++	void onBeginningOfSpeech();
++	void onRmsChanged(float rmsdB);
++	void onBufferReceived(byte[] buffer);
++	void onEndOfSpeech();
++	void onError(int error);
++	void onResults(Bundle results);
++	void onPartialResults(Bundle partialResults);
++	void onEvent(int eventType, Bundle params);
++}
+diff --git a/src/api-impl/android/text/Html.java b/src/api-impl/android/text/Html.java
+index f147ae0..e9bfc38 100644
+--- a/src/api-impl/android/text/Html.java
++++ b/src/api-impl/android/text/Html.java
+@@ -18,6 +18,10 @@ import java.util.Map;
+ import org.xml.sax.XMLReader;
+ 
+ public class Html {
++	public static String toHtml(Spanned text, int option) {
++		return toHtml(text);
++	}
++
+ 
+ 	public static final int FROM_HTML_SEPARATOR_LINE_BREAK_PARAGRAPH = 0x1;
+ 	public static final int FROM_HTML_SEPARATOR_LINE_BREAK_HEADING = 0x2;
+diff --git a/src/api-impl/android/text/InputType.java b/src/api-impl/android/text/InputType.java
+new file mode 100644
+index 0000000..06382be
+--- /dev/null
++++ b/src/api-impl/android/text/InputType.java
+@@ -0,0 +1,47 @@
++package android.text;
++
++public interface InputType {
++	int TYPE_MASK_CLASS = 0xf;
++	int TYPE_MASK_VARIATION = 0xff0;
++	int TYPE_MASK_FLAGS = 0xfff000;
++	int TYPE_NULL = 0;
++
++	int TYPE_CLASS_TEXT = 1;
++	int TYPE_CLASS_NUMBER = 2;
++	int TYPE_CLASS_PHONE = 3;
++	int TYPE_CLASS_DATETIME = 4;
++
++	int TYPE_TEXT_FLAG_CAP_CHARACTERS = 0x1000;
++	int TYPE_TEXT_FLAG_CAP_WORDS = 0x2000;
++	int TYPE_TEXT_FLAG_CAP_SENTENCES = 0x4000;
++	int TYPE_TEXT_FLAG_AUTO_CORRECT = 0x8000;
++	int TYPE_TEXT_FLAG_AUTO_COMPLETE = 0x10000;
++	int TYPE_TEXT_FLAG_MULTI_LINE = 0x20000;
++	int TYPE_TEXT_FLAG_IME_MULTI_LINE = 0x40000;
++	int TYPE_TEXT_FLAG_NO_SUGGESTIONS = 0x80000;
++
++	int TYPE_TEXT_VARIATION_NORMAL = 0;
++	int TYPE_TEXT_VARIATION_URI = 0x10;
++	int TYPE_TEXT_VARIATION_EMAIL_ADDRESS = 0x20;
++	int TYPE_TEXT_VARIATION_EMAIL_SUBJECT = 0x30;
++	int TYPE_TEXT_VARIATION_SHORT_MESSAGE = 0x40;
++	int TYPE_TEXT_VARIATION_LONG_MESSAGE = 0x50;
++	int TYPE_TEXT_VARIATION_PERSON_NAME = 0x60;
++	int TYPE_TEXT_VARIATION_POSTAL_ADDRESS = 0x70;
++	int TYPE_TEXT_VARIATION_PASSWORD = 0x80;
++	int TYPE_TEXT_VARIATION_VISIBLE_PASSWORD = 0x90;
++	int TYPE_TEXT_VARIATION_WEB_EDIT_TEXT = 0xa0;
++	int TYPE_TEXT_VARIATION_FILTER = 0xb0;
++	int TYPE_TEXT_VARIATION_PHONETIC = 0xc0;
++	int TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS = 0xd0;
++	int TYPE_TEXT_VARIATION_WEB_PASSWORD = 0xe0;
++
++	int TYPE_NUMBER_FLAG_SIGNED = 0x1000;
++	int TYPE_NUMBER_FLAG_DECIMAL = 0x2000;
++	int TYPE_NUMBER_VARIATION_NORMAL = 0;
++	int TYPE_NUMBER_VARIATION_PASSWORD = 0x10;
++
++	int TYPE_DATETIME_VARIATION_NORMAL = 0;
++	int TYPE_DATETIME_VARIATION_DATE = 0x10;
++	int TYPE_DATETIME_VARIATION_TIME = 0x20;
++}
+diff --git a/src/api-impl/android/text/StaticLayout.java b/src/api-impl/android/text/StaticLayout.java
+index 8e2f31e..6917294 100644
+--- a/src/api-impl/android/text/StaticLayout.java
++++ b/src/api-impl/android/text/StaticLayout.java
+@@ -26,6 +26,8 @@ public class StaticLayout extends Layout {
+ 	}
+ 
+ 	public static class Builder {
++		public Builder setUseLineSpacingFromFallbacks(boolean useLineSpacingFromFallbacks) { return this; }
++
+ 		private StaticLayout layout;
+ 
+ 		public static Builder obtain(CharSequence source, int bufstart, int bufend, TextPaint paint, int outerwidth) {
+diff --git a/src/api-impl/android/text/TextUtils.java b/src/api-impl/android/text/TextUtils.java
+index 70f2b69..3d7e438 100644
+--- a/src/api-impl/android/text/TextUtils.java
++++ b/src/api-impl/android/text/TextUtils.java
+@@ -24,6 +24,10 @@ import java.util.Locale;
+ import java.util.regex.Pattern;
+ 
+ public class TextUtils {
++	public interface EllipsizeCallback {
++		void ellipsized(int start, int end);
++	}
++
+ 	public static int getLayoutDirectionFromLocale(Locale locale) {
+ 		return 0 /*LTR*/; // FIXME
+ 	}
+diff --git a/src/api-impl/android/text/method/DigitsKeyListener.java b/src/api-impl/android/text/method/DigitsKeyListener.java
+index bab0893..aeba80e 100644
+--- a/src/api-impl/android/text/method/DigitsKeyListener.java
++++ b/src/api-impl/android/text/method/DigitsKeyListener.java
+@@ -1,13 +1,38 @@
+ package android.text.method;
+ 
+-import android.text.method.NumberKeyListener;
++import android.text.InputType;
++import java.util.Locale;
+ 
+ public class DigitsKeyListener extends NumberKeyListener {
+-	public DigitsKeyListener() {}
++	private final char[] accepted;
++	private final int inputType;
+ 
+-	public DigitsKeyListener(boolean sign, boolean decimal) {}
++	public DigitsKeyListener() {
++		this(false, false);
++	}
++
++	public DigitsKeyListener(boolean sign, boolean decimal) {
++		accepted = ("0123456789" + (sign ? "-+" : "") + (decimal ? "." : "")).toCharArray();
++		inputType = InputType.TYPE_CLASS_NUMBER | (sign ? InputType.TYPE_NUMBER_FLAG_SIGNED : 0) | (decimal ? InputType.TYPE_NUMBER_FLAG_DECIMAL : 0);
++	}
+ 
+-	public static DigitsKeyListener getInstance(String locale) {
+-		return new DigitsKeyListener();
++	private DigitsKeyListener(String accepted) {
++		this.accepted = accepted.toCharArray();
++		inputType = accepted.matches("[0-9]*") ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT;
+ 	}
++
++	public static DigitsKeyListener getInstance() { return new DigitsKeyListener(); }
++
++	public static DigitsKeyListener getInstance(boolean sign, boolean decimal) { return new DigitsKeyListener(sign, decimal); }
++
++	public static DigitsKeyListener getInstance(Locale locale) { return new DigitsKeyListener(); }
++
++	/** the characters that may be typed */
++	public static DigitsKeyListener getInstance(String accepted) { return new DigitsKeyListener(accepted); }
++
++	@Override
++	public int getInputType() { return inputType; }
++
++	@Override
++	protected char[] getAcceptedChars() { return accepted; }
+ }
+diff --git a/src/api-impl/android/text/method/KeyListener.java b/src/api-impl/android/text/method/KeyListener.java
+index 067fb2a..04758ba 100644
+--- a/src/api-impl/android/text/method/KeyListener.java
++++ b/src/api-impl/android/text/method/KeyListener.java
+@@ -1,4 +1,9 @@
+ package android.text.method;
+ 
+ public interface KeyListener {
++	void clearMetaKeyState(android.view.View view, android.text.Editable editable, int value);
++	int getInputType();
++	boolean onKeyDown(android.view.View view, android.text.Editable editable, int value, android.view.KeyEvent keyEvent);
++	boolean onKeyOther(android.view.View view, android.text.Editable editable, android.view.KeyEvent keyEvent);
++	boolean onKeyUp(android.view.View view, android.text.Editable editable, int value, android.view.KeyEvent keyEvent);
+ }
+diff --git a/src/api-impl/android/text/method/NumberKeyListener.java b/src/api-impl/android/text/method/NumberKeyListener.java
+index f06264e..097e59c 100644
+--- a/src/api-impl/android/text/method/NumberKeyListener.java
++++ b/src/api-impl/android/text/method/NumberKeyListener.java
+@@ -1,4 +1,43 @@
+ package android.text.method;
+ 
+-public abstract class NumberKeyListener implements KeyListener {
++import android.text.Editable;
++import android.text.InputFilter;
++import android.text.Spanned;
++import android.view.KeyEvent;
++import android.view.View;
++
++/** lets only some characters through. The keys themselves are GTK's */
++public abstract class NumberKeyListener implements KeyListener, InputFilter {
++	protected abstract char[] getAcceptedChars();
++
++	protected static boolean ok(char[] accept, char c) {
++		for (char a : accept) {
++			if (a == c)
++				return true;
++		}
++		return false;
++	}
++
++	@Override
++	public CharSequence filter(CharSequence source, int start, int end, Spanned dest, int dstart, int dend) {
++		char[] accept = getAcceptedChars();
++		StringBuilder kept = new StringBuilder();
++		for (int i = start; i < end; i++) {
++			if (ok(accept, source.charAt(i)))
++				kept.append(source.charAt(i));
++		}
++		return kept.length() == end - start ? null : kept;
++	}
++
++	@Override
++	public void clearMetaKeyState(View view, Editable content, int states) {}
++
++	@Override
++	public boolean onKeyDown(View view, Editable content, int keyCode, KeyEvent event) { return false; }
++
++	@Override
++	public boolean onKeyOther(View view, Editable content, KeyEvent event) { return false; }
++
++	@Override
++	public boolean onKeyUp(View view, Editable content, int keyCode, KeyEvent event) { return false; }
+ }
+diff --git a/src/api-impl/android/text/style/ImageSpan.java b/src/api-impl/android/text/style/ImageSpan.java
+index 0822f65..3fb1358 100644
+--- a/src/api-impl/android/text/style/ImageSpan.java
++++ b/src/api-impl/android/text/style/ImageSpan.java
+@@ -5,8 +5,28 @@ import android.graphics.Paint;
+ import android.graphics.drawable.Drawable;
+ 
+ public class ImageSpan extends DynamicDrawableSpan {
++	public ImageSpan(Context context, int resId) {
++		this(sized(context.getDrawable(resId)));
++	}
++
++	public ImageSpan(Context context, int resId, int verticalAlignment) {
++		this(context, resId);
++	}
++
++	public ImageSpan(Context context, android.graphics.Bitmap b) {
++		this(sized(new android.graphics.drawable.BitmapDrawable(context.getResources(), b)));
++	}
++
++	public ImageSpan(Context context, android.graphics.Bitmap b, int verticalAlignment) {
++		this(context, b);
++	}
++
++	private static Drawable sized(Drawable d) {
++		d.setBounds(0, 0, Math.max(0, d.getIntrinsicWidth()), Math.max(0, d.getIntrinsicHeight()));
++		return d;
++	}
++
+ 
+-	public ImageSpan(Context context, int resId) {}
+ 
+ 	private Drawable drawable;
+ 
+diff --git a/src/api-impl/android/text/util/Linkify.java b/src/api-impl/android/text/util/Linkify.java
+index e17a5c6..899dd3c 100644
+--- a/src/api-impl/android/text/util/Linkify.java
++++ b/src/api-impl/android/text/util/Linkify.java
+@@ -13,6 +13,10 @@ public class Linkify {
+ 	public static final boolean addLinks(TextView text, int mask) { return true; }
+ 	public static final boolean addLinks(Spannable text, Pattern urlPattern, String urlScheme) { return true; }
+ 
+-	public interface MatchFilter {}
+-	public interface TransformFilter {}
++	public interface MatchFilter {
++		boolean acceptMatch(CharSequence text, int value, int value2);
++	}
++	public interface TransformFilter {
++		String transformUrl(java.util.regex.Matcher matcher, String string);
++	}
+ }
+diff --git a/src/api-impl/android/transition/PathMotion.java b/src/api-impl/android/transition/PathMotion.java
+new file mode 100644
+index 0000000..cdb40ab
+--- /dev/null
++++ b/src/api-impl/android/transition/PathMotion.java
+@@ -0,0 +1,13 @@
++package android.transition;
++
++import android.content.Context;
++import android.graphics.Path;
++import android.util.AttributeSet;
++
++public abstract class PathMotion {
++	public PathMotion() {}
++
++	public PathMotion(Context context, AttributeSet attrs) {}
++
++	public abstract Path getPath(float startX, float startY, float endX, float endY);
++}
+diff --git a/src/api-impl/android/transition/Transition.java b/src/api-impl/android/transition/Transition.java
+index 3f53cf9..fa725eb 100644
+--- a/src/api-impl/android/transition/Transition.java
++++ b/src/api-impl/android/transition/Transition.java
+@@ -4,8 +4,22 @@ import android.animation.TimeInterpolator;
+ import android.view.View;
+ 
+ public class Transition {
++	public void setPathMotion(PathMotion pathMotion) {}
+ 
+-	public interface TransitionListener {}
++	public void setEpicenterCallback(EpicenterCallback epicenterCallback) {}
++
++	public abstract static class EpicenterCallback {
++		public abstract android.graphics.Rect onGetEpicenter(Transition transition);
++	}
++
++
++	public interface TransitionListener {
++		void onTransitionCancel(android.transition.Transition transition);
++		void onTransitionEnd(android.transition.Transition transition);
++		void onTransitionPause(android.transition.Transition transition);
++		void onTransitionResume(android.transition.Transition transition);
++		void onTransitionStart(android.transition.Transition transition);
++	}
+ 
+ 	public Transition clone() {
+ 		return new Transition();
+diff --git a/src/api-impl/android/util/IntProperty.java b/src/api-impl/android/util/IntProperty.java
+new file mode 100644
+index 0000000..f4b0a5d
+--- /dev/null
++++ b/src/api-impl/android/util/IntProperty.java
+@@ -0,0 +1,14 @@
++package android.util;
++
++public abstract class IntProperty<T> extends Property<T, Integer> {
++	public IntProperty(String name) {
++		super(Integer.class, name);
++	}
++
++	public abstract void setValue(T object, int value);
++
++	@Override
++	public final void set(T object, Integer value) {
++		setValue(object, value);
++	}
++}
+diff --git a/src/api-impl/android/util/Size.java b/src/api-impl/android/util/Size.java
+index 9af341d..1803413 100644
+--- a/src/api-impl/android/util/Size.java
++++ b/src/api-impl/android/util/Size.java
+@@ -17,4 +17,26 @@ public class Size {
+ 	public int getHeight() {
+ 		return height;
+ 	}
++
++	@Override
++	public boolean equals(Object o) {
++		return o instanceof Size && ((Size)o).width == width && ((Size)o).height == height;
++	}
++
++	@Override
++	public int hashCode() {
++		return height ^ ((width << 16) | (width >>> 16));
++	}
++
++	@Override
++	public String toString() {
++		return width + "x" + height;
++	}
++
++	public static Size parseSize(String string) {
++		String[] parts = string.split("[x*]");
++		if (parts.length != 2)
++			throw new NumberFormatException("Invalid Size: \"" + string + "\"");
++		return new Size(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
++	}
+ }
+diff --git a/src/api-impl/android/view/ActionProvider.java b/src/api-impl/android/view/ActionProvider.java
+new file mode 100644
+index 0000000..7cd6c52
+--- /dev/null
++++ b/src/api-impl/android/view/ActionProvider.java
+@@ -0,0 +1,35 @@
++package android.view;
++
++import android.content.Context;
++
++public abstract class ActionProvider {
++	public interface VisibilityListener {
++		void onActionProviderVisibilityChanged(boolean isVisible);
++	}
++
++	private VisibilityListener visibilityListener;
++
++	public ActionProvider(Context context) {}
++
++	@Deprecated
++	public abstract View onCreateActionView();
++
++	public View onCreateActionView(MenuItem forItem) { return onCreateActionView(); }
++
++	public boolean overridesItemVisibility() { return false; }
++
++	public boolean isVisible() { return true; }
++
++	public void refreshVisibility() {
++		if (visibilityListener != null && overridesItemVisibility())
++			visibilityListener.onActionProviderVisibilityChanged(isVisible());
++	}
++
++	public boolean onPerformDefaultAction() { return false; }
++
++	public boolean hasSubMenu() { return false; }
++
++	public void onPrepareSubMenu(SubMenu subMenu) {}
++
++	public void setVisibilityListener(VisibilityListener listener) { visibilityListener = listener; }
++}
+diff --git a/src/api-impl/android/view/CollapsibleActionView.java b/src/api-impl/android/view/CollapsibleActionView.java
+new file mode 100644
+index 0000000..4dcb933
+--- /dev/null
++++ b/src/api-impl/android/view/CollapsibleActionView.java
+@@ -0,0 +1,6 @@
++package android.view;
++
++public interface CollapsibleActionView {
++	void onActionViewExpanded();
++	void onActionViewCollapsed();
++}
+diff --git a/src/api-impl/android/view/Display.java b/src/api-impl/android/view/Display.java
+index 5edca49..05757d1 100644
+--- a/src/api-impl/android/view/Display.java
++++ b/src/api-impl/android/view/Display.java
+@@ -7,6 +7,22 @@ import android.util.DisplayMetrics;
+ 
+ @Export
+ public final class Display {
++	public static final class HdrCapabilities {
++		public static final float INVALID_LUMINANCE = -1;
++
++		public int[] getSupportedHdrTypes() { return new int[0]; }
++
++		public float getDesiredMaxLuminance() { return INVALID_LUMINANCE; }
++
++		public float getDesiredMaxAverageLuminance() { return INVALID_LUMINANCE; }
++
++		public float getDesiredMinLuminance() { return INVALID_LUMINANCE; }
++	}
++
++	public HdrCapabilities getHdrCapabilities() { return new HdrCapabilities(); }
++
++	public boolean isHdr() { return false; }
++
+ 
+ 	public static int window_width = 960;
+ 	public static int window_height = 540;
+diff --git a/src/api-impl/android/view/DragEvent.java b/src/api-impl/android/view/DragEvent.java
+new file mode 100644
+index 0000000..93d1ed8
+--- /dev/null
++++ b/src/api-impl/android/view/DragEvent.java
+@@ -0,0 +1,27 @@
++package android.view;
++
++import android.content.ClipData;
++
++/** nothing is dragged between apps yet */
++public class DragEvent {
++	public static final int ACTION_DRAG_STARTED = 1;
++	public static final int ACTION_DRAG_LOCATION = 2;
++	public static final int ACTION_DROP = 3;
++	public static final int ACTION_DRAG_ENDED = 4;
++	public static final int ACTION_DRAG_ENTERED = 5;
++	public static final int ACTION_DRAG_EXITED = 6;
++
++	private DragEvent() {}
++
++	public int getAction() { return 0; }
++
++	public float getX() { return 0; }
++
++	public float getY() { return 0; }
++
++	public Object getLocalState() { return null; }
++
++	public ClipData getClipData() { return null; }
++
++	public boolean getResult() { return false; }
++}
+diff --git a/src/api-impl/android/view/FrameMetrics.java b/src/api-impl/android/view/FrameMetrics.java
+new file mode 100644
+index 0000000..925884e
+--- /dev/null
++++ b/src/api-impl/android/view/FrameMetrics.java
+@@ -0,0 +1,7 @@
++package android.view;
++
++public final class FrameMetrics {
++	private FrameMetrics() {}
++
++	public long getMetric(int id) { return -1; }
++}
+diff --git a/src/api-impl/android/view/LayoutInflater.java b/src/api-impl/android/view/LayoutInflater.java
+index 6dc70ee..06dc282 100644
+--- a/src/api-impl/android/view/LayoutInflater.java
++++ b/src/api-impl/android/view/LayoutInflater.java
+@@ -43,6 +43,7 @@ public class LayoutInflater {
+ 	}
+ 
+ 	public interface Factory {
++		android.view.View onCreateView(String string, android.content.Context context, android.util.AttributeSet attributeSet);
+ 	}
+ 
+ 	public interface Factory2 {
+diff --git a/src/api-impl/android/view/MotionEvent.java b/src/api-impl/android/view/MotionEvent.java
+index 74d417c..bd45aef 100644
+--- a/src/api-impl/android/view/MotionEvent.java
++++ b/src/api-impl/android/view/MotionEvent.java
+@@ -165,6 +165,10 @@ import android.util.SparseArray;
+  * </p>
+  */
+ public final class MotionEvent extends InputEvent {
++	public static final int CLASSIFICATION_NONE = 0;
++
++	public int getClassification() { return CLASSIFICATION_NONE; }
++
+ 	private static final long NS_PER_MS = 1000000;
+ 
+ 	/**
+diff --git a/src/api-impl/android/view/OrientationEventListener.java b/src/api-impl/android/view/OrientationEventListener.java
+index da92101..917ae2e 100644
+--- a/src/api-impl/android/view/OrientationEventListener.java
++++ b/src/api-impl/android/view/OrientationEventListener.java
+@@ -2,7 +2,11 @@ package android.view;
+ 
+ import android.content.Context;
+ 
+-public class OrientationEventListener {
++public abstract class OrientationEventListener {
++	public static final int ORIENTATION_UNKNOWN = -1;
++
++	public abstract void onOrientationChanged(int orientation);
++
+ 
+ 	public OrientationEventListener(Context context) {}
+ 	public OrientationEventListener(Context context, int rate) {}
+diff --git a/src/api-impl/android/view/PixelCopy.java b/src/api-impl/android/view/PixelCopy.java
+new file mode 100644
+index 0000000..92cab57
+--- /dev/null
++++ b/src/api-impl/android/view/PixelCopy.java
+@@ -0,0 +1,38 @@
++package android.view;
++
++import android.graphics.Bitmap;
++import android.graphics.Rect;
++import android.os.Handler;
++
++/** Reading back what is on the screen isn't possible here, and the listener is told so */
++public final class PixelCopy {
++	public static final int SUCCESS = 0;
++	public static final int ERROR_UNKNOWN = 1;
++
++	private PixelCopy() {}
++
++	public interface OnPixelCopyFinishedListener {
++		void onPixelCopyFinished(int copyResult);
++	}
++
++	private static void fail(final OnPixelCopyFinishedListener listener, Handler handler) {
++		handler.post(new Runnable() {
++			@Override
++			public void run() {
++				listener.onPixelCopyFinished(ERROR_UNKNOWN);
++			}
++		});
++	}
++
++	public static void request(SurfaceView source, Bitmap dest, OnPixelCopyFinishedListener listener, Handler handler) { fail(listener, handler); }
++
++	public static void request(SurfaceView source, Rect srcRect, Bitmap dest, OnPixelCopyFinishedListener listener, Handler handler) { fail(listener, handler); }
++
++	public static void request(Surface source, Bitmap dest, OnPixelCopyFinishedListener listener, Handler handler) { fail(listener, handler); }
++
++	public static void request(Surface source, Rect srcRect, Bitmap dest, OnPixelCopyFinishedListener listener, Handler handler) { fail(listener, handler); }
++
++	public static void request(Window source, Bitmap dest, OnPixelCopyFinishedListener listener, Handler handler) { fail(listener, handler); }
++
++	public static void request(Window source, Rect srcRect, Bitmap dest, OnPixelCopyFinishedListener listener, Handler handler) { fail(listener, handler); }
++}
+diff --git a/src/api-impl/android/view/TextureView.java b/src/api-impl/android/view/TextureView.java
+index 2e9bb82..32f6385 100644
+--- a/src/api-impl/android/view/TextureView.java
++++ b/src/api-impl/android/view/TextureView.java
+@@ -15,7 +15,12 @@ public class TextureView extends View {
+ 		super(context, attributeSet);
+ 	}
+ 
+-	public interface SurfaceTextureListener {}
++	public interface SurfaceTextureListener {
++		void onSurfaceTextureAvailable(android.graphics.SurfaceTexture surfaceTexture, int value, int value2);
++		boolean onSurfaceTextureDestroyed(android.graphics.SurfaceTexture surfaceTexture);
++		void onSurfaceTextureSizeChanged(android.graphics.SurfaceTexture surfaceTexture, int value, int value2);
++		void onSurfaceTextureUpdated(android.graphics.SurfaceTexture surfaceTexture);
++	}
+ 
+ 	public void setSurfaceTextureListener(SurfaceTextureListener surfaceTextureListener) {
+ 		this.surfaceTextureListener = surfaceTextureListener;
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 7afb106..f9183e0 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1,5 +1,6 @@
+ package android.view;
+ 
++import android.view.contentcapture.ContentCaptureSession;
+ import android.R;
+ import android.animation.AnimatorInflater;
+ import android.animation.StateListAnimator;
+@@ -63,6 +64,79 @@ import java.util.concurrent.atomic.AtomicInteger;
+ class WindowId {}
+ 
+ public class View implements Drawable.Callback {
++	public interface OnContextClickListener {
++		boolean onContextClick(View v);
++	}
++
++	private OnContextClickListener contextClickListener;
++
++	/** the right mouse button or a pen's button */
++	public void setOnContextClickListener(OnContextClickListener listener) {
++		contextClickListener = listener;
++		contextClickable = true;
++	}
++
++	public boolean performContextClick() {
++		return contextClickListener != null && contextClickListener.onContextClick(this);
++	}
++
++	public boolean performContextClick(float x, float y) { return performContextClick(); }
++
++	private static long lastDrawingId;
++	private long uniqueDrawingId;
++	private int outlineSpotShadowColor = 0xff000000, outlineAmbientShadowColor = 0xff000000;
++	private boolean contextClickable;
++	private CharSequence tooltipText;
++	private java.util.List<Rect> systemGestureExclusionRects = java.util.Collections.emptyList();
++	private ArrayList<OnUnhandledKeyEventListener> unhandledKeyListeners;
++
++	public final ContentCaptureSession getContentCaptureSession() { return null; }
++
++	public void setContentCaptureSession(ContentCaptureSession session) {}
++
++	public long getUniqueDrawingId() {
++		synchronized (View.class) {
++			if (uniqueDrawingId == 0)
++				uniqueDrawingId = ++lastDrawingId;
++			return uniqueDrawingId;
++		}
++	}
++
++	// shadows are drawn in one colour here
++	public void setOutlineSpotShadowColor(int color) { outlineSpotShadowColor = color; }
++
++	public int getOutlineSpotShadowColor() { return outlineSpotShadowColor; }
++
++	public void setOutlineAmbientShadowColor(int color) { outlineAmbientShadowColor = color; }
++
++	public int getOutlineAmbientShadowColor() { return outlineAmbientShadowColor; }
++
++	public void setContextClickable(boolean contextClickable) { this.contextClickable = contextClickable; }
++
++	public boolean isContextClickable() { return contextClickable; }
++
++	public CharSequence getTooltipText() { return tooltipText; }
++
++	public void setTooltipText(CharSequence tooltip) { tooltipText = tooltip; }
++
++	/** the desktop decides which edges are its own */
++	public void setSystemGestureExclusionRects(java.util.List<Rect> rects) { systemGestureExclusionRects = rects; }
++
++	public java.util.List<Rect> getSystemGestureExclusionRects() { return systemGestureExclusionRects; }
++
++	// TODO: keys only reach the view with the focus here, so these are not called yet
++	public void addOnUnhandledKeyEventListener(OnUnhandledKeyEventListener listener) {
++		if (unhandledKeyListeners == null)
++			unhandledKeyListeners = new ArrayList<>();
++		unhandledKeyListeners.add(listener);
++	}
++
++	public void removeOnUnhandledKeyEventListener(OnUnhandledKeyEventListener listener) {
++		if (unhandledKeyListeners != null)
++			unhandledKeyListeners.remove(listener);
++	}
++
++
+ 
+ 	// --- constants from android source
+ 
+@@ -702,11 +776,11 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public interface OnGenericMotionListener {
+-		// TODO
++		boolean onGenericMotion(android.view.View view, android.view.MotionEvent motionEvent);
+ 	}
+ 
+ 	public interface OnSystemUiVisibilityChangeListener {
+-		// TODO
++		void onSystemUiVisibilityChange(int value);
+ 	}
+ 
+ 	public static interface OnKeyListener {
+@@ -718,11 +792,11 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public interface OnHoverListener {
+-		// TODO
++		boolean onHover(android.view.View view, android.view.MotionEvent motionEvent);
+ 	}
+ 
+ 	public interface OnApplyWindowInsetsListener {
+-		// TODO
++		android.view.WindowInsets onApplyWindowInsets(android.view.View view, android.view.WindowInsets windowInsets);
+ 	}
+ 
+ 	public interface OnLayoutChangeListener {
+@@ -730,7 +804,7 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public interface OnUnhandledKeyEventListener {
+-		// TODO
++		boolean onUnhandledKeyEvent(View v, KeyEvent event);
+ 	}
+ 
+ 	public interface OnFocusChangeListener {
+@@ -751,7 +825,9 @@ public class View implements Drawable.Callback {
+ 		//void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo);
+ 	}
+ 
+-	public interface OnDragListener {}
++	public interface OnDragListener {
++		boolean onDrag(android.view.View view, android.view.DragEvent dragEvent);
++	}
+ 	// --- end of interfaces
+ 
+ 	// --- subclasses
+@@ -3018,7 +3094,6 @@ public class View implements Drawable.Callback {
+ 			return null;
+ 	}
+ 
+-	public void setTooltipText(CharSequence tooltip) {}
+ 
+ 	public int getImportantForAutofill() { return 0; }
+ 
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index 545bc05..386dd46 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -9,6 +9,17 @@ import android.widget.FrameLayout;
+ import android.widget.Toolbar;
+ 
+ public class Window {
++	private Transition exitTransition, reenterTransition;
++
++	// windows change without an animation
++	public void setExitTransition(Transition transition) { exitTransition = transition; }
++
++	public Transition getExitTransition() { return exitTransition; }
++
++	public void setReenterTransition(Transition transition) { reenterTransition = transition; }
++
++	public Transition getReenterTransition() { return reenterTransition; }
++
+ 	public static final int FEATURE_OPTIONS_PANEL = 0;
+ 	public static final int FEATURE_NO_TITLE = 1;
+ 
+@@ -31,7 +42,9 @@ public class Window {
+ 		public boolean onMenuOpened(int featureId, Menu menu);
+ 	}
+ 
+-	public static interface OnFrameMetricsAvailableListener {}
++	public static interface OnFrameMetricsAvailableListener {
++		void onFrameMetricsAvailable(android.view.Window window, android.view.FrameMetrics frameMetrics, int value);
++	}
+ 
+ 	public long native_window;
+ 	private ViewGroup decorView;
+diff --git a/src/api-impl/android/view/accessibility/AccessibilityManager.java b/src/api-impl/android/view/accessibility/AccessibilityManager.java
+index 140e35e..629ebff 100644
+--- a/src/api-impl/android/view/accessibility/AccessibilityManager.java
++++ b/src/api-impl/android/view/accessibility/AccessibilityManager.java
+@@ -5,9 +5,13 @@ import java.util.List;
+ 
+ public class AccessibilityManager {
+ 
+-	public interface AccessibilityStateChangeListener {}
++	public interface AccessibilityStateChangeListener {
++		void onAccessibilityStateChanged(boolean on);
++	}
+ 
+-	public interface TouchExplorationStateChangeListener {}
++	public interface TouchExplorationStateChangeListener {
++		void onTouchExplorationStateChanged(boolean on);
++	}
+ 
+ 	public boolean isTouchExplorationEnabled() { return false; }
+ 
+diff --git a/src/api-impl/android/view/autofill/AutofillManager.java b/src/api-impl/android/view/autofill/AutofillManager.java
+index 9105598..6c0fd9b 100644
+--- a/src/api-impl/android/view/autofill/AutofillManager.java
++++ b/src/api-impl/android/view/autofill/AutofillManager.java
+@@ -4,8 +4,16 @@ import android.graphics.Rect;
+ import android.view.View;
+ 
+ public class AutofillManager {
++	public void notifyViewVisibilityChanged(View view, boolean isVisible) {}
+ 
+-	public static abstract class AutofillCallback {}
++	public void notifyViewVisibilityChanged(View view, int virtualId, boolean isVisible) {}
++
++
++	public static abstract class AutofillCallback {
++		public void onAutofillEvent(View view, int event) {}
++
++		public void onAutofillEvent(View view, int virtualId, int event) {}
++	}
+ 
+ 	public interface AutofillClient {}
+ 
+diff --git a/src/api-impl/android/view/contentcapture/ContentCaptureSession.java b/src/api-impl/android/view/contentcapture/ContentCaptureSession.java
+new file mode 100644
+index 0000000..d64eec1
+--- /dev/null
++++ b/src/api-impl/android/view/contentcapture/ContentCaptureSession.java
+@@ -0,0 +1,6 @@
++package android.view.contentcapture;
++
++/** For apps that let the system read their screens. There is no such service here, so no view ever has one */
++public abstract class ContentCaptureSession implements AutoCloseable {
++	ContentCaptureSession() {}
++}
+diff --git a/src/api-impl/android/view/inspector/InspectionCompanion.java b/src/api-impl/android/view/inspector/InspectionCompanion.java
+new file mode 100644
+index 0000000..0033f79
+--- /dev/null
++++ b/src/api-impl/android/view/inspector/InspectionCompanion.java
+@@ -0,0 +1,6 @@
++package android.view.inspector;
++
++public interface InspectionCompanion<T> {
++	void mapProperties(PropertyMapper propertyMapper);
++	void readProperties(T inspectable, PropertyReader propertyReader);
++}
+diff --git a/src/api-impl/android/view/inspector/PropertyMapper.java b/src/api-impl/android/view/inspector/PropertyMapper.java
+new file mode 100644
+index 0000000..cefdf91
+--- /dev/null
++++ b/src/api-impl/android/view/inspector/PropertyMapper.java
+@@ -0,0 +1,4 @@
++package android.view.inspector;
++
++/** only a debugger on a computer reads these */
++public interface PropertyMapper {}
+diff --git a/src/api-impl/android/view/inspector/PropertyReader.java b/src/api-impl/android/view/inspector/PropertyReader.java
+new file mode 100644
+index 0000000..434001f
+--- /dev/null
++++ b/src/api-impl/android/view/inspector/PropertyReader.java
+@@ -0,0 +1,3 @@
++package android.view.inspector;
++
++public interface PropertyReader {}
+diff --git a/src/api-impl/android/webkit/WebMessage.java b/src/api-impl/android/webkit/WebMessage.java
+new file mode 100644
+index 0000000..0033a65
+--- /dev/null
++++ b/src/api-impl/android/webkit/WebMessage.java
+@@ -0,0 +1,19 @@
++package android.webkit;
++
++public class WebMessage {
++	private final String data;
++	private final WebMessagePort[] ports;
++
++	public WebMessage(String data) {
++		this(data, null);
++	}
++
++	public WebMessage(String data, WebMessagePort[] ports) {
++		this.data = data;
++		this.ports = ports;
++	}
++
++	public String getData() { return data; }
++
++	public WebMessagePort[] getPorts() { return ports; }
++}
+diff --git a/src/api-impl/android/webkit/WebMessagePort.java b/src/api-impl/android/webkit/WebMessagePort.java
+new file mode 100644
+index 0000000..d9e56f2
+--- /dev/null
++++ b/src/api-impl/android/webkit/WebMessagePort.java
+@@ -0,0 +1,15 @@
++package android.webkit;
++
++public abstract class WebMessagePort {
++	public abstract static class WebMessageCallback {
++		public void onMessage(WebMessagePort port, WebMessage message) {}
++	}
++
++	public abstract void postMessage(WebMessage message);
++
++	public abstract void close();
++
++	public abstract void setWebMessageCallback(WebMessageCallback callback);
++
++	public abstract void setWebMessageCallback(WebMessageCallback callback, android.os.Handler handler);
++}
+diff --git a/src/api-impl/android/webkit/WebView.java b/src/api-impl/android/webkit/WebView.java
+index e3fc619..ffeb01d 100644
+--- a/src/api-impl/android/webkit/WebView.java
++++ b/src/api-impl/android/webkit/WebView.java
+@@ -22,6 +22,14 @@ import org.json.JSONObject;
+ 
+ /** WebKitGTK. It is started with the first page, as many apps have a WebView that never shows one. */
+ public class WebView extends ViewGroup {
++	public abstract static class VisualStateCallback {
++		public abstract void onComplete(long requestId);
++	}
++
++	public interface FindListener {
++		void onFindResultReceived(int activeMatchOrdinal, int numberOfMatches, boolean isDoneCounting);
++	}
++
+ 	private static final String TAG = "WebView";
+ 
+ 	private WebViewClient webViewClient;
+diff --git a/src/api-impl/android/webkit/WebViewRenderProcess.java b/src/api-impl/android/webkit/WebViewRenderProcess.java
+new file mode 100644
+index 0000000..d4e07ad
+--- /dev/null
++++ b/src/api-impl/android/webkit/WebViewRenderProcess.java
+@@ -0,0 +1,5 @@
++package android.webkit;
++
++public abstract class WebViewRenderProcess {
++	public abstract boolean terminate();
++}
+diff --git a/src/api-impl/android/webkit/WebViewRenderProcessClient.java b/src/api-impl/android/webkit/WebViewRenderProcessClient.java
+new file mode 100644
+index 0000000..359ad34
+--- /dev/null
++++ b/src/api-impl/android/webkit/WebViewRenderProcessClient.java
+@@ -0,0 +1,7 @@
++package android.webkit;
++
++public abstract class WebViewRenderProcessClient {
++	public abstract void onRenderProcessUnresponsive(WebView view, WebViewRenderProcess renderer);
++
++	public abstract void onRenderProcessResponsive(WebView view, WebViewRenderProcess renderer);
++}
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 73ef99b..fb01eb6 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -8,6 +8,7 @@ import android.graphics.Rect;
+ import android.graphics.drawable.Drawable;
+ import android.text.Editable;
+ import android.text.InputFilter;
++import android.text.method.KeyListener;
+ import android.text.SpannableStringBuilder;
+ import android.text.method.PasswordTransformationMethod;
+ import android.util.AttributeSet;
+@@ -196,6 +197,10 @@ public class EditText extends TextView {
+ 
+ 	@Override
+ 	public void setFilters(InputFilter[] filters) {
++		if (keyListener instanceof InputFilter && !java.util.Arrays.asList(filters).contains(keyListener)) {
++			filters = java.util.Arrays.copyOf(filters, filters.length + 1);
++			filters[filters.length - 1] = (InputFilter)keyListener;
++		}
+ 		content().setFilters(filters);
+ 	}
+ 
+@@ -255,6 +260,22 @@ public class EditText extends TextView {
+ 		return kind == 0x81 || kind == 0xe1 || kind == 0x12;
+ 	}
+ 
++	private KeyListener keyListener;
++
++	/** decides the keyboard and, like DigitsKeyListener, the characters that get in */
++	@Override
++	public void setKeyListener(KeyListener listener) {
++		java.util.ArrayList<InputFilter> filters = new java.util.ArrayList<>(java.util.Arrays.asList(getFilters()));
++		filters.remove(keyListener);
++		keyListener = listener;
++		setFilters(filters.toArray(new InputFilter[0]));
++		if (listener != null)
++			setRawInputType(listener.getInputType());
++	}
++
++	@Override
++	public KeyListener getKeyListener() { return keyListener; }
++
+ 	@Override
+ 	public void setInputType(int type) {
+ 		boolean was = isPassword(inputType);
+diff --git a/src/api-impl/android/widget/RemoteViewsService.java b/src/api-impl/android/widget/RemoteViewsService.java
+new file mode 100644
+index 0000000..9787b58
+--- /dev/null
++++ b/src/api-impl/android/widget/RemoteViewsService.java
+@@ -0,0 +1,23 @@
++package android.widget;
++
++import android.app.Service;
++import android.content.Intent;
++import android.os.IBinder;
++
++public abstract class RemoteViewsService extends Service {
++	public interface RemoteViewsFactory {
++		void onCreate();
++		void onDataSetChanged();
++		void onDestroy();
++		int getCount();
++		RemoteViews getViewAt(int position);
++		RemoteViews getLoadingView();
++		int getViewTypeCount();
++		long getItemId(int position);
++		boolean hasStableIds();
++	}
++
++	public IBinder onBind(Intent intent) { return null; }
++
++	public abstract RemoteViewsFactory onGetViewFactory(Intent intent);
++}
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 3a297fd..ca0f72c 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -34,6 +34,14 @@ import android.view.View;
+ import java.util.ArrayList;
+ 
+ public class TextView extends View {
++	private String privateImeOptions;
++
++	public void setPrivateImeOptions(String type) { privateImeOptions = type; }
++
++	public String getPrivateImeOptions() { return privateImeOptions; }
++
++	protected android.text.method.MovementMethod getDefaultMovementMethod() { return null; }
++
+ 	private ColorStateList colors = new ColorStateList(new int[][] {new int[0]}, new int[1]);
+ 	private int curTextColor;
+ 	private CharSequence text = "";
+diff --git a/src/api-impl/android/widget/ThemedSpinnerAdapter.java b/src/api-impl/android/widget/ThemedSpinnerAdapter.java
+index ee42a5b..364b45c 100644
+--- a/src/api-impl/android/widget/ThemedSpinnerAdapter.java
++++ b/src/api-impl/android/widget/ThemedSpinnerAdapter.java
+@@ -1,4 +1,6 @@
+ package android.widget;
+ 
+ public interface ThemedSpinnerAdapter extends SpinnerAdapter {
++	android.content.res.Resources.Theme getDropDownViewTheme();
++	void setDropDownViewTheme(android.content.res.Resources.Theme theme);
+ }
+diff --git a/src/api-impl/android/widget/ZoomButtonsController.java b/src/api-impl/android/widget/ZoomButtonsController.java
+index ec3c7d1..99f3f0f 100644
+--- a/src/api-impl/android/widget/ZoomButtonsController.java
++++ b/src/api-impl/android/widget/ZoomButtonsController.java
+@@ -2,5 +2,8 @@ package android.widget;
+ 
+ public class ZoomButtonsController {
+ 
+-	public interface OnZoomListener {}
++	public interface OnZoomListener {
++		void onVisibilityChanged(boolean on);
++		void onZoom(boolean on);
++	}
+ }
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 74099d1..194d925 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -5,7 +5,11 @@ srcs = [
+ 	'android/accounts/AccountManager.java',
+ 	'android/accounts/AccountManagerCallback.java',
+ 	'android/accounts/AccountManagerFuture.java',
++	'android/accounts/AccountsException.java',
++	'android/accounts/AuthenticatorException.java',
++	'android/accounts/NetworkErrorException.java',
+ 	'android/accounts/OnAccountsUpdateListener.java',
++	'android/accounts/OperationCanceledException.java',
+ 	'android/animation/AnimationHandler.java',
+ 	'android/animation/Animator.java',
+ 	'android/animation/AnimatorInflater.java',
+@@ -38,6 +42,7 @@ srcs = [
+ 	'android/annotation/UnsupportedAppUsage.java',
+ 	'android/annotation/Widget.java',
+ 	'android/app/ActionBar.java',
++	'android/app/AppComponentFactory.java',
+ 	'android/app/PictureInPictureUiState.java',
+ 	'android/app/ComponentCaller.java',
+ 	'android/app/Activity.java',
+@@ -156,6 +161,7 @@ srcs = [
+ 	'android/content/SharedPreferences.java',
+ 	'android/content/SyncResult.java',
+ 	'android/content/SyncStats.java',
++	'android/content/SyncStatusObserver.java',
+ 	'android/content/UriMatcher.java',
+ 	'android/content/pm/ActivityInfo.java',
+ 	'android/content/pm/ApplicationInfo.java',
+@@ -256,6 +262,7 @@ srcs = [
+ 	'android/database/sqlite/SQLiteStatementInfo.java',
+ 	'android/database/sqlite/SQLiteTableLockedException.java',
+ 	'android/database/sqlite/SQLiteTransactionListener.java',
++	'android/gesture/Gesture.java',
+ 	'android/gesture/GestureOverlayView.java',
+ 	'android/gesture/GestureStore.java',
+ 	'android/graphics/Bitmap.java',
+@@ -277,6 +284,7 @@ srcs = [
+ 	'android/graphics/DashPathEffect.java',
+ 	'android/graphics/FontFamily.java',
+ 	'android/graphics/HardwareRenderer.java',
++	'android/graphics/ImageDecoder.java',
+ 	'android/graphics/Insets.java',
+ 	'android/graphics/LightingColorFilter.java',
+ 	'android/graphics/LinearGradient.java',
+@@ -348,6 +356,9 @@ srcs = [
+ 	'android/hardware/SensorEventListener.java',
+ 	'android/hardware/SensorEventListener2.java',
+ 	'android/hardware/SensorManager.java',
++	'android/hardware/TriggerEvent.java',
++	'android/hardware/TriggerEventListener.java',
++	'android/hardware/biometrics/BiometricPrompt.java',
+ 	'android/hardware/camera2/CameraAccessException.java',
+ 	'android/hardware/camera2/CameraManager.java',
+ 	'android/hardware/display/ColorDisplayManager.java',
+@@ -373,6 +384,8 @@ srcs = [
+ 	'android/media/AudioFormat.java',
+ 	'android/media/AudioManager.java',
+ 	'android/media/AudioRecord.java',
++	'android/media/AudioRecordingConfiguration.java',
++	'android/media/AudioRouting.java',
+ 	'android/media/AudioTimestamp.java',
+ 	'android/media/AudioTrack.java',
+ 	'android/media/ExifInterface.java',
+@@ -380,7 +393,10 @@ srcs = [
+ 	'android/media/MediaCodecInfo.java',
+ 	'android/media/MediaCodecList.java',
+ 	'android/media/MediaCrypto.java',
++	'android/media/MediaDataSource.java',
+ 	'android/media/MediaDescription.java',
++	'android/media/MediaDrm.java',
++	'android/media/MediaDrmException.java',
+ 	'android/media/MediaFormat.java',
+ 	'android/media/MediaMetadata.java',
+ 	'android/media/MediaMetadataRetriever.java',
+@@ -395,8 +411,11 @@ srcs = [
+ 	'android/media/SoundPool.java',
+ 	'android/media/ThumbnailUtils.java',
+ 	'android/media/ToneGenerator.java',
++	'android/media/UnsupportedSchemeException.java',
++	'android/media/VolumeProvider.java',
+ 	'android/media/audiofx/AudioEffect.java',
+ 	'android/media/audiofx/Equalizer.java',
++	'android/media/browse/MediaBrowser.java',
+ 	'android/media/projection/MediaProjectionManager.java',
+ 	'android/media/session/MediaController.java',
+ 	'android/media/session/MediaSession.java',
+@@ -419,6 +438,7 @@ srcs = [
+ 	'android/net/UrlQuerySanitizer.java',
+ 	'android/net/http/X509TrustManagerExtensions.java',
+ 	'android/net/nsd/NsdManager.java',
++	'android/net/nsd/NsdServiceInfo.java',
+ 	'android/net/ssl/SSLSockets.java',
+ 	'android/net/wifi/WifiInfo.java',
+ 	'android/net/wifi/WifiManager.java',
+@@ -433,6 +453,7 @@ srcs = [
+ 	'android/opengl/EGLSurface.java',
+ 	'android/opengl/GLES10.java',
+ 	'android/opengl/GLES20.java',
++	'android/opengl/GLException.java',
+ 	'android/opengl/GLSurfaceView.java',
+ 	'android/opengl/GLU.java',
+ 	'android/opengl/GLUtils.java',
+@@ -511,14 +532,24 @@ srcs = [
+ 	'android/provider/ContactsContract.java',
+ 	'android/provider/DocumentsContract.java',
+ 	'android/provider/MediaStore.java',
++	'android/provider/SearchRecentSuggestions.java',
+ 	'android/provider/Settings.java',
+ 	'android/provider/Telephony.java',
+ 	'android/provider/UserDictionary.java',
++	'android/renderscript/Allocation.java',
++	'android/renderscript/BaseObj.java',
++	'android/renderscript/Element.java',
++	'android/renderscript/RSRuntimeException.java',
++	'android/renderscript/RenderScript.java',
++	'android/renderscript/ScriptIntrinsicBlur.java',
++	'android/renderscript/Type.java',
++	'android/security/KeyChainAliasCallback.java',
+ 	'android/security/keystore/AndroidKeyStore.java',
+ 	'android/security/keystore/KeyGenerator.java',
+ 	'android/security/keystore/KeyGenParameterSpec.java',
+ 	'android/service/media/MediaBrowserService.java',
+ 	'android/service/notification/StatusBarNotification.java',
++	'android/speech/RecognitionListener.java',
+ 	'android/speech/tts/TextToSpeech.java',
+ 	'android/speech/tts/UtteranceProgressListener.java',
+ 	'android/speech/tts/Voice.java',
+@@ -538,6 +569,7 @@ srcs = [
+ 	'android/text/GetChars.java',
+ 	'android/text/Html.java',
+ 	'android/text/InputFilter.java',
++	'android/text/InputType.java',
+ 	'android/text/Layout.java',
+ 	'android/text/NoCopySpan.java',
+ 	'android/text/ParcelableSpan.java',
+@@ -600,6 +632,7 @@ srcs = [
+ 	'android/transition/AutoTransition.java',
+ 	'android/transition/ChangeBounds.java',
+ 	'android/transition/Fade.java',
++	'android/transition/PathMotion.java',
+ 	'android/transition/Slide.java',
+ 	'android/transition/Transition.java',
+ 	'android/transition/TransitionInflater.java',
+@@ -620,6 +653,7 @@ srcs = [
+ 	'android/util/DisplayMetrics.java',
+ 	'android/util/FloatMath.java',
+ 	'android/util/FloatProperty.java',
++	'android/util/IntProperty.java',
+ 	'android/util/JsonReader.java',
+ 	'android/util/JsonScope.java',
+ 	'android/util/JsonToken.java',
+@@ -653,14 +687,18 @@ srcs = [
+ 	'android/util/XmlPullAttributes.java',
+ 	'android/view/AbsSavedState.java',
+ 	'android/view/ActionMode.java',
++	'android/view/ActionProvider.java',
+ 	'android/view/AnimationSet.java',
+ 	'android/view/Choreographer.java',
++	'android/view/CollapsibleActionView.java',
+ 	'android/view/ContextMenu.java',
+ 	'android/view/ContextThemeWrapper.java',
+ 	'android/view/Display.java',
+ 	'android/view/DisplayCutout.java',
+ 	'android/view/DisplayListCanvas.java',
++	'android/view/DragEvent.java',
+ 	'android/view/FocusFinder.java',
++	'android/view/FrameMetrics.java',
+ 	'android/view/GestureDetector.java',
+ 	'android/view/Gravity.java',
+ 	'android/view/HardwareCanvas.java',
+@@ -677,6 +715,7 @@ srcs = [
+ 	'android/view/MenuItem.java',
+ 	'android/view/MotionEvent.java',
+ 	'android/view/OrientationEventListener.java',
++	'android/view/PixelCopy.java',
+ 	'android/view/PointerIcon.java',
+ 	'android/view/RenderNode.java',
+ 	'android/view/ScaleGestureDetector.java',
+@@ -736,6 +775,7 @@ srcs = [
+ 	'android/view/autofill/AutofillId.java',
+ 	'android/view/autofill/AutofillManager.java',
+ 	'android/view/autofill/AutofillValue.java',
++	'android/view/contentcapture/ContentCaptureSession.java',
+ 	'android/view/inputmethod/BaseInputConnection.java',
+ 	'android/view/inputmethod/CompletionInfo.java',
+ 	'android/view/inputmethod/CorrectionInfo.java',
+@@ -750,6 +790,9 @@ srcs = [
+ 	'android/view/inputmethod/InputMethodManager.java',
+ 	'android/view/inputmethod/InputMethodSession.java',
+ 	'android/view/inputmethod/InputMethodSubtype.java',
++	'android/view/inspector/InspectionCompanion.java',
++	'android/view/inspector/PropertyMapper.java',
++	'android/view/inspector/PropertyReader.java',
+ 	'android/view/textservice/TextServicesManager.java',
+ 	'android/view/translation/ViewTranslationCallback.java',
+ 	'android/webkit/CookieManager.java',
+@@ -764,12 +807,16 @@ srcs = [
+ 	'android/webkit/ValueCallback.java',
+ 	'android/webkit/ViewAnimator.java',
+ 	'android/webkit/WebChromeClient.java',
++	'android/webkit/WebMessage.java',
++	'android/webkit/WebMessagePort.java',
+ 	'android/webkit/WebResourceRequest.java',
+ 	'android/webkit/WebResourceResponse.java',
+ 	'android/webkit/WebSettings.java',
+ 	'android/webkit/WebStorage.java',
+ 	'android/webkit/WebView.java',
+ 	'android/webkit/WebViewClient.java',
++	'android/webkit/WebViewRenderProcess.java',
++	'android/webkit/WebViewRenderProcessClient.java',
+ 	'android/widget/AbsListView.java',
+ 	'android/widget/AbsoluteLayout.java',
+ 	'android/widget/AbsSeekBar.java',
+@@ -824,6 +871,7 @@ srcs = [
+ 	'android/widget/RatingBar.java',
+ 	'android/widget/RelativeLayout.java',
+ 	'android/widget/RemoteViews.java',
++	'android/widget/RemoteViewsService.java',
+ 	'android/widget/Scroller.java',
+ 	'android/widget/ScrollView.java',
+ 	'android/widget/SectionIndexer.java',

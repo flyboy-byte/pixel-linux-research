@@ -1,0 +1,13 @@
+# The other sources, as the build image has them (2026-12-30). bionic_translation: 764bd6c823fb1270dd1f19f4d23570fc7e4c7e43 plus ../bionic-stdio.patch
+wolfssl-jni 5.9.6-1
+bionic_translation-git r131.764bd6c-1
+art_standalone-git r233.381138f5-1
+android_translation_layer-git r1396.2db81583-1
+libopensles-standalone r281.bdb857a-1
+bsd-compat-headers 0.7.2-2
+jdk17-openjdk 17.0.21.1.u2-1
+meson 1.13.1-1
+ninja 1.13.2-3
+gcc 16.2.1+r23+gd564253eb6c8-1
+gtk4 1:4.24.2-1
+glib2 2.90.2-1

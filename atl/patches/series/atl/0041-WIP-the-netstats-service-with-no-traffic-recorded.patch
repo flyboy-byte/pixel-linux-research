@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 07:09:17 -0700
+Subject: [PATCH 041/110] WIP: the netstats service, with no traffic recorded
+
+---
+ src/api-impl/android/app/ContextImpl.java     |  2 +
+ .../android/app/usage/NetworkStats.java       | 41 +++++++++++++++++
+ .../app/usage/NetworkStatsManager.java        | 45 +++++++++++++++++++
+ src/api-impl/meson.build                      |  2 +
+ 4 files changed, 90 insertions(+)
+ create mode 100644 src/api-impl/android/app/usage/NetworkStats.java
+ create mode 100644 src/api-impl/android/app/usage/NetworkStatsManager.java
+
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index 1537f9a..1c39248 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -212,6 +212,8 @@ public final class ContextImpl extends Context {
+ 				return new BatteryManager();
+ 			case "download":
+ 				return new DownloadManager();
++			case "netstats":
++				return new android.app.usage.NetworkStatsManager();
+ 			default:
+ 				Slog.e(TAG, "!!!!!!! getSystemService: case >" + name + "< is not implemented yet");
+ 				return null;
+diff --git a/src/api-impl/android/app/usage/NetworkStats.java b/src/api-impl/android/app/usage/NetworkStats.java
+new file mode 100644
+index 0000000..82e1d9d
+--- /dev/null
++++ b/src/api-impl/android/app/usage/NetworkStats.java
+@@ -0,0 +1,41 @@
++package android.app.usage;
++
++/** see NetworkStatsManager */
++public final class NetworkStats implements AutoCloseable {
++
++	public static class Bucket {
++		private long start;
++		private long end;
++
++		public Bucket() {}
++
++		Bucket(long start, long end) {
++			this.start = start;
++			this.end = end;
++		}
++
++		public int getUid() { return -1; } // UID_ALL
++		public int getTag() { return 0; } // TAG_NONE
++		public int getState() { return -1; } // STATE_ALL
++		public int getMetered() { return -1; } // METERED_ALL
++		public int getRoaming() { return -1; } // ROAMING_ALL
++		public int getDefaultNetworkStatus() { return -1; } // DEFAULT_NETWORK_ALL
++		public long getStartTimeStamp() { return start; }
++		public long getEndTimeStamp() { return end; }
++		public long getRxBytes() { return 0; }
++		public long getTxBytes() { return 0; }
++		public long getRxPackets() { return 0; }
++		public long getTxPackets() { return 0; }
++	}
++
++	public boolean hasNextBucket() {
++		return false;
++	}
++
++	public boolean getNextBucket(Bucket bucketOut) {
++		return false;
++	}
++
++	@Override
++	public void close() {}
++}
+diff --git a/src/api-impl/android/app/usage/NetworkStatsManager.java b/src/api-impl/android/app/usage/NetworkStatsManager.java
+new file mode 100644
+index 0000000..b238e05
+--- /dev/null
++++ b/src/api-impl/android/app/usage/NetworkStatsManager.java
+@@ -0,0 +1,45 @@
++package android.app.usage;
++
++import android.os.Handler;
++
++/** Nothing counts the traffic here: there are no buckets, the totals are zero and the callbacks stay silent. */
++public class NetworkStatsManager {
++
++	public abstract static class UsageCallback {
++		public abstract void onThresholdReached(int networkType, String subscriberId);
++	}
++
++	public NetworkStats.Bucket querySummaryForDevice(int networkType, String subscriberId, long startTime, long endTime) {
++		return new NetworkStats.Bucket(startTime, endTime);
++	}
++
++	public NetworkStats.Bucket querySummaryForUser(int networkType, String subscriberId, long startTime, long endTime) {
++		return new NetworkStats.Bucket(startTime, endTime);
++	}
++
++	public NetworkStats querySummary(int networkType, String subscriberId, long startTime, long endTime) {
++		return new NetworkStats();
++	}
++
++	public NetworkStats queryDetails(int networkType, String subscriberId, long startTime, long endTime) {
++		return new NetworkStats();
++	}
++
++	public NetworkStats queryDetailsForUid(int networkType, String subscriberId, long startTime, long endTime, int uid) {
++		return new NetworkStats();
++	}
++
++	public NetworkStats queryDetailsForUidTag(int networkType, String subscriberId, long startTime, long endTime, int uid, int tag) {
++		return new NetworkStats();
++	}
++
++	public NetworkStats queryDetailsForUidTagState(int networkType, String subscriberId, long startTime, long endTime, int uid, int tag, int state) {
++		return new NetworkStats();
++	}
++
++	public void registerUsageCallback(int networkType, String subscriberId, long thresholdBytes, UsageCallback callback) {}
++
++	public void registerUsageCallback(int networkType, String subscriberId, long thresholdBytes, UsageCallback callback, Handler handler) {}
++
++	public void unregisterUsageCallback(UsageCallback callback) {}
++}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 34594bb..ad673fa 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -89,6 +89,8 @@ srcs = [
+ 	'android/app/job/JobScheduler.java',
+ 	'android/app/job/JobService.java',
+ 	'android/app/job/JobWorkItem.java',
++	'android/app/usage/NetworkStats.java',
++	'android/app/usage/NetworkStatsManager.java',
+ 	'android/app/usage/UsageStatsManager.java',
+ 	'android/appwidget/AppWidgetManager.java',
+ 	'android/appwidget/AppWidgetProvider.java',

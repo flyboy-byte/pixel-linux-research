@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:31:48 -0700
+Subject: [PATCH 054/110] A view that asks for a layout after its own gets
+ another pass
+
+---
+ src/api-impl/android/view/View.java | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 2c9c8f5..e9c7902 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1998,8 +1998,8 @@ public class View implements Drawable.Callback {
+ 
+ 	private boolean layouted = false;
+ 	private boolean in_layout = false;
+-	/* GTK drops requests that are made during a layout. As on Android, a view that asked and was not measured or
+-	 * moved since gets another pass, but no endless row of them. */
++	/* GTK drops requests that are made during a layout. As on Android, a view that asked and did not move since
++	 * gets another pass, but no endless row of them. */
+ 	private static int layouts_running;
+ 	private static final ArrayList<View> layout_requesters = new ArrayList<>();
+ 	private boolean requestedInLayout;
+@@ -2038,8 +2038,8 @@ public class View implements Drawable.Callback {
+ 							if (!view.requestedInLayout)
+ 								continue;
+ 							view.requestedInLayout = false;
+-							// laid out in the meantime, or asks again every time without a result
+-							if (!view.layoutRequested || view.latePasses++ >= 2)
++							// asks again every time without a result
++							if (view.latePasses++ >= 2)
+ 								continue;
+ 							for (View v = view; v != null; v = v.parent instanceof View ? (View)v.parent : null)
+ 								v.layoutRequested = true;

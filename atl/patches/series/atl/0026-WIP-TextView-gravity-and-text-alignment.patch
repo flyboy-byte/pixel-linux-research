@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 03:36:40 -0700
+Subject: [PATCH 026/110] WIP: TextView: gravity and text alignment
+
+---
+ .../android_widget_TextView.h                 |  8 ++++
+ .../widgets/android_widget_TextView.c         | 12 +++++
+ src/api-impl/android/view/View.java           |  5 +-
+ src/api-impl/android/widget/TextView.java     | 48 ++++++++++++++++++-
+ 4 files changed, 71 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index 020e517..01cc8e7 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -269,6 +269,14 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor
+   (JNIEnv *, jobject, jint);
+ 
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_text_position
++ * Signature: (FF)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position
++  (JNIEnv *, jobject, jfloat, jfloat);
++
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_setCompoundDrawables
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index d1b704a..4b9b8ae 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -90,6 +90,18 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextSize(JNIEnv *
+ 	pango_attr_list_unref(attrs);
+ }
+ 
++/* x and y: 0 is left or top, 1 is right or bottom */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1text_1position(JNIEnv *env, jobject this, jfloat x, jfloat y)
++{
++	GtkWidget *widget = _PTR(_GET_LONG_FIELD(this, "widget"));
++	if (!GTK_IS_BOX(widget)) // buttons and text fields place their text themselves
++		return;
++	GtkLabel *label = box_get_label(env, widget);
++	gtk_label_set_xalign(label, x);
++	gtk_label_set_yalign(label, y);
++	gtk_label_set_justify(label, x == 0.5f ? GTK_JUSTIFY_CENTER : x == 1.f ? GTK_JUSTIFY_RIGHT : GTK_JUSTIFY_LEFT);
++}
++
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *env, jobject this, jint value)
+ {
+ 	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index eed2320..415c53c 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -2572,7 +2572,10 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean hasOnClickListeners() { return false; }
+ 
++	private int textAlignment = TEXT_ALIGNMENT_GRAVITY;
++
+ 	public void setTextAlignment(int textAlignment) {
++		this.textAlignment = textAlignment;
+ 		String[] classesToRemove = {"ATL-text-align-left", "ATL-text-align-center", "ATL-text-align-right"};
+ 		native_removeClasses(widget, classesToRemove);
+ 
+@@ -2671,7 +2674,7 @@ public class View implements Drawable.Callback {
+ 		pendingLongClick = null;
+ 	}
+ 
+-	public int getTextAlignment() { return 0; }
++	public int getTextAlignment() { return textAlignment; }
+ 
+ 	public View findViewWithTag(Object tag) {
+ 		if (Objects.equals(tag, this.tag))
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index e05cb5c..04e8a6c 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -39,7 +39,7 @@ public class TextView extends View {
+ 	private boolean include_padding = false;
+ 	private int break_strategy = 0 /*BREAK_STRATEGY_SIMPLE*/;
+ 	private int hyphenation_frequency = 0 /*HYPHENATION_FREQUENCY_NONE*/;
+-	private int gravity = Gravity.CENTER;
++	private int gravity = Gravity.TOP | Gravity.START;
+ 	private OnEditorActionListener onEditorActionListener;
+ 	private ArrayList<TextWatcher> textChangeListeners;
+ 
+@@ -91,6 +91,10 @@ public class TextView extends View {
+ 				setTypeface(getTypeface(), textStyle);
+ 			}
+ 
++			if (a.hasValue(com.android.internal.R.styleable.TextView_gravity) || getTextAlignment() != TEXT_ALIGNMENT_GRAVITY) {
++				setGravity(a.getInt(com.android.internal.R.styleable.TextView_gravity, gravity));
++			}
++
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_textAllCaps)) {
+ 				boolean allCaps = a.getBoolean(com.android.internal.R.styleable.TextView_textAllCaps, false);
+ 				setAllCaps(allCaps);
+@@ -317,6 +321,48 @@ public class TextView extends View {
+ 		return text_size > 0 ? text_size : 14 * getResources().getDisplayMetrics().scaledDensity;
+ 	}
+ 
++	public void setGravity(int gravity) {
++		// Like Android: an axis without a value gets the default
++		if ((gravity & Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) == 0)
++			gravity |= Gravity.START;
++		if ((gravity & Gravity.VERTICAL_GRAVITY_MASK) == 0)
++			gravity |= Gravity.TOP;
++		this.gravity = gravity;
++		updateTextPosition();
++	}
++
++	@Override
++	public void setTextAlignment(int textAlignment) {
++		super.setTextAlignment(textAlignment);
++		updateTextPosition();
++	}
++
++	private void updateTextPosition() {
++		boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
++		float x;
++		switch (getLayoutAlignment()) {
++			case ALIGN_CENTER:
++				x = 0.5f;
++				break;
++			case ALIGN_LEFT:
++				x = 0;
++				break;
++			case ALIGN_RIGHT:
++				x = 1;
++				break;
++			case ALIGN_OPPOSITE:
++				x = rtl ? 0 : 1;
++				break;
++			default:
++				x = rtl ? 1 : 0;
++				break;
++		}
++		int vertical = gravity & Gravity.VERTICAL_GRAVITY_MASK;
++		native_set_text_position(x, vertical == Gravity.TOP ? 0 : vertical == Gravity.BOTTOM ? 1 : 0.5f);
++	}
++
++	private native final void native_set_text_position(float x, float y);
++
+ 	public int getGravity() {
+ 		return gravity;
+ 	}

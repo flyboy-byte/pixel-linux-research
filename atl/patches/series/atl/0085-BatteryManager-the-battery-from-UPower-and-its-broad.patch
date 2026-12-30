@@ -1,0 +1,427 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:42:54 -0700
+Subject: [PATCH 085/110] BatteryManager: the battery from UPower, and its
+ broadcast
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ meson.build                                   |   1 +
+ src/api-impl-jni/android_os_BatteryManager.c  | 113 +++++++++++++
+ .../android_os_BatteryManager.h               |  75 +++++++++
+ src/api-impl/android/content/Context.java     |  14 +-
+ src/api-impl/android/os/BatteryManager.java   | 156 +++++++++++++++++-
+ 5 files changed, 356 insertions(+), 3 deletions(-)
+ create mode 100644 src/api-impl-jni/android_os_BatteryManager.c
+ create mode 100644 src/api-impl-jni/generated_headers/android_os_BatteryManager.h
+
+diff --git a/meson.build b/meson.build
+index 7216f47..15c8317 100644
+--- a/meson.build
++++ b/meson.build
+@@ -151,6 +151,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/android_os_MemoryFile.c',
+                                                                   	'src/api-impl-jni/android_os_MessageQueue.c',
+                                                                   	'src/api-impl-jni/android_os_SystemClock.c',
++                                                                  	'src/api-impl-jni/android_os_BatteryManager.c',
+                                                                   	'src/api-impl-jni/android_os_Vibrator.c',
+                                                                   	'src/api-impl-jni/android_speech_tts_TextToSpeech.c',
+                                                                   	'src/api-impl-jni/android_util_Log.c',
+diff --git a/src/api-impl-jni/android_os_BatteryManager.c b/src/api-impl-jni/android_os_BatteryManager.c
+new file mode 100644
+index 0000000..af84a3d
+--- /dev/null
++++ b/src/api-impl-jni/android_os_BatteryManager.c
+@@ -0,0 +1,113 @@
++#include <gio/gio.h>
++
++#include "defines.h"
++#include "util.h"
++#include "generated_headers/android_os_BatteryManager.h"
++
++#define UPOWER "org.freedesktop.UPower"
++#define UPOWER_PATH "/org/freedesktop/UPower"
++#define DEVICE UPOWER ".Device"
++
++static JavaVM *java_vm;
++static GMutex lock;
++static GDBusProxy *upower;  /* whether the charger is in */
++static GDBusProxy *display; /* all batteries together */
++static GDBusProxy *battery; /* one of them, for what the sum doesn't have */
++static guint pending;
++
++static GDBusProxy *proxy(GDBusConnection *bus, const char *path, const char *iface)
++{
++	return g_dbus_proxy_new_sync(bus, G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START_AT_CONSTRUCTION, NULL, UPOWER, path, iface, NULL, NULL);
++}
++
++static double get(GDBusProxy *from, const char *name)
++{
++	g_autoptr(GVariant) value = from ? g_dbus_proxy_get_cached_property(from, name) : NULL;
++	if (!value)
++		return 0;
++	switch (g_variant_classify(value)) {
++		case G_VARIANT_CLASS_BOOLEAN:
++			return g_variant_get_boolean(value);
++		case G_VARIANT_CLASS_UINT32:
++			return g_variant_get_uint32(value);
++		case G_VARIANT_CLASS_INT64:
++			return g_variant_get_int64(value);
++		case G_VARIANT_CLASS_DOUBLE:
++			return g_variant_get_double(value);
++		default:
++			return 0;
++	}
++}
++
++static void connect_upower(void)
++{
++	static bool tried;
++	g_mutex_lock(&lock);
++	if (!tried) {
++		tried = true;
++		g_autoptr(GError) error = NULL;
++		g_autoptr(GDBusConnection) bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
++		if (!bus) {
++			g_message("no battery state: %s", error->message);
++			g_mutex_unlock(&lock);
++			return;
++		}
++		g_dbus_connection_set_exit_on_close(bus, FALSE);
++		upower = proxy(bus, UPOWER_PATH, UPOWER);
++		display = proxy(bus, UPOWER_PATH "/devices/DisplayDevice", DEVICE);
++		g_autoptr(GVariant) reply = upower ? g_dbus_proxy_call_sync(upower, "EnumerateDevices", NULL, G_DBUS_CALL_FLAGS_NONE, 3000, NULL, NULL) : NULL;
++		if (reply && g_variant_is_of_type(reply, G_VARIANT_TYPE("(ao)"))) {
++			g_autoptr(GVariantIter) paths = NULL;
++			const char *path;
++			g_variant_get(reply, "(ao)", &paths);
++			while (!battery && g_variant_iter_next(paths, "&o", &path)) {
++				battery = proxy(bus, path, DEVICE);
++				/* a mouse has a battery too, but doesn't supply the machine */
++				if (get(battery, "Type") != 2 || !get(battery, "PowerSupply"))
++					g_clear_object(&battery);
++			}
++		}
++	}
++	g_mutex_unlock(&lock);
++}
++
++JNIEXPORT void JNICALL Java_android_os_BatteryManager_nativeRead(JNIEnv *env, jclass this, jdoubleArray values)
++{
++	connect_upower();
++	jdouble v[] = {
++		get(display, "IsPresent"), get(display, "Percentage"), get(display, "State"), get(upower, "OnBattery"),
++		get(battery, "Temperature"), get(battery, "Voltage"), get(display, "EnergyRate"), get(display, "Energy"), get(display, "TimeToFull"),
++	};
++	(*env)->SetDoubleArrayRegion(env, values, 0, ARRAY_SIZE(v), v);
++}
++
++static gboolean on_settled(gpointer data)
++{
++	JNIEnv *env;
++	(*java_vm)->GetEnv(java_vm, (void **)&env, JNI_VERSION_1_6);
++	pending = 0;
++	J__BatteryManager__changed(env);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	return G_SOURCE_REMOVE;
++}
++
++static void on_changed(GDBusProxy *from, GVariant *changed, GStrv invalidated, gpointer data)
++{
++	/* the charger and the batteries report one event one by one */
++	if (!pending)
++		pending = g_timeout_add(200, on_settled, NULL);
++}
++
++JNIEXPORT void JNICALL Java_android_os_BatteryManager_nativeWatch(JNIEnv *env, jclass this)
++{
++	(*env)->GetJavaVM(env, &java_vm);
++	connect_upower();
++	GDBusProxy *all[] = {upower, display, battery};
++	for (int i = 0; i < 3; i++) {
++		if (all[i])
++			g_signal_connect(all[i], "g-properties-changed", G_CALLBACK(on_changed), NULL);
++	}
++}
+diff --git a/src/api-impl-jni/generated_headers/android_os_BatteryManager.h b/src/api-impl-jni/generated_headers/android_os_BatteryManager.h
+new file mode 100644
+index 0000000..9e6b9a0
+--- /dev/null
++++ b/src/api-impl-jni/generated_headers/android_os_BatteryManager.h
+@@ -0,0 +1,75 @@
++/* DO NOT EDIT THIS FILE - it is machine generated */
++#include <jni.h>
++/* Header for class android_os_BatteryManager */
++
++#ifndef _Included_android_os_BatteryManager
++#define _Included_android_os_BatteryManager
++#ifdef __cplusplus
++extern "C" {
++#endif
++#undef android_os_BatteryManager_BATTERY_STATUS_UNKNOWN
++#define android_os_BatteryManager_BATTERY_STATUS_UNKNOWN 1L
++#undef android_os_BatteryManager_BATTERY_STATUS_CHARGING
++#define android_os_BatteryManager_BATTERY_STATUS_CHARGING 2L
++#undef android_os_BatteryManager_BATTERY_STATUS_DISCHARGING
++#define android_os_BatteryManager_BATTERY_STATUS_DISCHARGING 3L
++#undef android_os_BatteryManager_BATTERY_STATUS_NOT_CHARGING
++#define android_os_BatteryManager_BATTERY_STATUS_NOT_CHARGING 4L
++#undef android_os_BatteryManager_BATTERY_STATUS_FULL
++#define android_os_BatteryManager_BATTERY_STATUS_FULL 5L
++#undef android_os_BatteryManager_BATTERY_HEALTH_GOOD
++#define android_os_BatteryManager_BATTERY_HEALTH_GOOD 2L
++#undef android_os_BatteryManager_BATTERY_PLUGGED_AC
++#define android_os_BatteryManager_BATTERY_PLUGGED_AC 1L
++#undef android_os_BatteryManager_BATTERY_PROPERTY_CHARGE_COUNTER
++#define android_os_BatteryManager_BATTERY_PROPERTY_CHARGE_COUNTER 1L
++#undef android_os_BatteryManager_BATTERY_PROPERTY_CURRENT_NOW
++#define android_os_BatteryManager_BATTERY_PROPERTY_CURRENT_NOW 2L
++#undef android_os_BatteryManager_BATTERY_PROPERTY_CURRENT_AVERAGE
++#define android_os_BatteryManager_BATTERY_PROPERTY_CURRENT_AVERAGE 3L
++#undef android_os_BatteryManager_BATTERY_PROPERTY_CAPACITY
++#define android_os_BatteryManager_BATTERY_PROPERTY_CAPACITY 4L
++#undef android_os_BatteryManager_BATTERY_PROPERTY_ENERGY_COUNTER
++#define android_os_BatteryManager_BATTERY_PROPERTY_ENERGY_COUNTER 5L
++#undef android_os_BatteryManager_BATTERY_PROPERTY_STATUS
++#define android_os_BatteryManager_BATTERY_PROPERTY_STATUS 6L
++#undef android_os_BatteryManager_PRESENT
++#define android_os_BatteryManager_PRESENT 0L
++#undef android_os_BatteryManager_PERCENT
++#define android_os_BatteryManager_PERCENT 1L
++#undef android_os_BatteryManager_STATE
++#define android_os_BatteryManager_STATE 2L
++#undef android_os_BatteryManager_ON_BATTERY
++#define android_os_BatteryManager_ON_BATTERY 3L
++#undef android_os_BatteryManager_CELSIUS
++#define android_os_BatteryManager_CELSIUS 4L
++#undef android_os_BatteryManager_VOLT
++#define android_os_BatteryManager_VOLT 5L
++#undef android_os_BatteryManager_WATT
++#define android_os_BatteryManager_WATT 6L
++#undef android_os_BatteryManager_WATT_HOUR
++#define android_os_BatteryManager_WATT_HOUR 7L
++#undef android_os_BatteryManager_SECONDS_TO_FULL
++#define android_os_BatteryManager_SECONDS_TO_FULL 8L
++#undef android_os_BatteryManager_VALUES
++#define android_os_BatteryManager_VALUES 9L
++/*
++ * Class:     android_os_BatteryManager
++ * Method:    nativeRead
++ * Signature: ([D)V
++ */
++JNIEXPORT void JNICALL Java_android_os_BatteryManager_nativeRead
++  (JNIEnv *, jclass, jdoubleArray);
++
++/*
++ * Class:     android_os_BatteryManager
++ * Method:    nativeWatch
++ * Signature: ()V
++ */
++JNIEXPORT void JNICALL Java_android_os_BatteryManager_nativeWatch
++  (JNIEnv *, jclass);
++
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index c68356a..1684eb2 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -228,9 +228,21 @@ public abstract class Context {
+ 	public abstract Object getSystemService(Class<?> serviceClass) throws InstantiationException, IllegalAccessException, InvocationTargetException;
+ 
+ 	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
++		// the one broadcast that stays: whoever comes later gets the last one, also without a receiver
++		Intent battery = filter.matchAction(Intent.ACTION_BATTERY_CHANGED) ? android.os.BatteryManager.watch(this) : null;
+ 		if (receiver == null)
+-			return null;
++			return battery;
+ 		receiverMap.put(filter, receiver);
++		if (battery != null) {
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() {
++					if (receiverMap.get(filter) == receiver)
++						receiver.onReceive(Context.this, battery);
++				}
++			});
++			return battery;
++		}
+ 		return new Intent();
+ 	}
+ 
+diff --git a/src/api-impl/android/os/BatteryManager.java b/src/api-impl/android/os/BatteryManager.java
+index 10d720a..c9aaad2 100644
+--- a/src/api-impl/android/os/BatteryManager.java
++++ b/src/api-impl/android/os/BatteryManager.java
+@@ -1,12 +1,164 @@
+ package android.os;
+ 
++import android.atl.annotation.Export;
++import android.content.Context;
++import android.content.Intent;
++
++/** The battery as UPower sees it. A device without one looks like a phone that is full and on its charger. */
+ public class BatteryManager {
++	public static final int BATTERY_STATUS_UNKNOWN = 1;
++	public static final int BATTERY_STATUS_CHARGING = 2;
++	public static final int BATTERY_STATUS_DISCHARGING = 3;
++	public static final int BATTERY_STATUS_NOT_CHARGING = 4;
++	public static final int BATTERY_STATUS_FULL = 5;
++
++	public static final int BATTERY_HEALTH_GOOD = 2;
++
++	public static final int BATTERY_PLUGGED_AC = 1;
++
++	public static final int BATTERY_PROPERTY_CHARGE_COUNTER = 1;
++	public static final int BATTERY_PROPERTY_CURRENT_NOW = 2;
++	public static final int BATTERY_PROPERTY_CURRENT_AVERAGE = 3;
++	public static final int BATTERY_PROPERTY_CAPACITY = 4;
++	public static final int BATTERY_PROPERTY_ENERGY_COUNTER = 5;
++	public static final int BATTERY_PROPERTY_STATUS = 6;
++
++	/** what nativeRead() fills in */
++	private static final int PRESENT = 0, PERCENT = 1, STATE = 2, ON_BATTERY = 3, CELSIUS = 4, VOLT = 5, WATT = 6, WATT_HOUR = 7, SECONDS_TO_FULL = 8, VALUES = 9;
++
++	private static Context context;
++	private static Intent sent;
++
++	private static double[] read() {
++		double[] values = new double[VALUES];
++		nativeRead(values);
++		return values;
++	}
++
++	private static int status(double[] battery) {
++		if (battery[PRESENT] == 0)
++			return BATTERY_STATUS_FULL;
++		switch ((int)battery[STATE]) { // UPower's
++			case 1:
++				return BATTERY_STATUS_CHARGING;
++			case 2:
++			case 3:
++			case 6:
++				return battery[ON_BATTERY] != 0 ? BATTERY_STATUS_DISCHARGING : BATTERY_STATUS_NOT_CHARGING;
++			case 4:
++				return BATTERY_STATUS_FULL;
++			case 5:
++				return BATTERY_STATUS_NOT_CHARGING;
++			default:
++				return BATTERY_STATUS_UNKNOWN;
++		}
++	}
++
++	private static int percent(double[] battery) {
++		return battery[PRESENT] == 0 ? 100 : (int)Math.round(battery[PERCENT]);
++	}
++
++	/** in microampere, above zero while it charges; UPower's rate has no sign */
++	private static int current(double[] battery) {
++		if (battery[VOLT] == 0)
++			return Integer.MIN_VALUE;
++		double current = battery[WATT] / battery[VOLT] * 1e6;
++		return (int)(status(battery) == BATTERY_STATUS_CHARGING ? current : -current);
++	}
+ 
+ 	public int getIntProperty(int id) {
+-		return -1;
++		double[] battery = read();
++		switch (id) {
++			case BATTERY_PROPERTY_CAPACITY:
++				return percent(battery);
++			case BATTERY_PROPERTY_STATUS:
++				return status(battery);
++			case BATTERY_PROPERTY_CURRENT_NOW:
++				return current(battery);
++			case BATTERY_PROPERTY_CHARGE_COUNTER:
++				return battery[VOLT] == 0 ? Integer.MIN_VALUE : (int)(battery[WATT_HOUR] / battery[VOLT] * 1e6);
++			default:
++				return Integer.MIN_VALUE; // Android's "not supported"
++		}
++	}
++
++	public long getLongProperty(int id) {
++		if (id == BATTERY_PROPERTY_ENERGY_COUNTER) {
++			double energy = read()[WATT_HOUR];
++			return energy == 0 ? Long.MIN_VALUE : (long)(energy * 1e9);
++		}
++		int value = getIntProperty(id);
++		return value == Integer.MIN_VALUE ? Long.MIN_VALUE : value;
+ 	}
+ 
+ 	public boolean isCharging() {
+-		return false;
++		int status = status(read());
++		return status == BATTERY_STATUS_CHARGING || status == BATTERY_STATUS_FULL;
++	}
++
++	public long computeChargeTimeRemaining() {
++		double[] battery = read();
++		return status(battery) == BATTERY_STATUS_CHARGING && battery[SECONDS_TO_FULL] > 0 ? (long)battery[SECONDS_TO_FULL] * 1000 : -1;
++	}
++
++	private static Intent intent() {
++		double[] battery = read();
++		boolean plugged = battery[ON_BATTERY] == 0;
++		Intent intent = new Intent(Intent.ACTION_BATTERY_CHANGED);
++		intent.putExtra("present", battery[PRESENT] != 0);
++		intent.putExtra("status", status(battery));
++		intent.putExtra("health", BATTERY_HEALTH_GOOD);
++		intent.putExtra("level", percent(battery));
++		intent.putExtra("scale", 100);
++		intent.putExtra("battery_low", plugged ? false : percent(battery) <= 15);
++		intent.putExtra("plugged", plugged ? BATTERY_PLUGGED_AC : 0);
++		intent.putExtra("voltage", (int)(battery[VOLT] * 1000));
++		intent.putExtra("temperature", (int)Math.round(battery[CELSIUS] * 10));
++		intent.putExtra("technology", "Li-ion");
++		return intent;
++	}
++
++	/**
++	 * How the battery is now, for a receiver of ACTION_BATTERY_CHANGED or for a program that only asks;
++	 * from the first call on, changes are broadcast
++	 * @hide
++	 */
++	public static synchronized Intent watch(Context caller) {
++		if (context == null) {
++			context = caller.getApplicationContext() != null ? caller.getApplicationContext() : caller;
++			nativeWatch();
++		}
++		sent = intent();
++		return sent;
++	}
++
++	/** from the main loop */
++	@Export
++	private static void changed() {
++		Intent now, before;
++		synchronized (BatteryManager.class) {
++			now = intent();
++			before = sent;
++			sent = now;
++		}
++		if (same(before, now))
++			return;
++		context.sendBroadcast(now);
++		if (before.getIntExtra("plugged", 0) != now.getIntExtra("plugged", 0))
++			context.sendBroadcast(new Intent(now.getIntExtra("plugged", 0) != 0 ? Intent.ACTION_POWER_CONNECTED : Intent.ACTION_POWER_DISCONNECTED));
++		if (before.getBooleanExtra("battery_low", false) != now.getBooleanExtra("battery_low", false))
++			context.sendBroadcast(new Intent(now.getBooleanExtra("battery_low", false) ? Intent.ACTION_BATTERY_LOW : Intent.ACTION_BATTERY_OKAY));
+ 	}
++
++	private static boolean same(Intent a, Intent b) {
++		for (String extra : new String[] {"status", "level", "plugged", "temperature"}) {
++			if (a.getIntExtra(extra, 0) != b.getIntExtra(extra, 0))
++				return false;
++		}
++		return a.getBooleanExtra("present", false) == b.getBooleanExtra("present", false);
++	}
++
++	private static native void nativeRead(double[] values);
++
++	private static native void nativeWatch();
+ }

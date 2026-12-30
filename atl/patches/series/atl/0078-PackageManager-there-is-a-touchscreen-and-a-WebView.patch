@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:31:18 -0700
+Subject: [PATCH 078/110] PackageManager: there is a touchscreen and a WebView
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/content/pm/PackageManager.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index 6548ffd..cf59544 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -2194,7 +2194,10 @@ public class PackageManager {
+ 	 */
+ 	public boolean hasSystemFeature(String name) {
+ 		switch (name) {
++			case "android.hardware.touchscreen":
++			case "android.hardware.touchscreen.multitouch":
+ 			case "android.hardware.touchscreen.multitouch.distinct":
++			case "android.software.webview": // android.webkit.WebView, on WebKitGTK
+ 				return true;
+ 			case FEATURE_AUTOMOTIVE:
+ 				return System.getenv("ATL_IS_AUTOMOTIVE") != null;

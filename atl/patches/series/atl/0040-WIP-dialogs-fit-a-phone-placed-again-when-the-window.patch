@@ -1,0 +1,242 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 06:55:43 -0700
+Subject: [PATCH 040/110] WIP: dialogs fit a phone: placed again when the
+ window's size is known, buttons below each other when too wide, long messages
+ scroll; button text wraps
+
+---
+ .../app/android_app_AlertDialog.c             | 16 ++--
+ src/api-impl-jni/app/android_app_Dialog.c     | 78 ++++++++++++++++---
+ .../widgets/android_widget_Button.c           |  7 +-
+ .../css/default-stylesheet.css                | 13 +++-
+ 4 files changed, 95 insertions(+), 19 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
+index a84aff5..610ee63 100644
+--- a/src/api-impl-jni/app/android_app_AlertDialog.c
++++ b/src/api-impl-jni/app/android_app_AlertDialog.c
+@@ -72,8 +72,13 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+ 	gtk_widget_set_margin_start(GTK_WIDGET(label), DIALOG_MARGIN);
+ 	gtk_widget_set_margin_end(GTK_WIDGET(label), DIALOG_MARGIN);
+ 	gtk_widget_set_margin_top(GTK_WIDGET(label), DIALOG_MARGIN);
+-	gtk_widget_set_visible(GTK_WIDGET(label), FALSE); // until there is a message
+-	gtk_box_append(content_area, GTK_WIDGET(label));
++	GtkWidget *message = gtk_scrolled_window_new(); // a long one scrolls and leaves room for the buttons
++	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(message), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
++	gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(message), TRUE);
++	gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(message), GTK_WIDGET(label));
++	gtk_widget_set_visible(message, FALSE); // until there is a message
++	gtk_box_append(content_area, message);
++	g_object_set_data(G_OBJECT(dialog), "message", message);
+ 	g_object_set_data_full(G_OBJECT(dialog), "label", g_object_ref(label), g_object_unref);
+ 
+ 	GtkListItemFactory *factory = gtk_signal_list_item_factory_new();
+@@ -103,6 +108,7 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+ 	gtk_box_append(button_bar, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_negative_ptr))));
+ 	gtk_box_append(button_bar, gtk_widget_get_parent(GTK_WIDGET(_PTR(button_positive_ptr))));
+ 	gtk_box_append(content_area, GTK_WIDGET(button_bar));
++	g_object_set_data(G_OBJECT(dialog), "button-bar", button_bar);
+ 
+ 	gtk_window_set_child(dialog, GTK_WIDGET(content_area));
+ }
+@@ -122,7 +128,7 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetMessage(JNIEnv *env
+ 	GtkLabel *label = g_object_get_data(G_OBJECT(dialog), "label");
+ 	const char *nativeMessage = message ? (*env)->GetStringUTFChars(env, message, NULL) : NULL;
+ 	gtk_label_set_text(label, nativeMessage ?: "");
+-	gtk_widget_set_visible(GTK_WIDGET(label), nativeMessage != NULL);
++	gtk_widget_set_visible(g_object_get_data(G_OBJECT(dialog), "message"), nativeMessage != NULL);
+ 	if (message)
+ 		(*env)->ReleaseStringUTFChars(env, message, nativeMessage);
+ }
+@@ -152,9 +158,9 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView(JNIEnv *env, j
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+ 	GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
+ 	GtkWidget *content_area = g_object_get_data(G_OBJECT(dialog), "content-area");
+-	GtkWidget *label = g_object_get_data(G_OBJECT(dialog), "label");
++	GtkWidget *message = g_object_get_data(G_OBJECT(dialog), "message");
+ 
+-	gtk_widget_insert_after(widget, content_area, label);
++	gtk_widget_insert_after(widget, content_area, message);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetLook(JNIEnv *env, jobject this, jlong ptr, jboolean dark)
+diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
+index e9bd3fb..acd94cf 100644
+--- a/src/api-impl-jni/app/android_app_Dialog.c
++++ b/src/api-impl-jni/app/android_app_Dialog.c
+@@ -65,6 +65,9 @@ struct dialog_layer {
+ 	GtkWidget *page;    // the activity's, NULL if unknown
+ 	GtkWidget *old_focus;
+ 	gulong page_signal;
++	GdkSurface *surface; // the window's; tells when its size changes
++	gulong surface_signal;
++	struct { int gravity, x, y, width, height, window_width; float dim; } place;
+ 	jobject jobj;
+ };
+ 
+@@ -124,8 +127,29 @@ static void update_layer_visibility(GtkStack *stack, GParamSpec *pspec, struct d
+ 		gtk_widget_grab_focus(layer->layer);
+ }
+ 
+-static void place_frame(struct dialog_layer *layer, int gravity, int x, int y, int width, int height, float dim)
++/* like Android's ButtonBarLayout: buttons too wide to be in a row are below each other, the positive one first */
++static void stack_buttons_if_needed(GtkWindow *dialog, int available)
+ {
++	GtkWidget *bar = g_object_get_data(G_OBJECT(dialog), "button-bar");
++	if (!bar || gtk_orientable_get_orientation(GTK_ORIENTABLE(bar)) == GTK_ORIENTATION_VERTICAL)
++		return;
++	int minimum, natural;
++	gtk_widget_measure(bar, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, NULL, NULL);
++	if (natural <= available)
++		return;
++	gtk_orientable_set_orientation(GTK_ORIENTABLE(bar), GTK_ORIENTATION_VERTICAL);
++	gtk_box_set_spacing(GTK_BOX(bar), 0);
++	for (GtkWidget *button = gtk_widget_get_first_child(bar), *next; button; button = next) {
++		next = gtk_widget_get_next_sibling(button);
++		gtk_widget_set_halign(button, GTK_ALIGN_END);
++		gtk_widget_insert_after(button, bar, NULL);
++	}
++}
++
++static void place_frame(struct dialog_layer *layer, int window_width)
++{
++	int gravity = layer->place.gravity, x = layer->place.x, y = layer->place.y, width = layer->place.width, height = layer->place.height;
++	layer->place.window_width = window_width;
+ 	GtkAlign halign = GTK_ALIGN_CENTER;
+ 	GtkAlign valign = GTK_ALIGN_CENTER;
+ 	if ((gravity & 0x7) == 0x3) // Gravity.LEFT
+@@ -144,19 +168,43 @@ static void place_frame(struct dialog_layer *layer, int gravity, int x, int y, i
+ 	gtk_widget_set_margin_top(layer->frame, valign == GTK_ALIGN_START ? MAX(y, 0) : 0);
+ 	gtk_widget_set_margin_bottom(layer->frame, valign == GTK_ALIGN_END ? MAX(y, 0) : 0);
+ 	if (g_object_get_data(G_OBJECT(layer->dialog), "title")) { // AlertDialog: not up to the edge of the screen
+-		int window_width = gtk_widget_get_width(GTK_WIDGET(window));
+-		if (!window_width) // an app may show one before its window is there
++		if (!window_width) // an app may show one before its window is there. on_window_layout() will know better
+ 			gtk_window_get_default_size(window, &window_width, NULL);
+-		if (window_width > 0 && window_width < 600) // as wide as Android makes them, however short the text is
++		bool narrow = window_width > 0 && window_width < 600; // as wide as Android makes them, however short the text is
++		if (narrow)
+ 			gtk_widget_set_halign(layer->frame, GTK_ALIGN_FILL);
+-		else
+-			gtk_widget_set_size_request(layer->frame, 480, -1);
++		gtk_widget_set_size_request(layer->frame, narrow ? -1 : 480, -1);
++		stack_buttons_if_needed(layer->dialog, (narrow ? window_width : 512) - 32);
+ 		gtk_widget_set_margin_start(layer->frame, 16);
+ 		gtk_widget_set_margin_end(layer->frame, 16);
+ 		gtk_widget_set_margin_top(layer->frame, 16);
+ 		gtk_widget_set_margin_bottom(layer->frame, 16);
+ 	}
+-	gtk_widget_set_opacity(layer->scrim, dim);
++	gtk_widget_set_opacity(layer->scrim, layer->place.dim);
++}
++
++static gboolean place_again(struct dialog_layer *layer)
++{
++	if (g_list_find(dialog_layers, layer)) { // not closed since
++		int window_width = gtk_widget_get_width(GTK_WIDGET(window));
++		if (window_width && window_width != layer->place.window_width)
++			place_frame(layer, window_width);
++	}
++	return G_SOURCE_REMOVE;
++}
++
++static void on_window_layout(GdkSurface *surface, int width, int height, struct dialog_layer *layer)
++{
++	g_idle_add_full(G_PRIORITY_HIGH, G_SOURCE_FUNC(place_again), layer, NULL); // sizes can't change during the layout
++}
++
++static void on_layer_map(GtkWidget *widget, struct dialog_layer *layer)
++{
++	if (layer->surface)
++		return;
++	layer->surface = g_object_ref(gtk_native_get_surface(GTK_NATIVE(window)));
++	layer->surface_signal = g_signal_connect_after(layer->surface, "layout", G_CALLBACK(on_window_layout), layer);
++	on_window_layout(NULL, 0, 0, layer);
+ }
+ 
+ static void show_layer(JNIEnv *env, jobject this, GtkWindow *dialog, GtkWidget *page)
+@@ -174,6 +222,7 @@ static void show_layer(JNIEnv *env, jobject this, GtkWindow *dialog, GtkWidget *
+ 	layer->layer = gtk_overlay_new();
+ 	gtk_widget_set_focusable(layer->layer, TRUE);
+ 	gtk_widget_set_visible(layer->layer, FALSE);
++	g_signal_connect(layer->layer, "map", G_CALLBACK(on_layer_map), layer);
+ 	layer->scrim = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+ 	gtk_widget_add_css_class(layer->scrim, "ATL-dialog-scrim");
+ 	gtk_overlay_set_child(GTK_OVERLAY(layer->layer), layer->scrim);
+@@ -217,6 +266,10 @@ static void close_layer(GtkWindow *dialog)
+ 	g_object_set_data(G_OBJECT(dialog), "frame", NULL);
+ 	g_signal_handler_disconnect(atl_get_activity_stack(), layer->page_signal);
+ 	dialog_layers = g_list_remove(dialog_layers, layer);
++	if (layer->surface) {
++		g_signal_handler_disconnect(layer->surface, layer->surface_signal);
++		g_object_unref(layer->surface);
++	}
+ 
+ 	GtkWidget *content = gtk_widget_get_first_child(layer->frame);
+ 	if (content) { // it may be shown again
+@@ -247,8 +300,15 @@ JNIEXPORT jboolean JNICALL Java_android_app_Dialog_nativeShowLayer(JNIEnv *env,
+ 	if (show && !g_object_get_data(G_OBJECT(dialog), "layer"))
+ 		show_layer(env, this, dialog, activity_decor_view ? gtk_widget_get_parent(GTK_WIDGET(_PTR(activity_decor_view))) : NULL);
+ 	struct dialog_layer *layer = g_object_get_data(G_OBJECT(dialog), "layer");
+-	if (layer)
+-		place_frame(layer, gravity, x, y, width, height, dim);
++	if (layer) {
++		layer->place.gravity = gravity;
++		layer->place.x = x;
++		layer->place.y = y;
++		layer->place.width = width;
++		layer->place.height = height;
++		layer->place.dim = dim;
++		place_frame(layer, gtk_widget_get_width(GTK_WIDGET(window)));
++	}
+ 	return JNI_TRUE;
+ }
+ 
+diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
+index 6a336a7..52f898c 100644
+--- a/src/api-impl-jni/widgets/android_widget_Button.c
++++ b/src/api-impl-jni/widgets/android_widget_Button.c
+@@ -24,7 +24,12 @@ JNIEXPORT jlong JNICALL Java_android_widget_Button_native_1constructor(JNIEnv *e
+ 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+ 	gtk_widget_set_halign(box, GTK_ALIGN_CENTER); // the text of a wide button is in its middle
+ 	gtk_button_set_child(GTK_BUTTON(button), box);
+-	gtk_box_append(GTK_BOX(box), gtk_label_new(text));
++	GtkWidget *label = gtk_label_new(text);
++	/* on more than one line only if there is no room for one */
++	gtk_label_set_wrap(GTK_LABEL(label), TRUE);
++	gtk_label_set_natural_wrap_mode(GTK_LABEL(label), GTK_NATURAL_WRAP_NONE);
++	gtk_label_set_justify(GTK_LABEL(label), GTK_JUSTIFY_CENTER);
++	gtk_box_append(GTK_BOX(box), label);
+ 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), button);
+ 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+ 
+diff --git a/src/main-executable/css/default-stylesheet.css b/src/main-executable/css/default-stylesheet.css
+index 77f57c8..718ecc1 100644
+--- a/src/main-executable/css/default-stylesheet.css
++++ b/src/main-executable/css/default-stylesheet.css
+@@ -59,15 +59,20 @@
+ 	color: white;
+ }
+ 
+-.ATL-alert.ATL-dark button {
++/* text only, like Android's */
++.ATL-alert button {
+ 	background: transparent;
+ 	border-color: transparent;
+ 	box-shadow: none;
+-	color: #a8c7fa;
++	color: #0b57d0;
++}
++
++.ATL-alert button:hover {
++	background: rgba(128, 128, 128, 0.15);
+ }
+ 
+-.ATL-alert.ATL-dark button:hover {
+-	background: rgba(255, 255, 255, 0.1);
++.ATL-alert.ATL-dark button {
++	color: #a8c7fa;
+ }
+ 
+ /* the background and the colors are those of the Android view */

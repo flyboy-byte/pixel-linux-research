@@ -1,0 +1,703 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 04:42:55 -0700
+Subject: [PATCH 105/110] The end of a list glows; answers in notifications,
+ results of broadcasts, prompts for a fingerprint say there is no reader
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/app/KeyguardManager.java |   3 +
+ .../android/app/NotificationManager.java      |   6 +
+ src/api-impl/android/app/RemoteInput.java     | 108 ++++++++++++++++--
+ src/api-impl/android/app/Service.java         |   4 +
+ .../android/content/BroadcastReceiver.java    |  28 +++++
+ .../content/ContentProviderClient.java        |   4 +
+ .../android/content/ContentResolver.java      |   5 +
+ src/api-impl/android/content/Context.java     |  10 ++
+ .../android/graphics/SurfaceTexture.java      |  12 ++
+ .../drawable/AnimatedVectorDrawable.java      |   4 +
+ .../graphics/drawable/LayerDrawable.java      |   5 +
+ .../hardware/biometrics/BiometricPrompt.java  |  35 ++++++
+ .../fingerprint/FingerprintManager.java       |  30 +++++
+ .../android/view/ViewConfiguration.java       |   2 +
+ .../android/view/animation/Animation.java     |   2 +
+ .../view/autofill/AutofillManager.java        |  18 +++
+ .../android/view/autofill/AutofillValue.java  |  33 ++++--
+ .../view/inputmethod/CursorAnchorInfo.java    |  18 ++-
+ .../view/inputmethod/InputMethodManager.java  |   6 +
+ src/api-impl/android/widget/EdgeEffect.java   | 100 +++++++++++++---
+ 20 files changed, 399 insertions(+), 34 deletions(-)
+
+diff --git a/src/api-impl/android/app/KeyguardManager.java b/src/api-impl/android/app/KeyguardManager.java
+index eb00065..4b80737 100644
+--- a/src/api-impl/android/app/KeyguardManager.java
++++ b/src/api-impl/android/app/KeyguardManager.java
+@@ -1,6 +1,9 @@
+ package android.app;
+ 
+ public class KeyguardManager {
++	/** null: this device has no lock an app could ask for */
++	public android.content.Intent createConfirmDeviceCredentialIntent(CharSequence title, CharSequence description) { return null; }
++
+ 	public boolean inKeyguardRestrictedInputMode() {
+ 		return false;
+ 	}
+diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/android/app/NotificationManager.java
+index dd7f0aa..b1a4fa9 100644
+--- a/src/api-impl/android/app/NotificationManager.java
++++ b/src/api-impl/android/app/NotificationManager.java
+@@ -14,6 +14,12 @@ import java.util.List;
+ import java.util.Map;
+ 
+ public class NotificationManager {
++	public int getImportance() { return 3; /* IMPORTANCE_DEFAULT */ }
++
++	public int getCurrentInterruptionFilter() { return 1; /* INTERRUPTION_FILTER_ALL */ }
++
++	public boolean areNotificationsPaused() { return false; }
++
+ 	private String delegate;
+ 
+ 	public void setNotificationDelegate(String delegate) { this.delegate = delegate; }
+diff --git a/src/api-impl/android/app/RemoteInput.java b/src/api-impl/android/app/RemoteInput.java
+index e3c8faa..8e4b940 100644
+--- a/src/api-impl/android/app/RemoteInput.java
++++ b/src/api-impl/android/app/RemoteInput.java
+@@ -1,23 +1,113 @@
+ package android.app;
+ 
++import android.content.Intent;
++import android.net.Uri;
+ import android.os.Bundle;
++import java.util.Collections;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
+ 
+-public class RemoteInput {
++/** an answer typed into a notification */
++public final class RemoteInput {
++	public static final String EXTRA_RESULTS_DATA = "android.remoteinput.resultsData";
++	public static final String RESULTS_CLIP_LABEL = "android.remoteinput.results";
++	private static final String SOURCE = "android.remoteinput.resultsSource";
++	public static final int SOURCE_FREE_FORM_INPUT = 0;
++	public static final int SOURCE_CHOICE = 1;
++	public static final int EDIT_CHOICES_BEFORE_SENDING_AUTO = 0;
+ 
+-	public static class Builder {
++	private String resultKey;
++	private CharSequence label;
++	private CharSequence[] choices;
++	private boolean freeForm = true;
++	private int editChoices;
++	private final Bundle extras = new Bundle();
++	private final Set<String> dataTypes = new HashSet<>();
+ 
+-		public Builder(String resultKey) {}
++	private RemoteInput() {}
+ 
+-		public Builder setLabel(CharSequence label) { return this; }
++	public String getResultKey() { return resultKey; }
+ 
+-		public Builder setChoices(CharSequence[] choices) { return this; }
++	public CharSequence getLabel() { return label; }
+ 
+-		public Builder setAllowFreeFormInput(boolean allowFreeFormInput) { return this; }
++	public CharSequence[] getChoices() { return choices; }
+ 
+-		public Builder addExtras(Bundle extras) { return this; }
++	public boolean getAllowFreeFormInput() { return freeForm; }
+ 
+-		public RemoteInput build() {
+-			return new RemoteInput();
++	public Set<String> getAllowedDataTypes() { return dataTypes; }
++
++	public boolean isDataOnly() { return !freeForm && (choices == null || choices.length == 0) && !dataTypes.isEmpty(); }
++
++	public int getEditChoicesBeforeSending() { return editChoices; }
++
++	public Bundle getExtras() { return extras; }
++
++	public static Bundle getResultsFromIntent(Intent intent) { return intent.getExtras() == null ? null : intent.getExtras().getBundle(EXTRA_RESULTS_DATA); }
++
++	public static Map<String, Uri> getDataResultsFromIntent(Intent intent, String remoteInputResultKey) { return Collections.emptyMap(); }
++
++	public static void addResultsToIntent(RemoteInput[] remoteInputs, Intent intent, Bundle results) {
++		Bundle all = getResultsFromIntent(intent);
++		if (all == null)
++			all = new Bundle();
++		for (RemoteInput input : remoteInputs) {
++			if (results.get(input.resultKey) instanceof CharSequence)
++				all.putCharSequence(input.resultKey, (CharSequence)results.get(input.resultKey));
++		}
++		intent.putExtra(EXTRA_RESULTS_DATA, all);
++	}
++
++	public static void addDataResultToIntent(RemoteInput remoteInput, Intent intent, Map<String, Uri> results) {}
++
++	public static int getResultsSource(Intent intent) { return intent.getIntExtra(SOURCE, SOURCE_FREE_FORM_INPUT); }
++
++	public static void setResultsSource(Intent intent, int source) { intent.putExtra(SOURCE, source); }
++
++	public static final class Builder {
++		private final RemoteInput input = new RemoteInput();
++
++		public Builder(String resultKey) {
++			if (resultKey == null)
++				throw new IllegalArgumentException("Result key can't be null");
++			input.resultKey = resultKey;
+ 		}
++
++		public Builder setLabel(CharSequence label) {
++			input.label = label;
++			return this;
++		}
++
++		public Builder setChoices(CharSequence[] choices) {
++			input.choices = choices;
++			return this;
++		}
++
++		public Builder setAllowFreeFormInput(boolean allow) {
++			input.freeForm = allow;
++			return this;
++		}
++
++		public Builder setAllowDataType(String mimeType, boolean allow) {
++			if (allow)
++				input.dataTypes.add(mimeType);
++			else
++				input.dataTypes.remove(mimeType);
++			return this;
++		}
++
++		public Builder setEditChoicesBeforeSending(int editChoices) {
++			input.editChoices = editChoices;
++			return this;
++		}
++
++		public Builder addExtras(Bundle extras) {
++			input.extras.putAll(extras);
++			return this;
++		}
++
++		public Bundle getExtras() { return input.extras; }
++
++		public RemoteInput build() { return input; }
+ 	}
+ }
+diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Service.java
+index 40785c9..7dee7a0 100644
+--- a/src/api-impl/android/app/Service.java
++++ b/src/api-impl/android/app/Service.java
+@@ -6,6 +6,10 @@ import android.content.Intent;
+ import android.os.IBinder;
+ 
+ public abstract class Service extends ContextWrapper {
++	public final void startForeground(int id, Notification notification, int foregroundServiceType) { startForeground(id, notification); }
++
++	public int getForegroundServiceType() { return 0; }
++
+ 
+ 	public static final int START_STICKY_COMPATIBILITY = 0;
+ 	public static final int START_STICKY = 1;
+diff --git a/src/api-impl/android/content/BroadcastReceiver.java b/src/api-impl/android/content/BroadcastReceiver.java
+index 323deb3..1e43638 100644
+--- a/src/api-impl/android/content/BroadcastReceiver.java
++++ b/src/api-impl/android/content/BroadcastReceiver.java
+@@ -9,6 +9,34 @@ public abstract class BroadcastReceiver {
+ 		public void finish() {}
+ 	}
+ 
++	private int resultCode;
++	private String resultData;
++	private android.os.Bundle resultExtras;
++
++	public final void setResultCode(int code) { resultCode = code; }
++
++	public final int getResultCode() { return resultCode; }
++
++	public final void setResultData(String data) { resultData = data; }
++
++	public final String getResultData() { return resultData; }
++
++	public final void setResultExtras(android.os.Bundle extras) { resultExtras = extras; }
++
++	public final android.os.Bundle getResultExtras(boolean makeMap) {
++		if (resultExtras == null && makeMap)
++			resultExtras = new android.os.Bundle();
++		return resultExtras;
++	}
++
++	public final void setResult(int code, String data, android.os.Bundle extras) {
++		resultCode = code;
++		resultData = data;
++		resultExtras = extras;
++	}
++
++	public final boolean isInitialStickyBroadcast() { return false; }
++
+ 	public abstract void onReceive(Context context, Intent intent);
+ 
+ 	public boolean isOrderedBroadcast() {
+diff --git a/src/api-impl/android/content/ContentProviderClient.java b/src/api-impl/android/content/ContentProviderClient.java
+index 5063184..252894e 100644
+--- a/src/api-impl/android/content/ContentProviderClient.java
++++ b/src/api-impl/android/content/ContentProviderClient.java
+@@ -11,6 +11,10 @@ import java.io.InputStream;
+ import java.io.OutputStream;
+ 
+ public class ContentProviderClient implements AutoCloseable {
++	public Cursor query(Uri url, String[] projection, String selection, String[] selectionArgs, String sortOrder, android.os.CancellationSignal cancellationSignal) throws RemoteException {
++		return query(url, projection, selection, selectionArgs, sortOrder);
++	}
++
+ 	private final ContentProvider contentProvider;
+ 
+ 	ContentProviderClient(ContentProvider contentProvider) {
+diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
+index 303124e..0566996 100644
+--- a/src/api-impl/android/content/ContentResolver.java
++++ b/src/api-impl/android/content/ContentResolver.java
+@@ -21,6 +21,11 @@ import java.util.Collections;
+ import java.util.List;
+ 
+ public class ContentResolver {
++	/** a picked file stays reachable as long as the portal keeps it, without asking for more */
++	public void takePersistableUriPermission(Uri uri, int modeFlags) {}
++
++	public void releasePersistableUriPermission(Uri uri, int modeFlags) {}
++
+ 	/** nothing is synchronized in the background here, so there is nothing to tell */
+ 	public static Object addStatusChangeListener(int mask, SyncStatusObserver callback) {
+ 		return new Object();
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 60fb94a..c820e7d 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -78,6 +78,16 @@ import java.util.Map;
+ import java.util.concurrent.ConcurrentHashMap;
+ 
+ public abstract class Context {
++	public void startActivities(Intent[] intents) { startActivities(intents, null); }
++
++	/** the last one is what is seen; the ones before it are where Back leads */
++	public void startActivities(Intent[] intents, Bundle options) {
++		for (Intent intent : intents)
++			startActivity(intent);
++	}
++
++	public int checkCallingOrSelfUriPermission(Uri uri, int modeFlags) { return -1; /* denied: nothing is handed out that way */ }
++
+ 	/** no other app is ever calling, and without a caller Android says no */
+ 	public int checkCallingPermission(String permission) { return android.content.pm.PackageManager.PERMISSION_DENIED; }
+ 
+diff --git a/src/api-impl/android/graphics/SurfaceTexture.java b/src/api-impl/android/graphics/SurfaceTexture.java
+index 2f2492f..74baa3c 100644
+--- a/src/api-impl/android/graphics/SurfaceTexture.java
++++ b/src/api-impl/android/graphics/SurfaceTexture.java
+@@ -1,6 +1,18 @@
+ package android.graphics;
+ 
+ public class SurfaceTexture {
++	public void updateTexImage() {}
++
++	public long getTimestamp() { return 0; }
++
++	public void getTransformMatrix(float[] mtx) { android.opengl.Matrix.setIdentityM(mtx, 0); }
++
++	public void setDefaultBufferSize(int width, int height) {}
++
++	public void attachToGLContext(int texName) {}
++
++	public void detachFromGLContext() {}
++
+ 	public SurfaceTexture(boolean singleBufferMode) {}
+ 
+ 
+diff --git a/src/api-impl/android/graphics/drawable/AnimatedVectorDrawable.java b/src/api-impl/android/graphics/drawable/AnimatedVectorDrawable.java
+index 99322a7..e73a272 100644
+--- a/src/api-impl/android/graphics/drawable/AnimatedVectorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/AnimatedVectorDrawable.java
+@@ -1,6 +1,10 @@
+ package android.graphics.drawable;
+ 
+ public class AnimatedVectorDrawable extends Drawable implements Animatable2 {
++	public boolean isRunning() { return false; }
++
++	public void clearAnimationCallbacks() {}
++
+ 
+ 	public void registerAnimationCallback(Animatable2.AnimationCallback callback) {}
+ 
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index c4a371f..edb65c1 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -48,6 +48,11 @@ import org.xmlpull.v1.XmlPullParserException;
+  * @attr ref android.R.styleable#LayerDrawableItem_id
+  */
+ public class LayerDrawable extends Drawable implements Drawable.Callback {
++	public int addLayer(Drawable layer) {
++		addLayer(layer, View.NO_ID, 0, 0, 0, 0);
++		return mLayerState.mNum - 1;
++	}
++
+ 	public void setLayerInsetLeft(int index, int inset) {
+ 		mLayerState.mChildren[index].mInsetL = inset;
+ 		invalidateSelf();
+diff --git a/src/api-impl/android/hardware/biometrics/BiometricPrompt.java b/src/api-impl/android/hardware/biometrics/BiometricPrompt.java
+index 0ace70d..d01cc4b 100644
+--- a/src/api-impl/android/hardware/biometrics/BiometricPrompt.java
++++ b/src/api-impl/android/hardware/biometrics/BiometricPrompt.java
+@@ -2,8 +2,41 @@ package android.hardware.biometrics;
+ 
+ /** there is no way to ask for a finger here: see BiometricManager */
+ public class BiometricPrompt {
++	public static final int BIOMETRIC_ERROR_HW_NOT_PRESENT = 12;
++
+ 	private BiometricPrompt() {}
+ 
++	public static class CryptoObject {
++		private final Object crypto;
++
++		public CryptoObject(java.security.Signature signature) { crypto = signature; }
++
++		public CryptoObject(javax.crypto.Cipher cipher) { crypto = cipher; }
++
++		public CryptoObject(javax.crypto.Mac mac) { crypto = mac; }
++
++		public java.security.Signature getSignature() { return crypto instanceof java.security.Signature ? (java.security.Signature)crypto : null; }
++
++		public javax.crypto.Cipher getCipher() { return crypto instanceof javax.crypto.Cipher ? (javax.crypto.Cipher)crypto : null; }
++
++		public javax.crypto.Mac getMac() { return crypto instanceof javax.crypto.Mac ? (javax.crypto.Mac)crypto : null; }
++	}
++
++	/** apps get no fingerprint reader yet: always the error for that, never a success */
++	public void authenticate(android.os.CancellationSignal cancel, java.util.concurrent.Executor executor, final AuthenticationCallback callback) {
++		executor.execute(new Runnable() {
++			@Override
++			public void run() {
++				callback.onAuthenticationError(BIOMETRIC_ERROR_HW_NOT_PRESENT, "No fingerprint reader");
++			}
++		});
++	}
++
++	public void authenticate(CryptoObject crypto, android.os.CancellationSignal cancel, java.util.concurrent.Executor executor, AuthenticationCallback callback) {
++		authenticate(cancel, executor, callback);
++	}
++
++
+ 	public abstract static class AuthenticationCallback {
+ 		public void onAuthenticationError(int errorCode, CharSequence errString) {}
+ 
+@@ -16,5 +49,7 @@ public class BiometricPrompt {
+ 
+ 	public static class AuthenticationResult {
+ 		private AuthenticationResult() {}
++
++		public CryptoObject getCryptoObject() { return null; }
+ 	}
+ }
+diff --git a/src/api-impl/android/hardware/fingerprint/FingerprintManager.java b/src/api-impl/android/hardware/fingerprint/FingerprintManager.java
+index 94783d9..d571fd3 100644
+--- a/src/api-impl/android/hardware/fingerprint/FingerprintManager.java
++++ b/src/api-impl/android/hardware/fingerprint/FingerprintManager.java
+@@ -11,8 +11,38 @@ public class FingerprintManager {
+ 		public void onAuthenticationFailed() {}
+ 	}
+ 
++	public static final int FINGERPRINT_ERROR_HW_NOT_PRESENT = 12;
++
++	public static final class CryptoObject {
++		private final Object crypto;
++
++		public CryptoObject(java.security.Signature signature) { crypto = signature; }
++
++		public CryptoObject(javax.crypto.Cipher cipher) { crypto = cipher; }
++
++		public CryptoObject(javax.crypto.Mac mac) { crypto = mac; }
++
++		public java.security.Signature getSignature() { return crypto instanceof java.security.Signature ? (java.security.Signature)crypto : null; }
++
++		public javax.crypto.Cipher getCipher() { return crypto instanceof javax.crypto.Cipher ? (javax.crypto.Cipher)crypto : null; }
++
++		public javax.crypto.Mac getMac() { return crypto instanceof javax.crypto.Mac ? (javax.crypto.Mac)crypto : null; }
++	}
++
++	/** apps get no fingerprint reader yet: always the error for that, never a success */
++	public void authenticate(CryptoObject crypto, android.os.CancellationSignal cancel, int flags, final AuthenticationCallback callback, android.os.Handler handler) {
++		(handler != null ? handler : new android.os.Handler(android.os.Looper.getMainLooper())).post(new Runnable() {
++			@Override
++			public void run() {
++				callback.onAuthenticationError(FINGERPRINT_ERROR_HW_NOT_PRESENT, "No fingerprint reader");
++			}
++		});
++	}
++
+ 	public static class AuthenticationResult {
+ 		private AuthenticationResult() {}
++
++		public CryptoObject getCryptoObject() { return null; }
+ 	}
+ 
+ 	/** fingers belong to the desktop */
+diff --git a/src/api-impl/android/view/ViewConfiguration.java b/src/api-impl/android/view/ViewConfiguration.java
+index c1641ef..cb3ec0b 100644
+--- a/src/api-impl/android/view/ViewConfiguration.java
++++ b/src/api-impl/android/view/ViewConfiguration.java
+@@ -6,6 +6,8 @@ import android.content.Context;
+  * default values are mainly based on AOSPs defaults. Does not account for scaling yet.
+  */
+ public class ViewConfiguration {
++	public int getScaledHoverSlop() { return getScaledTouchSlop() / 2; }
++
+ 
+ 	public static ViewConfiguration get(Context context) {
+ 		return new ViewConfiguration();
+diff --git a/src/api-impl/android/view/animation/Animation.java b/src/api-impl/android/view/animation/Animation.java
+index b5bbfab..2e44587 100644
+--- a/src/api-impl/android/view/animation/Animation.java
++++ b/src/api-impl/android/view/animation/Animation.java
+@@ -9,6 +9,8 @@ import android.view.View;
+  * view: moving, scaling and rotating animations take their time and call their listeners, but draw nothing special.
+  */
+ public class Animation implements Cloneable {
++	public boolean getTransformation(long currentTime, Transformation out, float scale) { return getTransformation(currentTime, out); }
++
+ 	public static final int INFINITE = -1;
+ 	public static final int RESTART = 1;
+ 	public static final int REVERSE = 2;
+diff --git a/src/api-impl/android/view/autofill/AutofillManager.java b/src/api-impl/android/view/autofill/AutofillManager.java
+index 6c0fd9b..cfed5ab 100644
+--- a/src/api-impl/android/view/autofill/AutofillManager.java
++++ b/src/api-impl/android/view/autofill/AutofillManager.java
+@@ -4,6 +4,24 @@ import android.graphics.Rect;
+ import android.view.View;
+ 
+ public class AutofillManager {
++	public void notifyValueChanged(View view) {}
++
++	public void notifyViewEntered(View view) {}
++
++	public void notifyViewExited(View view) {}
++
++	public void requestAutofill(View view) {}
++
++	public void requestAutofill(View view, int virtualId, Rect absBounds) {}
++
++	public void commit() {}
++
++	public void cancel() {}
++
++	public boolean isEnabled() { return false; }
++
++	public boolean isAutofillSupported() { return false; }
++
+ 	public void notifyViewVisibilityChanged(View view, boolean isVisible) {}
+ 
+ 	public void notifyViewVisibilityChanged(View view, int virtualId, boolean isVisible) {}
+diff --git a/src/api-impl/android/view/autofill/AutofillValue.java b/src/api-impl/android/view/autofill/AutofillValue.java
+index 88d34d6..7e9f380 100644
+--- a/src/api-impl/android/view/autofill/AutofillValue.java
++++ b/src/api-impl/android/view/autofill/AutofillValue.java
+@@ -1,12 +1,31 @@
+ package android.view.autofill;
+ 
+-public class AutofillValue {
++public final class AutofillValue {
++	private final Object value;
+ 
+-	public static AutofillValue forText(CharSequence text) {
+-		return new AutofillValue();
+-	}
++	private AutofillValue(Object value) { this.value = value; }
+ 
+-	public static AutofillValue forToggle(boolean enabled) {
+-		return new AutofillValue();
+-	}
++	public static AutofillValue forText(CharSequence text) { return text == null ? null : new AutofillValue(text); }
++
++	public static AutofillValue forToggle(boolean checked) { return new AutofillValue(checked); }
++
++	public static AutofillValue forList(int index) { return new AutofillValue(index); }
++
++	public static AutofillValue forDate(long date) { return new AutofillValue(date); }
++
++	public boolean isText() { return value instanceof CharSequence; }
++
++	public boolean isToggle() { return value instanceof Boolean; }
++
++	public boolean isList() { return value instanceof Integer; }
++
++	public boolean isDate() { return value instanceof Long; }
++
++	public CharSequence getTextValue() { return (CharSequence)value; }
++
++	public boolean getToggleValue() { return (Boolean)value; }
++
++	public int getListValue() { return (Integer)value; }
++
++	public long getDateValue() { return (Long)value; }
+ }
+diff --git a/src/api-impl/android/view/inputmethod/CursorAnchorInfo.java b/src/api-impl/android/view/inputmethod/CursorAnchorInfo.java
+index 72aa861..e08e643 100644
+--- a/src/api-impl/android/view/inputmethod/CursorAnchorInfo.java
++++ b/src/api-impl/android/view/inputmethod/CursorAnchorInfo.java
+@@ -2,5 +2,21 @@ package android.view.inputmethod;
+ 
+ public class CursorAnchorInfo {
+ 
+-	public static class Builder {}
++	/** no keyboard asks where the cursor is yet */
++	public static class Builder {
++		public Builder setMatrix(android.graphics.Matrix matrix) { return this; }
++
++		public Builder setSelectionRange(int selStart, int selEnd) { return this; }
++
++		public Builder setComposingText(int composingTextStart, CharSequence composingText) { return this; }
++
++		public Builder addCharacterBounds(int index, float left, float top, float right, float bottom, int flags) { return this; }
++
++		public Builder setInsertionMarkerLocation(float horizontalPosition, float lineTop, float lineBaseline, float lineBottom, int flags) { return this; }
++
++		public void reset() {}
++
++		public CursorAnchorInfo build() { return new CursorAnchorInfo(); }
++
++	}
+ }
+diff --git a/src/api-impl/android/view/inputmethod/InputMethodManager.java b/src/api-impl/android/view/inputmethod/InputMethodManager.java
+index 085ff96..90a882e 100644
+--- a/src/api-impl/android/view/inputmethod/InputMethodManager.java
++++ b/src/api-impl/android/view/inputmethod/InputMethodManager.java
+@@ -6,6 +6,12 @@ import java.util.ArrayList;
+ import java.util.List;
+ 
+ public class InputMethodManager {
++	public boolean isActive() { return activeView != null; }
++
++	public void updateCursorAnchorInfo(View view, CursorAnchorInfo cursorAnchorInfo) {}
++
++	public void updateExtractedText(View view, int token, ExtractedText text) {}
++
+ 
+ 	private static long im_context = nativeInit();
+ 	private static View activeView = null;
+diff --git a/src/api-impl/android/widget/EdgeEffect.java b/src/api-impl/android/widget/EdgeEffect.java
+index eadac94..c9da600 100644
+--- a/src/api-impl/android/widget/EdgeEffect.java
++++ b/src/api-impl/android/widget/EdgeEffect.java
+@@ -1,28 +1,94 @@
+ package android.widget;
+ 
+ import android.content.Context;
++import android.content.res.TypedArray;
++import android.graphics.Canvas;
++import android.graphics.Paint;
+ import android.util.AttributeSet;
+-import android.view.View;
++import android.view.animation.AnimationUtils;
+ 
+-public class EdgeEffect extends View {
++/** the glow at the end of a list: grows while a finger pulls on, fades after */
++public class EdgeEffect {
++	private static final int FADE_MS = 600;
++	private static final float MAX_ALPHA = 0.3f;
+ 
+-	public EdgeEffect(Context context) {
+-		super(context);
++	private final Paint paint = new Paint();
++	private int width, height, color;
++	private float distance, center = 0.5f, atRelease;
++	private long releasedAt;
++
++	public EdgeEffect(Context context) { this(context, null); }
++
++	public EdgeEffect(Context context, AttributeSet attrs) {
++		TypedArray a = context.obtainStyledAttributes(new int[] {com.android.internal.R.attr.colorEdgeEffect});
++		color = a.getColor(0, 0xff666666);
++		a.recycle();
++	}
++
++	public void setSize(int width, int height) {
++		this.width = width;
++		this.height = height;
++	}
++
++	public void onPull(float deltaDistance) { onPull(deltaDistance, 0.5f); }
++
++	public void onPull(float deltaDistance, float displacement) {
++		distance = Math.max(0, Math.min(1, distance + deltaDistance));
++		center = displacement;
++		releasedAt = 0;
++	}
++
++	/** how much of the pull it took */
++	public float onPullDistance(float deltaDistance, float displacement) {
++		float before = distance;
++		onPull(deltaDistance, displacement);
++		return distance - before;
+ 	}
+ 
+-	public EdgeEffect(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++	public void onRelease() {
++		if (distance == 0 || releasedAt != 0)
++			return;
++		atRelease = distance;
++		releasedAt = AnimationUtils.currentAnimationTimeMillis();
+ 	}
+ 
+-	public void setSize(int width, int height) {}
+-	public void onPull(float deltaDistance) {}
+-	public void onPull(float deltaDistance, float displacement) {}
+-	public float onPullDistance(float deltaDistance, float displacement) { return 0; }
+-	public boolean isFinished() { return true; }
+-	public void onRelease() {}
+-	public void onAbsorb(int velocity) {}
+-	public int getColor() { return 0; }
+-	public void setColor(int color) {}
+-	public float getDistance() { return 0; }
+-	public void finish() {}
++	/** a fling that hit the end */
++	public void onAbsorb(int velocity) {
++		distance = Math.max(0.2f, Math.min(1, Math.abs(velocity) / 10000f));
++		center = 0.5f;
++		releasedAt = 0;
++		onRelease();
++	}
++
++	public boolean isFinished() { return distance == 0; }
++
++	public void finish() { distance = 0; }
++
++	public float getDistance() { return distance; }
++
++	public int getColor() { return color; }
++
++	public void setColor(int color) { this.color = color; }
++
++	public int getMaxHeight() { return height; }
++
++	/** at the top edge of the canvas; true while there is more to draw */
++	public boolean draw(Canvas canvas) {
++		if (releasedAt != 0) {
++			float gone = (AnimationUtils.currentAnimationTimeMillis() - releasedAt) / (float)FADE_MS;
++			distance = gone >= 1 ? 0 : atRelease * (1 - gone);
++		}
++		if (distance == 0 || width == 0)
++			return false;
++		float deep = Math.min(height, width * 0.2f) * (float)Math.sqrt(distance);
++		paint.setColor(color);
++		paint.setAlpha((int)(255 * MAX_ALPHA * Math.min(1, distance * 2)));
++		// the lower part of a wide oval, leaning to the finger
++		float x = width * (0.5f + (center - 0.5f) * 0.3f);
++		canvas.save();
++		canvas.clipRect(0, 0, width, deep);
++		canvas.drawOval(x - width * 0.75f, -deep, x + width * 0.75f, deep, paint);
++		canvas.restore();
++		return true;
++	}
+ }

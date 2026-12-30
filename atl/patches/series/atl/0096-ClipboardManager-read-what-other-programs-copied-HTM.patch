@@ -1,0 +1,586 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 02:10:27 -0700
+Subject: [PATCH 096/110] ClipboardManager: read what other programs copied,
+ HTML, listeners; ClipData keeps its items
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android_content_ClipboardManager.c        | 112 +++++++++++++++-
+ .../android_content_ClipboardManager.h        |  14 +-
+ src/api-impl/android/content/ClipData.java    | 123 +++++++++++++++---
+ .../android/content/ClipDescription.java      |  65 ++++++++-
+ .../android/content/ClipboardManager.java     |  93 ++++++++++---
+ 5 files changed, 361 insertions(+), 46 deletions(-)
+
+diff --git a/src/api-impl-jni/content/android_content_ClipboardManager.c b/src/api-impl-jni/content/android_content_ClipboardManager.c
+index 0d5e9bb..822d3b5 100644
+--- a/src/api-impl-jni/content/android_content_ClipboardManager.c
++++ b/src/api-impl-jni/content/android_content_ClipboardManager.c
+@@ -5,12 +5,112 @@
+ 
+ #include "../generated_headers/android_content_ClipboardManager.h"
+ 
+-extern GtkWindow *window; // TODO: get this in a better way
++/* A program sees the clipboard of others only while it has the focus, and has to wait for the text. Android's apps expect it at
++ * once, so it is fetched whenever it changes. All of this on the main thread. */
++static GCancellable *reading = NULL;
++static gboolean setting = FALSE;
+ 
+-JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1set_1clipboard(JNIEnv *env, jclass class, jstring text_jstring)
++static void tell(gboolean ours, const char *text)
+ {
+-	const char *text = (*env)->GetStringUTFChars(env, text_jstring, NULL);
+-	GdkClipboard *clipboard = gdk_display_get_clipboard(gtk_root_get_display(GTK_ROOT(window)));
+-	gdk_clipboard_set_text(clipboard, text);
+-	(*env)->ReleaseStringUTFChars(env, text_jstring, text);
++	JNIEnv *env = get_jni_env();
++	jstring text_jstr = text ? _JSTRING(text) : NULL;
++	J__ClipboardManager__changed(env, ours, text_jstr);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	if (text_jstr)
++		(*env)->DeleteLocalRef(env, text_jstr);
++}
++
++static void on_text(GObject *clipboard, GAsyncResult *result, gpointer cancellable)
++{
++	GError *error = NULL;
++	char *text = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(clipboard), result, &error);
++	if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++		tell(FALSE, text);
++	g_clear_error(&error);
++	g_free(text);
++	if (reading == cancellable)
++		reading = NULL;
++	g_object_unref(cancellable);
++}
++
++static void on_changed(GdkClipboard *clipboard, gpointer user_data)
++{
++	if (reading)
++		g_cancellable_cancel(reading); // freed in on_text()
++	reading = NULL;
++	if (setting) {
++		tell(TRUE, NULL);
++		return;
++	}
++	GdkContentFormats *formats = gdk_content_formats_union_deserialize_gtypes(gdk_content_formats_ref(gdk_clipboard_get_formats(clipboard)));
++	gboolean has_text = gdk_content_formats_contain_gtype(formats, G_TYPE_STRING);
++	gdk_content_formats_unref(formats);
++	if (!has_text) {
++		tell(FALSE, NULL);
++		return;
++	}
++	reading = g_cancellable_new();
++	gdk_clipboard_read_text_async(clipboard, reading, on_text, reading);
++}
++
++static gboolean watch(gpointer user_data)
++{
++	GdkClipboard *clipboard = gdk_display_get_clipboard(gdk_display_get_default());
++	g_signal_connect(clipboard, "changed", G_CALLBACK(on_changed), NULL);
++	on_changed(clipboard, NULL);
++	return G_SOURCE_REMOVE;
++}
++
++JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1watch(JNIEnv *env, jclass class)
++{
++	g_idle_add(watch, NULL); // not at once: this may be a static initializer or another thread
++}
++
++struct clip {
++	char *text;
++	char *html;
++};
++
++static gboolean set_clipboard(gpointer data)
++{
++	struct clip *clip = data;
++	GdkClipboard *clipboard = gdk_display_get_clipboard(gdk_display_get_default());
++	GdkContentProvider *provider = NULL;
++	if (clip->text)
++		provider = gdk_content_provider_new_typed(G_TYPE_STRING, clip->text);
++	if (provider && clip->html) {
++		GBytes *bytes = g_bytes_new(clip->html, strlen(clip->html));
++		provider = gdk_content_provider_new_union((GdkContentProvider *[]) {gdk_content_provider_new_for_bytes("text/html", bytes), provider}, 2);
++		g_bytes_unref(bytes);
++	}
++	setting = TRUE;
++	gdk_clipboard_set_content(clipboard, provider);
++	setting = FALSE;
++	if (provider)
++		g_object_unref(provider);
++	g_free(clip->text);
++	g_free(clip->html);
++	g_free(clip);
++	return G_SOURCE_REMOVE;
++}
++
++static char *copy(JNIEnv *env, jstring string)
++{
++	if (!string)
++		return NULL;
++	const char *chars = (*env)->GetStringUTFChars(env, string, NULL);
++	char *result = g_strdup(chars);
++	(*env)->ReleaseStringUTFChars(env, string, chars);
++	return result;
++}
++
++JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1set_1clipboard(JNIEnv *env, jclass class, jstring text, jstring html)
++{
++	struct clip *clip = g_new0(struct clip, 1);
++	clip->text = copy(env, text);
++	clip->html = copy(env, html);
++	g_idle_add_full(G_PRIORITY_DEFAULT, set_clipboard, clip, NULL);
+ }
+diff --git a/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h b/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h
+index 14ff9bd..7635f88 100644
+--- a/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h
++++ b/src/api-impl-jni/generated_headers/android_content_ClipboardManager.h
+@@ -7,15 +7,21 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+-#undef android_content_ClipboardManager_MSG_REPORT_PRIMARY_CLIP_CHANGED
+-#define android_content_ClipboardManager_MSG_REPORT_PRIMARY_CLIP_CHANGED 1L
++/*
++ * Class:     android_content_ClipboardManager
++ * Method:    native_watch
++ * Signature: ()V
++ */
++JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1watch
++  (JNIEnv *, jclass);
++
+ /*
+  * Class:     android_content_ClipboardManager
+  * Method:    native_set_clipboard
+- * Signature: (Ljava/lang/String;)V
++ * Signature: (Ljava/lang/String;Ljava/lang/String;)V
+  */
+ JNIEXPORT void JNICALL Java_android_content_ClipboardManager_native_1set_1clipboard
+-  (JNIEnv *, jclass, jstring);
++  (JNIEnv *, jclass, jstring, jstring);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/api-impl/android/content/ClipData.java b/src/api-impl/android/content/ClipData.java
+index 348ec16..ef1cc88 100644
+--- a/src/api-impl/android/content/ClipData.java
++++ b/src/api-impl/android/content/ClipData.java
+@@ -1,48 +1,137 @@
+ package android.content;
+ 
+ import android.net.Uri;
++import android.os.Parcelable;
++import android.text.Html;
++import java.util.ArrayList;
++import java.util.List;
+ 
+-public class ClipData {
++public class ClipData implements Parcelable {
+ 
+ 	public static class Item {
++		private final CharSequence text;
++		private final String htmlText;
++		private final Intent intent;
++		private final Uri uri;
+ 
+-		public Item(Uri uri) {}
++		public Item(CharSequence text) {
++			this(text, null, null, null);
++		}
+ 
+-		public Item(CharSequence text, String mimeType, Intent intent, Uri uri) {}
++		public Item(CharSequence text, String htmlText) {
++			this(text, htmlText, null, null);
++		}
++
++		public Item(Intent intent) {
++			this(null, null, intent, null);
++		}
++
++		public Item(Uri uri) {
++			this(null, null, null, uri);
++		}
++
++		public Item(CharSequence text, Intent intent, Uri uri) {
++			this(text, null, intent, uri);
++		}
++
++		public Item(CharSequence text, String htmlText, Intent intent, Uri uri) {
++			if (htmlText != null && text == null)
++				throw new IllegalArgumentException("Plain text must be supplied if HTML text is supplied");
++			this.text = text;
++			this.htmlText = htmlText;
++			this.intent = intent;
++			this.uri = uri;
++		}
++
++		public CharSequence getText() {
++			return text;
++		}
++
++		public String getHtmlText() {
++			return htmlText;
++		}
++
++		public Intent getIntent() {
++			return intent;
++		}
++
++		public Uri getUri() {
++			return uri;
++		}
++
++		public CharSequence coerceToText(Context context) {
++			if (text != null)
++				return text;
++			if (uri != null)
++				return uri.toString();
++			return intent != null ? intent.toString() : "";
++		}
++
++		public CharSequence coerceToStyledText(Context context) {
++			return htmlText != null ? Html.fromHtml(htmlText) : coerceToText(context);
++		}
+ 	}
+ 
+-	String text;
++	private final ClipDescription description;
++	private final List<Item> items = new ArrayList<>();
++
++	public ClipData(CharSequence label, String[] mimeTypes, Item item) {
++		this(new ClipDescription(label, mimeTypes), item);
++	}
+ 
+-	public ClipData(ClipDescription description, Item item) {}
++	public ClipData(ClipDescription description, Item item) {
++		if (item == null)
++			throw new NullPointerException("item is null");
++		this.description = description;
++		items.add(item);
++	}
+ 
+-	public ClipData(CharSequence text, String[] mimeTypes, Item item) {}
++	public ClipData(ClipData other) {
++		description = other.description;
++		items.addAll(other.items);
++	}
+ 
+ 	public static ClipData newPlainText(CharSequence label, CharSequence text) {
+-		ClipData clip = new ClipData(new ClipDescription(label, null), null);
+-		clip.text = text.toString();
+-		return clip;
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_PLAIN}, new Item(text));
++	}
++
++	public static ClipData newHtmlText(CharSequence label, CharSequence text, String htmlText) {
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_HTML, ClipDescription.MIMETYPE_TEXT_PLAIN}, new Item(text, htmlText));
++	}
++
++	public static ClipData newIntent(CharSequence label, Intent intent) {
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_INTENT}, new Item(intent));
+ 	}
+ 
+ 	public static ClipData newRawUri(CharSequence label, Uri uri) {
+-		ClipData clip = new ClipData(new ClipDescription(label, null), new Item(uri));
+-		clip.text = uri.toString();
+-		return clip;
++		return new ClipData(label, new String[] {ClipDescription.MIMETYPE_TEXT_URILIST}, new Item(uri));
+ 	}
+ 
+ 	public static ClipData newUri(ContentResolver resolver, CharSequence label, Uri uri) {
+-		ClipData clip = new ClipData(new ClipDescription(label, null), new Item(uri));
+-		clip.text = uri.toString();
+-		return clip;
++		String type = "content".equals(uri.getScheme()) ? resolver.getType(uri) : null;
++		String list = ClipDescription.MIMETYPE_TEXT_URILIST;
++		return new ClipData(label, type == null ? new String[] {list} : new String[] {type, list}, new Item(uri));
++	}
++
++	public ClipDescription getDescription() {
++		return description;
++	}
++
++	public void addItem(Item item) {
++		if (item == null)
++			throw new NullPointerException("item is null");
++		items.add(item);
+ 	}
+ 
+ 	public void addItem(ContentResolver resolver, Item item) {
++		addItem(item);
+ 	}
+ 
+ 	public Item getItemAt(int index) {
+-		return null;
++		return items.get(index);
+ 	}
+ 
+ 	public int getItemCount() {
+-		return 0;
++		return items.size();
+ 	}
+ }
+diff --git a/src/api-impl/android/content/ClipDescription.java b/src/api-impl/android/content/ClipDescription.java
+index 0ff5074..5d94cdf 100644
+--- a/src/api-impl/android/content/ClipDescription.java
++++ b/src/api-impl/android/content/ClipDescription.java
+@@ -1,6 +1,10 @@
+ package android.content;
+ 
+-public class ClipDescription /*implements Parcelable*/ {
++import android.os.Parcelable;
++import android.os.PersistableBundle;
++import java.util.Arrays;
++
++public class ClipDescription implements Parcelable {
+ 	public static final String MIMETYPE_TEXT_PLAIN = "text/plain";
+ 	public static final String MIMETYPE_TEXT_HTML = "text/html";
+ 	public static final String MIMETYPE_TEXT_URILIST = "text/uri-list";
+@@ -19,13 +23,66 @@ public class ClipDescription /*implements Parcelable*/ {
+ 	public static final int CLASSIFICATION_NOT_PERFORMED = 2;
+ 	public static final int CLASSIFICATION_COMPLETE = 3;
+ 
+-	public ClipDescription(CharSequence label, String[] mimeTypes) {}
++	private final CharSequence label;
++	private final String[] mimeTypes;
++	private final long timestamp = System.currentTimeMillis();
++	private PersistableBundle extras;
++
++	public ClipDescription(CharSequence label, String[] mimeTypes) {
++		if (mimeTypes == null)
++			throw new NullPointerException("mimeTypes is null");
++		this.label = label;
++		this.mimeTypes = mimeTypes.clone();
++	}
++
++	public ClipDescription(ClipDescription o) {
++		this(o.label, o.mimeTypes);
++		extras = o.extras;
++	}
++
++	/** the desired type may end in a star, or be all stars */
++	public static boolean compareMimeTypes(String concrete, String desired) {
++		if (desired.equals("*/*") || desired.equals(concrete))
++			return true;
++		int slash = desired.indexOf('/');
++		return slash > 0 && desired.length() == slash + 2 && desired.endsWith("*") && concrete.startsWith(desired.substring(0, slash + 1));
++	}
++
++	public CharSequence getLabel() {
++		return label;
++	}
++
++	public long getTimestamp() {
++		return timestamp;
++	}
++
++	public boolean hasMimeType(String mimeType) {
++		return filterMimeTypes(mimeType) != null;
++	}
++
++	public String[] filterMimeTypes(String mimeType) {
++		String[] found = new String[mimeTypes.length];
++		int count = 0;
++		for (String type : mimeTypes) {
++			if (compareMimeTypes(type, mimeType))
++				found[count++] = type;
++		}
++		return count == 0 ? null : Arrays.copyOf(found, count);
++	}
+ 
+ 	public int getMimeTypeCount() {
+-		return 0;
++		return mimeTypes.length;
+ 	}
+ 
+ 	public String getMimeType(int index) {
+-		return "FIXME";
++		return mimeTypes[index];
++	}
++
++	public PersistableBundle getExtras() {
++		return extras;
++	}
++
++	public void setExtras(PersistableBundle extras) {
++		this.extras = extras;
+ 	}
+ }
+diff --git a/src/api-impl/android/content/ClipboardManager.java b/src/api-impl/android/content/ClipboardManager.java
+index cfe726b..c07b727 100644
+--- a/src/api-impl/android/content/ClipboardManager.java
++++ b/src/api-impl/android/content/ClipboardManager.java
+@@ -14,14 +14,11 @@
+  * limitations under the License.
+  */
+ package android.content;
+-import android.app.Activity;
+-import android.content.Context;
++import android.atl.annotation.Export;
+ import android.os.Handler;
+-import android.os.IBinder;
+-import android.os.Message;
+-import android.os.RemoteException;
+-import android.util.Log;
++import android.text.TextUtils;
+ import java.util.ArrayList;
++import java.util.List;
+ 
+ /**
+  * Interface to the clipboard service, for placing and retrieving text in
+@@ -47,7 +44,6 @@ import java.util.ArrayList;
+  * @see android.content.Context#getSystemService
+  */
+ public class ClipboardManager extends android.text.ClipboardManager {
+-	static final int MSG_REPORT_PRIMARY_CLIP_CHANGED = 1;
+ 	/**
+ 	 * Defines a listener callback that is invoked when the primary clip on the clipboard changes.
+ 	 * Objects that want to register a listener call
+@@ -63,13 +59,28 @@ public class ClipboardManager extends android.text.ClipboardManager {
+ 		 */
+ 		void onPrimaryClipChanged();
+ 	}
++
++	// the desktop has one clipboard, so this is one for the whole app
++	private static ClipData clip;
++	private static final List<OnPrimaryClipChangedListener> listeners = new ArrayList<>();
++	private static boolean watching;
++
+ 	/**
+ 	 * {@hide}
+ 	 */
+ 	public ClipboardManager(Context context, Handler handler) {
++		this();
+ 	}
++
+ 	public ClipboardManager() {
++		synchronized (listeners) {
++			if (watching)
++				return;
++			watching = true;
++		}
++		native_watch();
+ 	}
++
+ 	/**
+ 	 * Sets the current primary clip on the clipboard.  This is the clip that
+ 	 * is involved in normal cut and paste operations.
+@@ -78,53 +89,105 @@ public class ClipboardManager extends android.text.ClipboardManager {
+ 	 */
+ 	public void setPrimaryClip(ClipData clip) {
+ 		// this is not the primary clipboard in UNIX sense (not middle click paste)
+-		native_set_clipboard(clip.text);
++		StringBuilder text = new StringBuilder();
++		for (int i = 0; i < clip.getItemCount(); i++) {
++			if (i > 0)
++				text.append('\n');
++			text.append(clip.getItemAt(i).coerceToText(null));
++		}
++		synchronized (listeners) {
++			ClipboardManager.clip = clip;
++		}
++		native_set_clipboard(text.toString(), clip.getItemCount() == 1 ? clip.getItemAt(0).getHtmlText() : null);
+ 	}
++
++	public void clearPrimaryClip() {
++		synchronized (listeners) {
++			clip = null;
++		}
++		native_set_clipboard(null, null);
++	}
++
+ 	/**
+ 	 * Returns the current primary clip on the clipboard.
+ 	 */
+ 	public ClipData getPrimaryClip() {
+-		return null;
++		synchronized (listeners) {
++			return clip;
++		}
+ 	}
++
+ 	/**
+ 	 * Returns a description of the current primary clip on the clipboard
+ 	 * but not a copy of its data.
+ 	 */
+ 	public ClipDescription getPrimaryClipDescription() {
+-		return null;
++		ClipData clip = getPrimaryClip();
++		return clip == null ? null : clip.getDescription();
+ 	}
++
+ 	/**
+ 	 * Returns true if there is currently a primary clip on the clipboard.
+ 	 */
+ 	public boolean hasPrimaryClip() {
+-		return false;
++		return getPrimaryClip() != null;
+ 	}
++
+ 	public void addPrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
++		synchronized (listeners) {
++			listeners.add(what);
++		}
+ 	}
++
+ 	public void removePrimaryClipChangedListener(OnPrimaryClipChangedListener what) {
++		synchronized (listeners) {
++			listeners.remove(what);
++		}
+ 	}
++
+ 	/**
+ 	 * @deprecated Use {@link #getPrimaryClip()} instead.  This retrieves
+ 	 * the primary clip and tries to coerce it to a string.
+ 	 */
+ 	public CharSequence getText() {
+-		return null;
++		ClipData clip = getPrimaryClip();
++		return clip == null ? null : clip.getItemAt(0).coerceToText(null);
+ 	}
++
+ 	/**
+ 	 * @deprecated Use {@link #setPrimaryClip(ClipData)} instead.  This
+ 	 * creates a ClippedItem holding the given text and sets it as the
+ 	 * primary clip.  It has no label or icon.
+ 	 */
+ 	public void setText(CharSequence text) {
++		setPrimaryClip(ClipData.newPlainText(null, text));
+ 	}
++
+ 	/**
+ 	 * @deprecated Use {@link #hasPrimaryClip()} instead.
+ 	 */
+ 	public boolean hasText() {
+-		return false;
++		return !TextUtils.isEmpty(getText());
+ 	}
+-	void reportPrimaryClipChanged() {
++
++	/** on the main thread. ours: the clip that setPrimaryClip() left is on the clipboard now; else text is what another program copied */
++	@Export
++	private static void changed(boolean ours, String text) {
++		List<OnPrimaryClipChangedListener> told;
++		synchronized (listeners) {
++			if (!ours) {
++				if (text == null && clip == null)
++					return;
++				clip = text == null ? null : ClipData.newPlainText(null, text);
++			}
++			told = new ArrayList<>(listeners);
++		}
++		for (OnPrimaryClipChangedListener listener : told)
++			listener.onPrimaryClipChanged();
+ 	}
+ 
+-	public static native void native_set_clipboard(String text);
++	private static native void native_watch();
++
++	/** null text empties the clipboard */
++	private static native void native_set_clipboard(String text, String html);
+ }

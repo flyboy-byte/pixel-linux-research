@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 06:47:30 -0700
+Subject: [PATCH 039/110] WIP: dialog lists measured at their real width, so
+ whole rows take touches
+
+---
+ src/api-impl-jni/views/AndroidLayout.c | 28 ++++++++++++++++++--------
+ 1 file changed, 20 insertions(+), 8 deletions(-)
+
+diff --git a/src/api-impl-jni/views/AndroidLayout.c b/src/api-impl-jni/views/AndroidLayout.c
+index 0fec9c8..0111669 100644
+--- a/src/api-impl-jni/views/AndroidLayout.c
++++ b/src/api-impl-jni/views/AndroidLayout.c
+@@ -21,6 +21,14 @@ static int make_measure_spec(int layout_size, int for_size)
+ 
+ extern int snapshot_in_progress;
+ 
++/* ScrollView and HorizontalScrollView measure their content in onMeasure(), and may stretch it to the visible size.
++ * Not when nothing measures them in Java, as in a dialog. */
++static bool measured_by_scroll_view(JNIEnv *env, GtkWidget *viewport)
++{
++	GtkWidget *scroll_view = gtk_widget_get_ancestor(viewport, wrapper_widget_get_type());
++	return scroll_view && WRAPPER_WIDGET(scroll_view)->jobj && J__View__getMeasuredWidth(env, WRAPPER_WIDGET(scroll_view)->jobj) > 0;
++}
++
+ static void android_layout_measure(GtkLayoutManager *layout_manager, GtkWidget *widget, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
+ {
+ 	int widthMeasureSpec = 0;
+@@ -33,16 +41,10 @@ static void android_layout_measure(GtkLayoutManager *layout_manager, GtkWidget *
+ 		return;
+ 
+ 	GtkWidget *parent = gtk_widget_get_parent(gtk_widget_get_parent(widget));
+-	// ScrollView and HorizontalScrollView measure their content in onMeasure(), and may stretch it to the visible
+-	// size. Not when nothing measures them in Java, as in a dialog: then this is the first to ask.
+-	bool measured_by_scroll_view = false;
+-	if (GTK_IS_VIEWPORT(parent)) {
+-		GtkWidget *scroll_view = gtk_widget_get_ancestor(parent, wrapper_widget_get_type());
+-		measured_by_scroll_view = scroll_view && WRAPPER_WIDGET(scroll_view)->jobj && J__View__getMeasuredWidth(env, WRAPPER_WIDGET(scroll_view)->jobj) > 0;
+-	}
++	bool measured_in_java = GTK_IS_VIEWPORT(parent) && measured_by_scroll_view(env, parent);
+ 
+ 	// If the parent widget is also an AndroidLayout, the measurement will already have happened in Java
+-	if (!measured_by_scroll_view && !ATL_IS_ANDROID_LAYOUT(gtk_widget_get_layout_manager(parent))) {
++	if (!measured_in_java && !ATL_IS_ANDROID_LAYOUT(gtk_widget_get_layout_manager(parent))) {
+ 		widthMeasureSpec = make_measure_spec(layout->width, orientation == GTK_ORIENTATION_VERTICAL ? for_size : -1);
+ 		heightMeasureSpec = make_measure_spec(layout->height, orientation == GTK_ORIENTATION_HORIZONTAL ? for_size : -1);
+ 
+@@ -96,6 +98,16 @@ static void android_layout_allocate(GtkLayoutManager *layout_manager, GtkWidget
+ 		height = layout->real_height;
+ 	}
+ 
++	/* scroll content that was only asked for its natural size: children as wide as their parent need the real one */
++	GtkWidget *parent = gtk_widget_get_parent(gtk_widget_get_parent(widget));
++	if (width && height && GTK_IS_VIEWPORT(parent) && !measured_by_scroll_view(env, parent) && J__View__getMeasuredWidth(env, layout->view) != width) {
++		J__View__measure(env, layout->view, width | MEASURE_SPEC_EXACTLY, height | MEASURE_SPEC_EXACTLY);
++		if ((*env)->ExceptionCheck(env)) {
++			(*env)->ExceptionDescribe(env);
++			(*env)->ExceptionClear(env);
++		}
++	}
++
+ 	J__View__layoutInternal(env, layout->view, width, height);
+ 	if ((*env)->ExceptionCheck(env))
+ 		(*env)->ExceptionDescribe(env);

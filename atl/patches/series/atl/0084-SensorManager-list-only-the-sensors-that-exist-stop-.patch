@@ -1,0 +1,990 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:42:54 -0700
+Subject: [PATCH 084/110] SensorManager: list only the sensors that exist, stop
+ when asked, and read light, proximity, accelerometer and gyroscope from the
+ sensor proxy
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android_hardware_SensorManager.h          |  54 ++-
+ .../sensors/android_hardware_SensorManager.c  | 384 +++++++++++++++---
+ src/api-impl/android/hardware/Sensor.java     |   8 +-
+ .../android/hardware/SensorEvent.java         |  10 +-
+ .../android/hardware/SensorEventListener.java |   5 +-
+ .../android/hardware/SensorManager.java       | 361 +++++++++++++++-
+ 6 files changed, 740 insertions(+), 82 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h b/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h
+index bbca4fd..b2f0a18 100644
+--- a/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h
++++ b/src/api-impl-jni/generated_headers/android_hardware_SensorManager.h
+@@ -7,13 +7,59 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_hardware_SensorManager_GRAVITY_EARTH
++#define android_hardware_SensorManager_GRAVITY_EARTH 9.80665f
++#undef android_hardware_SensorManager_STANDARD_GRAVITY
++#define android_hardware_SensorManager_STANDARD_GRAVITY 9.80665f
++#undef android_hardware_SensorManager_PRESSURE_STANDARD_ATMOSPHERE
++#define android_hardware_SensorManager_PRESSURE_STANDARD_ATMOSPHERE 1013.25f
++#undef android_hardware_SensorManager_AXIS_X
++#define android_hardware_SensorManager_AXIS_X 1L
++#undef android_hardware_SensorManager_AXIS_Y
++#define android_hardware_SensorManager_AXIS_Y 2L
++#undef android_hardware_SensorManager_AXIS_Z
++#define android_hardware_SensorManager_AXIS_Z 3L
++#undef android_hardware_SensorManager_AXIS_MINUS_X
++#define android_hardware_SensorManager_AXIS_MINUS_X 129L
++#undef android_hardware_SensorManager_AXIS_MINUS_Y
++#define android_hardware_SensorManager_AXIS_MINUS_Y 130L
++#undef android_hardware_SensorManager_AXIS_MINUS_Z
++#define android_hardware_SensorManager_AXIS_MINUS_Z 131L
++#undef android_hardware_SensorManager_SENSOR_STATUS_ACCURACY_HIGH
++#define android_hardware_SensorManager_SENSOR_STATUS_ACCURACY_HIGH 3L
++#undef android_hardware_SensorManager_SENSOR_DELAY_FASTEST
++#define android_hardware_SensorManager_SENSOR_DELAY_FASTEST 0L
++#undef android_hardware_SensorManager_SENSOR_DELAY_GAME
++#define android_hardware_SensorManager_SENSOR_DELAY_GAME 1L
++#undef android_hardware_SensorManager_SENSOR_DELAY_UI
++#define android_hardware_SensorManager_SENSOR_DELAY_UI 2L
++#undef android_hardware_SensorManager_SENSOR_DELAY_NORMAL
++#define android_hardware_SensorManager_SENSOR_DELAY_NORMAL 3L
++#undef android_hardware_SensorManager_MIN_PERIOD_US
++#define android_hardware_SensorManager_MIN_PERIOD_US 5000L
+ /*
+  * Class:     android_hardware_SensorManager
+- * Method:    register_accelerometer_listener_native
+- * Signature: (Landroid/hardware/SensorEventListener;Landroid/hardware/Sensor;I)V
++ * Method:    nativeHas
++ * Signature: (I)Z
+  */
+-JNIEXPORT void JNICALL Java_android_hardware_SensorManager_register_1accelerometer_1listener_1native
+-  (JNIEnv *, jobject, jobject, jobject, jint);
++JNIEXPORT jboolean JNICALL Java_android_hardware_SensorManager_nativeHas
++  (JNIEnv *, jclass, jint);
++
++/*
++ * Class:     android_hardware_SensorManager
++ * Method:    nativeStart
++ * Signature: (II)Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_hardware_SensorManager_nativeStart
++  (JNIEnv *, jclass, jint, jint);
++
++/*
++ * Class:     android_hardware_SensorManager
++ * Method:    nativeStop
++ * Signature: (I)V
++ */
++JNIEXPORT void JNICALL Java_android_hardware_SensorManager_nativeStop
++  (JNIEnv *, jclass, jint);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/api-impl-jni/sensors/android_hardware_SensorManager.c b/src/api-impl-jni/sensors/android_hardware_SensorManager.c
+index f423f06..1b6d53e 100644
+--- a/src/api-impl-jni/sensors/android_hardware_SensorManager.c
++++ b/src/api-impl-jni/sensors/android_hardware_SensorManager.c
+@@ -1,11 +1,250 @@
++#include <gio/gio.h>
++#include <gio/gunixfdlist.h>
++#include <glib-unix.h>
+ #include <graphene.h>
+-#include <libportal/portal.h>
+ #include <sys/param.h>
++#include <sys/socket.h>
++#include <time.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
+ #include "../generated_headers/android_hardware_SensorManager.h"
+ 
++/* Sensors come from net.hadess.SensorProxy on the system bus: light and proximity as properties, the way
++ * iio-sensor-proxy has them. It has no raw motion data, only which way up the device is; for that some devices'
++ * proxies (Omamobile's) hand out a socket with every sample. Without one, an accelerometer is read from the
++ * kernel's IIO files. */
++
++#define PROXY_NAME "net.hadess.SensorProxy"
++#define PROXY_PATH "/net/hadess/SensorProxy"
++#define TIMEOUT_MS 3000
++
++/* android.hardware.Sensor.TYPE_* */
++enum { ACCELEROMETER = 1, GYROSCOPE = 4, LIGHT = 5, PROXIMITY = 8, TYPES };
++
++static const struct {
++	const char *path, *iface, *sensor; /* a stream */
++	const char *has, *claim, *release, *value; /* a property */
++} proxies[TYPES] = {
++	[ACCELEROMETER] = {PROXY_PATH "/Accelerometer", "org.omamobile.SensorProxy.Accel1", "Accelerometer"},
++	[GYROSCOPE] = {PROXY_PATH "/Gyro", "org.omamobile.SensorProxy.Gyro1", "Gyroscope"},
++	[LIGHT] = {.has = "HasAmbientLight", .claim = "ClaimLight", .release = "ReleaseLight", .value = "LightLevel"},
++	[PROXIMITY] = {.has = "HasProximity", .claim = "ClaimProximity", .release = "ReleaseProximity", .value = "ProximityNear"},
++};
++
++struct sample {
++	guint64 monotonic_ns;
++	float v[3];
++	guint32 seq;
++};
++G_STATIC_ASSERT(sizeof(struct sample) == 24);
++
++static JavaVM *java_vm;
++static guint sources[TYPES]; /* the main loop's source for a stream or the IIO files */
++static guint retries[TYPES];
++static int periods_us[TYPES];
++static GMutex lock; /* the above; Java calls from any thread */
++
++static gint64 clock_ns(clockid_t id)
++{
++	struct timespec t;
++	clock_gettime(id, &t);
++	return t.tv_sec * 1000000000LL + t.tv_nsec;
++}
++
++static void report(int type, gint64 monotonic_ns, float x, float y, float z)
++{
++	JNIEnv *env;
++	(*java_vm)->GetEnv(java_vm, (void **)&env, JNI_VERSION_1_6);
++	/* Android's sensor clock goes on during sleep */
++	jlong timestamp = monotonic_ns + clock_ns(CLOCK_BOOTTIME) - clock_ns(CLOCK_MONOTONIC);
++	J__SensorManager__sample(env, type, timestamp, x, y, z);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++}
++
++static GDBusConnection *system_bus(void)
++{
++	static GDBusConnection *bus;
++	static gsize once;
++	if (g_once_init_enter(&once)) {
++		g_autoptr(GError) error = NULL;
++		bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, NULL, &error);
++		if (bus)
++			g_dbus_connection_set_exit_on_close(bus, FALSE);
++		else
++			g_message("no sensors but the kernel's: %s", error->message);
++		g_once_init_leave(&once, 1);
++	}
++	return bus;
++}
++
++static GVariant *get_property(const char *path, const char *iface, const char *name)
++{
++	if (!system_bus())
++		return NULL;
++	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(system_bus(), PROXY_NAME, path, "org.freedesktop.DBus.Properties", "Get",
++	                                                       g_variant_new("(ss)", iface, name), G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, TIMEOUT_MS, NULL, NULL);
++	GVariant *value = NULL;
++	if (reply)
++		g_variant_get(reply, "(v)", &value);
++	return value;
++}
++
++static bool proxy_has(int type)
++{
++	g_autofree char *has = proxies[type].has ? g_strdup(proxies[type].has) : g_strconcat("Has", proxies[type].sensor, NULL);
++	g_autoptr(GVariant) value = get_property(proxies[type].path ?: PROXY_PATH, proxies[type].iface ?: PROXY_NAME, has);
++	return value && g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN) && g_variant_get_boolean(value);
++}
++
++static bool start(int type);
++
++static gboolean on_retry(gpointer type_)
++{
++	int type = GPOINTER_TO_INT(type_);
++	g_mutex_lock(&lock);
++	retries[type] = 0;
++	if (periods_us[type] && !sources[type] && !start(type))
++		retries[type] = g_timeout_add_seconds(5, on_retry, type_);
++	g_mutex_unlock(&lock);
++	return G_SOURCE_REMOVE;
++}
++
++struct stream {
++	int type, fd;
++};
++
++static gboolean on_stream(gint fd, GIOCondition condition, gpointer stream_)
++{
++	int type = ((struct stream *)stream_)->type;
++	struct sample samples[170];
++	ssize_t size;
++	while ((size = recv(fd, samples, sizeof(samples), MSG_DONTWAIT)) > 0) {
++		for (size_t i = 0; i < size / sizeof(struct sample); i++)
++			report(type, samples[i].monotonic_ns, samples[i].v[0], samples[i].v[1], samples[i].v[2]);
++	}
++	if (size < 0 && (errno == EAGAIN || errno == EINTR))
++		return G_SOURCE_CONTINUE;
++	/* the proxy went away or was restarted: ask the new one */
++	g_mutex_lock(&lock);
++	GSource *self = g_main_current_source();
++	if (sources[type] == g_source_get_id(self)) {
++		sources[type] = 0;
++		if (!retries[type])
++			retries[type] = g_timeout_add_seconds(2, on_retry, GINT_TO_POINTER(type));
++	}
++	g_mutex_unlock(&lock);
++	return G_SOURCE_REMOVE;
++}
++
++static void free_stream(gpointer stream)
++{
++	close(((struct stream *)stream)->fd); /* this ends the claim */
++	g_free(stream);
++}
++
++static bool start_stream(int type)
++{
++	g_autofree char *method = g_strconcat("Claim", proxies[type].sensor, NULL);
++	g_autoptr(GUnixFDList) fds = NULL;
++	g_autoptr(GError) error = NULL;
++	guint32 rate = (1000000 + periods_us[type] - 1) / periods_us[type];
++	g_autoptr(GVariant) reply = g_dbus_connection_call_with_unix_fd_list_sync(
++	    system_bus(), PROXY_NAME, proxies[type].path, proxies[type].iface, method, g_variant_new("(u)", rate),
++	    G_VARIANT_TYPE("(hu)"), G_DBUS_CALL_FLAGS_NONE, TIMEOUT_MS, NULL, &fds, NULL, &error);
++	gint32 index;
++	if (!reply || !fds) {
++		g_warning("%s: %s", method, error ? error->message : "no stream in the reply");
++		return false;
++	}
++	g_variant_get(reply, "(hu)", &index, NULL);
++	int fd = g_unix_fd_list_get(fds, index, &error);
++	if (fd < 0) {
++		g_warning("%s: %s", method, error->message);
++		return false;
++	}
++	GSource *source = g_unix_fd_source_new(fd, G_IO_IN | G_IO_HUP | G_IO_ERR);
++	struct stream *stream = g_new(struct stream, 1);
++	*stream = (struct stream){type, fd};
++	g_source_set_callback(source, G_SOURCE_FUNC(on_stream), stream, free_stream);
++	sources[type] = g_source_attach(source, NULL);
++	g_source_unref(source);
++	return true;
++}
++
++/* light and proximity */
++static void report_property(int type, GVariant *value)
++{
++	if (type == LIGHT && g_variant_is_of_type(value, G_VARIANT_TYPE_DOUBLE))
++		report(type, clock_ns(CLOCK_MONOTONIC), g_variant_get_double(value), 0, 0);
++	else if (type == PROXIMITY && g_variant_is_of_type(value, G_VARIANT_TYPE_BOOLEAN))
++		report(type, clock_ns(CLOCK_MONOTONIC), g_variant_get_boolean(value) ? 0 : 5, 0, 0); /* cm */
++}
++
++static void on_properties(GDBusConnection *bus, const char *sender, const char *path, const char *iface, const char *signal, GVariant *parameters, gpointer data)
++{
++	g_autoptr(GVariant) changed = NULL;
++	g_variant_get(parameters, "(&s@a{sv}as)", NULL, &changed, NULL);
++	for (int type = 0; type < TYPES; type++) {
++		if (!proxies[type].value)
++			continue;
++		g_autoptr(GVariant) value = g_variant_lookup_value(changed, proxies[type].value, NULL);
++		g_mutex_lock(&lock);
++		bool wanted = periods_us[type] != 0;
++		g_mutex_unlock(&lock);
++		if (value && wanted)
++			report_property(type, value);
++	}
++}
++
++/* what it is now, for a sensor that has no change to report */
++static gboolean on_first_value(gpointer type_)
++{
++	int type = GPOINTER_TO_INT(type_);
++	g_mutex_lock(&lock);
++	sources[type] = 0;
++	g_mutex_unlock(&lock);
++	g_autoptr(GVariant) value = get_property(PROXY_PATH, PROXY_NAME, proxies[type].value);
++	if (value)
++		report_property(type, value);
++	return G_SOURCE_REMOVE;
++}
++
++static void claim_again(GDBusConnection *bus, const char *name, const char *owner, gpointer data)
++{
++	/* a proxy that was restarted has forgotten us */
++	g_mutex_lock(&lock);
++	for (int type = 0; type < TYPES; type++) {
++		if (proxies[type].claim && periods_us[type])
++			g_dbus_connection_call(bus, PROXY_NAME, PROXY_PATH, PROXY_NAME, proxies[type].claim, NULL, NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
++	}
++	g_mutex_unlock(&lock);
++}
++
++static bool start_property(int type)
++{
++	static bool subscribed;
++	if (!subscribed) {
++		subscribed = true;
++		g_dbus_connection_signal_subscribe(system_bus(), PROXY_NAME, "org.freedesktop.DBus.Properties", "PropertiesChanged", PROXY_PATH,
++		                                   PROXY_NAME, G_DBUS_SIGNAL_FLAGS_NONE, on_properties, NULL, NULL);
++		g_bus_watch_name_on_connection(system_bus(), PROXY_NAME, G_BUS_NAME_WATCHER_FLAGS_NONE, claim_again, NULL, NULL, NULL);
++	}
++	g_autoptr(GError) error = NULL;
++	g_autoptr(GVariant) reply = g_dbus_connection_call_sync(system_bus(), PROXY_NAME, PROXY_PATH, PROXY_NAME, proxies[type].claim, NULL, NULL,
++	                                                       G_DBUS_CALL_FLAGS_NONE, TIMEOUT_MS, NULL, &error);
++	if (!reply) {
++		g_warning("%s: %s", proxies[type].claim, error->message);
++		return false;
++	}
++	sources[type] = g_timeout_add(300, on_first_value, GINT_TO_POINTER(type));
++	return true;
++}
++
++/* the kernel's IIO files */
+ struct iio_accel_files {
+ 	GString *in_accel_x_raw;
+ 	GString *in_accel_y_raw;
+@@ -15,45 +254,30 @@ struct iio_accel_files {
+ };
+ 
+ struct accel_callback_data {
+-	JavaVM *jvm;
+-	jobject listener;
+-	jclass listener_class;
+-	jobject sensor;
+ 	struct iio_accel_files *iio_accel_files;
+ 	graphene_matrix_t *matrix;
+ };
+-gboolean on_accel_data(struct accel_callback_data *d)
+-{
+-	JNIEnv *env;
+-	(*d->jvm)->GetEnv(d->jvm, (void **)&env, JNI_VERSION_1_6);
+-
+-	char *x_str;
+-	char *y_str;
+-	char *z_str;
+-	char *scale_str;
+-
+-	g_file_get_contents(d->iio_accel_files->in_accel_x_raw->str, &x_str, NULL, NULL);
+-	g_file_get_contents(d->iio_accel_files->in_accel_y_raw->str, &y_str, NULL, NULL);
+-	g_file_get_contents(d->iio_accel_files->in_accel_z_raw->str, &z_str, NULL, NULL);
+-	g_file_get_contents(d->iio_accel_files->in_accel_scale->str, &scale_str, NULL, NULL);
+-	graphene_vec3_t *vector = graphene_vec3_alloc();
+-	graphene_vec3_init(vector, atof(x_str), atof(y_str), atof(z_str));
+-	graphene_vec3_scale(vector, (-1) * atof(scale_str), vector); // multiply by -1 to get what android expects
+-	graphene_matrix_transform_vec3(d->matrix, vector, vector);
+-
+-	jfloatArray values = (*env)->NewFloatArray(env, 3);
+-	(*env)->SetFloatArrayRegion(env, values, 0, 3, (jfloat[]){graphene_vec3_get_x(vector), graphene_vec3_get_y(vector), graphene_vec3_get_z(vector)});
+-	graphene_vec3_free(vector);
+-	jobject sensor_event = J_new__SensorEvent(env, values, d->sensor);
+-
+-	J__SensorEventListener__onSensorChanged(env, d->listener, sensor_event);
+-	(*env)->DeleteLocalRef(env, values);
+-	(*env)->DeleteLocalRef(env, sensor_event);
+ 
++static gboolean on_accel_data(gpointer data)
++{
++	struct accel_callback_data *d = data;
++	GString *files[] = {d->iio_accel_files->in_accel_x_raw, d->iio_accel_files->in_accel_y_raw, d->iio_accel_files->in_accel_z_raw, d->iio_accel_files->in_accel_scale};
++	double v[4];
++	for (int i = 0; i < 4; i++) {
++		g_autofree char *text = NULL;
++		if (!g_file_get_contents(files[i]->str, &text, NULL, NULL))
++			return G_SOURCE_CONTINUE; /* busy or asleep: the next one */
++		v[i] = g_ascii_strtod(text, NULL);
++	}
++	graphene_vec3_t vector;
++	graphene_vec3_init(&vector, v[0], v[1], v[2]);
++	graphene_vec3_scale(&vector, -v[3], &vector); /* what Android expects is the opposite */
++	graphene_matrix_transform_vec3(d->matrix, &vector, &vector);
++	report(ACCELEROMETER, clock_ns(CLOCK_MONOTONIC), graphene_vec3_get_x(&vector), graphene_vec3_get_y(&vector), graphene_vec3_get_z(&vector));
+ 	return G_SOURCE_CONTINUE;
+ }
+ 
+-graphene_matrix_t *get_mount_matrix(char *mount_matrix_path)
++static graphene_matrix_t *get_mount_matrix(char *mount_matrix_path)
+ {
+ 	graphene_matrix_t *matrix = NULL;
+ 
+@@ -75,7 +299,7 @@ graphene_matrix_t *get_mount_matrix(char *mount_matrix_path)
+ 	return matrix;
+ }
+ 
+-struct iio_accel_files *get_iio_accel_files(void)
++static struct iio_accel_files *get_iio_accel_files(void)
+ {
+ 	GError *error = NULL;
+ 	const gchar *iio_device_path;
+@@ -83,7 +307,7 @@ struct iio_accel_files *get_iio_accel_files(void)
+ 
+ 	GDir *iio_dir = g_dir_open("/sys/bus/iio/devices", 0, &error);
+ 	if (!iio_dir) {
+-		g_log(NULL, G_LOG_LEVEL_WARNING, "cannot register accelerometer listener: cannot open /sys/bus/iio/devices (error: %s)", error->message);
++		g_error_free(error);
+ 		return NULL;
+ 	}
+ 
+@@ -113,7 +337,6 @@ struct iio_accel_files *get_iio_accel_files(void)
+ 	g_dir_close(iio_dir);
+ 
+ 	if (!found_accelerometer) {
+-		g_log(NULL, G_LOG_LEVEL_WARNING, "cannot register accelerometer listener: haven't found an iio accelerometer");
+ 		g_string_free(iio_accel_files->in_accel_x_raw, true);
+ 		g_string_free(iio_accel_files->in_accel_y_raw, true);
+ 		g_string_free(iio_accel_files->in_accel_z_raw, true);
+@@ -126,23 +349,82 @@ struct iio_accel_files *get_iio_accel_files(void)
+ 	return iio_accel_files;
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_hardware_SensorManager_register_1accelerometer_1listener_1native(JNIEnv *env, jobject this, jobject listener, jobject sensor, jint sampling_period)
++static bool start_iio(void)
+ {
+-	JavaVM *jvm;
+-	(*env)->GetJavaVM(env, &jvm);
++	/* looked for once, kept for good */
++	static struct accel_callback_data *data;
++	if (!data) {
++		struct iio_accel_files *files = get_iio_accel_files();
++		if (!files)
++			return false;
++		data = g_new0(struct accel_callback_data, 1);
++		data->iio_accel_files = files;
++		data->matrix = get_mount_matrix(files->in_mount_matrix->str);
++	}
++	/* each reading asks the sensor itself, which takes a while: 100 a second at most */
++	if (periods_us[ACCELEROMETER])
++		sources[ACCELEROMETER] = g_timeout_add(MAX(10, periods_us[ACCELEROMETER] / 1000), on_accel_data, data);
++	return true;
++}
+ 
+-	struct iio_accel_files *iio_accel_files = get_iio_accel_files();
+-	if (!iio_accel_files)
+-		return;
++/* what to use for a sensor: found out once, the proxy first */
++static bool from_proxy(int type)
++{
++	static signed char known[TYPES]; /* 1 yes, -1 no */
++	if (!known[type])
++		known[type] = proxy_has(type) ? 1 : -1;
++	return known[type] > 0;
++}
+ 
+-	struct accel_callback_data *callback_data = malloc(sizeof(struct accel_callback_data));
+-	callback_data->jvm = jvm;
+-	callback_data->listener = _REF(listener);
+-	callback_data->listener_class = _REF(_CLASS(callback_data->listener));
+-	callback_data->sensor = _REF(sensor);
+-	callback_data->iio_accel_files = iio_accel_files;
+-	callback_data->matrix = get_mount_matrix(iio_accel_files->in_mount_matrix->str);
++/* with the lock held */
++static bool start(int type)
++{
++	if (from_proxy(type))
++		return proxies[type].path ? start_stream(type) : start_property(type);
++	return type == ACCELEROMETER && start_iio();
++}
+ 
+-	/* FIXME: too short of a sampling period can lock up the process */
+-	g_timeout_add(MAX(10, sampling_period), G_SOURCE_FUNC(on_accel_data), callback_data);
++static void stop_source(int type)
++{
++	if (sources[type])
++		g_source_remove(sources[type]);
++	if (retries[type])
++		g_source_remove(retries[type]);
++	sources[type] = retries[type] = 0;
++}
++
++JNIEXPORT jboolean JNICALL Java_android_hardware_SensorManager_nativeHas(JNIEnv *env, jclass this, jint type)
++{
++	(*env)->GetJavaVM(env, &java_vm);
++	g_mutex_lock(&lock);
++	bool has = from_proxy(type) || (type == ACCELEROMETER && !periods_us[type] && start_iio());
++	g_mutex_unlock(&lock);
++	return has;
++}
++
++JNIEXPORT jboolean JNICALL Java_android_hardware_SensorManager_nativeStart(JNIEnv *env, jclass this, jint type, jint period_us)
++{
++	g_mutex_lock(&lock);
++	/* a new rate: a claim replaces the one before, and a property has no rate */
++	bool running = periods_us[type] != 0;
++	periods_us[type] = period_us;
++	bool ok = true;
++	if (!running || !proxies[type].value) {
++		stop_source(type);
++		ok = start(type);
++	}
++	if (!ok)
++		periods_us[type] = 0;
++	g_mutex_unlock(&lock);
++	return ok;
++}
++
++JNIEXPORT void JNICALL Java_android_hardware_SensorManager_nativeStop(JNIEnv *env, jclass this, jint type)
++{
++	g_mutex_lock(&lock);
++	stop_source(type);
++	periods_us[type] = 0;
++	if (proxies[type].release && from_proxy(type))
++		g_dbus_connection_call(system_bus(), PROXY_NAME, PROXY_PATH, PROXY_NAME, proxies[type].release, NULL, NULL, G_DBUS_CALL_FLAGS_NONE, -1, NULL, NULL, NULL);
++	g_mutex_unlock(&lock);
+ }
+diff --git a/src/api-impl/android/hardware/Sensor.java b/src/api-impl/android/hardware/Sensor.java
+index 6dda6d3..f60ecc0 100644
+--- a/src/api-impl/android/hardware/Sensor.java
++++ b/src/api-impl/android/hardware/Sensor.java
+@@ -327,8 +327,14 @@ public final class Sensor {
+ 	private int mFifoReservedEventCount;
+ 	private int mFifoMaxEventCount;
+ 
+-	Sensor(int type) {
++	Sensor(int type, String name, float maxRange, float resolution, int minDelay) {
+ 		mType = type;
++		mName = name;
++		mVendor = "ATL";
++		mVersion = 1;
++		mMaxRange = maxRange;
++		mResolution = resolution;
++		mMinDelay = minDelay;
+ 	}
+ 
+ 	/**
+diff --git a/src/api-impl/android/hardware/SensorEvent.java b/src/api-impl/android/hardware/SensorEvent.java
+index cd528a9..825ad45 100644
+--- a/src/api-impl/android/hardware/SensorEvent.java
++++ b/src/api-impl/android/hardware/SensorEvent.java
+@@ -1,15 +1,17 @@
+ package android.hardware;
+ 
+-import android.atl.annotation.Export;
+-
+ public class SensorEvent {
+ 
+ 	public final float[] values;
+ 
+ 	public Sensor sensor;
+ 
+-	@Export
+-	public SensorEvent(float[] values, Sensor sensor) {
++	public int accuracy;
++
++	/** when the sensor took it, on the clock of SystemClock.elapsedRealtimeNanos() */
++	public long timestamp;
++
++	SensorEvent(float[] values, Sensor sensor) {
+ 		this.values = values;
+ 		this.sensor = sensor;
+ 	}
+diff --git a/src/api-impl/android/hardware/SensorEventListener.java b/src/api-impl/android/hardware/SensorEventListener.java
+index a949cfd..1d4ba76 100644
+--- a/src/api-impl/android/hardware/SensorEventListener.java
++++ b/src/api-impl/android/hardware/SensorEventListener.java
+@@ -1,9 +1,8 @@
+ package android.hardware;
+ 
+-import android.atl.annotation.Export;
+-
+ public interface SensorEventListener {
+ 
+-	@Export
+ 	public void onSensorChanged(SensorEvent event);
++
++	public void onAccuracyChanged(Sensor sensor, int accuracy);
+ }
+diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/android/hardware/SensorManager.java
+index 5c3d752..80f3765 100644
+--- a/src/api-impl/android/hardware/SensorManager.java
++++ b/src/api-impl/android/hardware/SensorManager.java
+@@ -1,53 +1,376 @@
+ package android.hardware;
+ 
++import android.atl.annotation.Export;
+ import android.location.Location;
+ import android.location.LocationListener;
+ import android.location.LocationManager;
+ import android.os.Handler;
+-import java.util.Arrays;
++import android.os.Looper;
++import java.util.ArrayList;
++import java.util.Collections;
+ import java.util.List;
+ 
++/**
++ * The device's sensors, through iio-sensor-proxy's D-Bus API (net.hadess.SensorProxy), or the kernel's own
++ * files for an accelerometer. A sensor that isn't there isn't listed.
++ */
+ public class SensorManager {
++	public static final float GRAVITY_EARTH = 9.80665f;
++	public static final float STANDARD_GRAVITY = 9.80665f;
++	public static final float PRESSURE_STANDARD_ATMOSPHERE = 1013.25f;
+ 
+-	public static float GRAVITY_EARTH = 9.81f;
++	public static final int AXIS_X = 1;
++	public static final int AXIS_Y = 2;
++	public static final int AXIS_Z = 3;
++	public static final int AXIS_MINUS_X = AXIS_X | 0x80;
++	public static final int AXIS_MINUS_Y = AXIS_Y | 0x80;
++	public static final int AXIS_MINUS_Z = AXIS_Z | 0x80;
++
++	public static final int SENSOR_STATUS_ACCURACY_HIGH = 3;
++
++	public static final int SENSOR_DELAY_FASTEST = 0;
++	public static final int SENSOR_DELAY_GAME = 1;
++	public static final int SENSOR_DELAY_UI = 2;
++	public static final int SENSOR_DELAY_NORMAL = 3;
++
++	/** 200 a second, the most Android gives an app without a permission */
++	private static final int MIN_PERIOD_US = 5000;
++
++	/** what one listener asked of one sensor */
++	private static class Registration {
++		final SensorEventListener listener;
++		final Sensor sensor;
++		final int periodUs;
++		final Handler handler;
++		long due; // the earliest time of its next sample
++		volatile boolean ended;
++
++		Registration(SensorEventListener listener, Sensor sensor, int periodUs, Handler handler) {
++			this.listener = listener;
++			this.sensor = sensor;
++			this.periodUs = periodUs;
++			this.handler = handler;
++		}
++
++		void send(final long timestamp, final float[] values) {
++			handler.post(new Runnable() {
++				@Override
++				public void run() {
++					if (ended)
++						return;
++					SensorEvent event = new SensorEvent(values.clone(), sensor);
++					event.accuracy = SENSOR_STATUS_ACCURACY_HIGH;
++					event.timestamp = timestamp;
++					listener.onSensorChanged(event);
++				}
++			});
++		}
++	}
++
++	// One stream a sensor for the whole app, at the rate of its fastest listener. All guarded by registrations.
++	private static final List<Registration> registrations = new ArrayList<>();
++	private static final int[] running = new int[Sensor.TYPE_PROXIMITY + 1]; // the period each sensor runs at, 0: off
++	private static final float[][] last = new float[Sensor.TYPE_PROXIMITY + 1][];
++	private static List<Sensor> sensors;
++
++	private static synchronized List<Sensor> sensors() {
++		if (sensors == null) {
++			List<Sensor> found = new ArrayList<>();
++			if (nativeHas(Sensor.TYPE_ACCELEROMETER))
++				found.add(new Sensor(Sensor.TYPE_ACCELEROMETER, "Accelerometer", 78.4532f, 0.0023928226f, MIN_PERIOD_US));
++			if (nativeHas(Sensor.TYPE_GYROSCOPE))
++				found.add(new Sensor(Sensor.TYPE_GYROSCOPE, "Gyroscope", 34.906586f, 0.0012217305f, MIN_PERIOD_US));
++			if (nativeHas(Sensor.TYPE_LIGHT))
++				found.add(new Sensor(Sensor.TYPE_LIGHT, "Ambient light", 100000, 0.01f, 0));
++			if (nativeHas(Sensor.TYPE_PROXIMITY))
++				found.add(new Sensor(Sensor.TYPE_PROXIMITY, "Proximity", 5, 5, 0));
++			if (System.getenv("ATL_UGLY_ENABLE_LOCATION") != null)
++				found.add(new Sensor(Sensor.TYPE_ORIENTATION, "Direction of travel", 360, 1, 0));
++			sensors = Collections.unmodifiableList(found);
++		}
++		return sensors;
++	}
+ 
+ 	public Sensor getDefaultSensor(int type) {
+-		return new Sensor(type);
++		for (Sensor sensor : sensors()) {
++			if (sensor.getType() == type)
++				return sensor;
++		}
++		return null;
++	}
++
++	public Sensor getDefaultSensor(int type, boolean wakeUp) {
++		return wakeUp && type != Sensor.TYPE_PROXIMITY ? null : getDefaultSensor(type);
+ 	}
+ 
+-	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, Handler handler) {
+-		return true; // we could try saying that the sensor doesn't exist and hope the app just doesn't use it then, but as long as we never call the handler the app should leave this alone
++	public List<Sensor> getSensorList(int type) {
++		if (type == Sensor.TYPE_ALL)
++			return sensors();
++		Sensor sensor = getDefaultSensor(type);
++		return sensor == null ? Collections.<Sensor>emptyList() : Collections.singletonList(sensor);
++	}
++
++	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs) {
++		return registerListener(listener, sensor, samplingPeriodUs, null);
++	}
++
++	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, int maxReportLatencyUs) {
++		return registerListener(listener, sensor, samplingPeriodUs, null);
++	}
++
++	public boolean registerListener(SensorEventListener listener, Sensor sensor, int samplingPeriodUs, int maxReportLatencyUs, Handler handler) {
++		return registerListener(listener, sensor, samplingPeriodUs, handler);
+ 	}
+ 
+-	public boolean registerListener(final SensorEventListener listener, final Sensor sensor, int samplingPeriodUs) {
+-		switch (sensor.getType()) {
+-			case Sensor.TYPE_ORIENTATION:
++	public boolean registerListener(final SensorEventListener listener, final Sensor sensor, int samplingPeriodUs, Handler handler) {
++		if (listener == null || sensor == null)
++			return false;
++		final int type = sensor.getType();
++		if (handler == null)
++			handler = new Handler(Looper.getMainLooper());
++		Registration registration = new Registration(listener, sensor, period(samplingPeriodUs), handler);
++		synchronized (registrations) {
++			for (Registration other : registrations) {
++				if (other.listener == listener && other.sensor == sensor)
++					return false; // as on Android, the first one stays
++			}
++			registrations.add(registration);
++			if (type == Sensor.TYPE_ORIENTATION) {
+ 				new LocationManager().requestLocationUpdates(null, 0, 0, new LocationListener() {
+ 					@Override
+ 					public void onLocationChanged(Location location) {
+-						listener.onSensorChanged(new SensorEvent(new float[] {location.getBearing()}, sensor));
++						sample(Sensor.TYPE_ORIENTATION, System.nanoTime(), location.getBearing(), 0, 0);
+ 					}
+ 				});
+ 				return true;
+-			case Sensor.TYPE_ACCELEROMETER:
+-				register_accelerometer_listener_native(listener, sensor, samplingPeriodUs);
+-				return true;
+-			default:
++			}
++			if (!update(type)) {
++				registrations.remove(registration);
+ 				return false;
++			}
++			// a sensor that only reports changes tells a newcomer how things are
++			if (sensor.getMinDelay() == 0 && last[type] != null)
++				registration.send(android.os.SystemClock.elapsedRealtimeNanos(), last[type]);
+ 		}
++		return true;
+ 	}
+ 
+-	public void unregisterListener(final SensorEventListener listener) {
++	public void unregisterListener(SensorEventListener listener) {
+ 		unregisterListener(listener, null);
+ 	}
+ 
+-	public void unregisterListener(final SensorEventListener listener, Sensor sensor) {
+-		System.out.println("STUB: andoroid.hw.SensorManager.unregisterListener");
++	public void unregisterListener(SensorEventListener listener, Sensor sensor) {
++		synchronized (registrations) {
++			for (int i = registrations.size() - 1; i >= 0; i--) {
++				Registration registration = registrations.get(i);
++				if (registration.listener != listener || (sensor != null && registration.sensor != sensor))
++					continue;
++				registration.ended = true;
++				registrations.remove(i);
++				if (registration.sensor.getType() != Sensor.TYPE_ORIENTATION)
++					update(registration.sensor.getType());
++			}
++		}
+ 	}
+ 
+-	native void register_accelerometer_listener_native(SensorEventListener listener, Sensor sensor, int sampling_period);
++	/** nothing is held back, so there is nothing to flush */
++	public boolean flush(final SensorEventListener listener) {
++		boolean found = false;
++		synchronized (registrations) {
++			for (final Registration registration : registrations) {
++				if (registration.listener != listener || registration.sensor.getMinDelay() == 0)
++					continue;
++				found = true;
++				if (listener instanceof SensorEventListener2) {
++					registration.handler.post(new Runnable() {
++						@Override
++						public void run() {
++							((SensorEventListener2)listener).onFlushCompleted(registration.sensor);
++						}
++					});
++				}
++			}
++		}
++		return found;
++	}
+ 
+-	public List<Sensor> getSensorList(int type) {
+-		return Arrays.asList(getDefaultSensor(type));
++	private static int period(int delay) {
++		switch (delay) {
++			case SENSOR_DELAY_FASTEST:
++				return MIN_PERIOD_US;
++			case SENSOR_DELAY_GAME:
++				return 20000;
++			case SENSOR_DELAY_UI:
++				return 66667;
++			case SENSOR_DELAY_NORMAL:
++				return 200000;
++			default:
++				return Math.max(delay, MIN_PERIOD_US);
++		}
++	}
++
++	/** run the sensor for the fastest of its listeners, or stop it after the last */
++	private static boolean update(int type) {
++		int fastest = 0;
++		for (Registration registration : registrations) {
++			if (registration.sensor.getType() == type && (fastest == 0 || registration.periodUs < fastest))
++				fastest = registration.periodUs;
++		}
++		if (fastest == running[type])
++			return true;
++		if (fastest == 0) {
++			nativeStop(type);
++			last[type] = null;
++		} else if (!nativeStart(type, fastest)) {
++			running[type] = 0;
++			return false;
++		}
++		running[type] = fastest;
++		return true;
++	}
++
++	/** from the main loop; timestamp in ns of elapsedRealtimeNanos() */
++	@Export
++	private static void sample(int type, long timestamp, float x, float y, float z) {
++		float[] values = {x, y, z};
++		synchronized (registrations) {
++			if (type < last.length)
++				last[type] = values;
++			for (Registration registration : registrations) {
++				if (registration.sensor.getType() != type)
++					continue;
++				if (registration.sensor.getMinDelay() > 0) {
++					// sensors run at a rate of their own, at or above the one asked for: pass on what is due
++					long period = registration.periodUs * 1000L;
++					if (timestamp < registration.due - period / 10)
++						continue;
++					registration.due = Math.max(registration.due + period, timestamp + period / 2);
++				}
++				registration.send(timestamp, values);
++			}
++		}
++	}
++
++	private static native boolean nativeHas(int type);
++
++	/** also changes the rate of a sensor that runs */
++	private static native boolean nativeStart(int type, int periodUs);
++
++	private static native void nativeStop(int type);
++
++	public static float getAltitude(float p0, float p) {
++		return 44330 * (1 - (float)Math.pow(p / p0, 1 / 5.255));
++	}
++
++	/** how far each axis of the device points east, north and up, from what gravity and the magnetic field read on it */
++	public static boolean getRotationMatrix(float[] R, float[] I, float[] gravity, float[] geomagnetic) {
++		float[] up = unit(gravity);
++		float[] east = up == null ? null : cross(geomagnetic, up);
++		float eastLength = east == null ? 0 : length(east);
++		// free fall, or a field along gravity
++		if (up == null || length(gravity) < 0.1f * GRAVITY_EARTH || eastLength < 0.1f)
++			return false;
++		east = unit(east);
++		float[] north = cross(up, east);
++		if (R != null) {
++			int width = R.length == 16 ? 4 : 3;
++			java.util.Arrays.fill(R, 0);
++			for (int i = 0; i < 3; i++) {
++				R[i] = east[i];
++				R[width + i] = north[i];
++				R[2 * width + i] = up[i];
++			}
++			if (width == 4)
++				R[15] = 1;
++		}
++		if (I != null) {
++			// a turn about east by the field's inclination
++			float strength = length(geomagnetic);
++			float c = dot(geomagnetic, north) / strength, s = dot(geomagnetic, up) / strength;
++			int width = I.length == 16 ? 4 : 3;
++			java.util.Arrays.fill(I, 0);
++			I[0] = 1;
++			I[width + 1] = c;
++			I[width + 2] = s;
++			I[2 * width + 1] = -s;
++			I[2 * width + 2] = c;
++			if (width == 4)
++				I[15] = 1;
++		}
++		return true;
++	}
++
++	/** azimuth, pitch and roll in radians */
++	public static float[] getOrientation(float[] R, float[] values) {
++		int width = R.length == 16 ? 4 : 3;
++		values[0] = (float)Math.atan2(R[1], R[width + 1]);
++		values[1] = (float)Math.asin(-R[2 * width + 1]);
++		values[2] = (float)Math.atan2(-R[2 * width], R[2 * width + 2]);
++		return values;
++	}
++
++	public static void getRotationMatrixFromVector(float[] R, float[] vector) {
++		float x = vector[0], y = vector[1], z = vector[2];
++		float w = vector.length > 3 ? vector[3] : (float)Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z));
++		int width = R.length == 16 ? 4 : 3;
++		java.util.Arrays.fill(R, 0);
++		R[0] = 1 - 2 * (y * y + z * z);
++		R[1] = 2 * (x * y - z * w);
++		R[2] = 2 * (x * z + y * w);
++		R[width] = 2 * (x * y + z * w);
++		R[width + 1] = 1 - 2 * (x * x + z * z);
++		R[width + 2] = 2 * (y * z - x * w);
++		R[2 * width] = 2 * (x * z - y * w);
++		R[2 * width + 1] = 2 * (y * z + x * w);
++		R[2 * width + 2] = 1 - 2 * (x * x + y * y);
++		if (width == 4)
++			R[15] = 1;
++	}
++
++	/** w first, unlike the vector */
++	public static void getQuaternionFromVector(float[] Q, float[] vector) {
++		float x = vector[0], y = vector[1], z = vector[2];
++		Q[0] = vector.length > 3 ? vector[3] : (float)Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z));
++		Q[1] = x;
++		Q[2] = y;
++		Q[3] = z;
++	}
++
++	/** the same rotation for a device whose X and Y axes are the ones named */
++	public static boolean remapCoordinateSystem(float[] inR, int X, int Y, float[] outR) {
++		int x = (X & 0x7f) - 1, y = (Y & 0x7f) - 1;
++		if (x < 0 || x > 2 || y < 0 || y > 2 || x == y || ((X | Y) & ~0x83) != 0 || inR.length != outR.length)
++			return false;
++		int z = 3 - x - y;
++		float signX = (X & 0x80) != 0 ? -1 : 1, signY = (Y & 0x80) != 0 ? -1 : 1;
++		float signZ = signX * signY * ((x + 1) % 3 == y ? 1 : -1); // right-handed
++		int width = inR.length == 16 ? 4 : 3;
++		float[] in = inR.clone();
++		java.util.Arrays.fill(outR, 0);
++		for (int row = 0; row < 3; row++) {
++			outR[row * width + x] = signX * in[row * width];
++			outR[row * width + y] = signY * in[row * width + 1];
++			outR[row * width + z] = signZ * in[row * width + 2];
++		}
++		if (width == 4)
++			outR[15] = 1;
++		return true;
++	}
++
++	private static float dot(float[] a, float[] b) {
++		return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
++	}
++
++	private static float length(float[] a) {
++		return (float)Math.sqrt(dot(a, a));
++	}
++
++	private static float[] unit(float[] a) {
++		float length = length(a);
++		return length == 0 ? null : new float[] {a[0] / length, a[1] / length, a[2] / length};
++	}
++
++	private static float[] cross(float[] a, float[] b) {
++		return new float[] {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+ 	}
+ }

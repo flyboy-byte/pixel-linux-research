@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:29:06 -0700
+Subject: [PATCH 017/110] WIP: an action bar object when the theme has one; its
+ title is the window's
+
+---
+ src/api-impl/android/app/ActionBar.java | 105 +++++++++++++++++++++++-
+ src/api-impl/android/app/Activity.java  |  13 ++-
+ 2 files changed, 116 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl/android/app/ActionBar.java b/src/api-impl/android/app/ActionBar.java
+index b7a9485..6e264a2 100644
+--- a/src/api-impl/android/app/ActionBar.java
++++ b/src/api-impl/android/app/ActionBar.java
+@@ -1,3 +1,106 @@
+ package android.app;
+ 
+-public class ActionBar {}
++import android.content.Context;
++import android.graphics.drawable.Drawable;
++
++/* Only the title reaches the window, there is no bar with the app's icon and actions. */
++public class ActionBar {
++	public static final int DISPLAY_USE_LOGO = 0x1;
++	public static final int DISPLAY_SHOW_HOME = 0x2;
++	public static final int DISPLAY_HOME_AS_UP = 0x4;
++	public static final int DISPLAY_SHOW_TITLE = 0x8;
++	public static final int DISPLAY_SHOW_CUSTOM = 0x10;
++
++	private final Activity activity;
++	private CharSequence subtitle;
++	private int options = DISPLAY_SHOW_HOME | DISPLAY_SHOW_TITLE;
++	private boolean showing = true;
++
++	ActionBar(Activity activity) {
++		this.activity = activity;
++	}
++
++	public void setTitle(CharSequence title) {
++		activity.setTitle(title);
++	}
++
++	public void setTitle(int resId) {
++		activity.setTitle(resId);
++	}
++
++	public CharSequence getTitle() {
++		return activity.getTitle();
++	}
++
++	public void setSubtitle(CharSequence subtitle) {
++		this.subtitle = subtitle;
++	}
++
++	public void setSubtitle(int resId) {
++		subtitle = activity.getText(resId);
++	}
++
++	public CharSequence getSubtitle() {
++		return subtitle;
++	}
++
++	public void setDisplayOptions(int options) {
++		this.options = options;
++	}
++
++	public void setDisplayOptions(int options, int mask) {
++		this.options = (this.options & ~mask) | (options & mask);
++	}
++
++	public int getDisplayOptions() {
++		return options;
++	}
++
++	public void setDisplayUseLogoEnabled(boolean useLogo) {
++		setDisplayOptions(useLogo ? DISPLAY_USE_LOGO : 0, DISPLAY_USE_LOGO);
++	}
++
++	public void setDisplayShowHomeEnabled(boolean showHome) {
++		setDisplayOptions(showHome ? DISPLAY_SHOW_HOME : 0, DISPLAY_SHOW_HOME);
++	}
++
++	public void setDisplayHomeAsUpEnabled(boolean showHomeAsUp) {
++		setDisplayOptions(showHomeAsUp ? DISPLAY_HOME_AS_UP : 0, DISPLAY_HOME_AS_UP);
++	}
++
++	public void setDisplayShowTitleEnabled(boolean showTitle) {
++		setDisplayOptions(showTitle ? DISPLAY_SHOW_TITLE : 0, DISPLAY_SHOW_TITLE);
++	}
++
++	public void setHomeButtonEnabled(boolean enabled) {}
++
++	public void setIcon(int resId) {}
++
++	public void setIcon(Drawable icon) {}
++
++	public void setLogo(int resId) {}
++
++	public void setLogo(Drawable logo) {}
++
++	public void setBackgroundDrawable(Drawable background) {}
++
++	public Context getThemedContext() {
++		return activity;
++	}
++
++	public int getHeight() {
++		return 0;
++	}
++
++	public void show() {
++		showing = true;
++	}
++
++	public void hide() {
++		showing = false;
++	}
++
++	public boolean isShowing() {
++		return showing;
++	}
++}
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 2b1ef39..7100a51 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -11,6 +11,7 @@ import android.content.SharedPreferences;
+ import android.content.pm.PackageParser;
+ import android.content.res.Configuration;
+ import android.content.res.Resources;
++import android.content.res.TypedArray;
+ import android.net.Uri;
+ import android.os.Build;
+ import android.os.Bundle;
+@@ -56,6 +57,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	boolean creationComplete;
+ 	boolean destroyed = false;
+ 	private boolean finishing = false;
++	private ActionBar actionBar;
+ 
+ 	public static Activity internalCreateActivity(String className, long native_window, Intent intent) throws ReflectiveOperationException {
+ 		Activity activity = ATLLoadedApp.getPrimaryApplication().createActivity(className, intent);
+@@ -728,8 +730,17 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		return true;
+ 	}
+ 
++	/* null without a bar in the theme, as on Android */
+ 	public ActionBar getActionBar() {
+-		return null;
++		if (actionBar == null) {
++			TypedArray a = obtainStyledAttributes(new int[] {android.R.attr.windowNoTitle, android.R.attr.windowActionBar});
++			boolean noTitle = a.getBoolean(0, false);
++			boolean hasBar = a.getBoolean(1, false);
++			a.recycle();
++			if (hasBar && !noTitle)
++				actionBar = new ActionBar(this);
++		}
++		return actionBar;
+ 	}
+ 
+ 	@Override

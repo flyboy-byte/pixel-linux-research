@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 01:10:23 -0700
+Subject: [PATCH 090/110] Broadcasts reach the receiver an intent names, on the
+ main thread; Intent copies are complete
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/atl/ATLLoadedApp.java | 33 ++++++++++++++--------
+ src/api-impl/android/content/Context.java  | 22 +++++++++++++--
+ src/api-impl/android/content/Intent.java   |  6 +++-
+ 3 files changed, 46 insertions(+), 15 deletions(-)
+
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index 821d238..cd74f96 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -409,24 +409,35 @@ public final class ATLLoadedApp {
+ 		return intent.getComponent() != null && stopService(intent.getComponent().getClassName(), -1);
+ 	}
+ 
++	/** to the receivers in the manifest: the one the intent names, or all that listen for its action */
+ 	public void receiveBroadcast(Context context, Intent intent) {
++		ComponentName target = intent.getComponent();
++		if (target != null && !target.getPackageName().equals(pkg.packageName))
++			return;
+ 		for (PackageParser.Activity receiver : pkg.receivers) {
+-			if (receiver.intents == null)
++			if (target != null ? !target.getClassName().equals(receiver.className) : !listens(receiver, intent.getAction()))
+ 				continue;
+-			for (PackageParser.IntentInfo intentInfo : receiver.intents) {
+-				if (intentInfo.matchAction(intent.getAction())) {
+-					try {
+-						Class<? extends BroadcastReceiver> cls = this.loadClass(receiver.className).asSubclass(BroadcastReceiver.class);
+-						BroadcastReceiver receiverInstance = cls.newInstance();
+-						receiverInstance.onReceive(context, intent);
+-					} catch (ReflectiveOperationException e) {
+-						Slog.e(TAG, "startService: failed to receive broadcast " + receiver.className, e);
+-					}
+-				}
++			try {
++				Class<? extends BroadcastReceiver> cls = this.loadClass(receiver.className).asSubclass(BroadcastReceiver.class);
++				Constructor<? extends BroadcastReceiver> constructor = cls.getDeclaredConstructor();
++				constructor.setAccessible(true);
++				constructor.newInstance().onReceive(context, intent);
++			} catch (ReflectiveOperationException e) {
++				Slog.e(TAG, "failed to receive broadcast " + receiver.className, e);
+ 			}
+ 		}
+ 	}
+ 
++	private static boolean listens(PackageParser.Activity receiver, String action) {
++		if (receiver.intents == null)
++			return false;
++		for (PackageParser.IntentInfo intentInfo : receiver.intents) {
++			if (intentInfo.matchAction(action))
++				return true;
++		}
++		return false;
++	}
++
+ 	public long getNativeWindow() {
+ 		return this.application == null ? 0 : this.application.native_window;
+ 	}
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 02406d3..fd7ed7f 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -555,14 +555,30 @@ public abstract class Context {
+ 		if ("org.unifiedpush.android.distributor.REGISTER".equals(intent.getAction())) {
+ 			nativeRegisterUnifiedPush(intent.getStringExtra("token"), intent.getStringExtra("application"));
+ 		}
+-		for (IntentFilter filter : receiverMap.keySet()) {
+-			if (filter.matchAction(intent.getAction())) {
+-				receiverMap.get(filter).onReceive(this, intent);
++		// as on Android: later, on the main thread, and each send with the intent as it is now
++		final Intent sent = new Intent(intent);
++		new Handler(Looper.getMainLooper()).post(new Runnable() {
++			@Override
++			public void run() {
++				deliverBroadcast(sent);
++			}
++		});
++	}
++
++	private void deliverBroadcast(Intent intent) {
++		if (intent.getComponent() == null) { // one with a name on it goes to that receiver only
++			for (Map.Entry<IntentFilter, BroadcastReceiver> entry : receiverMap.entrySet()) {
++				if (entry.getKey().matchAction(intent.getAction()))
++					entry.getValue().onReceive(this, intent);
+ 			}
+ 		}
+ 		ATLLoadedApp.getPrimaryApplication().receiveBroadcast(this, intent);
+ 	}
+ 
++	public void sendOrderedBroadcast(Intent intent, String receiverPermission) {
++		sendBroadcast(intent);
++	}
++
+ 	public void sendBroadcast(Intent intent, String receiverPermission) {
+ 		sendBroadcast(intent);
+ 	}
+diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/content/Intent.java
+index 21dc89c..05aaa08 100644
+--- a/src/api-impl/android/content/Intent.java
++++ b/src/api-impl/android/content/Intent.java
+@@ -498,8 +498,12 @@ public class Intent implements Parcelable {
+ 	public Intent(Intent o) {
+ 		this.action = o.action;
+ 		this.data = o.data;
+-		this.extras = o.extras;
++		this.extras = o.extras == null ? null : new Bundle(o.extras);
+ 		this.component = o.component;
++		this.flags = o.flags;
++		this.type = o.type;
++		this.packageName = o.packageName;
++		this.selector = o.selector;
+ 	}
+ 	public Intent(String action) {
+ 		this.action = action;

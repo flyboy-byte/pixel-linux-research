@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:38:22 -0700
+Subject: [PATCH 068/110] ColorDrawable without a color is transparent; button
+ icons keep their size
+
+---
+ src/api-impl-jni/widgets/android_widget_Button.c          | 2 ++
+ src/api-impl/android/graphics/drawable/ColorDrawable.java | 1 +
+ 2 files changed, 3 insertions(+)
+
+diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
+index 52f898c..b51a98d 100644
+--- a/src/api-impl-jni/widgets/android_widget_Button.c
++++ b/src/api-impl-jni/widgets/android_widget_Button.c
+@@ -84,6 +84,8 @@ JNIEXPORT void JNICALL Java_android_widget_Button_native_1setCompoundDrawables(J
+ 		gtk_picture_set_paintable(GTK_PICTURE(picture), paintable);
+ 	} else if (paintable) {
+ 		picture = gtk_picture_new_for_paintable(paintable);
++		// the icon keeps its size when the button is too narrow for its text, as in a collapsed floating button
++		gtk_picture_set_can_shrink(GTK_PICTURE(picture), FALSE);
+ 		gtk_widget_insert_after(picture, box, NULL);
+ 	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+index bda857d..80afbd5 100644
+--- a/src/api-impl/android/graphics/drawable/ColorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+@@ -14,6 +14,7 @@ public class ColorDrawable extends Drawable {
+ 	private final Paint paint = new Paint();
+ 
+ 	public ColorDrawable() {
++		this(0); // transparent; a new Paint is black
+ 	}
+ 
+ 	public ColorDrawable(int color) {

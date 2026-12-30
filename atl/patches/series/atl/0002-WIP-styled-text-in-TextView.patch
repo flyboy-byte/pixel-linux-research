@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 13:07:00 -0700
+Subject: [PATCH 002/110] WIP: styled text in TextView
+
+---
+ .../android_widget_TextView.h                 |  8 ++++++
+ .../widgets/android_widget_TextView.c         | 26 +++++++++++++++++++
+ src/api-impl/android/text/Layout.java         | 11 ++++++++
+ src/api-impl/android/widget/TextView.java     | 13 ++++++++--
+ 4 files changed, 56 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index c73343b..8538b97 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -237,6 +237,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_TextView_native_1constructor
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup
+   (JNIEnv *, jobject, jint);
+ 
++/*
++ * Class:     android_widget_TextView
++ * Method:    native_set_styles
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles
++  (JNIEnv *, jobject, jlong);
++
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_setText
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index e59b652..c83ee51 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -97,6 +97,32 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1markup(JNIEnv *
+ 	gtk_label_set_use_markup(label, value);
+ }
+ 
++static gboolean attr_is_for_run(PangoAttribute *attr, gpointer user_data)
++{
++	return attr->start_index != PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING || attr->end_index != PANGO_ATTR_INDEX_TO_TEXT_END;
++}
++
++/* replace the styles of single runs of text, but keep the ones for the whole label */
++JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *env, jobject this, jlong layout)
++{
++	GtkLabel *label = box_get_label(env, _PTR(_GET_LONG_FIELD(this, "widget")));
++	PangoAttrList *old_attrs = gtk_label_get_attributes(label);
++	PangoAttrList *attrs = old_attrs ? pango_attr_list_copy(old_attrs) : pango_attr_list_new();
++	PangoAttrList *run_attrs = pango_attr_list_filter(attrs, attr_is_for_run, NULL);
++	if (run_attrs)
++		pango_attr_list_unref(run_attrs);
++
++	PangoAttrList *styles = layout ? pango_layout_get_attributes(_PTR(layout)) : NULL;
++	if (styles) {
++		GSList *list = pango_attr_list_get_attributes(styles);
++		for (GSList *l = list; l; l = l->next)
++			pango_attr_list_insert(attrs, l->data);
++		g_slist_free(list);
++	}
++	gtk_label_set_attributes(label, attrs);
++	pango_attr_list_unref(attrs);
++}
++
+ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong left, jlong top, jlong right, jlong bottom)
+ {
+ 	GtkWidget *box = GTK_WIDGET(_PTR(widget_ptr));
+diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
+index e9b5652..ba284b2 100644
+--- a/src/api-impl/android/text/Layout.java
++++ b/src/api-impl/android/text/Layout.java
+@@ -69,6 +69,17 @@ public class Layout {
+ 		}
+ 	}
+ 
++	/* for TextView: a native layout carrying only the styles of the text; the caller frees it with free_styles */
++	public static long create_styles(CharSequence text, TextPaint paint) {
++		long layout = native_constructor(text.toString(), paint.paint, -1);
++		apply_spans(layout, text, paint);
++		return layout;
++	}
++
++	public static void free_styles(long layout) {
++		native_free(layout);
++	}
++
+ 	public int getLineCount() {
+ 		return native_get_line_count(layout);
+ 	}
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 37d6d95..02524bd 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -118,8 +118,16 @@ public class TextView extends View {
+ 		this.text = text == null ? "" : text;
+ 		native_setText(text != null ? text.toString() : null);
+ 
+-		if (text instanceof android.text.Spanned)
+-			native_set_markup(1);
++		long styles = 0;
++		if (text instanceof android.text.Spanned) {
++			android.text.Spanned spanned = (android.text.Spanned)text;
++			if (spanned.getSpans(0, spanned.length(), android.text.style.CharacterStyle.class).length > 0)
++				styles = Layout.create_styles(text, paint);
++			native_set_markup(styles == 0 ? 1 : 0);
++		}
++		native_set_styles(styles);
++		if (styles != 0)
++			Layout.free_styles(styles);
+ 		if (!isLayoutRequested())
+ 			requestLayout();
+ 	}
+@@ -137,6 +145,7 @@ public class TextView extends View {
+ 	}
+ 
+ 	private native final void native_set_markup(int bool);
++	private native final void native_set_styles(long layout);
+ 
+ 	public native final void native_setText(String text);
+ 

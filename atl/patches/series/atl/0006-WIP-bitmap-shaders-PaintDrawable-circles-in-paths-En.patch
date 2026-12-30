@@ -1,0 +1,266 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:18:10 -0700
+Subject: [PATCH 006/110] WIP: bitmap shaders, PaintDrawable, circles in paths,
+ Enter action
+
+---
+ src/api-impl/android/atl/ATLViewDump.java     | 24 ++++++++++++++
+ src/api-impl/android/atl/GskCanvas.java       | 29 +++++++++++++++++
+ .../android/graphics/BitmapShader.java        | 15 ++++++++-
+ src/api-impl/android/graphics/Canvas.java     |  5 +--
+ src/api-impl/android/graphics/Path.java       |  2 +-
+ .../graphics/drawable/PaintDrawable.java      | 32 +++++++++++++++++++
+ src/api-impl/android/widget/TextView.java     | 16 ++++++++--
+ src/api-impl/meson.build                      |  1 +
+ 8 files changed, 115 insertions(+), 9 deletions(-)
+ create mode 100644 src/api-impl/android/graphics/drawable/PaintDrawable.java
+
+diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
+index 27f5e62..ccb390d 100644
+--- a/src/api-impl/android/atl/ATLViewDump.java
++++ b/src/api-impl/android/atl/ATLViewDump.java
+@@ -36,6 +36,10 @@ public class ATLViewDump {
+ 			line.append(" alpha=").append(view.getAlpha());
+ 		if (view instanceof TextView)
+ 			line.append(" \"").append(((TextView)view).getText()).append('"');
++		if (view instanceof android.widget.ImageView)
++			line.append(" image=").append(describe(((android.widget.ImageView)view).getDrawable()));
++		if (view.getBackground() != null)
++			line.append(" background=").append(describe(view.getBackground()));
+ 		if (view.getContentDescription() != null)
+ 			line.append(" [").append(view.getContentDescription()).append(']');
+ 		System.err.println(line);
+@@ -45,4 +49,24 @@ public class ATLViewDump {
+ 				dump(group.getChildAt(i), depth + 1);
+ 		}
+ 	}
++
++	private static String describe(android.graphics.drawable.Drawable drawable) {
++		if (drawable == null)
++			return "null";
++		String result = drawable.getClass().getName() + drawable.getBounds().toShortString();
++		for (Class<?> c = drawable.getClass(); c != null && c.getName().indexOf("android.graphics.drawable") != 0; c = c.getSuperclass()) {
++			for (java.lang.reflect.Field field : c.getDeclaredFields()) {
++				if (!android.graphics.drawable.Drawable.class.isAssignableFrom(field.getType()) && field.getType() != android.graphics.Bitmap.class)
++					continue;
++				try {
++					field.setAccessible(true);
++					Object value = field.get(drawable);
++					result += "{" + (value instanceof android.graphics.drawable.Drawable && value != drawable ? describe((android.graphics.drawable.Drawable)value) : value) + "}";
++				} catch (ReflectiveOperationException e) {
++					result += "{" + e + "}";
++				}
++			}
++		}
++		return result;
++	}
+ }
+diff --git a/src/api-impl/android/atl/GskCanvas.java b/src/api-impl/android/atl/GskCanvas.java
+index c4b02a6..fb879ba 100644
+--- a/src/api-impl/android/atl/GskCanvas.java
++++ b/src/api-impl/android/atl/GskCanvas.java
+@@ -114,8 +114,25 @@ public class GskCanvas extends DisplayListCanvas {
+ 			native_drawBitmap(snapshot, bitmap.getTexture(), dst.left, dst.top, dst.width(), dst.height(), src.left, src.top, src.width(), src.height(), paint != null ? paint.paint : default_paint.paint);
+ 	}
+ 
++	/** GSK has no bitmap shaders, so fill the shape by clipping the bitmap to it */
++	private boolean drawBitmapShader(Path path, Paint paint) {
++		if (paint == null || !(paint.getShader() instanceof BitmapShader) || paint.getStyle() == Paint.Style.STROKE)
++			return false;
++		int count = save();
++		clipPath(path);
++		((BitmapShader)paint.getShader()).draw(this, paint);
++		restoreToCount(count);
++		return true;
++	}
++
++	private static boolean hasBitmapShader(Paint paint) {
++		return paint != null && paint.getShader() instanceof BitmapShader;
++	}
++
+ 	@Override
+ 	public void drawPath(Path path, Paint paint) {
++		if (path != null && drawBitmapShader(path, paint))
++			return;
+ 		if (path != null)
+ 			native_drawPath(snapshot, path.getGskPath(), path.getFillType().fill_rule, paint != null ? paint.paint : default_paint.paint);
+ 	}
+@@ -125,6 +142,12 @@ public class GskCanvas extends DisplayListCanvas {
+ 		// TODO: implement xfermode using gtk_snapshot_push_composite in GTK >= 4.22
+ 		if (paint != null && paint.getXfermode() != null)
+ 			return;
++		if (hasBitmapShader(paint)) {
++			Path path = new Path();
++			path.addRect(left, top, right, bottom, Path.Direction.CW);
++			if (drawBitmapShader(path, paint))
++				return;
++		}
+ 		native_drawRect(snapshot, left, top, right, bottom, paint != null ? paint.paint : default_paint.paint);
+ 	}
+ 
+@@ -151,6 +174,12 @@ public class GskCanvas extends DisplayListCanvas {
+ 
+ 	@Override
+ 	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
++		if (hasBitmapShader(paint)) {
++			Path path = new Path();
++			path.addRoundRect(left, top, right, bottom, rx, ry, Path.Direction.CW);
++			if (drawBitmapShader(path, paint))
++				return;
++		}
+ 		native_drawRoundRect(snapshot, left, top, right, bottom, rx, ry, paint != null ? paint.paint : default_paint.paint);
+ 	}
+ 
+diff --git a/src/api-impl/android/graphics/BitmapShader.java b/src/api-impl/android/graphics/BitmapShader.java
+index 79192ce..838223c 100644
+--- a/src/api-impl/android/graphics/BitmapShader.java
++++ b/src/api-impl/android/graphics/BitmapShader.java
+@@ -8,5 +8,18 @@ public class BitmapShader extends Shader {
+ 		this.bitmap = bitmap;
+ 	}
+ 
+-	public void setLocalMatrix(Matrix matrix) {}
++	Matrix localMatrix;
++
++	@Override
++	public void setLocalMatrix(Matrix matrix) {
++		localMatrix = matrix == null ? null : new Matrix(matrix);
++	}
++
++	/** Draws the bitmap where the shader puts it; the caller has set the clip. TODO: tile modes */
++	public void draw(Canvas canvas, Paint paint) {
++		if (bitmap == null || bitmap.isRecycled())
++			return;
++		canvas.concat(localMatrix);
++		canvas.drawBitmap(bitmap, null, new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight()), paint);
++	}
+ }
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index 2e67a5b..1d21d70 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -456,10 +456,7 @@ public class Canvas {
+ 
+ 	public void drawRoundRect(float left, float top, float right, float bottom, float rx, float ry, Paint paint) {
+ 		synchronized (bitmap) {
+-			if (paint.getShader() instanceof BitmapShader) {
+-				BitmapShader shader = (BitmapShader)paint.getShader();
+-				drawBitmap(shader.bitmap, 0, 0, paint);
+-			} else if (paint.getXfermode() instanceof PorterDuffXfermode && ((PorterDuffXfermode)paint.getXfermode()).porterDuffMode == PorterDuff.Mode.CLEAR.nativeInt) {
++			if (paint.getXfermode() instanceof PorterDuffXfermode && ((PorterDuffXfermode)paint.getXfermode()).porterDuffMode == PorterDuff.Mode.CLEAR.nativeInt) {
+ 				int oldSaveCount = gsk_canvas.getSaveCount();
+ 				gsk_canvas.restoreToCount(1);
+ 				bitmap.eraseColor(0);
+diff --git a/src/api-impl/android/graphics/Path.java b/src/api-impl/android/graphics/Path.java
+index 9f9ed6d..9f5d33f 100644
+--- a/src/api-impl/android/graphics/Path.java
++++ b/src/api-impl/android/graphics/Path.java
+@@ -194,7 +194,7 @@ public class Path {
+ 	}
+ 
+ 	public void addCircle(float x, float y, float radius, Direction direction) {
+-		Log.w("Path", "STUB: addCircle");
++		addOval(x - radius, y - radius, x + radius, y + radius, direction);
+ 	}
+ 
+ 	public void transform(Matrix matrix) {
+diff --git a/src/api-impl/android/graphics/drawable/PaintDrawable.java b/src/api-impl/android/graphics/drawable/PaintDrawable.java
+new file mode 100644
+index 0000000..415a4bd
+--- /dev/null
++++ b/src/api-impl/android/graphics/drawable/PaintDrawable.java
+@@ -0,0 +1,32 @@
++package android.graphics.drawable;
++
++import android.graphics.drawable.shapes.RoundRectShape;
++
++/** A colour with optional rounded corners */
++public class PaintDrawable extends ShapeDrawable {
++
++	public PaintDrawable() {}
++
++	public PaintDrawable(int color) {
++		getPaint().setColor(color);
++	}
++
++	public void setCornerRadius(float radius) {
++		float[] radii = null;
++		if (radius > 0) {
++			radii = new float[8];
++			java.util.Arrays.fill(radii, radius);
++		}
++		setCornerRadii(radii);
++	}
++
++	public void setCornerRadii(float[] radii) {
++		if (radii == null) {
++			if (getShape() != null)
++				setShape(null);
++		} else {
++			setShape(new RoundRectShape(radii, null, null));
++		}
++		invalidateSelf();
++	}
++}
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 02524bd..dca9181 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -60,6 +60,7 @@ public class TextView extends View {
+ 
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.TextView, defStyleAttr, 0);
+ 		try {
++			imeOptions = a.getInt(com.android.internal.R.styleable.TextView_imeOptions, 0);
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_text)) {
+ 				setText(a.getText(com.android.internal.R.styleable.TextView_text));
+ 			}
+@@ -220,7 +221,11 @@ public class TextView extends View {
+ 	public void setInputType(int type) {}
+ 	public void setFilters(InputFilter[] filters) {}
+ 	public void setCursorVisible(boolean visible) {}
+-	public void setImeOptions(int imeOptions) {}
++	private int imeOptions;
++
++	public void setImeOptions(int imeOptions) {
++		this.imeOptions = imeOptions;
++	}
+ 
+ 	public final ColorStateList getTextColors() { return colors; }
+ 	public static ColorStateList getTextColors(Context context, TypedArray attrs) { return new ColorStateList(new int[][] {new int[0]}, new int[1]); }
+@@ -256,8 +261,11 @@ public class TextView extends View {
+ 
+ 	@Export
+ 	public void onEditorAction(int actionCode) {
++		// Enter in a text field: send the action the app asked for, like an on-screen keyboard
++		if (actionCode == 0)
++			actionCode = imeOptions & 0xff; // EditorInfo.IME_MASK_ACTION
+ 		if (onEditorActionListener != null) {
+-			KeyEvent keyEvent = new KeyEvent(3 /* IME_ACTION_SEARCH */, KeyEvent.KEYCODE_ENTER);
++			KeyEvent keyEvent = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER);
+ 			onEditorActionListener.onEditorAction(this, actionCode, keyEvent);
+ 		}
+ 	}
+@@ -528,7 +536,9 @@ public class TextView extends View {
+ 
+ 	public int getTotalPaddingBottom() { return 0; }
+ 
+-	public int getImeOptions() { return 0; }
++	public int getImeOptions() {
++		return imeOptions;
++	}
+ 
+ 	public void setShadowLayer(float radius, float dx, float dy, int color) {}
+ 
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 075d7ea..34594bb 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -315,6 +315,7 @@ srcs = [
+ 	'android/graphics/drawable/PictureDrawable.java',
+ 	'android/graphics/drawable/RippleDrawable.java',
+ 	'android/graphics/drawable/ScaleDrawable.java',
++	'android/graphics/drawable/PaintDrawable.java',
+ 	'android/graphics/drawable/ShapeDrawable.java',
+ 	'android/graphics/drawable/StateListDrawable.java',
+ 	'android/graphics/drawable/TransitionDrawable.java',

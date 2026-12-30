@@ -1,0 +1,198 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:02:26 -0700
+Subject: [PATCH 008/110] WIP: activity aliases, optical insets, labels for
+ tests
+
+---
+ .../android_atl_GVariantBuilderParcel.h       | 14 ++++++
+ .../android_atl_GVariantIterParcel.h          | 14 ++++++
+ src/api-impl/android/atl/ATLLoadedApp.java    |  5 +-
+ src/api-impl/android/atl/ATLViewDump.java     | 47 +++++++++++++++++++
+ .../android/graphics/drawable/Drawable.java   |  5 ++
+ .../graphics/drawable/DrawableWrapper.java    |  6 +--
+ 6 files changed, 87 insertions(+), 4 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
+index 68f2d0e..0c182e6 100644
+--- a/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
++++ b/src/api-impl-jni/generated_headers/android_atl_GVariantBuilderParcel.h
+@@ -7,6 +7,20 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_atl_GVariantBuilderParcel_EX_NONE
++#define android_atl_GVariantBuilderParcel_EX_NONE 0L
++#undef android_atl_GVariantBuilderParcel_EX_SECURITY
++#define android_atl_GVariantBuilderParcel_EX_SECURITY -1L
++#undef android_atl_GVariantBuilderParcel_EX_BAD_PARCELABLE
++#define android_atl_GVariantBuilderParcel_EX_BAD_PARCELABLE -2L
++#undef android_atl_GVariantBuilderParcel_EX_ILLEGAL_ARGUMENT
++#define android_atl_GVariantBuilderParcel_EX_ILLEGAL_ARGUMENT -3L
++#undef android_atl_GVariantBuilderParcel_EX_NULL_POINTER
++#define android_atl_GVariantBuilderParcel_EX_NULL_POINTER -4L
++#undef android_atl_GVariantBuilderParcel_EX_ILLEGAL_STATE
++#define android_atl_GVariantBuilderParcel_EX_ILLEGAL_STATE -5L
++#undef android_atl_GVariantBuilderParcel_EX_UNSUPPORTED_OPERATION
++#define android_atl_GVariantBuilderParcel_EX_UNSUPPORTED_OPERATION -7L
+ /*
+  * Class:     android_atl_GVariantBuilderParcel
+  * Method:    native_writeByte
+diff --git a/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h b/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
+index fc7962c..93a82b2 100644
+--- a/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
++++ b/src/api-impl-jni/generated_headers/android_atl_GVariantIterParcel.h
+@@ -7,6 +7,20 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_atl_GVariantIterParcel_EX_NONE
++#define android_atl_GVariantIterParcel_EX_NONE 0L
++#undef android_atl_GVariantIterParcel_EX_SECURITY
++#define android_atl_GVariantIterParcel_EX_SECURITY -1L
++#undef android_atl_GVariantIterParcel_EX_BAD_PARCELABLE
++#define android_atl_GVariantIterParcel_EX_BAD_PARCELABLE -2L
++#undef android_atl_GVariantIterParcel_EX_ILLEGAL_ARGUMENT
++#define android_atl_GVariantIterParcel_EX_ILLEGAL_ARGUMENT -3L
++#undef android_atl_GVariantIterParcel_EX_NULL_POINTER
++#define android_atl_GVariantIterParcel_EX_NULL_POINTER -4L
++#undef android_atl_GVariantIterParcel_EX_ILLEGAL_STATE
++#define android_atl_GVariantIterParcel_EX_ILLEGAL_STATE -5L
++#undef android_atl_GVariantIterParcel_EX_UNSUPPORTED_OPERATION
++#define android_atl_GVariantIterParcel_EX_UNSUPPORTED_OPERATION -7L
+ /*
+  * Class:     android_atl_GVariantIterParcel
+  * Method:    native_readByte
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index 684b640..fe16dd4 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -206,8 +206,11 @@ public final class ATLLoadedApp {
+ 	    throws ReflectiveOperationException {
+ 		int theme_res = 0;
+ 		int label_res = 0;
++		String targetClassName = className;
+ 		for (PackageParser.Activity activity : pkg.activities) {
+ 			if (className.equals(activity.className)) {
++				if (activity.info.targetActivity != null) // <activity-alias>
++					targetClassName = activity.info.targetActivity;
+ 				label_res = activity.info.labelRes;
+ 				theme_res = activity.info.getThemeResource();
+ 				break;
+@@ -216,7 +219,7 @@ public final class ATLLoadedApp {
+ 
+ 		theme_res = Resources.selectDefaultTheme(theme_res, this.effective_sdk_compat);
+ 
+-		Class<? extends Activity> cls = this.loadClass(className).asSubclass(Activity.class);
++		Class<? extends Activity> cls = this.loadClass(targetClassName).asSubclass(Activity.class);
+ 		Constructor<? extends Activity> constructor = cls.getConstructor();
+ 		Activity activity = constructor.newInstance();
+ 		intent.setComponent(new ComponentName(pkg.packageName, className));
+diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
+index ccb390d..c07db13 100644
+--- a/src/api-impl/android/atl/ATLViewDump.java
++++ b/src/api-impl/android/atl/ATLViewDump.java
+@@ -9,7 +9,54 @@ import android.widget.TextView;
+ /** Prints the view tree some seconds after an activity resumes. For testing: ATL_DEBUG_VIEWS=seconds */
+ public class ATLViewDump {
+ 
++	private static Activity current;
++
++	/**
++	 * ATL_DEBUG_LABELS=file: once a second, writes the visible texts and descriptions with the centre of each in window
++	 * pixels ("x y text"), so a test can click by text.
++	 */
++	private static void watchLabels(Activity activity) {
++		final String path = System.getenv("ATL_DEBUG_LABELS");
++		boolean started = current != null;
++		current = activity;
++		if (path == null || path.isEmpty() || started)
++			return;
++		final Handler handler = new Handler();
++		handler.postDelayed(new Runnable() {
++			@Override
++			public void run() {
++				StringBuilder out = new StringBuilder();
++				if (current.getWindow() != null)
++					labels(current.getWindow().getDecorView(), out);
++				try (java.io.FileWriter writer = new java.io.FileWriter(path + ".new")) {
++					writer.write(out.toString());
++				} catch (java.io.IOException e) {
++					e.printStackTrace();
++				}
++				new java.io.File(path + ".new").renameTo(new java.io.File(path));
++				handler.postDelayed(this, 1000);
++			}
++		}, 1000);
++	}
++
++	private static void labels(View view, StringBuilder out) {
++		if (view == null || view.getVisibility() != View.VISIBLE)
++			return;
++		CharSequence text = view instanceof TextView ? ((TextView)view).getText() : null;
++		if (text == null || text.length() == 0)
++			text = view.getContentDescription();
++		android.graphics.Rect rect = new android.graphics.Rect();
++		if (text != null && text.length() > 0 && view.getGlobalVisibleRect(rect) && !rect.isEmpty())
++			out.append(rect.centerX()).append(' ').append(rect.centerY()).append(' ').append(text.toString().replace('\n', ' ')).append('\n');
++		if (view instanceof ViewGroup) {
++			ViewGroup group = (ViewGroup)view;
++			for (int i = 0; i < group.getChildCount(); i++)
++				labels(group.getChildAt(i), out);
++		}
++	}
++
+ 	public static void schedule(final Activity activity) {
++		watchLabels(activity);
+ 		String seconds = System.getenv("ATL_DEBUG_VIEWS");
+ 		if (seconds == null || seconds.isEmpty())
+ 			return;
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index dd55692..3be1a53 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -14,6 +14,7 @@ import android.graphics.BlendModeColorFilter;
+ import android.graphics.Canvas;
+ import android.graphics.Color;
+ import android.graphics.ColorFilter;
++import android.graphics.Insets;
+ import android.graphics.PorterDuff;
+ import android.graphics.PorterDuffColorFilter;
+ import android.graphics.Rect;
+@@ -377,6 +378,10 @@ public class Drawable {
+ 
+ 	public void setAlpha(int alpha) {}
+ 
++	public Insets getOpticalInsets() {
++		return Insets.NONE;
++	}
++
+ 	public boolean getPadding(Rect padding) {
+ 		return false;
+ 	}
+diff --git a/src/api-impl/android/graphics/drawable/DrawableWrapper.java b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+index d98a2e2..4bffe1a 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableWrapper.java
++++ b/src/api-impl/android/graphics/drawable/DrawableWrapper.java
+@@ -27,7 +27,7 @@ import android.content.res.TypedArray;
+ //import android.graphics.BlendMode;
+ import android.graphics.Canvas;
+ import android.graphics.ColorFilter;
+-//import android.graphics.Insets;
++import android.graphics.Insets;
+ import android.graphics.Outline;
+ import android.graphics.PixelFormat;
+ import android.graphics.Rect;
+@@ -247,10 +247,10 @@ public abstract class DrawableWrapper extends Drawable implements Drawable.Callb
+ 		return mDrawable != null && mDrawable.getPadding(padding);
+ 	}
+ 
+-	/*@Override
++	@Override
+ 	public Insets getOpticalInsets() {
+ 		return mDrawable != null ? mDrawable.getOpticalInsets() : Insets.NONE;
+-	}*/
++	}
+ 
+ 	@Override
+ 	public void setHotspot(float x, float y) {

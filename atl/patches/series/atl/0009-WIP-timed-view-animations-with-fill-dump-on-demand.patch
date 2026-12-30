@@ -1,0 +1,622 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:17:55 -0700
+Subject: [PATCH 009/110] WIP: timed view animations with fill, dump on demand
+
+---
+ src/api-impl/android/atl/ATLViewDump.java     |   4 +
+ src/api-impl/android/view/View.java           |  61 ++++-
+ .../view/animation/AlphaAnimation.java        |  12 +
+ .../android/view/animation/Animation.java     | 239 ++++++++++++++++--
+ .../android/view/animation/AnimationSet.java  |  98 ++++++-
+ .../view/animation/Transformation.java        |  36 ++-
+ 6 files changed, 409 insertions(+), 41 deletions(-)
+
+diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
+index c07db13..21bc1c1 100644
+--- a/src/api-impl/android/atl/ATLViewDump.java
++++ b/src/api-impl/android/atl/ATLViewDump.java
+@@ -34,6 +34,8 @@ public class ATLViewDump {
+ 					e.printStackTrace();
+ 				}
+ 				new java.io.File(path + ".new").renameTo(new java.io.File(path));
++				if (new java.io.File(path + ".dump").delete()) // the test asks for the whole tree now
++					dump(current.getWindow().getDecorView(), 0);
+ 				handler.postDelayed(this, 1000);
+ 			}
+ 		}, 1000);
+@@ -101,6 +103,8 @@ public class ATLViewDump {
+ 		if (drawable == null)
+ 			return "null";
+ 		String result = drawable.getClass().getName() + drawable.getBounds().toShortString();
++		if (drawable instanceof android.graphics.drawable.ColorDrawable)
++			result += "#" + Integer.toHexString(((android.graphics.drawable.ColorDrawable)drawable).getColor());
+ 		for (Class<?> c = drawable.getClass(); c != null && c.getName().indexOf("android.graphics.drawable") != 0; c = c.getSuperclass()) {
+ 			for (java.lang.reflect.Field field : c.getDeclaredFields()) {
+ 				if (!android.graphics.drawable.Drawable.class.isAssignableFrom(field.getType()) && field.getType() != android.graphics.Bitmap.class)
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index d173d00..c79067e 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -961,6 +961,8 @@ public class View implements Drawable.Callback {
+ 
+ 	private int visibility = View.VISIBLE;
+ 	private float alpha = 1.0f;
++	private float animationAlpha = 1.0f; // from the running or finished Animation
++	private Animation currentAnimation;
+ 	private static final int PFLAG_SELECTED = 0x00000004;
+ 	private static final int PFLAG_DRAWABLE_STATE_DIRTY = 0x00000400;
+ 	private static final int PFLAG_PRESSED = 0x00004000;
+@@ -1080,7 +1082,7 @@ public class View implements Drawable.Callback {
+ 		}
+ 		if (a.hasValue(com.android.internal.R.styleable.View_visibility)) {
+ 			visibility = VISIBILITY_FLAGS[a.getInt(com.android.internal.R.styleable.View_visibility, 0)];
+-			native_setVisibility(widget, visibility, alpha, atl_enabled);
++			native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 		}
+ 		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
+ 			clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, true);
+@@ -1604,7 +1606,7 @@ public class View implements Drawable.Callback {
+ 			((ViewGroup)parent).requestLayout();
+ 		}
+ 		this.visibility = visibility;
+-		native_setVisibility(widget, visibility, alpha, atl_enabled);
++		native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 		dispatchVisibilityChanged(this, visibility);
+ 	}
+ 
+@@ -1773,7 +1775,7 @@ public class View implements Drawable.Callback {
+ 		if (atl_enabled == enabled)
+ 			return;
+ 		atl_enabled = enabled;
+-		native_setVisibility(widget, visibility, alpha, atl_enabled);
++		native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 		refreshDrawableState();
+ 	}
+ 
+@@ -2123,7 +2125,35 @@ public class View implements Drawable.Callback {
+ 		return nativeIsFocused(widget);
+ 	}
+ 
+-	public void clearAnimation() {}
++	public void clearAnimation() {
++		if (currentAnimation == null)
++			return;
++		Animation animation = currentAnimation;
++		currentAnimation = null;
++		animation.cancel();
++		animation.atl_detach();
++		atl_setAnimationAlpha(1.f);
++	}
++
++	/* called by Animation */
++	public void atl_setAnimationAlpha(float alpha) {
++		if (alpha == animationAlpha)
++			return;
++		animationAlpha = alpha;
++		native_setVisibility(widget, visibility, this.alpha * animationAlpha, atl_enabled);
++	}
++
++	/* called by Animation */
++	public void atl_animationFinished(Animation animation, float alpha) {
++		if (animation != currentAnimation)
++			return;
++		atl_setAnimationAlpha(alpha);
++		if (!animation.getFillAfter()) {
++			currentAnimation = null;
++			animation.atl_detach();
++		}
++		onAnimationEnd();
++	}
+ 
+ 	private ViewPropertyAnimator viewPropertyAnimator;
+ 	public ViewPropertyAnimator animate() {
+@@ -2161,8 +2191,8 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void setAlpha(float alpha) {
+-		native_setVisibility(widget, visibility, alpha, atl_enabled);
+ 		this.alpha = alpha;
++		native_setVisibility(widget, visibility, alpha * animationAlpha, atl_enabled);
+ 	}
+ 
+ 	@Export
+@@ -2258,9 +2288,8 @@ public class View implements Drawable.Callback {
+ 	public void startAnimation(Animation animation) {
+ 		if (animation == null)
+ 			return;
+-		onAnimationStart();
+-		animation.start();
+-		onAnimationEnd();
++		animation.setStartTime(Animation.START_ON_FIRST_FRAME);
++		setAnimation(animation);
+ 	}
+ 
+ 	public void getDrawingRect(Rect rect) {
+@@ -2612,7 +2641,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setTransitionName(String transitionName) {}
+ 
+-	public Animation getAnimation() { return null; }
++	public Animation getAnimation() { return currentAnimation; }
+ 
+ 	public ViewOverlay getOverlay() {
+ 		return new ViewOverlay();
+@@ -2716,7 +2745,19 @@ public class View implements Drawable.Callback {
+ 
+ 	public void onWindowFocusChanged(boolean hasFocus) {}
+ 
+-	public void setAnimation(Animation animation) {}
++	public void setAnimation(Animation animation) {
++		if (currentAnimation != null && currentAnimation != animation) {
++			currentAnimation.atl_detach();
++			if (animation == null)
++				atl_setAnimationAlpha(1.f);
++		}
++		currentAnimation = animation;
++		if (animation != null) {
++			animation.reset();
++			onAnimationStart();
++			animation.atl_attach(this);
++		}
++	}
+ 
+ 	public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
+ 
+diff --git a/src/api-impl/android/view/animation/AlphaAnimation.java b/src/api-impl/android/view/animation/AlphaAnimation.java
+index 6391a6a..2f3dee7 100644
+--- a/src/api-impl/android/view/animation/AlphaAnimation.java
++++ b/src/api-impl/android/view/animation/AlphaAnimation.java
+@@ -1,7 +1,19 @@
+ package android.view.animation;
+ 
+ public class AlphaAnimation extends Animation {
++	private final float fromAlpha;
++	private final float toAlpha;
+ 
+ 	public AlphaAnimation(float fromAlpha, float toAlpha) {
++		this.fromAlpha = fromAlpha;
++		this.toAlpha = toAlpha;
+ 	}
++
++	@Override
++	protected void applyTransformation(float interpolatedTime, Transformation t) {
++		t.setAlpha(fromAlpha + (toAlpha - fromAlpha) * interpolatedTime);
++	}
++
++	@Override
++	boolean needsFrames() { return true; }
+ }
+diff --git a/src/api-impl/android/view/animation/Animation.java b/src/api-impl/android/view/animation/Animation.java
+index 45e2bd2..b5bbfab 100644
+--- a/src/api-impl/android/view/animation/Animation.java
++++ b/src/api-impl/android/view/animation/Animation.java
+@@ -1,8 +1,20 @@
+ package android.view.animation;
+ 
+ import android.os.Handler;
++import android.os.Looper;
++import android.view.View;
+ 
+-public class Animation {
++/**
++ * Timing, listeners and fill behaviour of view animations. Of the resulting Transformation only the alpha reaches the
++ * view: moving, scaling and rotating animations take their time and call their listeners, but draw nothing special.
++ */
++public class Animation implements Cloneable {
++	public static final int INFINITE = -1;
++	public static final int RESTART = 1;
++	public static final int REVERSE = 2;
++	public static final int START_ON_FIRST_FRAME = -1;
++
++	private static final long FRAME_MS = 1000 / 60;
+ 
+ 	public interface AnimationListener {
+ 		public void onAnimationEnd(Animation animation);
+@@ -10,50 +22,223 @@ public class Animation {
+ 		public void onAnimationStart(Animation animation);
+ 	}
+ 
+-	private AnimationListener listener;
++	AnimationListener listener;
++	long startTime = START_ON_FIRST_FRAME;
++	long startOffset;
++	long duration;
++	int repeatCount;
++	int repeatMode = RESTART;
++	boolean fillBefore = true;
++	boolean fillAfter;
++	boolean fillEnabled;
++	Interpolator interpolator;
++
++	boolean started;
++	boolean ended;
++	private int repeated;
++	private boolean backwards;
++	private boolean initialized;
++
++	private View view;
++	private Runnable ticker;
++
++	public void setDuration(long durationMillis) {
++		if (durationMillis < 0)
++			throw new IllegalArgumentException("Animation duration cannot be negative");
++		duration = durationMillis;
++	}
++	public long getDuration() { return duration; }
+ 
+-	public void setDuration(long durationMillis) {}
++	public void setInterpolator(Interpolator i) { interpolator = i; }
++	public Interpolator getInterpolator() { return interpolator; }
+ 
+-	public void setInterpolator(Interpolator i) {}
++	public void setFillBefore(boolean fill) { fillBefore = fill; }
++	public boolean getFillBefore() { return fillBefore; }
++	public void setFillAfter(boolean fill) { fillAfter = fill; }
++	public boolean getFillAfter() { return fillAfter; }
++	public void setFillEnabled(boolean enabled) { fillEnabled = enabled; }
++	public boolean isFillEnabled() { return fillEnabled; }
+ 
+-	public void cancel() {}
++	public void setStartOffset(long offset) { startOffset = offset; }
++	public long getStartOffset() { return startOffset; }
+ 
+-	public void setFillBefore(boolean dummy) {}
+-	public void setFillAfter(boolean dummy) {}
++	public void setAnimationListener(AnimationListener l) { listener = l; }
+ 
+-	public void setStartOffset(long offset) {}
++	public void setRepeatCount(int count) { repeatCount = count < 0 ? INFINITE : count; }
++	public int getRepeatCount() { return repeatCount; }
++	public void setRepeatMode(int mode) { repeatMode = mode; }
++	public int getRepeatMode() { return repeatMode; }
+ 
+-	public void setAnimationListener(AnimationListener l) {
+-		this.listener = l;
++	public long computeDurationHint() {
++		return (startOffset + duration) * (repeatCount == INFINITE ? 1 : repeatCount + 1);
+ 	}
+ 
+-	public void setRepeatCount(int count) {}
++	public void initialize(int width, int height, int parentWidth, int parentHeight) {
++		reset();
++		initialized = true;
++	}
++	public boolean isInitialized() { return initialized; }
++
++	public void reset() {
++		initialized = false;
++		backwards = false;
++		repeated = 0;
++		started = false;
++		ended = false;
++	}
+ 
+-	public void setRepeatMode(int mode) {}
++	public void cancel() {
++		if (started && !ended) {
++			ended = true;
++			fireEnd();
++		}
++		startTime = Long.MIN_VALUE;
++	}
+ 
+-	public void initialize(int width, int height, int parentWidth, int parentHeight) {}
++	public void setStartTime(long time) {
++		startTime = time;
++		started = false;
++		ended = false;
++		backwards = false;
++		repeated = 0;
++	}
++	public long getStartTime() { return startTime; }
+ 
+-	public void applyTransformation(float interpolatedTime, Transformation t) {}
++	public void start() {
++		setStartTime(START_ON_FIRST_FRAME);
++		run();
++	}
++	public void startNow() {
++		setStartTime(AnimationUtils.currentAnimationTimeMillis());
++		run();
++	}
+ 
+-	public void reset() {}
++	public boolean hasStarted() { return started; }
++	public boolean hasEnded() { return ended; }
++
++	protected void applyTransformation(float interpolatedTime, Transformation t) {}
++
++	/** Computes the state at currentTime; returns whether the animation is still running. */
++	public boolean getTransformation(long currentTime, Transformation out) {
++		if (startTime == START_ON_FIRST_FRAME)
++			startTime = currentTime;
++		boolean canceled = startTime == Long.MIN_VALUE;
++		long elapsed = canceled ? 0 : currentTime - (startTime + startOffset);
++		float time = canceled ? 1 : duration != 0 ? elapsed / (float)duration : elapsed < 0 ? 0 : 1;
++		boolean expired = time >= 1;
++
++		if (!fillEnabled)
++			time = Math.max(Math.min(time, 1), 0);
++		if ((time >= 0 || fillBefore) && (time <= 1 || fillAfter)) {
++			if (!started) {
++				started = true;
++				fireStart();
++			}
++			time = Math.max(Math.min(time, 1), 0);
++			if (backwards)
++				time = 1 - time;
++			if (interpolator == null)
++				interpolator = new AccelerateDecelerateInterpolator();
++			applyTransformation(interpolator.getInterpolation(time), out);
++		}
++		if (!expired)
++			return true;
++		if (canceled || repeated == repeatCount) {
++			if (!ended) {
++				ended = true;
++				fireEnd();
++			}
++			return false;
++		}
++		if (repeatCount > 0)
++			repeated++;
++		if (repeatMode == REVERSE)
++			backwards = !backwards;
++		startTime = START_ON_FIRST_FRAME;
++		fireRepeat();
++		return true;
++	}
+ 
+-	public void start() {
+-		new Handler().post(new Runnable() {
++	/** Whether the view has to change on every frame. If not, one wakeup at the end of each round is enough. */
++	boolean needsFrames() {
++		return !getClass().getName().startsWith("android.view.animation.");
++	}
++
++	private long nextWakeup(long now) {
++		if (needsFrames() || startTime < 0)
++			return FRAME_MS;
++		return Math.max(FRAME_MS, startTime + startOffset + computeRoundDuration() - now);
++	}
++
++	long computeRoundDuration() { return duration; }
++
++	// called by View
++
++	public void atl_attach(View view) {
++		this.view = view;
++		run();
++	}
++
++	public void atl_detach() {
++		view = null;
++		ticker = null;
++	}
++
++	private void run() {
++		if (view == null || ticker != null)
++			return;
++		final Handler handler = new Handler(Looper.getMainLooper());
++		ticker = new Runnable() {
+ 			@Override
+ 			public void run() {
+-				initialize(0, 0, 0, 0);
+-				if (listener != null)
+-					listener.onAnimationStart(Animation.this);
+-				applyTransformation(1, new Transformation());
+-				if (listener != null)
+-					listener.onAnimationEnd(Animation.this);
++				if (ticker != this || view == null)
++					return; // cleared or replaced
++				View target = view;
++				if (!initialized)
++					initialize(target.getWidth(), target.getHeight(), target.getWidth(), target.getHeight());
++				Transformation t = new Transformation();
++				long now = AnimationUtils.currentAnimationTimeMillis();
++				boolean more = getTransformation(now, t);
++				if (ticker != this)
++					return;
++				if (more) {
++					target.atl_setAnimationAlpha(t.getAlpha());
++					handler.postDelayed(this, nextWakeup(now));
++				} else {
++					ticker = null;
++					target.atl_animationFinished(Animation.this, fillAfter ? t.getAlpha() : 1.f);
++				}
+ 			}
+-		});
++		};
++		handler.post(ticker);
++	}
++
++	// as in AOSP, listeners run after the frame, not in the middle of it
++
++	private void fireStart() {
++		final AnimationListener l = listener;
++		if (l != null)
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() { l.onAnimationStart(Animation.this); }
++			});
+ 	}
+ 
+-	public boolean hasStarted() {
+-		return false;
++	private void fireRepeat() {
++		final AnimationListener l = listener;
++		if (l != null)
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() { l.onAnimationRepeat(Animation.this); }
++			});
+ 	}
+ 
+-	public void setStartTime(long startTime) {}
++	private void fireEnd() {
++		final AnimationListener l = listener;
++		if (l != null)
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() { l.onAnimationEnd(Animation.this); }
++			});
++	}
+ }
+diff --git a/src/api-impl/android/view/animation/AnimationSet.java b/src/api-impl/android/view/animation/AnimationSet.java
+index c4ab250..3fee38c 100644
+--- a/src/api-impl/android/view/animation/AnimationSet.java
++++ b/src/api-impl/android/view/animation/AnimationSet.java
+@@ -1,8 +1,102 @@
+ package android.view.animation;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
+ public class AnimationSet extends Animation {
++	private final List<Animation> animations = new ArrayList<>();
++	private final boolean shareInterpolator;
++	private boolean durationSet;
++
++	public AnimationSet(boolean shareInterpolator) {
++		this.shareInterpolator = shareInterpolator;
++	}
++
++	public void addAnimation(Animation animation) { animations.add(animation); }
++
++	public List<Animation> getAnimations() { return animations; }
++
++	@Override
++	public void setDuration(long durationMillis) {
++		super.setDuration(durationMillis);
++		durationSet = true;
++	}
++
++	@Override
++	public long getDuration() { return computeRoundDuration(); }
++
++	@Override
++	long computeRoundDuration() {
++		if (durationSet)
++			return duration;
++		long longest = 0;
++		for (Animation animation : animations)
++			longest = Math.max(longest, animation.computeDurationHint());
++		return longest;
++	}
++
++	@Override
++	public long computeDurationHint() { return computeRoundDuration(); }
++
++	@Override
++	public void initialize(int width, int height, int parentWidth, int parentHeight) {
++		super.initialize(width, height, parentWidth, parentHeight);
++		for (Animation animation : animations) {
++			if (durationSet)
++				animation.setDuration(duration);
++			if (shareInterpolator && interpolator != null)
++				animation.setInterpolator(interpolator);
++			if (fillAfter)
++				animation.setFillAfter(true);
++			animation.initialize(width, height, parentWidth, parentHeight);
++		}
++	}
++
++	@Override
++	public void setStartTime(long time) {
++		super.setStartTime(time);
++		for (Animation animation : animations)
++			animation.setStartTime(time < 0 ? time : time + startOffset);
++	}
++
++	@Override
++	public void cancel() {
++		super.cancel();
++		for (Animation animation : animations)
++			animation.cancel();
++	}
+ 
+-	public AnimationSet(boolean shareInterpolator) {}
++	@Override
++	public boolean getTransformation(long currentTime, Transformation out) {
++		if (startTime == START_ON_FIRST_FRAME) {
++			boolean wasStarted = started;
++			setStartTime(currentTime);
++			started = wasStarted;
++		}
++		if (!started) {
++			started = true;
++			if (listener != null)
++				listener.onAnimationStart(this);
++		}
++		boolean more = false;
++		for (Animation animation : animations) {
++			Transformation t = new Transformation();
++			more |= animation.getTransformation(currentTime, t);
++			out.compose(t);
++		}
++		if (!more && !ended) {
++			ended = true;
++			if (listener != null)
++				listener.onAnimationEnd(this);
++		}
++		return more;
++	}
+ 
+-	public void addAnimation(Animation animation) {}
++	@Override
++	boolean needsFrames() {
++		for (Animation animation : animations)
++			if (animation.needsFrames())
++				return true;
++		return false;
++	}
+ }
+diff --git a/src/api-impl/android/view/animation/Transformation.java b/src/api-impl/android/view/animation/Transformation.java
+index faf8d01..0564dd4 100644
+--- a/src/api-impl/android/view/animation/Transformation.java
++++ b/src/api-impl/android/view/animation/Transformation.java
+@@ -2,9 +2,41 @@ package android.view.animation;
+ 
+ import android.graphics.Matrix;
+ 
++/** The state an animation gives a view at one point in time. ATL only applies the alpha. */
+ public class Transformation {
++	public static final int TYPE_IDENTITY = 0x0;
++	public static final int TYPE_ALPHA = 0x1;
++	public static final int TYPE_MATRIX = 0x2;
++	public static final int TYPE_BOTH = TYPE_ALPHA | TYPE_MATRIX;
+ 
+-	public Matrix getMatrix() {
+-		return new Matrix();
++	protected Matrix mMatrix = new Matrix();
++	protected float mAlpha = 1.0f;
++	protected int mTransformationType = TYPE_BOTH;
++
++	public void clear() {
++		mMatrix.reset();
++		mAlpha = 1.0f;
++		mTransformationType = TYPE_BOTH;
++	}
++
++	public void set(Transformation t) {
++		mAlpha = t.mAlpha;
++		mMatrix.set(t.mMatrix);
++		mTransformationType = t.mTransformationType;
++	}
++
++	public void compose(Transformation t) {
++		mAlpha *= t.mAlpha;
++		mMatrix.preConcat(t.mMatrix);
+ 	}
++
++	public int getTransformationType() { return mTransformationType; }
++
++	public void setTransformationType(int type) { mTransformationType = type; }
++
++	public Matrix getMatrix() { return mMatrix; }
++
++	public void setAlpha(float alpha) { mAlpha = alpha; }
++
++	public float getAlpha() { return mAlpha; }
+ }

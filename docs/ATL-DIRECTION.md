@@ -24,6 +24,11 @@ We've shown it can work. Now the work has to leave this branch in pieces others 
    each gap hits. Work on the biggest one. Cheap agents collect and sort; the hard fixes get the strong one.
 5. **Keep the advantage.** Watch memory, start time and battery, and that apps don't spoil the phone's sleep.
 
+## Done so far (2026-12-30)
+- Trust: updates must be signed by the same key and keep their internet setting (`atl-apps` 0.1.0-5, on the 7a); test runs fail when they fail.
+- Maintainable: our changes are a series in [`atl/patches/series`](../atl/patches/series) with pinned sources; `check.sh` rebuilds the same tree (110 + 2 patches).
+- Next: each patch gets a plain name and its queue (half are titled "WIP"); then a build from those files alone, without the old image.
+
 ## What "works" means
 0 doesn't start · 1 draws · 2 takes input · 3 does its main job · 4 keeps data over a restart and sleep ·
 5 fine for daily use **with code checks on**. YouTube needs them off, so it is research, and its own work is parked.

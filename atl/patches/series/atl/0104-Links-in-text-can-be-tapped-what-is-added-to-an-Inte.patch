@@ -1,0 +1,1308 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 04:37:40 -0700
+Subject: [PATCH 104/110] Links in text can be tapped; what is added to an
+ Intent no longer replaces what it had
+
+Intent.putExtras() threw away the extras that were there. PendingIntent: filled in when sent, handed on as an
+IntentSender, a result can be asked for. Linkify and autoLink find web, mail and phone addresses.
+ActivityNotFoundException is unchecked, as on Android. Notifications hold what they are given.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/app/Activity.java        |  25 ++++
+ src/api-impl/android/app/Dialog.java          |   9 ++
+ src/api-impl/android/app/Notification.java    | 129 +++++++++++++++---
+ .../android/app/NotificationManager.java      |   8 +-
+ src/api-impl/android/app/PendingIntent.java   |  64 ++++++++-
+ .../android/app/PictureInPictureParams.java   |  18 +++
+ src/api-impl/android/app/RemoteAction.java    |  24 ++++
+ .../content/ActivityNotFoundException.java    |   2 +-
+ src/api-impl/android/content/Intent.java      |  63 ++++++++-
+ .../android/content/IntentSender.java         |  36 ++++-
+ src/api-impl/android/graphics/Bitmap.java     |  16 +++
+ src/api-impl/android/graphics/Canvas.java     |  11 ++
+ src/api-impl/android/os/Bundle.java           |   8 ++
+ src/api-impl/android/text/Annotation.java     |  11 +-
+ src/api-impl/android/text/BoringLayout.java   |   8 +-
+ .../android/text/TextDirectionHeuristics.java |  17 +++
+ src/api-impl/android/text/TextUtils.java      |  11 ++
+ .../text/method/LinkMovementMethod.java       |  45 +++++-
+ .../android/text/method/MovementMethod.java   |  14 ++
+ .../android/text/style/ClickableSpan.java     |   5 +-
+ src/api-impl/android/text/style/URLSpan.java  |  10 ++
+ src/api-impl/android/text/util/Linkify.java   | 118 ++++++++++++++--
+ .../android/view/DragAndDropPermissions.java  |   7 +
+ src/api-impl/android/view/View.java           |   2 +
+ src/api-impl/android/view/Window.java         |  17 +++
+ .../android/widget/HorizontalScrollView.java  |   6 +
+ src/api-impl/android/widget/PopupWindow.java  |  13 ++
+ src/api-impl/android/widget/ScrollView.java   |   6 +
+ src/api-impl/android/widget/TextView.java     |  45 ++++--
+ src/api-impl/meson.build                      |   3 +
+ 30 files changed, 694 insertions(+), 57 deletions(-)
+ create mode 100644 src/api-impl/android/app/PictureInPictureParams.java
+ create mode 100644 src/api-impl/android/app/RemoteAction.java
+ create mode 100644 src/api-impl/android/view/DragAndDropPermissions.java
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index a3517eb..420265a 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -19,6 +19,7 @@ import android.os.Handler;
+ import android.os.Looper;
+ import android.util.AttributeSet;
+ import android.util.Slog;
++import android.view.MotionEvent;
+ import android.view.ContextThemeWrapper;
+ import android.view.Display;
+ import android.view.KeyEvent;
+@@ -41,6 +42,30 @@ import java.util.List;
+ import java.util.Map;
+ 
+ public class Activity extends ContextThemeWrapper implements Window.Callback, LayoutInflater.Factory2 {
++	public void startIntentSenderForResult(android.content.IntentSender intent, int requestCode, Intent fillInIntent, int flagsMask, int flagsValues, int extraFlags) throws android.content.IntentSender.SendIntentException {
++		startIntentSenderForResult(intent, requestCode, fillInIntent, flagsMask, flagsValues, extraFlags, null);
++	}
++
++	public void startIntentSenderForResult(android.content.IntentSender intent, int requestCode, Intent fillInIntent, int flagsMask, int flagsValues, int extraFlags, Bundle options) throws android.content.IntentSender.SendIntentException {
++		Intent target = intent.atl_target.atl_activity(fillInIntent);
++		if (target == null)
++			intent.sendIntent(this, 0, fillInIntent, null, null);
++		else
++			startActivityForResult(target, requestCode, options);
++	}
++
++	public android.view.DragAndDropPermissions requestDragAndDropPermissions(android.view.DragEvent event) { return null; }
++
++	public void setPictureInPictureParams(PictureInPictureParams params) {}
++
++	public final void requestShowKeyboardShortcuts() {}
++
++	public boolean onGenericMotionEvent(MotionEvent event) { return false; }
++
++	public android.view.ActionMode startActionMode(android.view.ActionMode.Callback callback) { return null; }
++
++	public void dump(String prefix, java.io.FileDescriptor fd, java.io.PrintWriter writer, String[] args) {}
++
+ 	public void onUserInteraction() {}
+ 
+ 	protected void onUserLeaveHint() {}
+diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
+index 505032c..fbcde1b 100644
+--- a/src/api-impl/android/app/Dialog.java
++++ b/src/api-impl/android/app/Dialog.java
+@@ -24,6 +24,15 @@ import android.view.Window;
+ import android.view.WindowManager.LayoutParams;
+ 
+ public class Dialog implements Window.Callback, DialogInterface {
++	public void onDetachedFromWindow() {}
++
++	public final <T extends android.view.View> T requireViewById(int id) {
++		T view = (T)findViewById(id);
++		if (view == null)
++			throw new IllegalArgumentException("ID does not reference a View inside this Dialog");
++		return view;
++	}
++
+ 	protected void onStart() {}
+ 
+ 	protected void onStop() {}
+diff --git a/src/api-impl/android/app/Notification.java b/src/api-impl/android/app/Notification.java
+index 821838c..18e5c29 100644
+--- a/src/api-impl/android/app/Notification.java
++++ b/src/api-impl/android/app/Notification.java
+@@ -15,6 +15,12 @@ import java.util.ArrayList;
+ import java.util.List;
+ 
+ public class Notification implements Parcelable {
++	public Icon getSmallIcon() { return null; }
++
++	public Icon getLargeIcon() { return largeIcon == null ? null : Icon.createWithBitmap(largeIcon); }
++
++	public boolean getAllowSystemGeneratedContextualActions() { return true; }
++
+ 	public static final class BubbleMetadata {
+ 		private BubbleMetadata() {}
+ 	}
+@@ -74,6 +80,14 @@ public class Notification implements Parcelable {
+ 
+ 	public String category;
+ 
++	private String sortKey;
++	private CharSequence settingsText;
++	private String shortcutId;
++	private int badgeIconType;
++	private int groupAlertBehavior;
++	public int color;
++	public int visibility;
++	public Notification publicVersion;
+ 	String text;
+ 	String title;
+ 	List<Action> actions = new ArrayList<Action>();
+@@ -116,12 +130,34 @@ public class Notification implements Parcelable {
+ 		return full;
+ 	}
+ 
++	public String getSortKey() { return sortKey; }
++
++	public CharSequence getSettingsText() { return settingsText; }
++
++	public String getShortcutId() { return shortcutId; }
++
++	public int getBadgeIconType() { return badgeIconType; }
++
++	public int getGroupAlertBehavior() { return groupAlertBehavior; }
++
+ 	String fullTitle() {
+ 		return style == null || style.title == null ? title : style.title.toString();
+ 	}
+ 
+ 	public static class Builder {
+ 		/** there are no bubbles here: the notification is shown like any other */
++		public Builder addPerson(String uri) { return this; }
++
++		public Builder addPerson(Person person) { return this; }
++
++		public Builder setColorized(boolean colorize) { return this; }
++
++		public Builder setCustomContentView(RemoteViews view) { return this; }
++
++		public Builder setCustomBigContentView(RemoteViews view) { return this; }
++
++		public Builder setCustomHeadsUpContentView(RemoteViews view) { return this; }
++
+ 		public Builder setBubbleMetadata(BubbleMetadata data) { return this; }
+ 
+ 		public Builder setAllowSystemGeneratedContextualActions(boolean allowed) { return this; }
+@@ -247,7 +283,10 @@ public class Notification implements Parcelable {
+ 			return this;
+ 		}
+ 
+-		public Builder setSortKey(String sortKey) { return this; }
++		public Builder setSortKey(String sortKey) {
++			notification.sortKey = sortKey;
++			return this;
++		}
+ 
+ 		public Builder setGroupSummary(boolean isGroupSummary) { return flag(FLAG_GROUP_SUMMARY, isGroupSummary); }
+ 
+@@ -256,11 +295,20 @@ public class Notification implements Parcelable {
+ 			return this;
+ 		}
+ 
+-		public Builder setColor(int argb) { return this; }
++		public Builder setColor(int argb) {
++			notification.color = argb;
++			return this;
++		}
+ 
+-		public Builder setVisibility(int visibility) { return this; }
++		public Builder setVisibility(int visibility) {
++			notification.visibility = visibility;
++			return this;
++		}
+ 
+-		public Builder setPublicVersion(Notification notification) { return this; }
++		public Builder setPublicVersion(Notification notification) {
++			this.notification.publicVersion = notification;
++			return this;
++		}
+ 
+ 		public Builder setSound(Uri sound, AudioAttributes audioAttributes) { return this; }
+ 
+@@ -292,18 +340,30 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setRemoteInputHistory(CharSequence[] history) { return this; }
+ 
+-		public Builder setBadgeIconType(int iconType) { return this; }
++		public Builder setBadgeIconType(int iconType) {
++			notification.badgeIconType = iconType;
++			return this;
++		}
+ 
+-		public Builder setSettingsText(CharSequence settingsText) { return this; }
++		public Builder setSettingsText(CharSequence settingsText) {
++			notification.settingsText = settingsText;
++			return this;
++		}
+ 
+-		public Builder setShortcutId(String shortcutId) { return this; }
++		public Builder setShortcutId(String shortcutId) {
++			notification.shortcutId = shortcutId;
++			return this;
++		}
+ 
+ 		public Builder setTimeoutAfter(long timeout) {
+ 			notification.timeout = timeout;
+ 			return this;
+ 		}
+ 
+-		public Builder setGroupAlertBehavior(int groupAlertBehavior) { return this; }
++		public Builder setGroupAlertBehavior(int groupAlertBehavior) {
++			notification.groupAlertBehavior = groupAlertBehavior;
++			return this;
++		}
+ 
+ 		public Builder setSound(Uri sound) { return this; }
+ 
+@@ -333,18 +393,41 @@ public class Notification implements Parcelable {
+ 
+ 	public static class Action {
+ 
+-		int icon;
+-		String title;
+-		PendingIntent intent;
++		public int icon;
++		public CharSequence title;
++		public PendingIntent actionIntent;
++		private Icon picture;
++		private final Bundle extras = new Bundle();
++		private final List<RemoteInput> remoteInputs = new ArrayList<>();
++		private int semanticAction;
++		private boolean contextual, generatedReplies = true;
++
++		public Icon getIcon() { return picture; }
++
++		public Bundle getExtras() { return extras; }
++
++		public RemoteInput[] getRemoteInputs() { return remoteInputs.isEmpty() ? null : remoteInputs.toArray(new RemoteInput[0]); }
++
++		public int getSemanticAction() { return semanticAction; }
++
++		public boolean isContextual() { return contextual; }
++
++		public boolean getAllowGeneratedReplies() { return generatedReplies; }
+ 
+ 		public String toString() {
+-			return "Action [" + icon + ", " + title + ", " + intent + "]";
++			return "Action [" + icon + ", " + title + ", " + actionIntent + "]";
+ 		}
+ 
+ 		public static final class Builder {
+-			public Builder setSemanticAction(int semanticAction) { return this; }
++			public Builder setSemanticAction(int semanticAction) {
++				action.semanticAction = semanticAction;
++				return this;
++			}
+ 
+-			public Builder setContextual(boolean isContextual) { return this; }
++			public Builder setContextual(boolean isContextual) {
++				action.contextual = isContextual;
++				return this;
++			}
+ 
+ 
+ 
+@@ -353,18 +436,28 @@ public class Notification implements Parcelable {
+ 				action = new Action();
+ 				action.icon = icon;
+ 				action.title = String.valueOf(title);
+-				action.intent = intent;
++				action.actionIntent = intent;
+ 			}
+ 
+ 			public Builder(Icon icon, CharSequence title, PendingIntent intent) {
+ 				this(0, title, intent);
++				action.picture = icon;
+ 			}
+ 
+-			public Builder addExtras(Bundle extras) { return this; }
++			public Builder addExtras(Bundle extras) {
++				action.extras.putAll(extras);
++				return this;
++			}
+ 
+-			public Builder addRemoteInput(RemoteInput remoteInput) { return this; }
++			public Builder addRemoteInput(RemoteInput remoteInput) {
++				action.remoteInputs.add(remoteInput);
++				return this;
++			}
+ 
+-			public Builder setAllowGeneratedReplies(boolean allowGeneratedReplies) { return this; }
++			public Builder setAllowGeneratedReplies(boolean allowGeneratedReplies) {
++				action.generatedReplies = allowGeneratedReplies;
++				return this;
++			}
+ 
+ 			public Action build() {
+ 				return action;
+diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/android/app/NotificationManager.java
+index 38969c4..dd7f0aa 100644
+--- a/src/api-impl/android/app/NotificationManager.java
++++ b/src/api-impl/android/app/NotificationManager.java
+@@ -85,11 +85,11 @@ public class NotificationManager {
+ 		for (Notification.Action action : notification.actions) {
+ 			int intentType = -1;
+ 			Intent intent = null;
+-			if (action.intent != null) {
+-				intentType = action.intent.type;
+-				intent = action.intent.intent;
++			if (action.actionIntent != null) {
++				intentType = action.actionIntent.type;
++				intent = action.actionIntent.intent;
+ 			}
+-			nativeAddAction(builder, action.title, intentType, intent);
++			nativeAddAction(builder, String.valueOf(action.title), intentType, intent);
+ 		}
+ 		int intentType = -1;
+ 		Intent intent = null;
+diff --git a/src/api-impl/android/app/PendingIntent.java b/src/api-impl/android/app/PendingIntent.java
+index ccf2e01..8914593 100644
+--- a/src/api-impl/android/app/PendingIntent.java
++++ b/src/api-impl/android/app/PendingIntent.java
+@@ -5,10 +5,15 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.IntentSender;
+ import android.os.Bundle;
++import android.os.Handler;
++import android.os.Looper;
+ import android.os.Parcelable;
+ import android.view.GestureDetector;
+ 
+ public class PendingIntent implements Parcelable {
++	/** for internal use: what to start, if this starts an activity */
++	public Intent atl_activity(Intent fillIn) { return type == 0 ? filled(fillIn) : null; }
++
+ 	public interface OnFinished {
+ 		void onSendFinished(PendingIntent pendingIntent, Intent intent, int resultCode, String resultData, android.os.Bundle resultExtras);
+ 	}
+@@ -28,12 +33,58 @@ public class PendingIntent implements Parcelable {
+ 	}
+ 
+ 	public IntentSender getIntentSender() {
+-		return null;
++		return new IntentSender(this);
++	}
++
++	/** what the receiver adds goes on top of what was prepared */
++	Intent filled(Intent fillIn) {
++		if (fillIn == null || intent == null)
++			return intent;
++		Intent filled = new Intent(intent);
++		filled.fillIn(fillIn, 0);
++		return filled;
++	}
++
++	public void send(Context context, int code, Intent fillIn) { start(filled(fillIn)); }
++
++	public void send(int code) { send(); }
++
++	public void send(int code, OnFinished onFinished, Handler handler) { send(null, code, null, onFinished, handler); }
++
++	public void send(Context context, final int code, Intent fillIn, final OnFinished onFinished, Handler handler) {
++		final Intent sent = filled(fillIn);
++		start(sent);
++		if (onFinished == null)
++			return;
++		(handler != null ? handler : new Handler(Looper.getMainLooper())).post(new Runnable() {
++			@Override
++			public void run() {
++				onFinished.onSendFinished(PendingIntent.this, sent, code, null, null);
++			}
++		});
+ 	}
+ 
+-	public void send(Context context, int code, Intent intent) {}
++	public void send(Context context, int code, Intent fillIn, OnFinished onFinished, Handler handler, String requiredPermission) {
++		send(context, code, fillIn, onFinished, handler);
++	}
+ 
+-	public void send() {
++	public void send(Context context, int code, Intent fillIn, OnFinished onFinished, Handler handler, String requiredPermission, Bundle options) {
++		send(context, code, fillIn, onFinished, handler);
++	}
++
++	public String getTargetPackage() { return getCreatorPackage(); }
++
++	public static PendingIntent getActivity(Context context, int requestCode, Intent intent, int flags, Bundle options) {
++		return getActivity(context, requestCode, intent, flags);
++	}
++
++	public static PendingIntent getActivities(Context context, int requestCode, Intent[] intents, int flags) {
++		return getActivities(context, requestCode, intents, flags, null);
++	}
++
++	public void send() { start(intent); }
++
++	private void start(Intent intent) {
+ 		Context context = ATLLoadedApp.getPrimaryApplication().getApplication();
+ 		if (type == 0) { // type Activity
+ 			context.startActivity(intent);
+@@ -78,7 +129,12 @@ public class PendingIntent implements Parcelable {
+ 
+ 	public void cancel() {}
+ 
+-	public class CanceledException extends Exception {
++	public static class CanceledException extends android.util.AndroidException {
++		public CanceledException() {}
++
++		public CanceledException(String name) { super(name); }
++
++		public CanceledException(Exception cause) { super(cause); }
+ 	}
+ 
+ 	public String getCreatorPackage() {
+diff --git a/src/api-impl/android/app/PictureInPictureParams.java b/src/api-impl/android/app/PictureInPictureParams.java
+new file mode 100644
+index 0000000..2c35493
+--- /dev/null
++++ b/src/api-impl/android/app/PictureInPictureParams.java
+@@ -0,0 +1,18 @@
++package android.app;
++
++import android.graphics.Rect;
++import android.util.Rational;
++import java.util.List;
++
++/** how a small window over other apps should look; there is none yet */
++public final class PictureInPictureParams {
++	public static class Builder {
++		public Builder setAspectRatio(Rational aspectRatio) { return this; }
++
++		public Builder setActions(List<RemoteAction> actions) { return this; }
++
++		public Builder setSourceRectHint(Rect launchBounds) { return this; }
++
++		public PictureInPictureParams build() { return new PictureInPictureParams(); }
++	}
++}
+diff --git a/src/api-impl/android/app/RemoteAction.java b/src/api-impl/android/app/RemoteAction.java
+new file mode 100644
+index 0000000..d5a54f2
+--- /dev/null
++++ b/src/api-impl/android/app/RemoteAction.java
+@@ -0,0 +1,24 @@
++package android.app;
++
++import android.graphics.drawable.Icon;
++
++public final class RemoteAction {
++	private final Icon icon;
++	private final CharSequence title, contentDescription;
++	private final PendingIntent intent;
++
++	public RemoteAction(Icon icon, CharSequence title, CharSequence contentDescription, PendingIntent intent) {
++		this.icon = icon;
++		this.title = title;
++		this.contentDescription = contentDescription;
++		this.intent = intent;
++	}
++
++	public Icon getIcon() { return icon; }
++
++	public CharSequence getTitle() { return title; }
++
++	public CharSequence getContentDescription() { return contentDescription; }
++
++	public PendingIntent getActionIntent() { return intent; }
++}
+diff --git a/src/api-impl/android/content/ActivityNotFoundException.java b/src/api-impl/android/content/ActivityNotFoundException.java
+index 1febd57..db221fc 100644
+--- a/src/api-impl/android/content/ActivityNotFoundException.java
++++ b/src/api-impl/android/content/ActivityNotFoundException.java
+@@ -1,4 +1,4 @@
+ package android.content;
+ 
+-public class ActivityNotFoundException extends Exception {
++public class ActivityNotFoundException extends RuntimeException {
+ }
+diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/content/Intent.java
+index 713cd43..514d9ee 100644
+--- a/src/api-impl/android/content/Intent.java
++++ b/src/api-impl/android/content/Intent.java
+@@ -18,6 +18,58 @@ import java.util.Set;
+ import org.xmlpull.v1.XmlPullParser;
+ 
+ public class Intent implements Parcelable {
++	public static final int FILL_IN_ACTION = 1;
++	public static final int FILL_IN_DATA = 2;
++	public static final int FILL_IN_CATEGORIES = 4;
++	public static final int FILL_IN_COMPONENT = 8;
++	public static final int FILL_IN_PACKAGE = 16;
++
++	private String identifier;
++
++	/** takes over what is not set here yet, or what flags name; extras always */
++	public int fillIn(Intent other, int flags) {
++		int changed = 0;
++		if (other.getAction() != null && (action == null || (flags & FILL_IN_ACTION) != 0)) {
++			action = other.getAction();
++			changed |= FILL_IN_ACTION;
++		}
++		if ((other.getData() != null || other.getType() != null) && (data == null && type == null || (flags & FILL_IN_DATA) != 0)) {
++			data = other.getData();
++			type = other.getType();
++			changed |= FILL_IN_DATA;
++		}
++		if (other.getComponent() != null && (flags & FILL_IN_COMPONENT) != 0) {
++			setComponent(other.getComponent());
++			changed |= FILL_IN_COMPONENT;
++		}
++		addFlags(other.getFlags());
++		if (other.getExtras() != null)
++			putExtras(other.getExtras());
++		return changed;
++	}
++
++	public Intent setIdentifier(String identifier) {
++		this.identifier = identifier;
++		return this;
++	}
++
++	public String getIdentifier() { return identifier; }
++
++	public static Intent makeMainActivity(ComponentName mainActivity) {
++		Intent intent = new Intent(ACTION_MAIN);
++		intent.setComponent(mainActivity);
++		intent.addCategory("android.intent.category.LAUNCHER");
++		return intent;
++	}
++
++	public static Intent makeMainSelectorActivity(String selectorAction, String selectorCategory) {
++		Intent intent = new Intent(ACTION_MAIN), selector = new Intent(selectorAction);
++		intent.addCategory("android.intent.category.LAUNCHER");
++		selector.addCategory(selectorCategory);
++		intent.setSelector(selector);
++		return intent;
++	}
++
+ 	public static final int FLAG_ACTIVITY_CLEAR_TOP = 1 << 26;
+ 	public static final int FLAG_ACTIVITY_NEW_TASK = 1 << 28;
+ 
+@@ -671,19 +723,18 @@ public class Intent implements Parcelable {
+ 	}
+ 
+ 	public Intent putExtras(Intent src) {
+-		// FIXME HACK
+-		this.extras = src.getExtras();
+-		return this;
++		return src.getExtras() == null ? this : putExtras(src.getExtras());
+ 	}
+ 
+ 	public Intent putExtras(Bundle extras) {
+-		// FIXME HACK
+-		this.extras = extras;
++		if (this.extras == null)
++			this.extras = new Bundle();
++		this.extras.putAll(extras);
+ 		return this;
+ 	}
+ 
+ 	public Intent replaceExtras(Bundle extras) {
+-		this.extras = extras;
++		this.extras = extras == null ? null : new Bundle(extras);
+ 		return this;
+ 	}
+ 
+diff --git a/src/api-impl/android/content/IntentSender.java b/src/api-impl/android/content/IntentSender.java
+index da23393..48faaa7 100644
+--- a/src/api-impl/android/content/IntentSender.java
++++ b/src/api-impl/android/content/IntentSender.java
+@@ -1,6 +1,38 @@
+ package android.content;
+ 
+-public class IntentSender {
+-	public class SendIntentException extends Exception {
++import android.app.PendingIntent;
++import android.os.Bundle;
++import android.os.Handler;
++import android.os.Parcelable;
++
++/** a prepared start of something, handed to somebody else */
++public class IntentSender implements Parcelable {
++	public static class SendIntentException extends android.util.AndroidException {
++		public SendIntentException() {}
++
++		public SendIntentException(String name) { super(name); }
++
++		public SendIntentException(Exception cause) { super(cause); }
+ 	}
++
++	public interface OnFinished {
++		void onSendFinished(IntentSender sender, Intent intent, int resultCode, String resultData, Bundle resultExtras);
++	}
++
++	/** for internal use */
++	public final PendingIntent atl_target;
++
++	public IntentSender(PendingIntent target) { atl_target = target; }
++
++	public void sendIntent(Context context, int code, Intent intent, OnFinished onFinished, Handler handler) throws SendIntentException {
++		atl_target.send(context, code, intent);
++	}
++
++	public void sendIntent(Context context, int code, Intent intent, OnFinished onFinished, Handler handler, String requiredPermission) throws SendIntentException {
++		atl_target.send(context, code, intent);
++	}
++
++	public String getCreatorPackage() { return atl_target.getCreatorPackage(); }
++
++	public int getCreatorUid() { return atl_target.getCreatorUid(); }
+ }
+diff --git a/src/api-impl/android/graphics/Bitmap.java b/src/api-impl/android/graphics/Bitmap.java
+index 0067534..9d5cc26 100644
+--- a/src/api-impl/android/graphics/Bitmap.java
++++ b/src/api-impl/android/graphics/Bitmap.java
+@@ -14,6 +14,22 @@ import java.util.concurrent.atomic.AtomicInteger;
+  * The methods getTexture() and getSnapshot() automatically convert between the two as needed.
+  */
+ public final class Bitmap implements Parcelable {
++	private boolean mipMap;
++
++	public void setHasMipMap(boolean hasMipMap) { mipMap = hasMipMap; }
++
++	public boolean hasMipMap() { return mipMap; }
++
++	public boolean sameAs(Bitmap other) {
++		if (other == null || getWidth() != other.getWidth() || getHeight() != other.getHeight() || getConfig() != other.getConfig())
++			return false;
++		int w = getWidth(), h = getHeight();
++		int[] a = new int[w * h], b = new int[w * h];
++		getPixels(a, 0, w, 0, 0, w, h);
++		other.getPixels(b, 0, w, 0, 0, w, h);
++		return java.util.Arrays.equals(a, b);
++	}
++
+ 
+ 	public enum Config {
+ 		RGB_565(2, -1, /*ANDROID_BITMAP_FORMAT_RGB_565*/ 4),
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index 126b810..547b4d2 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -6,6 +6,17 @@ import android.content.res.Resources;
+ import android.util.Log;
+ 
+ public class Canvas {
++	public void drawColor(int color, BlendMode mode) { drawColor(color, PorterDuff.Mode.valueOf(mode == BlendMode.PLUS ? "ADD" : mode.name())); }
++
++	public void drawPosText(String text, float[] pos, Paint paint) {
++		for (int i = 0; i < text.length(); i++)
++			drawText(text.substring(i, i + 1), pos[2 * i], pos[2 * i + 1], paint);
++	}
++
++	public void drawPosText(char[] text, int index, int count, float[] pos, Paint paint) { drawPosText(new String(text, index, count), pos, paint); }
++
++	public void drawTextOnPath(char[] text, int index, int count, Path path, float hOffset, float vOffset, Paint paint) { drawTextOnPath(new String(text, index, count), path, hOffset, vOffset, paint); }
++
+ 	private int density;
+ 
+ 	public void setDensity(int density) { this.density = density; }
+diff --git a/src/api-impl/android/os/Bundle.java b/src/api-impl/android/os/Bundle.java
+index 5c4f032..c31cec7 100644
+--- a/src/api-impl/android/os/Bundle.java
++++ b/src/api-impl/android/os/Bundle.java
+@@ -28,6 +28,14 @@ import java.util.List;
+  *
+  */
+ public final class Bundle extends BaseBundle implements Cloneable, Parcelable {
++	public void putSize(String key, android.util.Size value) { mMap.put(key, value); }
++
++	public android.util.Size getSize(String key) { return (android.util.Size)mMap.get(key); }
++
++	public void putSizeF(String key, android.util.SizeF value) { mMap.put(key, value); }
++
++	public android.util.SizeF getSizeF(String key) { return (android.util.SizeF)mMap.get(key); }
++
+ 	static final boolean DEBUG = false;
+ 	public static final Bundle EMPTY;
+ 
+diff --git a/src/api-impl/android/text/Annotation.java b/src/api-impl/android/text/Annotation.java
+index 5677afe..c93bac4 100644
+--- a/src/api-impl/android/text/Annotation.java
++++ b/src/api-impl/android/text/Annotation.java
+@@ -1,6 +1,15 @@
+ package android.text;
+ 
++/** a name and a value on a piece of text from a string resource */
+ public class Annotation {
++	private final String key, value;
+ 
+-	public Annotation(String tag, String value) {}
++	public Annotation(String key, String value) {
++		this.key = key;
++		this.value = value;
++	}
++
++	public String getKey() { return key; }
++
++	public String getValue() { return value; }
+ }
+diff --git a/src/api-impl/android/text/BoringLayout.java b/src/api-impl/android/text/BoringLayout.java
+index 4222aa2..54cc043 100644
+--- a/src/api-impl/android/text/BoringLayout.java
++++ b/src/api-impl/android/text/BoringLayout.java
+@@ -1,12 +1,18 @@
+ package android.text;
+ 
+ public class BoringLayout extends Layout {
++	public BoringLayout(CharSequence source, TextPaint paint, int outerWidth, Layout.Alignment align, float spacingMult, float spacingAdd, BoringLayout.Metrics metrics, boolean includePad, TextUtils.TruncateAt ellipsize, int ellipsizedWidth) {
++		this(source, paint, outerWidth, align, spacingMult, spacingAdd, metrics, includePad);
++	}
++
+ 
+ 	public BoringLayout(CharSequence source, TextPaint paint, int outerwidth, Layout.Alignment align, float spacingMult, float spacingAdd, BoringLayout.Metrics metrics, boolean includePad) {
+ 		super(source, paint, outerwidth, align, spacingMult, spacingAdd);
+ 	}
+ 
+-	public static class Metrics {};
++	public static class Metrics extends android.graphics.Paint.FontMetricsInt {
++		public int width;
++	}
+ 
+ 	public static Metrics isBoring(CharSequence source, TextPaint paint, Metrics metrics) {
+ 		return metrics;
+diff --git a/src/api-impl/android/text/TextDirectionHeuristics.java b/src/api-impl/android/text/TextDirectionHeuristics.java
+index 4df5844..baaec04 100644
+--- a/src/api-impl/android/text/TextDirectionHeuristics.java
++++ b/src/api-impl/android/text/TextDirectionHeuristics.java
+@@ -1,6 +1,23 @@
+ package android.text;
+ 
+ public class TextDirectionHeuristics {
++	// left to right for now, as the two that look for a strong character
++	public static final TextDirectionHeuristic ANYRTL_LTR = new TextDirectionHeuristic() {
++		@Override
++		public boolean isRtl(CharSequence text, int start, int end) {
++			return false;
++		}
++	};
++
++	public static final TextDirectionHeuristic LOCALE = new TextDirectionHeuristic() {
++		@Override
++		public boolean isRtl(CharSequence text, int start, int end) {
++			return TextUtils.getLayoutDirectionFromLocale(java.util.Locale.getDefault()) == 1;
++		}
++	};
++
++
++
+ 
+ 	public static final TextDirectionHeuristic LTR = new TextDirectionHeuristic() {
+ 		@Override
+diff --git a/src/api-impl/android/text/TextUtils.java b/src/api-impl/android/text/TextUtils.java
+index 3d7e438..2b70990 100644
+--- a/src/api-impl/android/text/TextUtils.java
++++ b/src/api-impl/android/text/TextUtils.java
+@@ -24,6 +24,17 @@ import java.util.Locale;
+ import java.util.regex.Pattern;
+ 
+ public class TextUtils {
++	/** the letters go through a parcel, the styles don't yet */
++	public static void writeToParcel(CharSequence cs, android.os.Parcel p, int parcelableFlags) { p.writeString(cs == null ? null : cs.toString()); }
++
++	public static final android.os.Parcelable.Creator<CharSequence> CHAR_SEQUENCE_CREATOR = new android.os.Parcelable.Creator<CharSequence>() {
++		@Override
++		public CharSequence createFromParcel(android.os.Parcel p) { return p.readString(); }
++
++		@Override
++		public CharSequence[] newArray(int size) { return new CharSequence[size]; }
++	};
++
+ 	public interface EllipsizeCallback {
+ 		void ellipsized(int start, int end);
+ 	}
+diff --git a/src/api-impl/android/text/method/LinkMovementMethod.java b/src/api-impl/android/text/method/LinkMovementMethod.java
+index c80d6a4..90f5c77 100644
+--- a/src/api-impl/android/text/method/LinkMovementMethod.java
++++ b/src/api-impl/android/text/method/LinkMovementMethod.java
+@@ -1,8 +1,49 @@
+ package android.text.method;
+ 
+-public class LinkMovementMethod extends BaseMovementMethod {
++import android.text.Layout;
++import android.text.Spannable;
++import android.text.style.ClickableSpan;
++import android.view.MotionEvent;
++import android.widget.TextView;
++
++/** a tap on a link in a text opens it */
++public class LinkMovementMethod extends ScrollingMovementMethod {
++	private static LinkMovementMethod instance;
+ 
+ 	public static MovementMethod getInstance() {
+-		return new LinkMovementMethod();
++		if (instance == null)
++			instance = new LinkMovementMethod();
++		return instance;
++	}
++
++	@Override
++	public boolean onTouchEvent(TextView widget, Spannable buffer, MotionEvent event) {
++		int action = event.getActionMasked();
++		if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
++			ClickableSpan link = linkAt(widget, buffer, event.getX(), event.getY());
++			if (link != null) {
++				if (action == MotionEvent.ACTION_UP)
++					link.onClick(widget);
++				return true;
++			}
++		}
++		return super.onTouchEvent(widget, buffer, event);
++	}
++
++	private static ClickableSpan linkAt(TextView widget, Spannable buffer, float touchX, float touchY) {
++		Layout layout = widget.getLayout();
++		if (layout == null)
++			return null;
++		float x = touchX - widget.getTotalPaddingLeft() + widget.getScrollX(), y = touchY - widget.getTotalPaddingTop() + widget.getScrollY();
++		int last = layout.getLineCount() - 1;
++		if (last < 0 || y < 0 || y > layout.getLineBottom(last))
++			return null;
++		int line = layout.getLineForVertical((int)y);
++		// beside the end of a line is not on it
++		if (x < layout.getLineLeft(line) || x > layout.getLineRight(line))
++			return null;
++		int offset = layout.getOffsetForHorizontal(line, x);
++		ClickableSpan[] links = buffer.getSpans(offset, offset, ClickableSpan.class);
++		return links.length > 0 ? links[0] : null;
+ 	}
+ }
+diff --git a/src/api-impl/android/text/method/MovementMethod.java b/src/api-impl/android/text/method/MovementMethod.java
+index 46ccd11..35c490a 100644
+--- a/src/api-impl/android/text/method/MovementMethod.java
++++ b/src/api-impl/android/text/method/MovementMethod.java
+@@ -1,4 +1,18 @@
+ package android.text.method;
+ 
++import android.text.Spannable;
++import android.view.KeyEvent;
++import android.view.MotionEvent;
++import android.widget.TextView;
++
+ public interface MovementMethod {
++	default void initialize(TextView widget, Spannable text) {}
++	default boolean onKeyDown(TextView widget, Spannable text, int keyCode, KeyEvent event) { return false; }
++	default boolean onKeyUp(TextView widget, Spannable text, int keyCode, KeyEvent event) { return false; }
++	default boolean onKeyOther(TextView view, Spannable text, KeyEvent event) { return false; }
++	default void onTakeFocus(TextView widget, Spannable text, int direction) {}
++	default boolean onTrackballEvent(TextView widget, Spannable text, MotionEvent event) { return false; }
++	default boolean onTouchEvent(TextView widget, Spannable text, MotionEvent event) { return false; }
++	default boolean onGenericMotionEvent(TextView widget, Spannable text, MotionEvent event) { return false; }
++	default boolean canSelectArbitrarily() { return false; }
+ }
+diff --git a/src/api-impl/android/text/style/ClickableSpan.java b/src/api-impl/android/text/style/ClickableSpan.java
+index 89eed84..6dc0395 100644
+--- a/src/api-impl/android/text/style/ClickableSpan.java
++++ b/src/api-impl/android/text/style/ClickableSpan.java
+@@ -1,8 +1,11 @@
+ package android.text.style;
+ 
+ import android.text.TextPaint;
++import android.view.View;
++
++public abstract class ClickableSpan extends CharacterStyle implements UpdateAppearance {
++	public abstract void onClick(View widget);
+ 
+-public class ClickableSpan extends CharacterStyle {
+ 	@Override
+ 	public void updateDrawState(TextPaint paint) {
+ 		if (paint.linkColor != 0)
+diff --git a/src/api-impl/android/text/style/URLSpan.java b/src/api-impl/android/text/style/URLSpan.java
+index 7dfd32f..157ef89 100644
+--- a/src/api-impl/android/text/style/URLSpan.java
++++ b/src/api-impl/android/text/style/URLSpan.java
+@@ -1,6 +1,16 @@
+ package android.text.style;
+ 
+ public class URLSpan extends ClickableSpan {
++	@Override
++	public void onClick(android.view.View widget) {
++		android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url));
++		try {
++			widget.getContext().startActivity(intent);
++		} catch (android.content.ActivityNotFoundException e) {
++			android.util.Log.w("URLSpan", "nothing opens " + url);
++		}
++	}
++
+ 
+ 	private String url;
+ 
+diff --git a/src/api-impl/android/text/util/Linkify.java b/src/api-impl/android/text/util/Linkify.java
+index 899dd3c..71ca272 100644
+--- a/src/api-impl/android/text/util/Linkify.java
++++ b/src/api-impl/android/text/util/Linkify.java
+@@ -1,22 +1,122 @@
+ package android.text.util;
+ 
+ import android.text.Spannable;
++import android.text.SpannableString;
++import android.text.Spanned;
++import android.text.method.LinkMovementMethod;
++import android.text.style.URLSpan;
++import android.util.Patterns;
+ import android.widget.TextView;
++import java.util.regex.Matcher;
+ import java.util.regex.Pattern;
+ 
++/** finds addresses in a text and makes links of them */
+ public class Linkify {
+-
+-	public static MatchFilter sUrlMatchFilter = null;
+-	public static MatchFilter sPhoneNumberMatchFilter = null;
+-
+-	public static final boolean addLinks(Spannable text, int mask) { return true; }
+-	public static final boolean addLinks(TextView text, int mask) { return true; }
+-	public static final boolean addLinks(Spannable text, Pattern urlPattern, String urlScheme) { return true; }
++	public static final int WEB_URLS = 1;
++	public static final int EMAIL_ADDRESSES = 2;
++	public static final int PHONE_NUMBERS = 4;
++	public static final int MAP_ADDRESSES = 8;
++	public static final int ALL = 15;
+ 
+ 	public interface MatchFilter {
+-		boolean acceptMatch(CharSequence text, int value, int value2);
++		boolean acceptMatch(CharSequence s, int start, int end);
+ 	}
++
+ 	public interface TransformFilter {
+-		String transformUrl(java.util.regex.Matcher matcher, String string);
++		String transformUrl(Matcher match, String url);
++	}
++
++	/** not the second half of an e-mail address */
++	public static final MatchFilter sUrlMatchFilter = new MatchFilter() {
++		@Override
++		public boolean acceptMatch(CharSequence s, int start, int end) { return start == 0 || s.charAt(start - 1) != '@'; }
++	};
++
++	/** at least five digits */
++	public static final MatchFilter sPhoneNumberMatchFilter = new MatchFilter() {
++		@Override
++		public boolean acceptMatch(CharSequence s, int start, int end) {
++			int digits = 0;
++			for (int i = start; i < end; i++)
++				digits += Character.isDigit(s.charAt(i)) ? 1 : 0;
++			return digits >= 5;
++		}
++	};
++
++	public static final TransformFilter sPhoneNumberTransformFilter = new TransformFilter() {
++		@Override
++		public String transformUrl(Matcher match, String url) { return url.replaceAll("[^0-9+]", ""); }
++	};
++
++	public static final boolean addLinks(Spannable text, int mask) {
++		if (mask == 0)
++			return false;
++		for (URLSpan old : text.getSpans(0, text.length(), URLSpan.class))
++			text.removeSpan(old);
++		boolean any = false;
++		// an address found first keeps its place
++		if ((mask & EMAIL_ADDRESSES) != 0)
++			any |= addLinks(text, Patterns.AUTOLINK_EMAIL_ADDRESS, "mailto:", null, null, null);
++		if ((mask & WEB_URLS) != 0)
++			any |= addLinks(text, Patterns.AUTOLINK_WEB_URL, "http://", new String[] {"https://", "rtsp://", "ftp://"}, sUrlMatchFilter, null);
++		if ((mask & PHONE_NUMBERS) != 0)
++			any |= addLinks(text, Patterns.PHONE, "tel:", null, sPhoneNumberMatchFilter, sPhoneNumberTransformFilter);
++		return any;
++	}
++
++	public static final boolean addLinks(TextView view, int mask) {
++		SpannableString text = SpannableString.valueOf(view.getText());
++		return addLinks(text, mask) && show(view, text);
++	}
++
++	public static final void addLinks(TextView view, Pattern pattern, String scheme) { addLinks(view, pattern, scheme, null, null, null); }
++
++	public static final void addLinks(TextView view, Pattern pattern, String scheme, MatchFilter matchFilter, TransformFilter transformFilter) {
++		addLinks(view, pattern, scheme, null, matchFilter, transformFilter);
++	}
++
++	public static final void addLinks(TextView view, Pattern pattern, String defaultScheme, String[] schemes, MatchFilter matchFilter, TransformFilter transformFilter) {
++		SpannableString text = SpannableString.valueOf(view.getText());
++		if (addLinks(text, pattern, defaultScheme, schemes, matchFilter, transformFilter))
++			show(view, text);
++	}
++
++	public static final boolean addLinks(Spannable text, Pattern pattern, String scheme) { return addLinks(text, pattern, scheme, null, null, null); }
++
++	public static final boolean addLinks(Spannable text, Pattern pattern, String scheme, MatchFilter matchFilter, TransformFilter transformFilter) {
++		return addLinks(text, pattern, scheme, null, matchFilter, transformFilter);
++	}
++
++	public static final boolean addLinks(Spannable text, Pattern pattern, String defaultScheme, String[] schemes, MatchFilter matchFilter, TransformFilter transformFilter) {
++		boolean any = false;
++		Matcher match = pattern.matcher(text);
++		while (match.find()) {
++			int start = match.start(), end = match.end();
++			if (start == end || matchFilter != null && !matchFilter.acceptMatch(text, start, end) || text.getSpans(start, end, URLSpan.class).length > 0)
++				continue;
++			String url = match.group(0);
++			if (transformFilter != null)
++				url = transformFilter.transformUrl(match, url);
++			text.setSpan(new URLSpan(withScheme(url, defaultScheme == null ? "" : defaultScheme, schemes)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
++			any = true;
++		}
++		return any;
++	}
++
++	private static String withScheme(String url, String defaultScheme, String[] schemes) {
++		if (url.regionMatches(true, 0, defaultScheme, 0, defaultScheme.length()))
++			return defaultScheme + url.substring(defaultScheme.length());
++		for (int i = 0; schemes != null && i < schemes.length; i++) {
++			if (url.regionMatches(true, 0, schemes[i], 0, schemes[i].length()))
++				return schemes[i] + url.substring(schemes[i].length());
++		}
++		return defaultScheme + url;
++	}
++
++	private static boolean show(TextView view, Spannable text) {
++		view.setText(text);
++		if (!(view.getMovementMethod() instanceof LinkMovementMethod))
++			view.setMovementMethod(LinkMovementMethod.getInstance());
++		return true;
+ 	}
+ }
+diff --git a/src/api-impl/android/view/DragAndDropPermissions.java b/src/api-impl/android/view/DragAndDropPermissions.java
+new file mode 100644
+index 0000000..5d780a3
+--- /dev/null
++++ b/src/api-impl/android/view/DragAndDropPermissions.java
+@@ -0,0 +1,7 @@
++package android.view;
++
++public final class DragAndDropPermissions {
++	private DragAndDropPermissions() {}
++
++	public void release() {}
++}
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 466fa2b..fc5c603 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -66,6 +66,8 @@ import java.util.concurrent.atomic.AtomicInteger;
+ class WindowId {}
+ 
+ public class View implements Drawable.Callback {
++	protected void onOverScrolled(int scrollX, int scrollY, boolean clampedX, boolean clampedY) {}
++
+ 	// no parent scrolls along yet
+ 	public boolean startNestedScroll(int axes) { return false; }
+ 
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index b2c1d35..28ce380 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -9,6 +9,23 @@ import android.widget.FrameLayout;
+ import android.widget.Toolbar;
+ 
+ public class Window {
++	public final <T extends View> T requireViewById(int id) {
++		T view = (T)findViewById(id);
++		if (view == null)
++			throw new IllegalArgumentException("ID does not reference a View inside this Window");
++		return view;
++	}
++
++	public boolean superDispatchKeyEvent(KeyEvent event) { return false; }
++
++	public void setVolumeControlStream(int streamType) {}
++
++	public void setTransitionBackgroundFadeDuration(long duration) {}
++
++	public void addOnFrameMetricsAvailableListener(OnFrameMetricsAvailableListener listener, android.os.Handler handler) {}
++
++	public void removeOnFrameMetricsAvailableListener(OnFrameMetricsAvailableListener listener) {}
++
+ 	private Transition exitTransition, reenterTransition;
+ 
+ 	// windows change without an animation
+diff --git a/src/api-impl/android/widget/HorizontalScrollView.java b/src/api-impl/android/widget/HorizontalScrollView.java
+index 126b5cd..aa7f705 100644
+--- a/src/api-impl/android/widget/HorizontalScrollView.java
++++ b/src/api-impl/android/widget/HorizontalScrollView.java
+@@ -9,6 +9,12 @@ import android.view.View;
+ import android.view.ViewGroup;
+ 
+ public class HorizontalScrollView extends FrameLayout {
++	private boolean smoothScrolling = true;
++
++	public void setSmoothScrollingEnabled(boolean enabled) { smoothScrolling = enabled; }
++
++	public boolean isSmoothScrollingEnabled() { return smoothScrolling; }
++
+ 	public HorizontalScrollView(Context context, AttributeSet attrs) {
+ 		super(context, attrs);
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.HorizontalScrollView);
+diff --git a/src/api-impl/android/widget/PopupWindow.java b/src/api-impl/android/widget/PopupWindow.java
+index d0296f3..f964bf0 100644
+--- a/src/api-impl/android/widget/PopupWindow.java
++++ b/src/api-impl/android/widget/PopupWindow.java
+@@ -10,6 +10,19 @@ import android.view.Gravity;
+ import android.view.View;
+ 
+ public class PopupWindow {
++	private int layoutType = 1000, animationStyle = -1, softInputMode;
++	private boolean overlapAnchor;
++
++	public int getWindowLayoutType() { return layoutType; }
++
++	public int getAnimationStyle() { return animationStyle; }
++
++	public int getSoftInputMode() { return softInputMode; }
++
++	public boolean getOverlapAnchor() { return overlapAnchor; }
++
++	public boolean isAboveAnchor() { return false; }
++
+ 	// it opens and closes at once
+ 	public void setEnterTransition(android.transition.Transition enterTransition) {}
+ 
+diff --git a/src/api-impl/android/widget/ScrollView.java b/src/api-impl/android/widget/ScrollView.java
+index 7c5f2c3..a7582f9 100644
+--- a/src/api-impl/android/widget/ScrollView.java
++++ b/src/api-impl/android/widget/ScrollView.java
+@@ -9,6 +9,12 @@ import android.view.View;
+ import android.view.ViewGroup;
+ 
+ public class ScrollView extends FrameLayout {
++	private boolean smoothScrolling = true;
++
++	public void setSmoothScrollingEnabled(boolean enabled) { smoothScrolling = enabled; }
++
++	public boolean isSmoothScrollingEnabled() { return smoothScrolling; }
++
+ 	public ScrollView(Context context, AttributeSet attrs) {
+ 		super(context, attrs);
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.ScrollView);
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index fa3b6de..18fa52f 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -111,7 +111,7 @@ public class TextView extends View {
+ 
+ 	public java.util.Locale getTextLocale() { return textLocale != null ? textLocale : java.util.Locale.getDefault(); }
+ 
+-	public void setTextLocales(android.os.LocaleList locales) { textLocale = locales.get(0); }
++	public void setTextLocales(android.os.LocaleList locales) { textLocale = locales == null || locales.isEmpty() ? null : locales.get(0); }
+ 
+ 	public ColorStateList getHintTextColors() { return null; }
+ 
+@@ -183,6 +183,8 @@ public class TextView extends View {
+ 		TypedArray a = context.obtainStyledAttributes(attrs, com.android.internal.R.styleable.TextView, defStyleAttr, 0);
+ 		try {
+ 			imeOptions = a.getInt(com.android.internal.R.styleable.TextView_imeOptions, 0);
++			linksClickable = a.getBoolean(com.android.internal.R.styleable.TextView_linksClickable, true);
++			autoLinkMask = a.getInt(com.android.internal.R.styleable.TextView_autoLink, 0);
+ 			if (a.hasValue(com.android.internal.R.styleable.TextView_text)) {
+ 				setText(a.getText(com.android.internal.R.styleable.TextView_text));
+ 			}
+@@ -289,6 +291,14 @@ public class TextView extends View {
+ 	}
+ 
+ 	public void setText(CharSequence text, BufferType type) {
++		if (autoLinkMask != 0 && text != null) {
++			android.text.SpannableString linked = android.text.SpannableString.valueOf(text);
++			if (android.text.util.Linkify.addLinks(linked, autoLinkMask)) {
++				text = linked;
++				if (linksClickable && movementMethod == null)
++					setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
++			}
++		}
+ 		this.text = text == null ? "" : text;
+ 		native_setText(textForLabel());
+ 
+@@ -660,7 +670,7 @@ public class TextView extends View {
+ 		return MeasureSpec.makeMeasureSpec(size, MeasureSpec.AT_MOST);
+ 	}
+ 
+-	public final void setLinksClickable(boolean whether) {}
++	public final void setLinksClickable(boolean whether) { linksClickable = whether; }
+ 
+ 	public void setInputType(int type) {}
+ 	public void setFilters(InputFilter[] filters) {}
+@@ -852,7 +862,7 @@ public class TextView extends View {
+ 
+ 	public void setSaveEnabled(boolean enabled) {}
+ 
+-	public final void setAutoLinkMask(int mask) {}
++	public final void setAutoLinkMask(int mask) { autoLinkMask = mask; }
+ 
+ 	public void setEditableFactory(Editable.Factory factory) {}
+ 
+@@ -873,14 +883,33 @@ public class TextView extends View {
+ 
+ 	public int getLineCount() { return 1; }
+ 
+-	public URLSpan[] getUrls() { return new URLSpan[0]; }
++	public URLSpan[] getUrls() { return text instanceof android.text.Spanned ? ((android.text.Spanned)text).getSpans(0, text.length(), URLSpan.class) : new URLSpan[0]; }
++
++	private MovementMethod movementMethod;
++	private int autoLinkMask;
++	private boolean linksClickable = true;
++
++	public void setMovementMethod(MovementMethod method) {
++		movementMethod = method;
++		if (method != null)
++			nativeSetOnTouchListener(widget);
++	}
+ 
+-	public void setMovementMethod(MovementMethod method) {}
++	/** a tap on a link in the text goes to the link */
++	@Override
++	public boolean onTouchEvent(android.view.MotionEvent event) {
++		if (movementMethod != null && isEnabled() && text instanceof android.text.Spanned) {
++			android.text.Spannable spannable = text instanceof android.text.Spannable ? (android.text.Spannable)text : android.text.SpannableString.valueOf(text);
++			if (movementMethod.onTouchEvent(this, spannable, event))
++				return true;
++		}
++		return super.onTouchEvent(event);
++	}
+ 
+ 	public void setTextIsSelectable(boolean selectable) {}
+ 
+ 	public MovementMethod getMovementMethod() {
+-		return new BaseMovementMethod();
++		return movementMethod;
+ 	}
+ 
+ 	private CharSequence hint; // TODO: only EditText shows it
+@@ -935,7 +964,7 @@ public class TextView extends View {
+ 		setCompoundDrawables(start, top, end, bottom);
+ 	}
+ 
+-	public boolean getLinksClickable() { return true; }
++	public boolean getLinksClickable() { return linksClickable; }
+ 
+ 	public boolean isTextSelectable() { return true; }
+ 
+@@ -1129,7 +1158,7 @@ public class TextView extends View {
+ 
+ 	public void setKeyListener(KeyListener keyListener) {}
+ 
+-	public int getAutoLinkMask() { return 0; }
++	public int getAutoLinkMask() { return autoLinkMask; }
+ 
+ 
+ 	public void setFreezesText(boolean freezesText) {}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index c270d72..9c00300 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -43,6 +43,7 @@ srcs = [
+ 	'android/annotation/Widget.java',
+ 	'android/app/ActionBar.java',
+ 	'android/app/AppComponentFactory.java',
++	'android/app/PictureInPictureParams.java',
+ 	'android/app/PictureInPictureUiState.java',
+ 	'android/app/ComponentCaller.java',
+ 	'android/app/Activity.java',
+@@ -78,6 +79,7 @@ srcs = [
+ 	'android/app/PendingIntent.java',
+ 	'android/app/Person.java',
+ 	'android/app/ProgressDialog.java',
++	'android/app/RemoteAction.java',
+ 	'android/app/RemoteInput.java',
+ 	'android/app/SearchableInfo.java',
+ 	'android/app/SearchManager.java',
+@@ -696,6 +698,7 @@ srcs = [
+ 	'android/view/Display.java',
+ 	'android/view/DisplayCutout.java',
+ 	'android/view/DisplayListCanvas.java',
++	'android/view/DragAndDropPermissions.java',
+ 	'android/view/DragEvent.java',
+ 	'android/view/FocusFinder.java',
+ 	'android/view/FrameMetrics.java',

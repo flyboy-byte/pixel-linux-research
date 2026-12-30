@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 02:03:03 -0700
+Subject: [PATCH 094/110] Opened again while it runs without a window, an app
+ shows its main screen
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/main-executable/main.c | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index e0c83ed..0caa5a1 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -412,6 +412,30 @@ static gboolean end_when_idle(gpointer started)
+ 	return G_SOURCE_REMOVE;
+ }
+ 
++/* The app is opened again while it runs: whoever opens it leaves the file atl-show in its data folder. Without a window so far, the
++ * app starts its main activity now; with one it comes to the front. */
++static void show_if_asked(GFileMonitor *monitor, GFile *file, GFile *other, GFileMonitorEvent event, struct jni_callback_data *d)
++{
++	char *path = g_build_filename(get_app_data_dir(), "atl-show", NULL);
++	gboolean asked = !unlink(path);
++	g_free(path);
++	if (!asked)
++		return;
++	if (gtk_widget_get_visible(window)) {
++		gtk_window_present(GTK_WINDOW(window));
++		return;
++	}
++	JNIEnv *env = get_jni_env();
++	jobject activity = J__Activity__createMainActivity(env, _JSTRING(d->apk_main_activity_class), _INTPTR(window), NULL);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++		return;
++	}
++	activity_start(env, activity); // shows the window
++	g_timeout_add(10, G_SOURCE_FUNC(hacky_on_window_focus_changed_callback), env);
++}
++
+ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *hint, struct jni_callback_data *d)
+ {
+ 	if (window) { // this is not the first launch, but a DBus request to open an URI in the running app
+@@ -778,6 +802,11 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	GtkDropTarget *drop_target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
+ 	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
+ 	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));
++	GFile *data_dir = g_file_new_for_path(get_app_data_dir());
++	GFileMonitor *show = g_file_monitor_directory(data_dir, G_FILE_MONITOR_NONE, NULL, NULL); // kept as long as the app runs
++	g_object_unref(data_dir);
++	if (show)
++		g_signal_connect(show, "changed", G_CALLBACK(show_if_asked), d);
+ 	if (d->background) {
+ 		gtk_widget_realize(window); // activity_start() shows it if the app opens an activity
+ 		g_timeout_add_seconds(5, G_SOURCE_FUNC(end_when_idle), GINT_TO_POINTER((int)(g_get_monotonic_time() / G_USEC_PER_SEC)));

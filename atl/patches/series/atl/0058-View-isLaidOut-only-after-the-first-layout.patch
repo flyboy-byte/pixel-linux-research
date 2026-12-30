@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 16:50:47 -0700
+Subject: [PATCH 058/110] View: isLaidOut() only after the first layout
+
+---
+ src/api-impl/android/view/View.java | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index e9c7902..7d7c10b 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -2019,6 +2019,7 @@ public class View implements Drawable.Callback {
+ 			native_queueAllocate(widget); // GTK is not re-entrant-safe. Queue allocation
+ 		else
+ 			native_layout(widget, l, t, r, b);
++		this.laidOut = true;
+ 	}
+ 
+ 	/** Helper function to be called from GTKs LayoutManager via JNI */
+@@ -2087,6 +2088,7 @@ public class View implements Drawable.Callback {
+ 		oldWidth = width;
+ 		oldHeight = height;
+ 		in_layout = false;
++		laidOut = true;
+ 	}
+ 
+ 	/** Prefill the measureSpec cache, so that AndroidLayout can use it from native code if GTK measure spec is incomplete */
+@@ -2533,7 +2535,8 @@ public class View implements Drawable.Callback {
+ 		return elevation;
+ 	}
+ 
+-	public boolean isLaidOut() { return true; }
++	private boolean laidOut = false; // since it was attached to the window
++	public boolean isLaidOut() { return laidOut; }
+ 
+ 	public void postOnAnimation(Runnable action) {
+ 		postDelayed(action, 1000 / 60);
+@@ -2725,6 +2728,7 @@ public class View implements Drawable.Callback {
+ 
+ 	@Export
+ 	protected void onDetachedFromWindow() {
++		laidOut = false;
+ 		if (onAttachStateChangeListener != null) {
+ 			onAttachStateChangeListener.onViewDetachedFromWindow(this);
+ 		}

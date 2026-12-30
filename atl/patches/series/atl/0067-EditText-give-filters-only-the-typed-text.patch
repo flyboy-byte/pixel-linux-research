@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:38:22 -0700
+Subject: [PATCH 067/110] EditText: give filters only the typed text
+
+---
+ src/api-impl/android/widget/EditText.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 33a4c27..73ef99b 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -138,7 +138,9 @@ public class EditText extends TextView {
+ 			return;
+ 		boolean wasPulling = pulling;
+ 		pulling = true;
+-		content.replace(start, oldEnd, text, start, newEnd);
++		// only what was typed, as a keyboard on Android sends it: a filter may return all it was given
++		String typed = text.substring(start, newEnd);
++		content.replace(start, oldEnd, typed, 0, typed.length());
+ 		pulling = wasPulling;
+ 		if (!content.toString().equals(text) && !wasPulling) // a filter or a listener wants something else
+ 			push(Math.min(getSelectionEnd(), content.length()));

@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:23:17 -0700
+Subject: [PATCH 010/110] WIP: plain colour backgrounds follow alpha and colour
+ changes
+
+---
+ src/api-impl/android/atl/ATLViewDump.java     |  9 +++
+ .../graphics/drawable/ColorDrawable.java      | 68 +++++++++++++++++--
+ .../android/graphics/drawable/Drawable.java   |  2 +
+ src/api-impl/android/view/View.java           |  4 ++
+ 4 files changed, 78 insertions(+), 5 deletions(-)
+
+diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
+index 21bc1c1..db4cae4 100644
+--- a/src/api-impl/android/atl/ATLViewDump.java
++++ b/src/api-impl/android/atl/ATLViewDump.java
+@@ -81,6 +81,15 @@ public class ATLViewDump {
+ 		String visibility = view.getVisibility() == View.VISIBLE ? "" : view.getVisibility() == View.GONE ? " GONE" : " INVISIBLE";
+ 		line.append(view.getClass().getName()).append(' ').append(view.getLeft()).append(',').append(view.getTop()).append(' ')
+ 		    .append(view.getWidth()).append('x').append(view.getHeight()).append(visibility);
++		if (view.getId() > 0) {
++			try {
++				line.append(" id=").append(view.getResources().getResourceEntryName(view.getId()));
++			} catch (RuntimeException e) {
++				line.append(" id=0x").append(Integer.toHexString(view.getId()));
++			}
++		}
++		if (view.getAnimation() != null)
++			line.append(" animation=").append(view.getAnimation().getClass().getName()).append(view.getAnimation().hasEnded() ? "(ended)" : "");
+ 		if (view.getAlpha() != 1f)
+ 			line.append(" alpha=").append(view.getAlpha());
+ 		if (view instanceof TextView)
+diff --git a/src/api-impl/android/graphics/drawable/ColorDrawable.java b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+index d539015..694db22 100644
+--- a/src/api-impl/android/graphics/drawable/ColorDrawable.java
++++ b/src/api-impl/android/graphics/drawable/ColorDrawable.java
+@@ -1,20 +1,23 @@
+ package android.graphics.drawable;
+ 
++import android.content.res.Resources;
+ import android.graphics.Canvas;
+ import android.graphics.Paint;
++import android.graphics.PixelFormat;
+ 
+ public class ColorDrawable extends Drawable {
+ 
+-	private int color;
+-	private Paint paint;
++	private int baseColor;
++	private int color; // baseColor with alpha applied
++	private int alpha = 255;
++	private final Paint paint = new Paint();
+ 
+ 	public ColorDrawable() {
+-		this.paint = new Paint();
+ 	}
+ 
+ 	public ColorDrawable(int color) {
++		this.baseColor = color;
+ 		this.color = color;
+-		this.paint = new Paint();
+ 		this.paint.setColor(color);
+ 	}
+ 
+@@ -28,7 +31,62 @@ public class ColorDrawable extends Drawable {
+ 	}
+ 
+ 	public void setColor(int color) {
+-		this.color = color;
++		baseColor = color;
++		update();
++	}
++
++	@Override
++	public void setAlpha(int alpha) {
++		this.alpha = alpha;
++		update();
++	}
++
++	@Override
++	public int getAlpha() {
++		return color >>> 24;
++	}
++
++	public int getOpacity() {
++		switch (color >>> 24) {
++			case 255:
++				return PixelFormat.OPAQUE;
++			case 0:
++				return PixelFormat.TRANSPARENT;
++			default:
++				return PixelFormat.TRANSLUCENT;
++		}
++	}
++
++	private void update() {
++		int newColor = (baseColor & 0xffffff) | (((baseColor >>> 24) * (alpha + (alpha >> 7)) >> 8) << 24);
++		if (newColor == color)
++			return;
++		color = newColor;
+ 		paint.setColor(color);
++		invalidateSelf();
++	}
++
++	@Override
++	public ConstantState getConstantState() {
++		final int stateColor = baseColor;
++		final int stateAlpha = alpha;
++		return new ConstantState() {
++			@Override
++			public Drawable newDrawable() {
++				ColorDrawable drawable = new ColorDrawable(stateColor);
++				drawable.setAlpha(stateAlpha);
++				return drawable;
++			}
++
++			@Override
++			public Drawable newDrawable(Resources res) {
++				return newDrawable();
++			}
++
++			@Override
++			public int getChangingConfigurations() {
++				return 0;
++			}
++		};
+ 	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index 3be1a53..3611150 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -378,6 +378,8 @@ public class Drawable {
+ 
+ 	public void setAlpha(int alpha) {}
+ 
++	public int getAlpha() { return 0xFF; }
++
+ 	public Insets getOpticalInsets() {
+ 		return Insets.NONE;
+ 	}
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index c79067e..460fb47 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1552,6 +1552,8 @@ public class View implements Drawable.Callback {
+ 	protected void onFinishInflate() {}
+ 
+ 	public void invalidateDrawable(Drawable drawable) {
++		if (drawable == background && drawable instanceof ColorDrawable) // drawn by GTK, which has its own copy of the color
++			native_setBackgroundColor(widget, ((ColorDrawable)drawable).getColor());
+ 		invalidate();
+ 	}
+ 
+@@ -1587,6 +1589,7 @@ public class View implements Drawable.Callback {
+ 	protected native void native_setBackgroundColor(long widget, int color);
+ 	public void setBackgroundColor(int color) {
+ 		background = new ColorDrawable(color);
++		background.setCallback(this);
+ 		native_setBackgroundColor(widget, color);
+ 	}
+ 
+@@ -1970,6 +1973,7 @@ public class View implements Drawable.Callback {
+ 	public void setBackgroundDrawable(Drawable backgroundDrawable) {
+ 		this.background = backgroundDrawable;
+ 		if (backgroundDrawable instanceof ColorDrawable) {
++			backgroundDrawable.setCallback(this);
+ 			native_setBackgroundColor(widget, ((ColorDrawable)backgroundDrawable).getColor());
+ 			return;
+ 		}

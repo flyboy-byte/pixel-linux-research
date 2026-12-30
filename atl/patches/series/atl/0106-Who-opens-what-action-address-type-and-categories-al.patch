@@ -1,0 +1,1446 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 05:04:45 -0700
+Subject: [PATCH 106/110] Who opens what: action, address, type and categories
+ all have to fit
+
+The manifest's hosts, paths and media types are read, an intent keeps its categories, and an app's own addresses open
+inside it. Also: a list of sounds to choose from, recorded pictures are drawn, a text knows its padding.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/app/Activity.java        |   5 +
+ src/api-impl/android/app/ContextImpl.java     |  14 +-
+ .../android/appwidget/AppWidgetManager.java   |  12 ++
+ .../android/appwidget/AppWidgetProvider.java  |  10 ++
+ src/api-impl/android/content/Context.java     |  20 ++-
+ src/api-impl/android/content/Intent.java      |  30 +++-
+ .../android/content/IntentFilter.java         | 168 ++++++++++++++++--
+ .../android/content/pm/PackageManager.java    |  80 ++++++---
+ .../android/content/pm/PackageParser.java     |  25 ++-
+ .../android/content/pm/ShortcutInfo.java      | 101 +++++++++--
+ .../android/content/pm/ShortcutManager.java   |  10 ++
+ src/api-impl/android/graphics/Bitmap.java     |   8 +
+ src/api-impl/android/graphics/Canvas.java     |  14 +-
+ src/api-impl/android/graphics/Picture.java    |  32 +++-
+ src/api-impl/android/media/Ringtone.java      |   8 +-
+ .../android/media/RingtoneManager.java        | 116 ++++++++++++
+ .../android/os/RemoteCallbackList.java        |  69 ++++++-
+ src/api-impl/android/text/Layout.java         |   6 +
+ src/api-impl/android/view/DisplayCutout.java  |   8 +
+ src/api-impl/android/view/View.java           |  23 +++
+ .../android/webkit/WebChromeClient.java       |   2 +
+ .../android/webkit/WebResourceResponse.java   |  42 ++++-
+ .../android/webkit/WebViewClient.java         |   8 +
+ .../android/widget/CompoundButton.java        |   2 +-
+ src/api-impl/android/widget/GridView.java     |   2 +
+ src/api-impl/android/widget/RemoteViews.java  |  29 +++
+ src/api-impl/android/widget/TextView.java     |  55 ++++--
+ 27 files changed, 797 insertions(+), 102 deletions(-)
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 420265a..6ca9a96 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -146,7 +146,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	private static Activity createMainActivity(String className, long native_window, String uriString) throws ReflectiveOperationException {
+ 		Uri uri = uriString != null ? Uri.parse(uriString) : null;
+ 		if (className == null) {
++			PackageParser.Activity best = uri == null ? null : android.content.pm.PackageManager.atl_findActivity(new Intent("android.intent.action.VIEW", uri), true);
++			if (best != null)
++				className = best.info.targetActivity != null ? best.info.targetActivity : best.className;
+ 			for (PackageParser.Activity activity : ATLLoadedApp.getPrimaryApplication().pkg.activities) {
++				if (className != null)
++					break;
+ 				if (!activity.info.enabled)
+ 					continue;
+ 				boolean done = false;
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index a835730..e59a751 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -1,5 +1,6 @@
+ package android.app;
+ 
++import android.content.pm.PackageManager;
+ import android.accounts.AccountManager;
+ import android.annotation.Nullable;
+ import android.annotation.UnsupportedAppUsage;
+@@ -366,7 +367,7 @@ public final class ContextImpl extends Context {
+ 					new Handler(Looper.getMainLooper()).post(runnable);
+ 				}
+ 				return;
+-			} else if (intent.getData() != null) {
++			} else if (intent.getData() != null && PackageManager.atl_isForDesktop(intent)) {
+ 				Slog.i(TAG, "starting extern activity with intent: " + intent);
+ 				if (intent.getData().getScheme().equals("content")) {
+ 					try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(intent.getData(), "r")) {
+@@ -381,14 +382,9 @@ public final class ContextImpl extends Context {
+ 				Activity.nativeOpenURI(String.valueOf(intent.getData()));
+ 				return;
+ 			}
+-			for (PackageParser.Activity activity : this.atl_loaded_app.pkg.activities) {
+-				for (PackageParser.IntentInfo intentInfo : activity.intents) {
+-					if (intentInfo.matchAction(intent.getAction())) {
+-						className = activity.className;
+-						break;
+-					}
+-				}
+-			}
++			PackageParser.Activity activity = PackageManager.atl_findActivity(intent, true);
++			if (activity != null)
++				className = activity.info.targetActivity != null ? activity.info.targetActivity : activity.className;
+ 		}
+ 		if (className == null) {
+ 			Slog.w(TAG, "startActivity: intent could not be handled.");
+diff --git a/src/api-impl/android/appwidget/AppWidgetManager.java b/src/api-impl/android/appwidget/AppWidgetManager.java
+index 782f6dc..cd02f7c 100644
+--- a/src/api-impl/android/appwidget/AppWidgetManager.java
++++ b/src/api-impl/android/appwidget/AppWidgetManager.java
+@@ -1,9 +1,21 @@
+ package android.appwidget;
+ 
++import android.widget.RemoteViews;
++import android.os.Bundle;
+ import android.content.ComponentName;
+ import android.content.Context;
+ 
+ public class AppWidgetManager {
++	public void updateAppWidget(int[] appWidgetIds, RemoteViews views) {}
++
++	public void updateAppWidget(int appWidgetId, RemoteViews views) {}
++
++	public void updateAppWidget(ComponentName provider, RemoteViews views) {}
++
++	public Bundle getAppWidgetOptions(int appWidgetId) { return new Bundle(); }
++
++	public boolean isRequestPinAppWidgetSupported() { return false; }
++
+ 
+ 	public static AppWidgetManager getInstance(Context context) {
+ 		return new AppWidgetManager();
+diff --git a/src/api-impl/android/appwidget/AppWidgetProvider.java b/src/api-impl/android/appwidget/AppWidgetProvider.java
+index 00d9451..ce8d34d 100644
+--- a/src/api-impl/android/appwidget/AppWidgetProvider.java
++++ b/src/api-impl/android/appwidget/AppWidgetProvider.java
+@@ -6,6 +6,16 @@ import android.content.Intent;
+ import android.util.Slog;
+ 
+ public class AppWidgetProvider extends BroadcastReceiver {
++	public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {}
++
++	public void onAppWidgetOptionsChanged(Context context, AppWidgetManager appWidgetManager, int appWidgetId, android.os.Bundle newOptions) {}
++
++	public void onDeleted(Context context, int[] appWidgetIds) {}
++
++	public void onEnabled(Context context) {}
++
++	public void onDisabled(Context context) {}
++
+ 
+ 	@Override
+ 	public void onReceive(Context context, Intent intent) {
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index c820e7d..7b4d462 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -495,16 +495,18 @@ public abstract class Context {
+ 		if (intent.getComponent() != null) {
+ 			className = intent.getComponent().getClassName();
+ 		} else {
+-			int best_score = -5;
+-			for (PackageParser.Activity activity : primary.pkg.activities) {
+-				for (PackageParser.IntentInfo intentInfo : activity.intents) {
+-					int score = intentInfo.match(intent.getAction(), intent.getType(), intent.getScheme(), intent.getData(), intent.getCategories(), "Context");
+-					if (score > best_score && score > 0) {
+-						className = activity.className;
+-						best_score = score;
+-					}
+-				}
++			PackageParser.Activity activity = PackageManager.atl_findActivity(intent, true);
++			if (activity == null && intent.getData() != null) { // dropped on the window: as shared text, then as an address
++				Intent shared = new Intent(intent.getAction()).setType("text/plain").putExtra(Intent.EXTRA_TEXT, intent.getData().toString());
++				Intent view = new Intent(Intent.ACTION_VIEW, intent.getData());
++				activity = PackageManager.atl_findActivity(shared, true);
++				if (activity != null)
++					intent = shared;
++				else if ((activity = PackageManager.atl_findActivity(view, true)) != null)
++					intent = view;
+ 			}
++			if (activity != null)
++				className = activity.info.targetActivity != null ? activity.info.targetActivity : activity.className;
+ 		}
+ 		if (className != null) {
+ 			return Activity.internalCreateActivity(className, primary.getNativeWindow(), intent);
+diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/content/Intent.java
+index 514d9ee..e20039c 100644
+--- a/src/api-impl/android/content/Intent.java
++++ b/src/api-impl/android/content/Intent.java
+@@ -1,5 +1,6 @@
+ package android.content;
+ 
++import java.util.HashSet;
+ import android.atl.annotation.Export;
+ import android.content.pm.PackageManager;
+ import android.content.res.Resources;
+@@ -42,6 +43,10 @@ public class Intent implements Parcelable {
+ 			setComponent(other.getComponent());
+ 			changed |= FILL_IN_COMPONENT;
+ 		}
++		if (other.categories != null && (categories == null || (flags & FILL_IN_CATEGORIES) != 0)) {
++			categories = new HashSet<>(other.categories);
++			changed |= FILL_IN_CATEGORIES;
++		}
+ 		addFlags(other.getFlags());
+ 		if (other.getExtras() != null)
+ 			putExtras(other.getExtras());
+@@ -556,6 +561,8 @@ public class Intent implements Parcelable {
+ 		this.type = o.type;
+ 		this.packageName = o.packageName;
+ 		this.selector = o.selector;
++		this.identifier = o.identifier;
++		this.categories = o.categories == null ? null : new HashSet<>(o.categories);
+ 	}
+ 	public Intent(String action) {
+ 		this.action = action;
+@@ -814,10 +821,22 @@ public class Intent implements Parcelable {
+ 		return extras;
+ 	}
+ 
+-	public Intent addCategory(String action) {
++	private Set<String> categories;
++
++	public Intent addCategory(String category) {
++		if (categories == null)
++			categories = new HashSet<>();
++		categories.add(category);
+ 		return this;
+ 	}
+ 
++	public void removeCategory(String category) {
++		if (categories != null)
++			categories.remove(category);
++		if (categories != null && categories.isEmpty())
++			categories = null;
++	}
++
+ 	@Override
+ 	public String toString() {
+ 		return "Intent [component=" + component + ", extras=" + extras + ", action=" + action + ", type=" + type + ", uri=" + data + "]";
+@@ -902,8 +921,9 @@ public class Intent implements Parcelable {
+ 		return type;
+ 	}
+ 
++	/** null if there are none, as on Android */
+ 	public Set<String> getCategories() {
+-		return Collections.emptySet();
++		return categories;
+ 	}
+ 
+ 	public byte[] getByteArrayExtra(String name) {
+@@ -971,7 +991,9 @@ public class Intent implements Parcelable {
+ 		return Objects.equals(this.action, other.action)
+ 		    && Objects.equals(this.component, other.component)
+ 		    && Objects.equals(this.data, other.data)
+-		    && Objects.equals(this.type, other.type);
++		    && Objects.equals(this.type, other.type)
++		    && Objects.equals(this.packageName, other.packageName)
++		    && Objects.equals(this.categories, other.categories);
+ 	}
+ 
+ 	public long[] getLongArrayExtra(String name) {
+@@ -991,7 +1013,7 @@ public class Intent implements Parcelable {
+ 	}
+ 
+ 	public boolean hasCategory(String category) {
+-		return getCategories().contains(category);
++		return categories != null && categories.contains(category);
+ 	}
+ 
+ 	public static String normalizeMimeType(String mimeType) {
+diff --git a/src/api-impl/android/content/IntentFilter.java b/src/api-impl/android/content/IntentFilter.java
+index 3e684dd..b072b66 100644
+--- a/src/api-impl/android/content/IntentFilter.java
++++ b/src/api-impl/android/content/IntentFilter.java
+@@ -1,6 +1,7 @@
+ package android.content;
+ 
+ import android.net.Uri;
++import android.os.PatternMatcher;
+ import java.util.ArrayList;
+ import java.util.HashSet;
+ import java.util.Iterator;
+@@ -50,9 +51,150 @@ public class IntentFilter {
+ 		dataSchemes.add(dataScheme);
+ 	}
+ 
+-	public void addDataAuthority(String host, String port) {}
++	/** a host, "*.example.org" for all below it, and a port or none */
++	public static final class AuthorityEntry {
++		private final String host;
++		private final boolean below;
++		private final int port;
+ 
+-	public void addDataPath(String path, int type) {}
++		public AuthorityEntry(String host, String port) {
++			below = host.startsWith("*");
++			this.host = below ? host.substring(1) : host;
++			this.port = port == null ? -1 : Integer.parseInt(port);
++		}
++
++		public String getHost() { return host; }
++
++		public int getPort() { return port; }
++
++		public int match(Uri data) {
++			String asked = data.getHost();
++			if (asked == null)
++				return NO_MATCH_DATA;
++			if (below ? !asked.regionMatches(true, asked.length() - host.length(), host, 0, host.length()) : !asked.equalsIgnoreCase(host))
++				return NO_MATCH_DATA;
++			if (port < 0)
++				return MATCH_CATEGORY_HOST;
++			return port == data.getPort() ? MATCH_CATEGORY_PORT : NO_MATCH_DATA;
++		}
++	}
++
++	public static class MalformedMimeTypeException extends android.util.AndroidException {
++		public MalformedMimeTypeException() {}
++
++		public MalformedMimeTypeException(String name) { super(name); }
++	}
++
++	public static final int MATCH_CATEGORY_EMPTY = 0x0100000;
++	public static final int MATCH_CATEGORY_SCHEME = 0x0200000;
++	public static final int MATCH_CATEGORY_HOST = 0x0300000;
++	public static final int MATCH_CATEGORY_PORT = 0x0400000;
++	public static final int MATCH_CATEGORY_PATH = 0x0500000;
++	public static final int MATCH_CATEGORY_TYPE = 0x0600000;
++	public static final int MATCH_ADJUSTMENT_NORMAL = 0x8000;
++	public static final int NO_MATCH_TYPE = -1;
++	public static final int NO_MATCH_DATA = -2;
++	public static final int NO_MATCH_ACTION = -3;
++	public static final int NO_MATCH_CATEGORY = -4;
++
++	private final List<AuthorityEntry> authorities = new ArrayList<>();
++	private final List<PatternMatcher> paths = new ArrayList<>();
++	private final List<String> types = new ArrayList<>();
++
++	public void addDataAuthority(String host, String port) { authorities.add(new AuthorityEntry(host, port)); }
++
++	public int countDataAuthorities() { return authorities.size(); }
++
++	public AuthorityEntry getDataAuthority(int index) { return authorities.get(index); }
++
++	public void addDataPath(String path, int type) { paths.add(new PatternMatcher(path, type)); }
++
++	public int countDataPaths() { return paths.size(); }
++
++	public PatternMatcher getDataPath(int index) { return paths.get(index); }
++
++	public final boolean hasDataPath(String path) {
++		for (PatternMatcher pattern : paths) {
++			if (path != null && pattern.match(path))
++				return true;
++		}
++		return false;
++	}
++
++	public void addDataType(String type) throws MalformedMimeTypeException {
++		int slash = type.indexOf('/');
++		if (slash <= 0 || type.length() < slash + 2)
++			throw new MalformedMimeTypeException(type);
++		if (!types.contains(type))
++			types.add(type);
++	}
++
++	public int countDataTypes() { return types.size(); }
++
++	public String getDataType(int index) { return types.get(index); }
++
++	/** either side may leave the second half open: image/* */
++	public final boolean hasDataType(String type) {
++		int slash = type == null ? -1 : type.indexOf('/');
++		if (slash <= 0)
++			return false;
++		for (String mine : types) {
++			if (mine.equals(type) || mine.equals("*/*") || type.equals("*/*"))
++				return true;
++			if ((mine.endsWith("/*") || type.endsWith("/*")) && mine.regionMatches(0, type, 0, slash + 1))
++				return true;
++		}
++		return false;
++	}
++
++	public final int matchDataAuthority(Uri data) {
++		int best = NO_MATCH_DATA;
++		for (AuthorityEntry entry : authorities)
++			best = Math.max(best, data == null ? NO_MATCH_DATA : entry.match(data));
++		return best;
++	}
++
++	public final int matchData(String type, String scheme, Uri data) {
++		int match = MATCH_CATEGORY_EMPTY;
++		if (types.isEmpty() && dataSchemes.isEmpty())
++			return type == null && data == null ? MATCH_CATEGORY_EMPTY + MATCH_ADJUSTMENT_NORMAL : NO_MATCH_DATA;
++		if (!dataSchemes.isEmpty()) {
++			if (!dataSchemes.contains(scheme == null ? "" : scheme))
++				return NO_MATCH_DATA;
++			match = MATCH_CATEGORY_SCHEME;
++			if (!authorities.isEmpty()) {
++				match = matchDataAuthority(data);
++				if (match < 0)
++					return NO_MATCH_DATA;
++				if (!paths.isEmpty()) {
++					if (!hasDataPath(data.getPath()))
++						return NO_MATCH_DATA;
++					match = MATCH_CATEGORY_PATH;
++				}
++			}
++		} else if (scheme != null && !scheme.isEmpty() && !scheme.equals("content") && !scheme.equals("file")) {
++			return NO_MATCH_DATA; // a filter with only a type is about files
++		}
++		if (!types.isEmpty()) {
++			if (!hasDataType(type))
++				return NO_MATCH_TYPE;
++			match = MATCH_CATEGORY_TYPE;
++		} else if (type != null) {
++			return NO_MATCH_TYPE;
++		}
++		return match + MATCH_ADJUSTMENT_NORMAL;
++	}
++
++	/** the first category the filter lacks, null if it has them all */
++	public final String matchCategories(Set<String> wanted) {
++		if (wanted != null) {
++			for (String category : wanted) {
++				if (!categories.contains(category))
++					return category;
++			}
++		}
++		return null;
++	}
+ 
+ 	public final void addDataSchemeSpecificPart(String ssp, int type) {
+ 		/* FIXME */
+@@ -79,26 +221,20 @@ public class IntentFilter {
+ 	}
+ 
+ 	public int match(String action, String type, String scheme, Uri data, Set<String> categories, String logTag) {
+-		int ret = 0;
+-		if (!matchAction(action)) {
+-			ret = -3 /*NO_MATCH_ACTION*/;
+-		}
+-		if (scheme == null) {
+-			ret = 0x00100000 /*MATCH_CATEGORY_EMPTY*/ | 0x00008000 /*MATCH_ADJUSTMENT_NORMAL*/;
+-		} else if (hasDataScheme(scheme)) {
+-			ret = 0x00200000 /*MATCH_CATEGORY_SCHEME*/ | 0x00008000 /*MATCH_ADJUSTMENT_NORMAL*/;
+-		} else {
+-			ret = -2 /*NO_MATCH_DATA*/;
+-		}
+-		return ret;
++		if (action != null && !matchAction(action))
++			return NO_MATCH_ACTION;
++		int match = matchData(type, scheme, data);
++		if (match < 0)
++			return match;
++		return matchCategories(categories) == null ? match : NO_MATCH_CATEGORY;
+ 	}
+ 
+ 	public final Iterator<String> schemesIterator() {
+ 		return dataSchemes.iterator();
+ 	}
+ 
+-	public final Iterator authoritiesIterator() {
+-		return null;
++	public final Iterator<AuthorityEntry> authoritiesIterator() {
++		return authorities.isEmpty() ? null : authorities.iterator();
+ 	}
+ 
+ 	public final java.util.Iterator<String> categoriesIterator() {
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index b0036ad..0ef4912 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -56,6 +56,61 @@ class IPackageMoveObserver {}
+  * You can find this class through {@link Context#getPackageManager}.
+  */
+ public class PackageManager {
++	/** the app's own activity that fits an intent without a name on it best, or null */
++	public static PackageParser.Activity atl_findActivity(Intent intent, boolean defaultOnly) {
++		PackageParser.Package pkg = ATLLoadedApp.getPrimaryApplication().pkg;
++		if (intent.getPackage() != null && !intent.getPackage().equals(pkg.packageName))
++			return null;
++		PackageParser.Activity best = null;
++		int bestMatch = -1, bestPriority = Integer.MIN_VALUE;
++		for (PackageParser.Activity activity : pkg.activities) {
++			if (!activity.info.enabled)
++				continue;
++			for (PackageParser.IntentInfo filter : activity.intents) {
++				int match = filter.match(intent.getAction(), intent.getType(), intent.getScheme(), intent.getData(), intent.getCategories(), TAG);
++				if (match < 0 || defaultOnly && !filter.hasCategory("android.intent.category.DEFAULT"))
++					continue;
++				if (filter.priority > bestPriority || filter.priority == bestPriority && match > bestMatch) {
++					best = activity;
++					bestPriority = filter.priority;
++					bestMatch = match;
++				}
++			}
++		}
++		return best;
++	}
++
++	/** the web is the browser's; other addresses and what is shared go to the desktop if the app has nothing for them */
++	public static boolean atl_isForDesktop(Intent intent) {
++		if (intent.getComponent() != null || ATLLoadedApp.getPrimaryApplication().pkg.packageName.equals(intent.getPackage()))
++			return false;
++		if ("android.intent.action.SEND".equals(intent.getAction()))
++			return true;
++		String scheme = intent.getScheme();
++		if (scheme == null)
++			return false;
++		if ("android.intent.action.VIEW".equals(intent.getAction()) && (scheme.equals("http") || scheme.equals("https")))
++			return true;
++		return atl_findActivity(intent, true) == null;
++	}
++
++	private static ResolveInfo desktop(Intent intent) {
++		ResolveInfo info = new ResolveInfo();
++		info.activityInfo.exported = true;
++		info.activityInfo.name = "atl.browser";
++		info.activityInfo.packageName = "atl";
++		info.filter.addAction(intent.getAction());
++		if (intent.getScheme() != null) {
++			info.filter.addCategory("android.intent.category.BROWSABLE");
++			info.filter.addDataScheme(intent.getScheme());
++			if (intent.getScheme().equals("https"))
++				info.filter.addDataScheme("http");
++			else if (intent.getScheme().equals("http"))
++				info.filter.addDataScheme("https");
++		}
++		return info;
++	}
++
+ 
+ 	private final static String TAG = "PackageManager";
+ 
+@@ -2294,14 +2349,11 @@ public class PackageManager {
+ 					activity_info = activity.info;
+ 			}
+ 		} else {
+-			for (PackageParser.Activity activity : ATLLoadedApp.getPrimaryApplication().pkg.activities) {
+-				for (PackageParser.IntentInfo intentInfo : activity.intents) {
+-					if (intentInfo.matchAction(intent.getAction())) {
+-						activity_info = activity.info;
+-						break;
+-					}
+-				}
+-			}
++			if (atl_isForDesktop(intent))
++				return desktop(intent);
++			PackageParser.Activity activity = atl_findActivity(intent, (flags & MATCH_DEFAULT_ONLY) != 0);
++			if (activity != null)
++				activity_info = activity.info;
+ 		}
+ 
+ 		if (activity_info == null) {
+@@ -2370,18 +2422,6 @@ public class PackageManager {
+ 	 */
+ 	public List<ResolveInfo> queryIntentActivities(Intent intent,
+ 	                                               int flags) {
+-		if ("android.intent.action.VIEW".equals(intent.getAction()) && intent.getData() != null
+-		    && ("http".equals(intent.getData().getScheme()) || "https".equals(intent.getData().getScheme()))) {
+-			ResolveInfo ri = new ResolveInfo();
+-			ri.activityInfo.exported = true;
+-			ri.activityInfo.name = "atl.browser";
+-			ri.activityInfo.packageName = "atl";
+-			ri.filter.addAction("android.intent.action.VIEW");
+-			ri.filter.addCategory("android.intent.category.BROWSABLE");
+-			ri.filter.addDataScheme("http");
+-			ri.filter.addDataScheme("https");
+-			return Arrays.asList(ri);
+-		}
+ 		/* FIXME - we may need to return more than one */
+ 		ResolveInfo info = resolveActivity(intent, flags);
+ 		if (info != null)
+diff --git a/src/api-impl/android/content/pm/PackageParser.java b/src/api-impl/android/content/pm/PackageParser.java
+index 5d9a37f..aba38f6 100644
+--- a/src/api-impl/android/content/pm/PackageParser.java
++++ b/src/api-impl/android/content/pm/PackageParser.java
+@@ -2269,10 +2269,31 @@ public class PackageParser {
+ 				XmlUtils.skipCurrentTag(parser);
+ 				outInfo.addCategory(value);
+ 			} else if (nodeName.equals("data")) {
+-				String scheme = parser.getAttributeValue(
+-				    ANDROID_RESOURCES, "scheme");
++				sa = res.obtainAttributes(attrs, com.android.internal.R.styleable.AndroidManifestData);
++				String mime = sa.getString(com.android.internal.R.styleable.AndroidManifestData_mimeType);
++				if (!TextUtils.isEmpty(mime)) {
++					try {
++						outInfo.addDataType(mime);
++					} catch (IntentFilter.MalformedMimeTypeException e) {
++						Slog.w(TAG, "no media type: " + mime);
++					}
++				}
++				String scheme = sa.getString(com.android.internal.R.styleable.AndroidManifestData_scheme);
+ 				if (!TextUtils.isEmpty(scheme))
+ 					outInfo.addDataScheme(scheme);
++				String host = sa.getString(com.android.internal.R.styleable.AndroidManifestData_host);
++				if (!TextUtils.isEmpty(host))
++					outInfo.addDataAuthority(host, sa.getString(com.android.internal.R.styleable.AndroidManifestData_port));
++				String path = sa.getString(com.android.internal.R.styleable.AndroidManifestData_path);
++				if (path != null)
++					outInfo.addDataPath(path, PatternMatcher.PATTERN_LITERAL);
++				path = sa.getString(com.android.internal.R.styleable.AndroidManifestData_pathPrefix);
++				if (path != null)
++					outInfo.addDataPath(path, PatternMatcher.PATTERN_PREFIX);
++				path = sa.getString(com.android.internal.R.styleable.AndroidManifestData_pathPattern);
++				if (path != null)
++					outInfo.addDataPath(path, PatternMatcher.PATTERN_SIMPLE_GLOB);
++				sa.recycle();
+ 				XmlUtils.skipCurrentTag(parser);
+ 			} else if (!RIGID_PARSER) {
+ 				Slog.w(TAG, "Unknown element under <intent-filter>: "
+diff --git a/src/api-impl/android/content/pm/ShortcutInfo.java b/src/api-impl/android/content/pm/ShortcutInfo.java
+index 4bda596..20c47f3 100644
+--- a/src/api-impl/android/content/pm/ShortcutInfo.java
++++ b/src/api-impl/android/content/pm/ShortcutInfo.java
+@@ -8,72 +8,135 @@ import android.content.LocusId;
+ import android.graphics.drawable.Icon;
+ import android.os.Parcelable;
+ import android.os.PersistableBundle;
++import android.os.Process;
++import android.os.UserHandle;
+ import java.util.Set;
+ 
+ public class ShortcutInfo implements Parcelable {
+ 	public static final Creator<ShortcutInfo> CREATOR = null;
+ 
++	private String id, packageName;
++	private ComponentName activity;
++	private Set<String> categories;
++	private CharSequence disabledMessage;
++	private PersistableBundle extras;
++	private Icon icon;
++	private Intent[] intents;
++	private LocusId locusId;
++	private CharSequence longLabel;
++	private CharSequence shortLabel;
++	private int rank;
++	private final long changed = System.currentTimeMillis();
++
++	public String getId() { return id; }
++
++	public String getPackage() { return packageName; }
++
++	public ComponentName getActivity() { return activity; }
++
++	public Set<String> getCategories() { return categories; }
++
++	public CharSequence getDisabledMessage() { return disabledMessage; }
++
++	public PersistableBundle getExtras() { return extras; }
++
++	public Intent[] getIntents() { return intents; }
++
++	public LocusId getLocusId() { return locusId; }
++
++	public CharSequence getLongLabel() { return longLabel; }
++
++	public CharSequence getShortLabel() { return shortLabel; }
++
++	public int getRank() { return rank; }
++
++	/** the last one, which is what opens */
++	public Intent getIntent() { return intents == null || intents.length == 0 ? null : intents[intents.length - 1]; }
++
++	public long getLastChangedTimestamp() { return changed; }
++
++	public int getDisabledReason() { return 0; }
++
++	public UserHandle getUserHandle() { return Process.myUserHandle(); }
++
++	public boolean isEnabled() { return true; }
++
++	public boolean isDynamic() { return true; }
++
++	public boolean isPinned() { return false; }
++
++	public boolean isImmutable() { return false; }
++
++	public boolean isDeclaredInManifest() { return false; }
++
++	public boolean hasKeyFieldsOnly() { return false; }
++
+ 	public static class Builder {
+-		public Builder(Context context, String id) {}
++		private final ShortcutInfo info = new ShortcutInfo();
+ 
+-		public ShortcutInfo build() {
+-			return new ShortcutInfo();
++		public Builder(Context context, String id) {
++			info.id = id;
++			info.packageName = context.getPackageName();
+ 		}
+ 
++		public ShortcutInfo build() { return info; }
++
+ 		public Builder setActivity(ComponentName activity) {
++			info.activity = activity;
+ 			return this;
+ 		}
+ 
+ 		public Builder setCategories(Set<String> categories) {
++			info.categories = categories;
+ 			return this;
+ 		}
+ 
+ 		public Builder setDisabledMessage(CharSequence disabledMessage) {
+-			return this;
+-		}
+-
+-		public Builder setExcludedFromSurfaces(int surfaces) {
++			info.disabledMessage = disabledMessage;
+ 			return this;
+ 		}
+ 
+ 		public Builder setExtras(PersistableBundle extras) {
++			info.extras = extras;
+ 			return this;
+ 		}
+ 
+ 		public Builder setIcon(Icon icon) {
+-			return this;
+-		}
+-
+-		public Builder setIntent(Intent intent) {
++			info.icon = icon;
+ 			return this;
+ 		}
+ 
+ 		public Builder setIntents(Intent[] intents) {
++			info.intents = intents;
+ 			return this;
+ 		}
+ 
+ 		public Builder setLocusId(LocusId locusId) {
++			info.locusId = locusId;
+ 			return this;
+ 		}
+ 
+ 		public Builder setLongLabel(CharSequence longLabel) {
++			info.longLabel = longLabel;
+ 			return this;
+ 		}
+ 
+-		public Builder setLongLived(boolean longLived) {
+-			return this;
+-		}
+-
+-		public Builder setPersons(Person[] persons) {
++		public Builder setShortLabel(CharSequence shortLabel) {
++			info.shortLabel = shortLabel;
+ 			return this;
+ 		}
+ 
+ 		public Builder setRank(int rank) {
++			info.rank = rank;
+ 			return this;
+ 		}
+ 
+-		public Builder setShortLabel(CharSequence shortLabel) {
+-			return this;
+-		}
++		public Builder setIntent(Intent intent) { return setIntents(new Intent[] {intent}); }
++
++		public Builder setExcludedFromSurfaces(int surfaces) { return this; }
++
++		public Builder setLongLived(boolean longLived) { return this; }
++
++		public Builder setPersons(Person[] persons) { return this; }
+ 	}
+ }
+diff --git a/src/api-impl/android/content/pm/ShortcutManager.java b/src/api-impl/android/content/pm/ShortcutManager.java
+index ca7374f..2dad311 100644
+--- a/src/api-impl/android/content/pm/ShortcutManager.java
++++ b/src/api-impl/android/content/pm/ShortcutManager.java
+@@ -4,6 +4,16 @@ import java.util.Collections;
+ import java.util.List;
+ 
+ public class ShortcutManager {
++	public boolean requestPinShortcut(ShortcutInfo shortcut, android.content.IntentSender resultIntent) { return false; }
++
++	public android.content.Intent createShortcutResultIntent(ShortcutInfo shortcut) { return new android.content.Intent(); }
++
++	public boolean isRateLimitingActive() { return false; }
++
++	public int getIconMaxWidth() { return 192; }
++
++	public int getIconMaxHeight() { return 192; }
++
+ 	public void disableShortcuts(List<String> shortcutIds) {}
+ 
+ 	public void disableShortcuts(List<String> shortcutIds, CharSequence disabledMessage) {}
+diff --git a/src/api-impl/android/graphics/Bitmap.java b/src/api-impl/android/graphics/Bitmap.java
+index 9d5cc26..c163e69 100644
+--- a/src/api-impl/android/graphics/Bitmap.java
++++ b/src/api-impl/android/graphics/Bitmap.java
+@@ -14,6 +14,14 @@ import java.util.concurrent.atomic.AtomicInteger;
+  * The methods getTexture() and getSnapshot() automatically convert between the two as needed.
+  */
+ public final class Bitmap implements Parcelable {
++	public static Bitmap createBitmap(Picture source) { return createBitmap(source, source.getWidth(), source.getHeight(), Config.ARGB_8888); }
++
++	public static Bitmap createBitmap(Picture source, int width, int height, Config config) {
++		Bitmap bitmap = createBitmap(width, height, config);
++		new Canvas(bitmap).drawPicture(source, new Rect(0, 0, width, height));
++		return bitmap;
++	}
++
+ 	private boolean mipMap;
+ 
+ 	public void setHasMipMap(boolean hasMipMap) { mipMap = hasMipMap; }
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index 547b4d2..8bff710 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -6,6 +6,17 @@ import android.content.res.Resources;
+ import android.util.Log;
+ 
+ public class Canvas {
++	public void drawPicture(Picture picture, Rect dst) { drawPicture(picture, new RectF(dst)); }
++
++	public void drawPicture(Picture picture, RectF dst) {
++		if (picture.atl_bitmap() != null)
++			drawBitmap(picture.atl_bitmap(), new Rect(0, 0, picture.getWidth(), picture.getHeight()), dst, null);
++	}
++
++	public void drawColor(long color) { drawColor(Color.toArgb(color)); }
++
++	public void drawColor(long color, BlendMode mode) { drawColor(Color.toArgb(color), mode); }
++
+ 	public void drawColor(int color, BlendMode mode) { drawColor(color, PorterDuff.Mode.valueOf(mode == BlendMode.PLUS ? "ADD" : mode.name())); }
+ 
+ 	public void drawPosText(String text, float[] pos, Paint paint) {
+@@ -776,7 +787,8 @@ public class Canvas {
+ 	}
+ 
+ 	public void drawPicture(Picture picture) {
+-		Log.w("Canvas", "STUB: drawPicture");
++		if (picture.atl_bitmap() != null)
++			drawBitmap(picture.atl_bitmap(), 0, 0, null);
+ 	}
+ 
+ 	public void drawPoint(float x, float y, Paint paint) {
+diff --git a/src/api-impl/android/graphics/Picture.java b/src/api-impl/android/graphics/Picture.java
+index 209f561..4058f86 100644
+--- a/src/api-impl/android/graphics/Picture.java
++++ b/src/api-impl/android/graphics/Picture.java
+@@ -1,10 +1,38 @@
+ package android.graphics;
+ 
++/** Android keeps the drawing steps; here they are drawn at once, at the picture's own size */
+ public class Picture {
++	private Bitmap bitmap;
++	private int width, height;
++	private boolean recording;
++
++	public Picture() {}
++
++	public Picture(Picture src) {
++		width = src.width;
++		height = src.height;
++		bitmap = src.bitmap == null ? null : src.bitmap.copy(Bitmap.Config.ARGB_8888, false);
++	}
+ 
+ 	public Canvas beginRecording(int width, int height) {
+-		return new Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888));
++		if (recording)
++			throw new IllegalStateException("Picture already recording, must call #endRecording()");
++		recording = true;
++		this.width = width;
++		this.height = height;
++		bitmap = Bitmap.createBitmap(Math.max(width, 1), Math.max(height, 1), Bitmap.Config.ARGB_8888);
++		return new Canvas(bitmap);
+ 	}
+ 
+-	public void endRecording() {}
++	public void endRecording() { recording = false; }
++
++	public int getWidth() { return width; }
++
++	public int getHeight() { return height; }
++
++	public boolean requiresHardwareAcceleration() { return false; }
++
++	public void draw(Canvas canvas) { canvas.drawPicture(this); }
++
++	Bitmap atl_bitmap() { return bitmap; }
+ }
+diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/media/Ringtone.java
+index 5310e09..c2a2f15 100644
+--- a/src/api-impl/android/media/Ringtone.java
++++ b/src/api-impl/android/media/Ringtone.java
+@@ -19,10 +19,16 @@ public class Ringtone {
+ 
+ 	public String getTitle(Context context) {
+ 		String name = uri == null ? null : uri.getLastPathSegment();
++		if (name != null && uri.getPath().contains("/.atl-sounds/")) { // RingtoneManager's links have numbers for names
++			try {
++				name = new java.io.File(android.system.Os.readlink(uri.getPath())).getName();
++			} catch (android.system.ErrnoException e) {
++			}
++		}
+ 		if (name == null || name.isEmpty())
+ 			return "Default";
+ 		int dot = name.lastIndexOf('.');
+-		return dot > 0 ? name.substring(0, dot) : name;
++		return RingtoneManager.title(dot > 0 ? name.substring(0, dot) : name);
+ 	}
+ 
+ 	public synchronized void play() {
+diff --git a/src/api-impl/android/media/RingtoneManager.java b/src/api-impl/android/media/RingtoneManager.java
+index 9c5126b..d5e4b67 100644
+--- a/src/api-impl/android/media/RingtoneManager.java
++++ b/src/api-impl/android/media/RingtoneManager.java
+@@ -1,10 +1,126 @@
+ package android.media;
+ 
++import android.system.Os;
++import android.system.ErrnoException;
++import java.util.Arrays;
++import android.database.MatrixCursor;
++import android.database.Cursor;
++import android.app.Activity;
+ import android.content.Context;
+ import android.net.Uri;
+ import java.io.File;
+ 
+ public class RingtoneManager {
++	public static final String ACTION_RINGTONE_PICKER = "android.intent.action.RINGTONE_PICKER";
++	public static final String EXTRA_RINGTONE_TYPE = "android.intent.extra.ringtone.TYPE";
++	public static final String EXTRA_RINGTONE_TITLE = "android.intent.extra.ringtone.TITLE";
++	public static final String EXTRA_RINGTONE_SHOW_DEFAULT = "android.intent.extra.ringtone.SHOW_DEFAULT";
++	public static final String EXTRA_RINGTONE_SHOW_SILENT = "android.intent.extra.ringtone.SHOW_SILENT";
++	public static final String EXTRA_RINGTONE_DEFAULT_URI = "android.intent.extra.ringtone.DEFAULT_URI";
++	public static final String EXTRA_RINGTONE_EXISTING_URI = "android.intent.extra.ringtone.EXISTING_URI";
++	public static final String EXTRA_RINGTONE_PICKED_URI = "android.intent.extra.ringtone.PICKED_URI";
++	public static final int ID_COLUMN_INDEX = 0;
++	public static final int TITLE_COLUMN_INDEX = 1;
++	public static final int URI_COLUMN_INDEX = 2;
++
++	private Context context;
++	private File[] sounds;
++	private Ringtone previous;
++	private boolean stopPrevious = true;
++
++	public RingtoneManager(Activity activity) { this((Context)activity); }
++
++	public RingtoneManager(Context context) { this.context = context; }
++
++	/** the desktop has one set of sounds, for every type */
++	public void setType(int type) {}
++
++	public int inferStreamType() { return AudioManager.STREAM_RING; }
++
++	public void setStopPreviousRingtone(boolean stop) { stopPrevious = stop; }
++
++	public boolean getStopPreviousRingtone() { return stopPrevious; }
++
++	public void stopPreviousRingtone() {
++		if (previous != null)
++			previous.stop();
++	}
++
++	private File[] sounds() {
++		if (sounds == null) {
++			File[] all = new File(SOUNDS).listFiles();
++			int n = 0;
++			if (all != null) {
++				for (File file : all) {
++					// not the ones that say "left" and "right" to try out speakers
++					if (file.getName().endsWith(".oga") && !file.getName().startsWith("audio-"))
++						all[n++] = file;
++				}
++				sounds = Arrays.copyOf(all, n);
++				Arrays.sort(sounds);
++			} else {
++				sounds = new File[0];
++			}
++		}
++		return sounds;
++	}
++
++	/**
++	 * Apps put the address together from the third column and the number, as with Android's media list. So each sound has a link with a
++	 * number for a name in the app's own folder; the number comes from the name, so a saved choice stays right when sounds are added.
++	 */
++	public Cursor getCursor() {
++		MatrixCursor cursor = new MatrixCursor(new String[] {"_id", "title", "uri", "title_key"});
++		File[] files = sounds();
++		for (int i = 0; i < files.length; i++) {
++			getRingtoneUri(i); // makes the link
++			String name = title(files[i].getName().substring(0, files[i].getName().length() - 4));
++			cursor.addRow(new Object[] {number(files[i]), name, Uri.fromFile(links()).toString(), name});
++		}
++		return cursor;
++	}
++
++	static String title(String name) { return name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1).replace('-', ' '); }
++
++	private static int number(File sound) { return sound.getName().hashCode() & 0x7fffffff; }
++
++	private File links() { return new File(context.getFilesDir(), ".atl-sounds"); }
++
++	public Uri getRingtoneUri(int position) {
++		if (position < 0 || position >= sounds().length)
++			return null;
++		File link = new File(links(), Integer.toString(number(sounds()[position])));
++		links().mkdirs();
++		if (!link.exists()) {
++			try {
++				link.delete(); // one that leads nowhere
++				Os.symlink(sounds()[position].getPath(), link.getPath());
++			} catch (ErrnoException e) {
++				return Uri.fromFile(sounds()[position]);
++			}
++		}
++		return Uri.fromFile(link);
++	}
++
++	public int getRingtonePosition(Uri uri) {
++		for (int i = 0; uri != null && i < sounds().length; i++) {
++			if (uri.equals(getRingtoneUri(i)) || uri.equals(Uri.fromFile(sounds()[i])))
++				return i;
++		}
++		return -1;
++	}
++
++	public Ringtone getRingtone(int position) {
++		if (stopPrevious)
++			stopPreviousRingtone();
++		previous = getRingtone(context, getRingtoneUri(position));
++		return previous;
++	}
++
++	public static int getDefaultType(Uri uri) {
++		return uri == null ? -1 : uri.equals(getDefaultUri(TYPE_RINGTONE)) ? TYPE_RINGTONE : uri.equals(getDefaultUri(TYPE_NOTIFICATION)) ? TYPE_NOTIFICATION : uri.equals(getDefaultUri(TYPE_ALARM)) ? TYPE_ALARM : -1;
++	}
++
+ 	public static final int TYPE_RINGTONE = 1;
+ 	public static final int TYPE_NOTIFICATION = 2;
+ 	public static final int TYPE_ALARM = 4;
+diff --git a/src/api-impl/android/os/RemoteCallbackList.java b/src/api-impl/android/os/RemoteCallbackList.java
+index 68b2bf3..8a4285b 100644
+--- a/src/api-impl/android/os/RemoteCallbackList.java
++++ b/src/api-impl/android/os/RemoteCallbackList.java
+@@ -1,12 +1,71 @@
+ package android.os;
+ 
+-public class RemoteCallbackList {
++import java.util.ArrayList;
+ 
+-	public int beginBroadcast() {
+-		return 0;
++public class RemoteCallbackList<E extends IInterface> {
++	private final ArrayList<E> callbacks = new ArrayList<>();
++	private final ArrayList<Object> cookies = new ArrayList<>();
++	private ArrayList<E> sending;
++	private ArrayList<Object> sendingCookies;
++	private boolean killed;
++
++	private int find(E callback) {
++		for (int i = 0; i < callbacks.size(); i++) {
++			if (callbacks.get(i).asBinder() == callback.asBinder())
++				return i;
++		}
++		return -1;
++	}
++
++	public boolean register(E callback) { return register(callback, null); }
++
++	public synchronized boolean register(E callback, Object cookie) {
++		if (killed || callback == null)
++			return false;
++		unregister(callback);
++		callbacks.add(callback);
++		cookies.add(cookie);
++		return true;
++	}
++
++	public synchronized boolean unregister(E callback) {
++		int i = find(callback);
++		if (i < 0)
++			return false;
++		callbacks.remove(i);
++		cookies.remove(i);
++		return true;
++	}
++
++	public synchronized void kill() {
++		callbacks.clear();
++		cookies.clear();
++		killed = true;
+ 	}
+ 
+-	public void finishBroadcast() {}
++	public void onCallbackDied(E callback) {}
++
++	public void onCallbackDied(E callback, Object cookie) { onCallbackDied(callback); }
++
++	/** what is registered now; changes meanwhile count from the next time */
++	public synchronized int beginBroadcast() {
++		if (sending != null)
++			throw new IllegalStateException("beginBroadcast() called while already in a broadcast");
++		sending = new ArrayList<>(callbacks);
++		sendingCookies = new ArrayList<>(cookies);
++		return sending.size();
++	}
++
++	public E getBroadcastItem(int index) { return sending.get(index); }
++
++	public Object getBroadcastCookie(int index) { return sendingCookies.get(index); }
++
++	public synchronized void finishBroadcast() {
++		if (sending == null)
++			throw new IllegalStateException("finishBroadcast() called outside of a broadcast");
++		sending = null;
++		sendingCookies = null;
++	}
+ 
+-	public void kill() {}
++	public synchronized int getRegisteredCallbackCount() { return callbacks.size(); }
+ }
+diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
+index a4a14fc..c1f2c8a 100644
+--- a/src/api-impl/android/text/Layout.java
++++ b/src/api-impl/android/text/Layout.java
+@@ -8,6 +8,12 @@ import android.text.style.CharacterStyle;
+ import android.text.style.ReplacementSpan;
+ 
+ public class Layout {
++	public int getLineBounds(int line, android.graphics.Rect bounds) {
++		if (bounds != null)
++			bounds.set(0, getLineTop(line), getWidth(), getLineBottom(line));
++		return getLineBaseline(line);
++	}
++
+ 
+ 	public enum Alignment {
+ 		ALIGN_NORMAL,
+diff --git a/src/api-impl/android/view/DisplayCutout.java b/src/api-impl/android/view/DisplayCutout.java
+index 14e5ca0..33adcfb 100644
+--- a/src/api-impl/android/view/DisplayCutout.java
++++ b/src/api-impl/android/view/DisplayCutout.java
+@@ -3,6 +3,14 @@ package android.view;
+ import android.graphics.Insets;
+ 
+ public class DisplayCutout {
++	public DisplayCutout() {}
++
++	public DisplayCutout(android.graphics.Rect safeInsets, java.util.List<android.graphics.Rect> boundingRects) {}
++
++	public DisplayCutout(Insets safeInsets, android.graphics.Rect left, android.graphics.Rect top, android.graphics.Rect right, android.graphics.Rect bottom) {}
++
++	public java.util.List<android.graphics.Rect> getBoundingRects() { return java.util.Collections.emptyList(); }
++
+ 	public static final DisplayCutout NO_CUTOUT = new DisplayCutout();
+ 
+ 	public Insets getWaterfallInsets() {
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index fc5c603..af0d657 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -66,6 +66,29 @@ import java.util.concurrent.atomic.AtomicInteger;
+ class WindowId {}
+ 
+ public class View implements Drawable.Callback {
++	/** the next one that can have the focus, in that direction */
++	public View focusSearch(int direction) { return parent instanceof ViewGroup ? FocusFinder.getInstance().findNextFocus((ViewGroup)getRootView(), this, direction) : null; }
++
++	public void onStartTemporaryDetach() {}
++
++	public void onFinishTemporaryDetach() {}
++
++	public void dispatchStartTemporaryDetach() { onStartTemporaryDetach(); }
++
++	public void dispatchFinishTemporaryDetach() { onFinishTemporaryDetach(); }
++
++	public void dispatchConfigurationChanged(Configuration newConfig) { onConfigurationChanged(newConfig); }
++
++	public boolean onTrackballEvent(MotionEvent event) { return false; }
++
++	public boolean dispatchTrackballEvent(MotionEvent event) { return onTrackballEvent(event); }
++
++	public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() { return null; }
++
++	public void buildDrawingCache() {}
++
++	public void cancelDragAndDrop() {}
++
+ 	protected void onOverScrolled(int scrollX, int scrollY, boolean clampedX, boolean clampedY) {}
+ 
+ 	// no parent scrolls along yet
+diff --git a/src/api-impl/android/webkit/WebChromeClient.java b/src/api-impl/android/webkit/WebChromeClient.java
+index f3c21f6..c43107d 100644
+--- a/src/api-impl/android/webkit/WebChromeClient.java
++++ b/src/api-impl/android/webkit/WebChromeClient.java
+@@ -1,6 +1,8 @@
+ package android.webkit;
+ 
+ public class WebChromeClient {
++	public void onHideCustomView() {}
++
+ 	public void onProgressChanged(WebView view, int progress) {}
+ 	public void onReceivedTitle(WebView view, String title) {}
+ }
+diff --git a/src/api-impl/android/webkit/WebResourceResponse.java b/src/api-impl/android/webkit/WebResourceResponse.java
+index 8fd6fab..2064531 100644
+--- a/src/api-impl/android/webkit/WebResourceResponse.java
++++ b/src/api-impl/android/webkit/WebResourceResponse.java
+@@ -1,8 +1,48 @@
+ package android.webkit;
+ 
+ import java.io.InputStream;
++import java.util.Map;
+ 
+ public class WebResourceResponse {
++	private String mimeType, encoding, reason;
++	private int status = 200;
++	private Map<String, String> headers;
++	private InputStream data;
+ 
+-	public WebResourceResponse(String mimeType, String encoding, InputStream data) {}
++	public WebResourceResponse(String mimeType, String encoding, InputStream data) {
++		this.mimeType = mimeType;
++		this.encoding = encoding;
++		this.data = data;
++	}
++
++	public WebResourceResponse(String mimeType, String encoding, int statusCode, String reasonPhrase, Map<String, String> responseHeaders, InputStream data) {
++		this(mimeType, encoding, data);
++		setStatusCodeAndReasonPhrase(statusCode, reasonPhrase);
++		headers = responseHeaders;
++	}
++
++	public void setStatusCodeAndReasonPhrase(int statusCode, String reasonPhrase) {
++		status = statusCode;
++		reason = reasonPhrase;
++	}
++
++	public int getStatusCode() { return status; }
++
++	public String getReasonPhrase() { return reason; }
++
++	public void setMimeType(String mimeType) { this.mimeType = mimeType; }
++
++	public String getMimeType() { return mimeType; }
++
++	public void setEncoding(String encoding) { this.encoding = encoding; }
++
++	public String getEncoding() { return encoding; }
++
++	public void setResponseHeaders(Map<String, String> headers) { this.headers = headers; }
++
++	public Map<String, String> getResponseHeaders() { return headers; }
++
++	public void setData(InputStream data) { this.data = data; }
++
++	public InputStream getData() { return data; }
+ }
+diff --git a/src/api-impl/android/webkit/WebViewClient.java b/src/api-impl/android/webkit/WebViewClient.java
+index a3b519e..8c3037e 100644
+--- a/src/api-impl/android/webkit/WebViewClient.java
++++ b/src/api-impl/android/webkit/WebViewClient.java
+@@ -3,6 +3,14 @@ package android.webkit;
+ import android.graphics.Bitmap;
+ 
+ public class WebViewClient {
++	public void onLoadResource(WebView view, String url) {}
++
++	public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {}
++
++	public void onScaleChanged(WebView view, float oldScale, float newScale) {}
++
++	public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {}
++
+ 
+ 	public static final int ERROR_UNKNOWN = -1;
+ 	public static final int ERROR_HOST_LOOKUP = -2;
+diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
+index 9e7f2e4..2eb91e1 100644
+--- a/src/api-impl/android/widget/CompoundButton.java
++++ b/src/api-impl/android/widget/CompoundButton.java
+@@ -136,7 +136,7 @@ public abstract class CompoundButton extends Button implements Checkable {
+ 	@Override
+ 	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+ 		// switches, androidx's among them, take the room at the end of the text this way
+-		native_set_end_margin(widget, Math.max(getCompoundPaddingRight(), 0));
++		native_set_end_margin(widget, Math.max(getCompoundPaddingRight() - getPaddingRight(), 0));
+ 		super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+ 	}
+ 
+diff --git a/src/api-impl/android/widget/GridView.java b/src/api-impl/android/widget/GridView.java
+index 05e78c6..377e5bf 100644
+--- a/src/api-impl/android/widget/GridView.java
++++ b/src/api-impl/android/widget/GridView.java
+@@ -32,6 +32,8 @@ import android.view.ViewGroup;
+  * grid come from the {@link ListAdapter} associated with this view.
+  */
+ public class GridView extends AbsListView {
++	public int getNumColumns() { return mNumColumns; }
++
+ 	public static final int NO_STRETCH = 0;
+ 	public static final int STRETCH_SPACING = 1;
+ 	public static final int STRETCH_COLUMN_WIDTH = 2;
+diff --git a/src/api-impl/android/widget/RemoteViews.java b/src/api-impl/android/widget/RemoteViews.java
+index e507511..8860669 100644
+--- a/src/api-impl/android/widget/RemoteViews.java
++++ b/src/api-impl/android/widget/RemoteViews.java
+@@ -1,5 +1,6 @@
+ package android.widget;
+ 
++import android.content.Intent;
+ import android.app.PendingIntent;
+ import android.content.Context;
+ import android.graphics.Bitmap;
+@@ -7,6 +8,34 @@ import android.view.View;
+ import android.view.ViewGroup;
+ 
+ public class RemoteViews {
++	public RemoteViews(RemoteViews landscape, RemoteViews portrait) {}
++
++	public void setBoolean(int viewId, String methodName, boolean value) {}
++
++	public void setInt(int viewId, String methodName, int value) {}
++
++	public void setLong(int viewId, String methodName, long value) {}
++
++	public void setFloat(int viewId, String methodName, float value) {}
++
++	public void setCharSequence(int viewId, String methodName, CharSequence value) {}
++
++	public void setTextColor(int viewId, int color) {}
++
++	public void setTextViewTextSize(int viewId, int units, float size) {}
++
++	public void setTextViewCompoundDrawables(int viewId, int left, int top, int right, int bottom) {}
++
++	public void setChronometerCountDown(int viewId, boolean isCountDown) {}
++
++	public void setEmptyView(int viewId, int emptyViewId) {}
++
++	public void setRemoteAdapter(int viewId, Intent intent) {}
++
++	public void setPendingIntentTemplate(int viewId, PendingIntent pendingIntentTemplate) {}
++
++	public void setOnClickFillInIntent(int viewId, Intent fillInIntent) {}
++
+ 
+ 	public RemoteViews(String packageName, int layoutId) {}
+ 
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 18fa52f..8bb8b50 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -142,8 +142,39 @@ public class TextView extends View {
+ 		Layout layout = getLayout();
+ 		if (layout == null)
+ 			return -1;
+-		int line = layout.getLineForVertical((int)(y - getPaddingTop()) + getScrollY());
+-		return layout.getOffsetForHorizontal(line, x - getPaddingLeft() + getScrollX());
++		int line = layout.getLineForVertical((int)(y - getTotalPaddingTop()) + getScrollY());
++		return layout.getOffsetForHorizontal(line, x - getTotalPaddingLeft() + getScrollX());
++	}
++
++	private int drawableSpace(int side) {
++		Drawable icon = getCompoundDrawables()[side];
++		return icon == null ? 0 : (side % 2 == 0 ? icon.getBounds().width() : icon.getBounds().height()) + getCompoundDrawablePadding();
++	}
++
++	/** what the text leaves free of the view's height */
++	private int verticalRoom() {
++		Layout layout = getLayout();
++		return layout == null ? 0 : Math.max(0, getHeight() - getExtendedPaddingTop() - getExtendedPaddingBottom() - layout.getHeight());
++	}
++
++	/** how much of that is above the text */
++	private int verticalOffset() {
++		int vertical = gravity & Gravity.VERTICAL_GRAVITY_MASK;
++		return vertical == Gravity.BOTTOM ? verticalRoom() : vertical == Gravity.CENTER_VERTICAL ? verticalRoom() / 2 : 0;
++	}
++
++	/** the line's top and bottom go into bounds, in the view's coordinates; returns its baseline */
++	public int getLineBounds(int line, android.graphics.Rect bounds) {
++		Layout layout = getLayout();
++		if (layout == null) {
++			if (bounds != null)
++				bounds.set(0, 0, 0, 0);
++			return 0;
++		}
++		int base = layout.getLineBounds(line, bounds), down = getTotalPaddingTop();
++		if (bounds != null)
++			bounds.offset(getCompoundPaddingLeft(), down);
++		return base + down;
+ 	}
+ 
+ 	private String privateImeOptions;
+@@ -813,8 +844,8 @@ public class TextView extends View {
+ 		return gravity;
+ 	}
+ 
+-	public int getCompoundPaddingTop() { return 0; }
+-	public int getCompoundPaddingBottom() { return 0; }
++	public int getCompoundPaddingTop() { return getPaddingTop() + drawableSpace(1); }
++	public int getCompoundPaddingBottom() { return getPaddingBottom() + drawableSpace(3); }
+ 
+ 	public CharSequence getText() {
+ 		return text;
+@@ -940,9 +971,9 @@ public class TextView extends View {
+ 		return curTextColor;
+ 	}
+ 
+-	public int getCompoundPaddingLeft() { return 0; }
++	public int getCompoundPaddingLeft() { return getPaddingLeft() + drawableSpace(0); }
+ 
+-	public int getCompoundPaddingRight() { return 0; }
++	public int getCompoundPaddingRight() { return getPaddingRight() + drawableSpace(2); }
+ 
+ 	public int getCompoundPaddingStart() { return getCompoundPaddingLeft(); }
+ 
+@@ -1004,7 +1035,7 @@ public class TextView extends View {
+ 
+ 	public void setCustomSelectionActionModeCallback(ActionMode.Callback actionModeCallback) { customSelection = actionModeCallback; }
+ 
+-	public int getExtendedPaddingTop() { return 0; }
++	public int getExtendedPaddingTop() { return getCompoundPaddingTop(); }
+ 
+ 	public void setRawInputType(int type) {}
+ 
+@@ -1132,13 +1163,13 @@ public class TextView extends View {
+ 	public void setError(CharSequence error, Drawable icon) { setError(error); }
+ 	public CharSequence getError() { return error; }
+ 
+-	public int getTotalPaddingLeft() { return 0; }
++	public int getTotalPaddingLeft() { return getCompoundPaddingLeft(); }
+ 
+-	public int getTotalPaddingTop() { return 0; }
++	public int getTotalPaddingTop() { return getExtendedPaddingTop() + verticalOffset(); }
+ 
+-	public int getTotalPaddingRight() { return 0; }
++	public int getTotalPaddingRight() { return getCompoundPaddingRight(); }
+ 
+-	public int getTotalPaddingBottom() { return 0; }
++	public int getTotalPaddingBottom() { return getExtendedPaddingBottom() + verticalRoom() - verticalOffset(); }
+ 
+ 	public int getImeOptions() {
+ 		return imeOptions;
+@@ -1175,7 +1206,7 @@ public class TextView extends View {
+ 
+ 	public void setImeActionLabel(CharSequence label, int actionId) {}
+ 
+-	public int getExtendedPaddingBottom() { return 0; }
++	public int getExtendedPaddingBottom() { return getCompoundPaddingBottom(); }
+ 
+ 	public boolean hasSelection() { return false; }
+ 

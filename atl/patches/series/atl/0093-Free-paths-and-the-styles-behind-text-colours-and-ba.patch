@@ -1,0 +1,82 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 01:43:03 -0700
+Subject: [PATCH 093/110] Free paths, and the styles behind text colours and
+ backgrounds
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl-jni/graphics/android_graphics_Path.c  | 3 ++-
+ src/api-impl-jni/views/android_view_View.c         | 4 ++--
+ src/api-impl-jni/widgets/android_widget_TextView.c | 2 +-
+ src/api-impl/android/graphics/Path.java            | 1 +
+ 4 files changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/src/api-impl-jni/graphics/android_graphics_Path.c b/src/api-impl-jni/graphics/android_graphics_Path.c
+index 74c06e5..068090d 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Path.c
++++ b/src/api-impl-jni/graphics/android_graphics_Path.c
+@@ -22,7 +22,7 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1create_1path(JNIEnv *
+ 	GskPathBuilder *builder = _PTR(builder_ptr);
+ 	if (!builder)
+ 		builder = gsk_path_builder_new();
+-	return _INTPTR(gsk_path_builder_to_path(builder));
++	return _INTPTR(gsk_path_builder_free_to_path(builder)); // takes the builder
+ }
+ 
+ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1ref_1path(JNIEnv *env, jclass this, jlong path_ptr)
+@@ -164,6 +164,7 @@ void Java_android_graphics_Path_native_1add_1arc(JNIEnv *env, jclass this, jlong
+ 	Java_android_graphics_Path_native_1arc_1to(env, this, _INTPTR(arc_builder), left, top, right, bottom, start_angle_deg, sweep_angle_deg, true);
+ 	path = gsk_path_builder_free_to_path(arc_builder);
+ 	gsk_path_builder_add_path(builder, path);
++	gsk_path_unref(path);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1path(JNIEnv *env, jclass this, jlong builder_ptr, jlong path_ptr, jlong matrix_ptr)
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index fc8cc14..bfd38ca 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -801,7 +801,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundColor(JNIEnv
+ 	g_free(css_string);
+ 
+ 	gtk_style_context_add_provider(style_context, GTK_STYLE_PROVIDER(css_provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+-	g_object_set_data(G_OBJECT(widget), "background_style_provider", css_provider);
++	g_object_set_data_full(G_OBJECT(widget), "background_style_provider", css_provider, g_object_unref);
+ 	if (((color >> 24) & 0xFF) != 0)
+ 		widget_set_needs_allocation(widget);
+ }
+@@ -829,7 +829,7 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+ 	g_free(css_string);
+ 
+ 	gtk_style_context_add_provider(style_context, GTK_STYLE_PROVIDER(css_provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+-	g_object_set_data(G_OBJECT(widget), "background_style_provider", css_provider);
++	g_object_set_data_full(G_OBJECT(widget), "background_style_provider", css_provider, g_object_unref);
+ 	if (paintable)
+ 		widget_set_needs_allocation(widget);
+ }
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index c0803e4..f1dd8c9 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -85,7 +85,7 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1setTextColor(JNIEnv
+ 	g_free(css_string);
+ 
+ 	gtk_style_context_add_provider(style_context, GTK_STYLE_PROVIDER(css_provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+-	g_object_set_data(G_OBJECT(widget), "color_style_provider", css_provider);
++	g_object_set_data_full(G_OBJECT(widget), "color_style_provider", css_provider, g_object_unref);
+ }
+ #pragma GCC diagnostic pop
+ 
+diff --git a/src/api-impl/android/graphics/Path.java b/src/api-impl/android/graphics/Path.java
+index 4c2a591..8cdee45 100644
+--- a/src/api-impl/android/graphics/Path.java
++++ b/src/api-impl/android/graphics/Path.java
+@@ -65,6 +65,7 @@ public class Path {
+ 	public long getGskPath() {
+ 		if (path == 0) {
+ 			path = native_create_path(builder);
++			builder = 0; // used up
+ 		}
+ 		return path;
+ 	}

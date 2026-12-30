@@ -1,0 +1,1190 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:43:18 -0700
+Subject: [PATCH 071/110] WebView: on by default, with JavaScript results,
+ interfaces, settings, callbacks and history
+
+---
+ .../android_webkit_WebView.h                  |  96 +++++
+ .../widgets/android_webkit_WebView.c          | 361 +++++++++++++++---
+ .../android/webkit/JavascriptInterface.java   |  10 +
+ .../android/webkit/ValueCallback.java         |   4 +-
+ .../android/webkit/WebChromeClient.java       |   2 +
+ src/api-impl/android/webkit/WebSettings.java  |  85 ++++-
+ src/api-impl/android/webkit/WebView.java      | 335 ++++++++++++++--
+ .../android/webkit/WebViewClient.java         |  15 +-
+ src/api-impl/meson.build                      |   1 +
+ 9 files changed, 818 insertions(+), 91 deletions(-)
+ create mode 100644 src/api-impl/android/webkit/JavascriptInterface.java
+
+diff --git a/src/api-impl-jni/generated_headers/android_webkit_WebView.h b/src/api-impl-jni/generated_headers/android_webkit_WebView.h
+index 7ed73cc..c64bc20 100644
+--- a/src/api-impl-jni/generated_headers/android_webkit_WebView.h
++++ b/src/api-impl-jni/generated_headers/android_webkit_WebView.h
+@@ -251,6 +251,14 @@ extern "C" {
+ #define android_webkit_WebView_FLAG_IS_TRANSITION_GROUP_SET 33554432L
+ #undef android_webkit_WebView_FLAG_TOUCHSCREEN_BLOCKS_FOCUS
+ #define android_webkit_WebView_FLAG_TOUCHSCREEN_BLOCKS_FOCUS 67108864L
++#undef android_webkit_WebView_STOP
++#define android_webkit_WebView_STOP 0L
++#undef android_webkit_WebView_RELOAD
++#define android_webkit_WebView_RELOAD 1L
++#undef android_webkit_WebView_BACK
++#define android_webkit_WebView_BACK 2L
++#undef android_webkit_WebView_FORWARD
++#define android_webkit_WebView_FORWARD 3L
+ /*
+  * Class:     android_webkit_WebView
+  * Method:    native_constructor
+@@ -275,6 +283,94 @@ JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadDataWithBaseURL
+ JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadUrl
+   (JNIEnv *, jobject, jlong, jstring);
+ 
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_start
++ * Signature: (JF)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1start
++  (JNIEnv *, jobject, jlong, jfloat);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_applySettings
++ * Signature: (J[ZLjava/lang/String;I)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1applySettings
++  (JNIEnv *, jobject, jlong, jbooleanArray, jstring, jint);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_setPageBackground
++ * Signature: (JI)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1setPageBackground
++  (JNIEnv *, jobject, jlong, jint);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_setScript
++ * Signature: (JLjava/lang/String;)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1setScript
++  (JNIEnv *, jobject, jlong, jstring);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_evaluate
++ * Signature: (JLjava/lang/String;I)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1evaluate
++  (JNIEnv *, jobject, jlong, jstring, jint);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_go
++ * Signature: (JI)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1go
++  (JNIEnv *, jobject, jlong, jint);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_canGo
++ * Signature: (JZ)Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_webkit_WebView_native_1canGo
++  (JNIEnv *, jobject, jlong, jboolean);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_getUrl
++ * Signature: (J)Ljava/lang/String;
++ */
++JNIEXPORT jstring JNICALL Java_android_webkit_WebView_native_1getUrl
++  (JNIEnv *, jobject, jlong);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_getTitle
++ * Signature: (J)Ljava/lang/String;
++ */
++JNIEXPORT jstring JNICALL Java_android_webkit_WebView_native_1getTitle
++  (JNIEnv *, jobject, jlong);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_getProgress
++ * Signature: (J)I
++ */
++JNIEXPORT jint JNICALL Java_android_webkit_WebView_native_1getProgress
++  (JNIEnv *, jobject, jlong);
++
++/*
++ * Class:     android_webkit_WebView
++ * Method:    native_destroy
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1destroy
++  (JNIEnv *, jobject, jlong);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/api-impl-jni/widgets/android_webkit_WebView.c b/src/api-impl-jni/widgets/android_webkit_WebView.c
+index ef0513d..5d8f3e4 100644
+--- a/src/api-impl-jni/widgets/android_webkit_WebView.c
++++ b/src/api-impl-jni/widgets/android_webkit_WebView.c
+@@ -1,4 +1,3 @@
+-#include <gio/gunixinputstream.h>
+ #include <gtk/gtk.h>
+ #include <webkit/webkit.h>
+ 
+@@ -10,90 +9,348 @@
+ #include "../AssetInputStream.h"
+ #include "WrapperWidget.h"
+ 
+-#include "../generated_headers/android_view_View.h"
+ #include "../generated_headers/android_webkit_WebView.h"
+ 
++/* The widget is an overlay, empty until native_start puts the web view in it */
++static WebKitWebView *get_web_view(jlong widget_ptr)
++{
++	return WEBKIT_WEB_VIEW(gtk_overlay_get_child(GTK_OVERLAY(_PTR(widget_ptr))));
++}
++
++/* NULL once the web view has been taken out */
++static jobject get_jobj(WebKitWebView *web_view)
++{
++	GtkWidget *overlay = web_view ? gtk_widget_get_parent(GTK_WIDGET(web_view)) : NULL;
++	GtkWidget *wrapper = overlay ? gtk_widget_get_parent(overlay) : NULL;
++	return WRAPPER_IS_WIDGET(wrapper) ? WRAPPER_WIDGET(wrapper)->jobj : NULL;
++}
++
++static void describe_exception(JNIEnv *env)
++{
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
++}
++
++/* NewStringUTF wants "modified UTF-8", which has no 4-byte characters */
++static jstring new_string(JNIEnv *env, const char *text)
++{
++	if (!text)
++		return NULL;
++	glong length = 0;
++	gunichar2 *units = g_utf8_to_utf16(text, -1, NULL, &length, NULL);
++	jstring string = units ? (*env)->NewString(env, units, length) : NULL;
++	g_free(units);
++	return string;
++}
++
++static char *get_string(JNIEnv *env, jstring string)
++{
++	if (!string)
++		return NULL;
++	const jchar *units = (*env)->GetStringChars(env, string, NULL);
++	char *text = g_utf16_to_utf8(units, (*env)->GetStringLength(env, string), NULL, NULL, NULL);
++	(*env)->ReleaseStringChars(env, string, units);
++	return text ?: g_strdup("");
++}
++
+ static void asset_uri_scheme_request_cb(WebKitURISchemeRequest *request, gpointer user_data)
+ {
++	JNIEnv *env = get_jni_env();
+ 	const gchar *path = webkit_uri_scheme_request_get_path(request);
+-	if (path == NULL)
++	jobject jobj = get_jobj(webkit_uri_scheme_request_get_web_view(request));
++	struct Asset *asset = NULL;
++	if (jobj && path && *path) {
++		jobject asset_manager_obj = J__WebView__internalGetAssetManager(env, jobj);
++		struct AssetManager *asset_manager = _PTR(_GET_LONG_FIELD(asset_manager_obj, "mObject"));
++		asset = AssetManager_openNonAsset(asset_manager, path + 1 /* the leading '/' */, ACCESS_STREAMING);
++	}
++	if (!asset) {
++		GError *error = g_error_new(G_IO_ERROR, G_IO_ERROR_NOT_FOUND, "no asset %s", path);
++		webkit_uri_scheme_request_finish_error(request, error);
++		g_error_free(error);
+ 		return;
+-	path += 1; // remove the leading '/'
+-	JNIEnv *env = get_jni_env();
+-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(webkit_uri_scheme_request_get_web_view(request))));
+-	jobject asset_manager_obj = J__WebView__internalGetAssetManager(env, wrapper->jobj);
+-	struct AssetManager *asset_manager = _PTR(_GET_LONG_FIELD(asset_manager_obj, "mObject"));
+-	struct Asset *asset = AssetManager_openNonAsset(asset_manager, path, ACCESS_STREAMING);
++	}
+ 	GInputStream *stream = asset_input_stream_new(asset);
+-	webkit_uri_scheme_request_finish(request, stream, Asset_getLength(asset), NULL);
++	char *type = g_content_type_guess(path, NULL, 0, NULL);
++	char *mime_type = type ? g_content_type_get_mime_type(type) : NULL;
++	webkit_uri_scheme_request_finish(request, stream, Asset_getLength(asset), mime_type);
++	g_free(mime_type);
++	g_free(type);
+ 	g_object_unref(stream);
+ }
+ 
+ static void web_view_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event, gpointer user_data)
+ {
+-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(web_view)));
+ 	JNIEnv *env = get_jni_env();
+-	J__WebView__internalLoadChanged(env, wrapper->jobj, load_event, _JSTRING(webkit_web_view_get_uri(web_view)));
++	jobject jobj = get_jobj(web_view);
++	if (!jobj)
++		return;
++	J__WebView__internalLoadChanged(env, jobj, load_event, new_string(env, webkit_web_view_get_uri(web_view)));
++	describe_exception(env);
++}
++
++static gboolean load_failed(WebKitWebView *web_view, WebKitLoadEvent load_event, const char *uri, GError *error, gpointer user_data)
++{
++	JNIEnv *env = get_jni_env();
++	jobject jobj = get_jobj(web_view);
++	if (!jobj || g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) || g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
++		return FALSE;
++	J__WebView__internalLoadFailed(env, jobj, new_string(env, error->message), new_string(env, uri));
++	describe_exception(env);
++	return FALSE;
+ }
+ 
+-static gboolean decide_policy(WebKitWebView *web_view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type, WrapperWidget *wrapper)
++static void progress_cb(WebKitWebView *web_view, GParamSpec *pspec, gpointer user_data)
+ {
+-	if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+-		WebKitNavigationPolicyDecision *nav = WEBKIT_NAVIGATION_POLICY_DECISION(decision);
+-		WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(nav);
+-		WebKitURIRequest *request = webkit_navigation_action_get_request(action);
+-		const gchar *uri = webkit_uri_request_get_uri(request);
++	JNIEnv *env = get_jni_env();
++	jobject jobj = get_jobj(web_view);
++	if (!jobj)
++		return;
++	J__WebView__internalProgress(env, jobj, webkit_web_view_get_estimated_load_progress(web_view) * 100);
++	describe_exception(env);
++}
+ 
+-		JNIEnv *env = get_jni_env();
+-		jboolean result = J__WebView__internalShouldOverrideUrlLoading(env, wrapper->jobj, _JSTRING(uri));
+-		if (result)
+-			webkit_policy_decision_ignore(decision);
+-		else
+-			webkit_policy_decision_use(decision);
+-		return result;
++static void title_cb(WebKitWebView *web_view, GParamSpec *pspec, gpointer user_data)
++{
++	JNIEnv *env = get_jni_env();
++	jobject jobj = get_jobj(web_view);
++	const char *title = webkit_web_view_get_title(web_view);
++	if (!jobj || !title)
++		return;
++	J__WebView__internalTitle(env, jobj, new_string(env, title));
++	describe_exception(env);
++}
++
++static gboolean decide_policy(WebKitWebView *web_view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type, gpointer user_data)
++{
++	jobject jobj = get_jobj(web_view);
++	if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION || !jobj)
++		return FALSE;
++	WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
++	WebKitURIRequest *request = webkit_navigation_action_get_request(action);
++	const char *method = webkit_uri_request_get_http_method(request);
++
++	/* a jump within the page: Android doesn't ask the app */
++	const char *uri = webkit_uri_request_get_uri(request);
++	const char *current = webkit_web_view_get_uri(web_view);
++	const char *fragment = strchr(uri, '#');
++	if (fragment && current && strcspn(current, "#") == (size_t)(fragment - uri) && !strncmp(uri, current, fragment - uri))
++		return FALSE;
++
++	JNIEnv *env = get_jni_env();
++	jboolean result = J__WebView__internalShouldOverrideUrlLoading(env, jobj, new_string(env, uri), new_string(env, method ?: "GET"),
++	                                                               webkit_navigation_action_is_user_gesture(action), webkit_navigation_action_is_redirect(action));
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		result = JNI_FALSE;
+ 	}
+-	return FALSE;
++	if (result)
++		webkit_policy_decision_ignore(decision);
++	else
++		webkit_policy_decision_use(decision);
++	return TRUE;
+ }
+ 
+-JNIEXPORT jlong JNICALL Java_android_webkit_WebView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
++/* a call to an object from addJavascriptInterface; the page waits for the answer */
++static gboolean script_dialog(WebKitWebView *web_view, WebKitScriptDialog *dialog, gpointer user_data)
+ {
+-	/*
+-	 * many apps use webview just for fingerprinting or displaying ads, which seems like
+-	 * a waste of resources even if we deal with fingerprinting and ads in some other way
+-	 * in the future.
+-	 */
+-	if (!getenv("ATL_UGLY_ENABLE_WEBVIEW"))
+-		return Java_android_view_View_native_1constructor(env, this, context, attrs);
++	const char *message = webkit_script_dialog_get_message(dialog);
++	if (webkit_script_dialog_get_dialog_type(dialog) != WEBKIT_SCRIPT_DIALOG_PROMPT || !message || !g_str_has_prefix(message, "atl-call:"))
++		return FALSE;
++	JNIEnv *env = get_jni_env();
++	jobject jobj = get_jobj(web_view);
++	jstring answer = jobj ? J__WebView__internalCall(env, jobj, new_string(env, message + strlen("atl-call:"))) : NULL;
++	describe_exception(env);
++	char *text = get_string(env, answer);
++	webkit_script_dialog_prompt_set_text(dialog, text ?: "{\"error\":true}");
++	g_free(text);
++	return TRUE;
++}
+ 
++JNIEXPORT jlong JNICALL Java_android_webkit_WebView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
++{
+ 	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+-	GtkWidget *webview = webkit_web_view_new();
+-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), webview);
++	GtkWidget *overlay = gtk_overlay_new();
++	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), overlay);
+ 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+ 	wrapper_widget_register_invalidation_listener(WRAPPER_WIDGET(wrapper));
+-	webkit_web_context_register_uri_scheme(webkit_web_view_get_context(WEBKIT_WEB_VIEW(webview)), "android-asset", asset_uri_scheme_request_cb, NULL, NULL);
+-	g_signal_connect(G_OBJECT(webview), "load-changed", G_CALLBACK(web_view_load_changed), NULL);
+-	g_signal_connect(webview, "decide-policy", G_CALLBACK(decide_policy), wrapper);
+-	return _INTPTR(webview);
++	return _INTPTR(overlay);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadUrl(JNIEnv *env, jobject this, jlong widget_ptr, jstring url)
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1start(JNIEnv *env, jobject this, jlong widget_ptr, jfloat zoom)
+ {
+-	if (!getenv("ATL_UGLY_ENABLE_WEBVIEW"))
++	/* some apps use webview just for fingerprinting or displaying ads */
++	if (getenv("ATL_DISABLE_WEBVIEW"))
+ 		return;
+ 
+-	WebKitWebView *webview = _PTR(widget_ptr);
+-	webkit_web_view_load_uri(webview, _CSTRING(url));
++	static bool scheme_registered = false;
++	if (!scheme_registered) {
++		WebKitWebContext *context = webkit_web_context_get_default();
++		webkit_web_context_register_uri_scheme(context, "android-asset", asset_uri_scheme_request_cb, NULL, NULL);
++		webkit_security_manager_register_uri_scheme_as_cors_enabled(webkit_web_context_get_security_manager(context), "android-asset");
++		scheme_registered = true;
++	}
++	GtkWidget *web_view = webkit_web_view_new();
++	webkit_web_view_set_zoom_level(WEBKIT_WEB_VIEW(web_view), zoom); // a CSS pixel is a dp
++	g_signal_connect(web_view, "load-changed", G_CALLBACK(web_view_load_changed), NULL);
++	g_signal_connect(web_view, "load-failed", G_CALLBACK(load_failed), NULL);
++	g_signal_connect(web_view, "decide-policy", G_CALLBACK(decide_policy), NULL);
++	g_signal_connect(web_view, "script-dialog", G_CALLBACK(script_dialog), NULL);
++	g_signal_connect(web_view, "notify::estimated-load-progress", G_CALLBACK(progress_cb), NULL);
++	g_signal_connect(web_view, "notify::title", G_CALLBACK(title_cb), NULL);
++	if (getenv("ATL_DEBUG_WEBVIEW"))
++		webkit_settings_set_enable_write_console_messages_to_stdout(webkit_web_view_get_settings(WEBKIT_WEB_VIEW(web_view)), TRUE);
++	gtk_overlay_set_child(GTK_OVERLAY(_PTR(widget_ptr)), web_view);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadDataWithBaseURL(JNIEnv *env, jobject this, jlong widget_ptr, jstring base_url, jstring data_jstr, jstring mime_type, jstring encoding)
++/* the order of the switches is that of WebSettings.switches() */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1applySettings(JNIEnv *env, jobject this, jlong widget_ptr, jbooleanArray switches_jarr, jstring user_agent_jstr, jint text_zoom)
+ {
+-	if (!getenv("ATL_UGLY_ENABLE_WEBVIEW"))
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
+ 		return;
++	WebKitSettings *settings = webkit_web_view_get_settings(web_view);
++	jboolean on[6];
++	(*env)->GetBooleanArrayRegion(env, switches_jarr, 0, G_N_ELEMENTS(on), on);
++	webkit_settings_set_enable_javascript(settings, on[0]);
++	webkit_settings_set_enable_html5_local_storage(settings, on[1]);
++	webkit_settings_set_allow_universal_access_from_file_urls(settings, on[2]);
++	webkit_settings_set_allow_file_access_from_file_urls(settings, on[3]);
++	webkit_settings_set_media_playback_requires_user_gesture(settings, on[4]);
++	webkit_settings_set_auto_load_images(settings, on[5]);
++	webkit_settings_set_default_font_size(settings, MAX(16 * text_zoom / 100, 1));
++	char *user_agent = get_string(env, user_agent_jstr);
++	webkit_settings_set_user_agent(settings, user_agent);
++	g_free(user_agent);
++}
+ 
+-	WebKitWebView *webview = _PTR(widget_ptr);
+-	jsize data_len = (*env)->GetStringUTFLength(env, data_jstr);
+-	jsize data_jlen = (*env)->GetStringLength(env, data_jstr);
+-	char *data = malloc(data_len + 1); // + 1 for NUL
+-	(*env)->GetStringUTFRegion(env, data_jstr, 0, data_jlen, data);
+-	webkit_web_view_load_bytes(webview, g_bytes_new(data, data_len), mime_type ? _CSTRING(mime_type) : "text/html", encoding ? _CSTRING(encoding) : NULL, base_url ? _CSTRING(base_url) : NULL);
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1setPageBackground(JNIEnv *env, jobject this, jlong widget_ptr, jint color)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
++		return;
++	GdkRGBA rgba = {
++		.red = ((color >> 16) & 0xFF) / 255.f,
++		.green = ((color >> 8) & 0xFF) / 255.f,
++		.blue = (color & 0xFF) / 255.f,
++		.alpha = ((color >> 24) & 0xFF) / 255.f,
++	};
++	webkit_web_view_set_background_color(web_view, &rgba);
++}
++
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1setScript(JNIEnv *env, jobject this, jlong widget_ptr, jstring script_jstr)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
++		return;
++	WebKitUserContentManager *manager = webkit_web_view_get_user_content_manager(web_view);
++	webkit_user_content_manager_remove_all_scripts(manager);
++	char *source = get_string(env, script_jstr);
++	if (!source)
++		return;
++	WebKitUserScript *script = webkit_user_script_new(source, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
++	webkit_user_content_manager_add_script(manager, script);
++	webkit_user_script_unref(script);
++	g_free(source);
++}
++
++static void evaluated_cb(GObject *object, GAsyncResult *result, gpointer user_data)
++{
++	WebKitWebView *web_view = WEBKIT_WEB_VIEW(object);
++	GError *error = NULL;
++	JSCValue *value = webkit_web_view_evaluate_javascript_finish(web_view, result, &error);
++	if (error) {
++		g_message("WebView script: %s", error->message);
++		g_error_free(error);
++	}
++	jobject jobj = get_jobj(web_view);
++	int id = GPOINTER_TO_INT(user_data);
++	if (jobj && id) {
++		JNIEnv *env = get_jni_env();
++		char *json = value ? jsc_value_to_json(value, 0) : NULL;
++		J__WebView__internalEvaluated(env, jobj, id, new_string(env, json));
++		describe_exception(env);
++		g_free(json);
++	}
++	g_clear_object(&value);
++}
++
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1evaluate(JNIEnv *env, jobject this, jlong widget_ptr, jstring script_jstr, jint id)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
++		return;
++	char *script = get_string(env, script_jstr);
++	webkit_web_view_evaluate_javascript(web_view, script ?: "", -1, NULL, NULL, NULL, evaluated_cb, GINT_TO_POINTER(id));
++	g_free(script);
++}
++
++/* the numbers are those of WebView.go() */
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1go(JNIEnv *env, jobject this, jlong widget_ptr, jint action)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
++		return;
++	switch (action) {
++		case 0: webkit_web_view_stop_loading(web_view); break;
++		case 1: webkit_web_view_reload(web_view); break;
++		case 2: webkit_web_view_go_back(web_view); break;
++		case 3: webkit_web_view_go_forward(web_view); break;
++	}
++}
++
++JNIEXPORT jboolean JNICALL Java_android_webkit_WebView_native_1canGo(JNIEnv *env, jobject this, jlong widget_ptr, jboolean forward)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	return web_view && (forward ? webkit_web_view_can_go_forward(web_view) : webkit_web_view_can_go_back(web_view));
++}
++
++JNIEXPORT jstring JNICALL Java_android_webkit_WebView_native_1getUrl(JNIEnv *env, jobject this, jlong widget_ptr)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	return new_string(env, web_view ? webkit_web_view_get_uri(web_view) : NULL);
++}
++
++JNIEXPORT jstring JNICALL Java_android_webkit_WebView_native_1getTitle(JNIEnv *env, jobject this, jlong widget_ptr)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	return new_string(env, web_view ? webkit_web_view_get_title(web_view) : NULL);
++}
++
++JNIEXPORT jint JNICALL Java_android_webkit_WebView_native_1getProgress(JNIEnv *env, jobject this, jlong widget_ptr)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	return web_view ? webkit_web_view_get_estimated_load_progress(web_view) * 100 : 100;
++}
++
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1destroy(JNIEnv *env, jobject this, jlong widget_ptr)
++{
++	gtk_overlay_set_child(GTK_OVERLAY(_PTR(widget_ptr)), NULL);
++}
++
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadUrl(JNIEnv *env, jobject this, jlong widget_ptr, jstring url_jstr)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
++		return;
++	char *url = get_string(env, url_jstr);
++	webkit_web_view_load_uri(web_view, url);
++	g_free(url);
++}
++
++JNIEXPORT void JNICALL Java_android_webkit_WebView_native_1loadDataWithBaseURL(JNIEnv *env, jobject this, jlong widget_ptr, jstring base_url_jstr, jstring data_jstr, jstring mime_type_jstr, jstring encoding_jstr)
++{
++	WebKitWebView *web_view = get_web_view(widget_ptr);
++	if (!web_view)
++		return;
++	char *data = get_string(env, data_jstr);
++	char *base_url = get_string(env, base_url_jstr);
++	char *mime_type = get_string(env, mime_type_jstr);
++	char *encoding = get_string(env, encoding_jstr);
++	GBytes *bytes = g_bytes_new_take(data, strlen(data));
++	webkit_web_view_load_bytes(web_view, bytes, mime_type ?: "text/html", encoding, base_url);
++	g_bytes_unref(bytes);
++	g_free(base_url);
++	g_free(mime_type);
++	g_free(encoding);
+ }
+diff --git a/src/api-impl/android/webkit/JavascriptInterface.java b/src/api-impl/android/webkit/JavascriptInterface.java
+new file mode 100644
+index 0000000..81f0102
+--- /dev/null
++++ b/src/api-impl/android/webkit/JavascriptInterface.java
+@@ -0,0 +1,10 @@
++package android.webkit;
++
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++@Retention(RetentionPolicy.RUNTIME)
++@Target({ElementType.METHOD})
++public @interface JavascriptInterface {}
+diff --git a/src/api-impl/android/webkit/ValueCallback.java b/src/api-impl/android/webkit/ValueCallback.java
+index a5c7442..38ffe8f 100644
+--- a/src/api-impl/android/webkit/ValueCallback.java
++++ b/src/api-impl/android/webkit/ValueCallback.java
+@@ -1,3 +1,5 @@
+ package android.webkit;
+ 
+-public interface ValueCallback {}
++public interface ValueCallback<T> {
++	public void onReceiveValue(T value);
++}
+diff --git a/src/api-impl/android/webkit/WebChromeClient.java b/src/api-impl/android/webkit/WebChromeClient.java
+index 364d010..f3c21f6 100644
+--- a/src/api-impl/android/webkit/WebChromeClient.java
++++ b/src/api-impl/android/webkit/WebChromeClient.java
+@@ -1,4 +1,6 @@
+ package android.webkit;
+ 
+ public class WebChromeClient {
++	public void onProgressChanged(WebView view, int progress) {}
++	public void onReceivedTitle(WebView view, String title) {}
+ }
+diff --git a/src/api-impl/android/webkit/WebSettings.java b/src/api-impl/android/webkit/WebSettings.java
+index 395b2c0..9a16bba 100644
+--- a/src/api-impl/android/webkit/WebSettings.java
++++ b/src/api-impl/android/webkit/WebSettings.java
+@@ -2,6 +2,39 @@ package android.webkit;
+ 
+ public class WebSettings {
+ 
++	private final WebView view;
++	// what WebKit gets; the names are those of WebKitSettings
++	boolean javaScriptEnabled;
++	private boolean domStorageEnabled;
++	private boolean universalAccess;
++	private boolean fileAccessFromFiles;
++	private boolean playbackRequiresGesture = true;
++	private boolean loadsImages = true;
++	private int textZoom = 100;
++	private String userAgent;
++
++	public WebSettings() {
++		this(null);
++	}
++
++	WebSettings(WebView view) {
++		this.view = view;
++	}
++
++	private void changed() {
++		if (view != null)
++			view.applySettings();
++	}
++
++	/** for the native side: the switches, in the order it expects */
++	boolean[] switches() {
++		return new boolean[] {javaScriptEnabled, domStorageEnabled, universalAccess, universalAccess || fileAccessFromFiles, playbackRequiresGesture, loadsImages};
++	}
++
++	String customUserAgent() {
++		return userAgent;
++	}
++
+ 	public static enum LayoutAlgorithm {
+ 		NORMAL,
+ 		NARROW_COLUMNS,
+@@ -16,14 +49,20 @@ public class WebSettings {
+ 	}
+ 
+ 	public String getUserAgentString() {
+-		return "GDPR VIOLATION";
++		return userAgent != null ? userAgent : getDefaultUserAgent(null);
+ 	}
+ 
+-	public void setUserAgentString(String userAgentString) {}
++	public void setUserAgentString(String userAgentString) {
++		userAgent = userAgentString == null || userAgentString.isEmpty() || userAgentString.equals(getDefaultUserAgent(null)) ? null : userAgentString;
++		changed();
++	}
+ 
+ 	public void setSupportMultipleWindows(boolean supportMultipleWindows) {}
+ 
+-	public void setJavaScriptEnabled(boolean javaScriptEnabled) {}
++	public void setJavaScriptEnabled(boolean javaScriptEnabled) {
++		this.javaScriptEnabled = javaScriptEnabled;
++		changed();
++	}
+ 
+ 	public void setSavePassword(boolean savePassword) {}
+ 
+@@ -39,13 +78,19 @@ public class WebSettings {
+ 
+ 	public void setDisplayZoomControls(boolean displayZoomControls) {}
+ 
+-	public void setLoadsImagesAutomatically(boolean loadsImagesAutomatically) {}
++	public void setLoadsImagesAutomatically(boolean loadsImagesAutomatically) {
++		loadsImages = loadsImagesAutomatically;
++		changed();
++	}
+ 
+ 	public void setSupportZoom(boolean supportZoom) {}
+ 
+ 	public void setUseWideViewPort(boolean useWideViewPort) {}
+ 
+-	public void setTextZoom(int textZoom) {}
++	public void setTextZoom(int textZoom) {
++		this.textZoom = textZoom;
++		changed();
++	}
+ 
+ 	public void setAppCacheEnabled(boolean enabled) {}
+ 
+@@ -61,9 +106,15 @@ public class WebSettings {
+ 
+ 	public void setBlockNetworkImage(boolean block) {}
+ 
+-	public void setDomStorageEnabled(boolean flag) {}
++	public void setDomStorageEnabled(boolean flag) {
++		domStorageEnabled = flag;
++		changed();
++	}
+ 
+-	public void setMediaPlaybackRequiresUserGesture(boolean require) {}
++	public void setMediaPlaybackRequiresUserGesture(boolean require) {
++		playbackRequiresGesture = require;
++		changed();
++	}
+ 
+ 	public void setJavaScriptCanOpenWindowsAutomatically(boolean flag) {}
+ 
+@@ -73,7 +124,10 @@ public class WebSettings {
+ 
+ 	public void setDatabasePath(String path) {}
+ 
+-	public void setAllowUniversalAccessFromFileURLs(boolean allow) {}
++	public void setAllowUniversalAccessFromFileURLs(boolean allow) {
++		universalAccess = allow;
++		changed();
++	}
+ 
+ 	public void setGeolocationDatabasePath(String path) {}
+ 
+@@ -81,5 +135,18 @@ public class WebSettings {
+ 
+ 	public void setAllowContentAccess(boolean allow) {}
+ 
+-	public void setAllowFileAccessFromFileURLs(boolean allow) {}
++	public void setAllowFileAccessFromFileURLs(boolean allow) {
++		fileAccessFromFiles = allow;
++		changed();
++	}
++
++	public boolean getJavaScriptEnabled() { return javaScriptEnabled; }
++
++	public boolean getDomStorageEnabled() { return domStorageEnabled; }
++
++	public boolean getMediaPlaybackRequiresUserGesture() { return playbackRequiresGesture; }
++
++	public boolean getLoadsImagesAutomatically() { return loadsImages; }
++
++	public int getTextZoom() { return textZoom; }
+ }
+diff --git a/src/api-impl/android/webkit/WebView.java b/src/api-impl/android/webkit/WebView.java
+index 75e4009..e3fc619 100644
+--- a/src/api-impl/android/webkit/WebView.java
++++ b/src/api-impl/android/webkit/WebView.java
+@@ -3,14 +3,37 @@ package android.webkit;
+ import android.atl.annotation.Export;
+ import android.content.Context;
+ import android.content.res.AssetManager;
++import android.net.Uri;
+ import android.util.AttributeSet;
+ import android.util.Base64;
++import android.util.Log;
+ import android.view.MotionEvent;
+ import android.view.ViewGroup;
+-
++import java.lang.reflect.Array;
++import java.lang.reflect.InvocationTargetException;
++import java.lang.reflect.Method;
++import java.util.Collections;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.Map;
++import org.json.JSONArray;
++import org.json.JSONException;
++import org.json.JSONObject;
++
++/** WebKitGTK. It is started with the first page, as many apps have a WebView that never shows one. */
+ public class WebView extends ViewGroup {
++	private static final String TAG = "WebView";
+ 
+ 	private WebViewClient webViewClient;
++	private WebChromeClient webChromeClient;
++	private final WebSettings settings = new WebSettings(this);
++	private final Map<String, Object> interfaces = new LinkedHashMap<String, Object>();
++	private final Map<Integer, ValueCallback<String>> callbacks = new HashMap<Integer, ValueCallback<String>>();
++	private int lastCallback;
++	private boolean started;
++	private boolean destroyed;
++	private boolean ownNavigation; // the app has asked for this page itself
++	private Integer backgroundColor;
+ 
+ 	public WebView(Context context) {
+ 		this(context, null);
+@@ -30,7 +53,7 @@ public class WebView extends ViewGroup {
+ 	}
+ 
+ 	public WebSettings getSettings() {
+-		return new WebSettings();
++		return settings;
+ 	}
+ 
+ 	public void setDownloadListener(DownloadListener downloadListener) {}
+@@ -41,68 +64,298 @@ public class WebView extends ViewGroup {
+ 		this.webViewClient = webViewClient;
+ 	}
+ 
++	public WebViewClient getWebViewClient() {
++		return webViewClient;
++	}
++
++	/** false when there can be no page any more */
++	private boolean start() {
++		if (destroyed)
++			return false;
++		if (!started) {
++			started = true;
++			native_start(widget, getResources().getDisplayMetrics().density);
++			if (backgroundColor != null)
++				native_setPageBackground(widget, backgroundColor);
++			applySettings();
++			applyInterfaces();
++		}
++		return true;
++	}
++
++	void applySettings() {
++		if (started && !destroyed)
++			native_applySettings(widget, settings.switches(), settings.customUserAgent(), settings.getTextZoom());
++	}
++
++	@Override
++	public void setBackgroundColor(int color) {
++		super.setBackgroundColor(color);
++		backgroundColor = color;
++		if (started && !destroyed)
++			native_setPageBackground(widget, color);
++	}
++
+ 	// to be used by native code
+ 	@Export
+ 	void internalLoadChanged(int loadState, String url) {
+ 		if (loadState == /*WEBKIT_LOAD_STARTED*/ 0 && webViewClient != null) {
+-			webViewClient.onPageStarted(this, url);
++			webViewClient.onPageStarted(this, url, null);
+ 		} else if (loadState == /*WEBKIT_LOAD_FINISHED*/ 3 && webViewClient != null) {
+ 			webViewClient.onPageFinished(this, url);
+ 		}
+ 	}
+ 
+ 	@Export
+-	boolean internalShouldOverrideUrlLoading(String url) {
+-		if (webViewClient != null)
+-			return webViewClient.shouldOverrideUrlLoading(this, url);
+-		else
++	boolean internalShouldOverrideUrlLoading(String url, String method, boolean gesture, boolean redirect) {
++		boolean own = ownNavigation;
++		if (!redirect)
++			ownNavigation = false;
++		if ((own && !redirect) || webViewClient == null) // Android doesn't ask about these
+ 			return false;
++		return webViewClient.shouldOverrideUrlLoading(this, new Request(url, method, gesture, redirect));
++	}
++
++	private static class Request implements WebResourceRequest {
++		private final Uri url;
++		private final String method;
++		private final boolean gesture;
++		private final boolean redirect;
++
++		Request(String url, String method, boolean gesture, boolean redirect) {
++			this.url = Uri.parse(url);
++			this.method = method;
++			this.gesture = gesture;
++			this.redirect = redirect;
++		}
++
++		@Override
++		public Uri getUrl() { return url; }
++		@Override
++		public boolean isForMainFrame() { return true; }
++		@Override
++		public boolean isRedirect() { return redirect; }
++		@Override
++		public boolean hasGesture() { return gesture; }
++		@Override
++		public String getMethod() { return method; }
++		@Override
++		public Map<String, String> getRequestHeaders() { return Collections.<String, String>emptyMap(); }
++	}
++
++	@Export
++	void internalProgress(int progress) {
++		if (webChromeClient != null)
++			webChromeClient.onProgressChanged(this, progress);
++	}
++
++	@Export
++	void internalTitle(String title) {
++		if (webChromeClient != null)
++			webChromeClient.onReceivedTitle(this, title);
++	}
++
++	@Export
++	void internalLoadFailed(String description, String url) {
++		if (webViewClient != null)
++			webViewClient.onReceivedError(this, WebViewClient.ERROR_UNKNOWN, description, url);
+ 	}
+ 
+ 	public void setVerticalScrollBarEnabled(boolean enabled) {}
+ 	public void setVerticalScrollbarOverlay(boolean overlay) {}
+ 	public void setInitialScale(int scaleInPercent) {}
+ 
++	/**
++	 * The page gets an object whose methods ask through window.prompt(): the only call from a page that waits for its answer.
++	 * As on Android, the page sees it from the next load on.
++	 */
+ 	public void addJavascriptInterface(Object object, String name) {
+-		// HACK: directly call onRenderingDone for OctoDroid, as the javascript interface is not implemented yet
+-		if (object.getClass().getName().startsWith("com.gh4a") && "NativeClient".equals(name)) {
+-			try {
+-				object.getClass().getMethod("onRenderingDone").invoke(object);
+-			} catch (ReflectiveOperationException e) {
+-				e.printStackTrace();
++		interfaces.put(name, object);
++		applyInterfaces();
++	}
++
++	public void removeJavascriptInterface(String name) {
++		interfaces.remove(name);
++		applyInterfaces();
++	}
++
++	private void applyInterfaces() {
++		if (!started || destroyed)
++			return;
++		StringBuilder script = new StringBuilder();
++		for (Map.Entry<String, Object> entry : interfaces.entrySet()) {
++			JSONArray methods = new JSONArray();
++			for (Method method : entry.getValue().getClass().getMethods()) {
++				if (method.isAnnotationPresent(JavascriptInterface.class))
++					methods.put(method.getName());
+ 			}
++			script.append("define(").append(JSONObject.quote(entry.getKey())).append(",").append(methods).append(");");
+ 		}
++		native_setScript(widget, script.length() == 0 ? null
++		                                              : "(function() {"
++		                                                    + "var ask = window.prompt.bind(window), stringify = JSON.stringify, parse = JSON.parse;"
++		                                                    + "function define(name, methods) {"
++		                                                    + "  var object = {};"
++		                                                    + "  methods.forEach(function(method) {"
++		                                                    + "    object[method] = function() {"
++		                                                    + "      var answer = parse(ask('atl-call:' + stringify([name, method, Array.prototype.slice.call(arguments)])));"
++		                                                    + "      if (answer.error) throw new Error('Java exception was raised during method invocation');"
++		                                                    + "      return answer.value;"
++		                                                    + "    };"
++		                                                    + "  });"
++		                                                    + "  window[name] = object;"
++		                                                    + "}" + script + "})();");
+ 	}
+ 
+-	public void setWebChromeClient(WebChromeClient dummy) {}
++	@Export
++	String internalCall(String request) {
++		JSONObject answer = new JSONObject();
++		try {
++			JSONArray call = new JSONArray(request);
++			Object object = interfaces.get(call.getString(0));
++			JSONArray arguments = call.getJSONArray(2);
++			Method found = null;
++			if (object != null) {
++				for (Method method : object.getClass().getMethods()) {
++					if (method.getName().equals(call.getString(1)) && method.isAnnotationPresent(JavascriptInterface.class)
++					    && method.getParameterTypes().length == arguments.length())
++						found = method;
++				}
++			}
++			if (found == null)
++				throw new NoSuchMethodException(call.getString(0) + "." + call.getString(1) + "() with " + arguments.length() + " arguments");
++			Class<?>[] types = found.getParameterTypes();
++			Object[] values = new Object[types.length];
++			for (int i = 0; i < types.length; i++)
++				values[i] = fromJavascript(arguments.get(i), types[i]);
++			found.setAccessible(true); // the class itself is often not public
++			Object value = found.invoke(object, values);
++			if (value instanceof Number || value instanceof Boolean)
++				answer.put("value", value);
++			else if (value != null)
++				answer.put("value", value.toString());
++		} catch (InvocationTargetException e) {
++			Log.e(TAG, "exception in a method called from JavaScript", e.getCause());
++			return "{\"error\":true}";
++		} catch (ReflectiveOperationException | JSONException | RuntimeException e) {
++			Log.e(TAG, "call from JavaScript failed", e);
++			return "{\"error\":true}";
++		}
++		return answer.toString();
++	}
++
++	private static Object fromJavascript(Object value, Class<?> type) throws JSONException {
++		boolean isNull = value == null || value == JSONObject.NULL;
++		if (type == boolean.class)
++			return value instanceof Boolean && (Boolean)value;
++		if (type == char.class)
++			return value instanceof Number ? (char)((Number)value).intValue() : (char)0;
++		if (type.isPrimitive()) {
++			Number number = value instanceof Number ? (Number)value : 0;
++			if (type == int.class)
++				return number.intValue();
++			if (type == long.class)
++				return number.longValue();
++			if (type == double.class)
++				return number.doubleValue();
++			if (type == float.class)
++				return number.floatValue();
++			if (type == short.class)
++				return number.shortValue();
++			return number.byteValue();
++		}
++		if (isNull)
++			return null;
++		if (type.isArray() && value instanceof JSONArray) {
++			JSONArray list = (JSONArray)value;
++			Object array = Array.newInstance(type.getComponentType(), list.length());
++			for (int i = 0; i < list.length(); i++)
++				Array.set(array, i, fromJavascript(list.get(i), type.getComponentType()));
++			return array;
++		}
++		return type.isAssignableFrom(String.class) && !(value instanceof JSONObject) && !(value instanceof JSONArray) ? value.toString() : null;
++	}
++
++	public void setWebChromeClient(WebChromeClient webChromeClient) {
++		this.webChromeClient = webChromeClient;
++	}
++
++	public WebChromeClient getWebChromeClient() {
++		return webChromeClient;
++	}
+ 
+ 	public void removeAllViews() {}
+ 
+-	public void destroy() {}
++	public void destroy() {
++		if (started && !destroyed)
++			native_destroy(widget);
++		destroyed = true;
++		callbacks.clear();
++	}
++
++	// webkit doesn't allow overwriting the file:// uri scheme. So we replace it with the android-asset:// scheme
++	private static String replaceAssetUrls(String text) {
++		return text.replace("file:///android_asset/", "android-asset:///assets/");
++	}
+ 
+ 	public void loadDataWithBaseURL(String baseUrl, String data, String mimeType, String encoding, String historyUrl) {
++		if (data == null)
++			data = "";
+ 		if ("base64".equals(encoding)) {
+ 			data = new String(Base64.decode(data, 0));
+ 		}
+ 		if (mimeType != null && mimeType.contains(";")) {
+ 			mimeType = mimeType.substring(0, mimeType.indexOf(";"));
+ 		}
+-		// webkit doesn't allow overwriting the file:// uri scheme. So we replace it with the android-asset:// scheme
+-		data = data.replace("file:///android_asset/", "android-asset:///assets/");
+-		native_loadDataWithBaseURL(widget, baseUrl, data, mimeType, encoding);
++		if (!start())
++			return;
++		ownNavigation = true;
++		// the text goes to WebKit as UTF-8, whatever the app calls it
++		native_loadDataWithBaseURL(widget, baseUrl != null ? replaceAssetUrls(baseUrl) : null, replaceAssetUrls(data), mimeType, "utf-8");
+ 	}
+ 
+ 	public void loadUrl(String url) {
++		if (url == null || !start())
++			return;
+ 		if (url.startsWith("javascript:")) {
+-			System.out.println("loadUrl: " + url + " - not implemented yet");
++			evaluateJavascript(Uri.decode(url.substring("javascript:".length())), null);
+ 			return;
+ 		}
+-		// webkit doesn't allow overwriting the file:// uri scheme. So we replace it with the android-asset:// scheme
+-		url = url.replace("file:///android_asset/", "android-asset:///assets/");
+-		native_loadUrl(widget, url);
++		ownNavigation = true;
++		native_loadUrl(widget, replaceAssetUrls(url));
+ 	}
+ 
+-	public void stopLoading() {}
++	public void loadUrl(String url, Map<String, String> additionalHttpHeaders) {
++		loadUrl(url);
++	}
++
++	private static final int STOP = 0;
++	private static final int RELOAD = 1;
++	private static final int BACK = 2;
++	private static final int FORWARD = 3;
++
++	private void go(int action) {
++		if (started && !destroyed) {
++			ownNavigation = action != STOP;
++			native_go(widget, action);
++		}
++	}
++
++	public void stopLoading() { go(STOP); }
++	public void reload() { go(RELOAD); }
++	public void goBack() { go(BACK); }
++	public void goForward() { go(FORWARD); }
++	public boolean canGoBack() { return started && !destroyed && native_canGo(widget, false); }
++	public boolean canGoForward() { return started && !destroyed && native_canGo(widget, true); }
++
++	public String getUrl() {
++		String url = started && !destroyed ? native_getUrl(widget) : null;
++		return url != null ? url.replace("android-asset:///assets/", "file:///android_asset/") : null;
++	}
++
++	public String getOriginalUrl() { return getUrl(); }
++	public String getTitle() { return started && !destroyed ? native_getTitle(widget) : null; }
++	public int getProgress() { return started && !destroyed ? native_getProgress(widget) : 100; }
+ 
+ 	// to be used by native code
+ 	@Export
+@@ -124,15 +377,32 @@ public class WebView extends ViewGroup {
+ 		loadDataWithBaseURL("about:blank", data, mimeType, encoding, "about:blank");
+ 	}
+ 
+-	public void evaluateJavascript(String script, ValueCallback resultCallback) {}
++	public void evaluateJavascript(String script, ValueCallback<String> resultCallback) {
++		if (!settings.javaScriptEnabled || !start())
++			return;
++		int id = 0;
++		if (resultCallback != null) {
++			id = ++lastCallback;
++			callbacks.put(id, resultCallback);
++		}
++		native_evaluate(widget, script, id);
++	}
++
++	@Export
++	void internalEvaluated(int id, String json) {
++		ValueCallback<String> callback = callbacks.remove(id);
++		if (callback != null)
++			callback.onReceiveValue(json != null ? json : "null");
++	}
+ 
+ 	public static void setWebContentsDebuggingEnabled(boolean enabled) {}
+ 
+-	/** Apps ask this to learn whether there is a WebView at all. It is WebKitGTK, so the version says nothing about Chrome's. */
++	/** Apps ask this to learn whether there is a WebView at all. It is WebKitGTK, with about what this Chrome can do: some refuse or warn below a version. */
+ 	public static android.content.pm.PackageInfo getCurrentWebViewPackage() {
+ 		android.content.pm.PackageInfo info = new android.content.pm.PackageInfo();
+ 		info.packageName = "com.android.webview";
+-		info.versionName = "0";
++		info.versionName = "120.0.0.0";
++		info.versionCode = 609900000;
+ 		info.applicationInfo = new android.content.pm.ApplicationInfo();
+ 		info.applicationInfo.packageName = info.packageName;
+ 		return info;
+@@ -153,10 +423,19 @@ public class WebView extends ViewGroup {
+ 		return new Object();
+ 	}
+ 
+-	public void removeJavascriptInterface(String name) {}
+-
+ 	@Override
+ 	protected native long native_constructor(Context context, AttributeSet attrs);
+ 	private native void native_loadDataWithBaseURL(long widget, String baseUrl, String data, String mimeType, String encoding);
+ 	private native void native_loadUrl(long widget, String url);
++	private native void native_start(long widget, float zoom);
++	private native void native_applySettings(long widget, boolean[] switches, String userAgent, int textZoom);
++	private native void native_setPageBackground(long widget, int color);
++	private native void native_setScript(long widget, String script);
++	private native void native_evaluate(long widget, String script, int id);
++	private native void native_go(long widget, int action);
++	private native boolean native_canGo(long widget, boolean forward);
++	private native String native_getUrl(long widget);
++	private native String native_getTitle(long widget);
++	private native int native_getProgress(long widget);
++	private native void native_destroy(long widget);
+ }
+diff --git a/src/api-impl/android/webkit/WebViewClient.java b/src/api-impl/android/webkit/WebViewClient.java
+index ade03d1..a3b519e 100644
+--- a/src/api-impl/android/webkit/WebViewClient.java
++++ b/src/api-impl/android/webkit/WebViewClient.java
+@@ -1,9 +1,22 @@
+ package android.webkit;
+ 
++import android.graphics.Bitmap;
++
+ public class WebViewClient {
+-	public void onPageStarted(WebView view, String url) {}
++
++	public static final int ERROR_UNKNOWN = -1;
++	public static final int ERROR_HOST_LOOKUP = -2;
++	public static final int ERROR_CONNECT = -6;
++
++	public void onPageStarted(WebView view, String url, Bitmap favicon) {}
+ 	public void onPageFinished(WebView view, String url) {}
++	public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {}
++
+ 	public boolean shouldOverrideUrlLoading(WebView view, String url) {
+ 		return false; // continue loading the URL
+ 	}
++
++	public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
++		return shouldOverrideUrlLoading(view, request.getUrl().toString());
++	}
+ }
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index cf1e952..439e052 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -755,6 +755,7 @@ srcs = [
+ 	'android/webkit/CookieManager.java',
+ 	'android/webkit/CookieSyncManager.java',
+ 	'android/webkit/DownloadListener.java',
++	'android/webkit/JavascriptInterface.java',
+ 	'android/webkit/MimeTypeMap.java',
+ 	'android/webkit/ServiceWorkerClient.java',
+ 	'android/webkit/ServiceWorkerController.java',

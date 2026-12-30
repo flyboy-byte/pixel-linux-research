@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:29:06 -0700
+Subject: [PATCH 015/110] WIP: a view's attribute source map is empty, never
+ null (Compose on Android 10)
+
+---
+ src/api-impl/android/view/View.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 11d6713..eed2320 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -2752,6 +2752,11 @@ public class View implements Drawable.Callback {
+ 
+ 	public void saveAttributeDataForStyleable(Context ctxt, int[] styleable, AttributeSet attrs, TypedArray t, int defStyleAttr, int defStyleRes) {}
+ 
++	/* where each attribute came from is only recorded for debugging tools; AOSP never returns null here */
++	public Map<Integer, Integer> getAttributeSourceResourceMap() {
++		return new HashMap<>();
++	}
++
+ 	public final View requireViewById(int id) {
+ 		View view = findViewById(id);
+ 		if (view == null)

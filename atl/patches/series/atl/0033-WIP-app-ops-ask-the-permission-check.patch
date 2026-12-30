@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 05:24:48 -0700
+Subject: [PATCH 033/110] WIP: app ops ask the permission check
+
+---
+ src/api-impl/android/app/AppOpsManager.java | 46 ++++++++++++++++-----
+ src/api-impl/android/app/ContextImpl.java   |  4 +-
+ 2 files changed, 38 insertions(+), 12 deletions(-)
+
+diff --git a/src/api-impl/android/app/AppOpsManager.java b/src/api-impl/android/app/AppOpsManager.java
+index a6501f8..b72ca54 100644
+--- a/src/api-impl/android/app/AppOpsManager.java
++++ b/src/api-impl/android/app/AppOpsManager.java
+@@ -1,9 +1,12 @@
+ package android.app;
+ 
++import android.content.Context;
++import android.content.pm.PackageManager;
+ import java.util.Arrays;
+-import java.util.HashSet;
++import java.util.HashMap;
++import java.util.List;
+ import java.util.Locale;
+-import java.util.Set;
++import java.util.Map;
+ 
+ public class AppOpsManager {
+ 
+@@ -13,40 +16,61 @@ public class AppOpsManager {
+ 	public static final int MODE_DEFAULT = 3;
+ 
+ 	private static final String PREFIX = "android.permission.";
+-	private static final Set<String> with_op = new HashSet<>(Arrays.asList(
++	private static final List<String> with_op = Arrays.asList(
+ 	    "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACTIVITY_RECOGNITION", "ANSWER_PHONE_CALLS", "BODY_SENSORS",
+ 	    "CALL_PHONE", "CAMERA", "GET_ACCOUNTS", "READ_CALENDAR", "READ_CALL_LOG", "READ_CONTACTS", "READ_EXTERNAL_STORAGE",
+ 	    "READ_PHONE_NUMBERS", "READ_PHONE_STATE", "READ_SMS", "RECEIVE_MMS", "RECEIVE_SMS", "RECEIVE_WAP_PUSH", "RECORD_AUDIO",
+ 	    "SEND_SMS", "SYSTEM_ALERT_WINDOW", "USE_SIP", "WRITE_CALENDAR", "WRITE_CALL_LOG", "WRITE_CONTACTS",
+-	    "WRITE_EXTERNAL_STORAGE", "WRITE_SETTINGS"));
++	    "WRITE_EXTERNAL_STORAGE", "WRITE_SETTINGS");
++	private static final Map<String, String> permission_of_op = new HashMap<>();
++	static {
++		for (String name : with_op)
++			permission_of_op.put(opName(name), PREFIX + name);
++	}
++
++	private final Context context;
++
++	AppOpsManager(Context context) {
++		this.context = context;
++	}
++
++	private static String opName(String name) {
++		return "android:" + (name.endsWith("_LOCATION") ? name.substring("ACCESS_".length()) : name).toLowerCase(Locale.ROOT);
++	}
+ 
+ 	/** null for permissions without a switch of their own, which includes everything an app defines itself */
+ 	public static String permissionToOp(String permission) {
+ 		if (permission == null || !permission.startsWith(PREFIX))
+ 			return null;
+ 		String name = permission.substring(PREFIX.length());
+-		return with_op.contains(name) ? "android:" + name.toLowerCase(Locale.ROOT) : null;
++		return with_op.contains(name) ? opName(name) : null;
+ 	}
+ 
+-	/* PackageManager.checkPermission() has the say; there are no further switches */
++	/* There are no switches besides the permissions. Ops without one (usage statistics, for example) don't work here. */
++	private int check(String op) {
++		String permission = permission_of_op.get(op);
++		if (permission == null)
++			return MODE_ERRORED;
++		return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED ? MODE_ALLOWED : MODE_ERRORED;
++	}
+ 
+ 	public int checkOpNoThrow(String op, int uid, String packageName) {
+-		return MODE_ALLOWED;
++		return check(op);
+ 	}
+ 
+ 	public int unsafeCheckOpNoThrow(String op, int uid, String packageName) {
+-		return MODE_ALLOWED;
++		return check(op);
+ 	}
+ 
+ 	public int noteOpNoThrow(String op, int uid, String packageName) {
+-		return MODE_ALLOWED;
++		return check(op);
+ 	}
+ 
+ 	public int noteProxyOpNoThrow(String op, String pkg) {
+-		return MODE_ALLOWED;
++		return check(op);
+ 	}
+ 
+ 	public int noteProxyOpNoThrow(String op, String pkg, int uid) {
+-		return MODE_ALLOWED;
++		return check(op);
+ 	}
+ }
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index ee1870f..1537f9a 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -193,7 +193,7 @@ public final class ContextImpl extends Context {
+ 			case "jobscheduler":
+ 				return job_scheduler;
+ 			case "appops":
+-				return new AppOpsManager();
++				return new AppOpsManager(this);
+ 			case "user":
+ 				return new UserManager();
+ 			case "captioning":
+@@ -226,6 +226,8 @@ public final class ContextImpl extends Context {
+ 			return job_scheduler;
+ 		if (serviceClass == WindowManager.class)
+ 			return new WindowManagerImpl();
++		if (serviceClass == AppOpsManager.class)
++			return new AppOpsManager(this);
+ 		return serviceClass.getConstructors()[0].newInstance();
+ 	}
+ 

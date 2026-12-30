@@ -1,0 +1,535 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 04:05:23 -0700
+Subject: [PATCH 101/110] TextToSpeech: utterances queue, tell when they start
+ and end, stop, rate and pitch; no speech service or no voice is an error the
+ app is told about
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android_speech_tts_TextToSpeech.c         | 130 +++++++----
+ .../android/speech/tts/TextToSpeech.java      | 217 +++++++++++++++---
+ .../speech/tts/UtteranceProgressListener.java |  19 +-
+ src/api-impl/android/speech/tts/Voice.java    |  27 ++-
+ 4 files changed, 305 insertions(+), 88 deletions(-)
+
+diff --git a/src/api-impl-jni/android_speech_tts_TextToSpeech.c b/src/api-impl-jni/android_speech_tts_TextToSpeech.c
+index 628f748..82f4950 100644
+--- a/src/api-impl-jni/android_speech_tts_TextToSpeech.c
++++ b/src/api-impl-jni/android_speech_tts_TextToSpeech.c
+@@ -5,73 +5,97 @@
+ 
+ #include "generated_headers/android_speech_tts_TextToSpeech.h"
+ 
+-/* the callback doesn't take user data, so we look ip up via the client id */
+-static GHashTable *clientid_to_listener = NULL;
+-static GHashTable *msgid_to_javaid = NULL;
++/* libspeechd's callbacks take no user data: these are looked up by the client's and the message's number. Main thread only, except for
++ * the lock around speaking, so that a message is known before the first event about it comes */
++static GHashTable *speakers; // client id -> TextToSpeech
++static GHashTable *utterances; // message id -> String
++static GMutex mutex;
+ 
+-struct callback_data {
++struct event {
+ 	size_t msg_id;
+ 	size_t client_id;
++	SPDNotificationType type;
+ };
+-gboolean _on_finished(struct callback_data *d)
++
++static gboolean tell(gpointer data)
+ {
++	struct event *e = data;
+ 	JNIEnv *env = get_jni_env();
+-	jobject utterance_id = g_hash_table_lookup(msgid_to_javaid, GSIZE_TO_POINTER(d->msg_id));
+-	if (utterance_id) {
+-		jobject listener = g_hash_table_lookup(clientid_to_listener, GSIZE_TO_POINTER(d->client_id));
+-		J__TextToSpeech__OnUtteranceCompletedListener__onUtteranceCompleted(env, listener, utterance_id);
+-		_UNREF(utterance_id);
+-		g_hash_table_remove(msgid_to_javaid, GSIZE_TO_POINTER(d->msg_id));
++	g_mutex_lock(&mutex);
++	jobject utterance = g_hash_table_lookup(utterances, GSIZE_TO_POINTER(e->msg_id));
++	jobject speaker = g_hash_table_lookup(speakers, GSIZE_TO_POINTER(e->client_id));
++	if (utterance && e->type != SPD_EVENT_BEGIN)
++		g_hash_table_remove(utterances, GSIZE_TO_POINTER(e->msg_id));
++	g_mutex_unlock(&mutex);
++	if (utterance && speaker) {
++		J__TextToSpeech__onEvent(env, speaker, e->type == SPD_EVENT_BEGIN ? 0 : e->type == SPD_EVENT_END ? 1 : 2, utterance);
++		if ((*env)->ExceptionCheck(env))
++			(*env)->ExceptionDescribe(env);
+ 	}
+-
+-	free(d);
++	if (utterance && e->type != SPD_EVENT_BEGIN)
++		_UNREF(utterance);
++	g_free(e);
+ 	return G_SOURCE_REMOVE;
+ }
+ 
+-static void on_finished(size_t msg_id, size_t client_id, SPDNotificationType type)
++/* on libspeechd's thread */
++static void on_event(size_t msg_id, size_t client_id, SPDNotificationType type)
+ {
+-	struct callback_data *callback_data = malloc(sizeof(struct callback_data));
+-	callback_data->msg_id = msg_id;
+-	callback_data->client_id = client_id;
+-	g_main_context_invoke(NULL, G_SOURCE_FUNC(_on_finished), callback_data);
++	struct event *e = g_new(struct event, 1);
++	*e = (struct event) { msg_id, client_id, type };
++	g_idle_add(tell, e);
+ }
+ 
+-JNIEXPORT jlong JNICALL Java_android_speech_tts_TextToSpeech_native_1initializer(JNIEnv *env, jclass this, jstring package_name)
++JNIEXPORT jlong JNICALL Java_android_speech_tts_TextToSpeech_native_1open(JNIEnv *env, jclass this, jstring package_name, jobject speaker)
+ {
+ 	char *error = NULL;
+-
+-	/* TODO - s/"ATL"/package_name/ */
+ 	SPDConnection *connection = spd_open2(_CSTRING(package_name), NULL, NULL, SPD_MODE_THREADED, NULL, /* autospawn = */ true, &error);
+-	if (connection == NULL) {
+-		android_log_printf(ANDROID_LOG_ERROR, "Failed to connect to speechd: error: %s\n", error);
++	if (!connection) {
++		android_log_printf(ANDROID_LOG_ERROR, "TextToSpeech", "no speech service: %s\n", error);
+ 		free(error);
+-		return _INTPTR(NULL);
++		return 0;
+ 	}
+-
++	/* without a voice only the "dummy" module is there, which can't speak. Apps have words of their own for that */
++	gboolean voice = FALSE;
++	char **modules = spd_list_modules(connection);
++	for (char **m = modules; m && *m; m++)
++		voice |= strcmp(*m, "dummy") != 0;
++	free_spd_modules(modules);
++	if (!voice) {
++		android_log_printf(ANDROID_LOG_WARN, "TextToSpeech", "the speech service has no voice installed (espeak-ng is one)\n");
++		spd_close(connection);
++		return 0;
++	}
++	g_mutex_lock(&mutex);
++	if (!speakers) {
++		speakers = g_hash_table_new(NULL, NULL);
++		utterances = g_hash_table_new(NULL, NULL);
++	}
++	g_hash_table_insert(speakers, GSIZE_TO_POINTER((size_t)spd_get_client_id(connection)), _REF(speaker));
++	g_mutex_unlock(&mutex);
++	connection->callback_begin = connection->callback_end = connection->callback_cancel = on_event;
++	spd_set_notification_on(connection, SPD_BEGIN);
++	spd_set_notification_on(connection, SPD_END);
++	spd_set_notification_on(connection, SPD_CANCEL);
+ 	return _INTPTR(connection);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1setOnUtteranceCompletedListener(JNIEnv *env, jclass this, jlong connection_ptr, jobject listener)
++JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1close(JNIEnv *env, jclass this, jlong ptr)
+ {
+-	SPDConnection *connection = _PTR(connection_ptr);
+-
+-	if (!clientid_to_listener)
+-		clientid_to_listener = g_hash_table_new(NULL, NULL);
+-
+-	if (!msgid_to_javaid)
+-		msgid_to_javaid = g_hash_table_new(NULL, NULL);
+-
+-	jobject old_listener;
+-	if ((old_listener = g_hash_table_lookup(clientid_to_listener, GSIZE_TO_POINTER(spd_get_client_id(connection)))))
+-		_UNREF(old_listener);
+-
+-	g_hash_table_replace(clientid_to_listener, GINT_TO_POINTER(spd_get_client_id(connection)), _REF(listener));
+-
+-	connection->callback_end = on_finished;
+-	connection->callback_cancel = on_finished;
++	SPDConnection *connection = _PTR(ptr);
++	gpointer id = GSIZE_TO_POINTER((size_t)spd_get_client_id(connection));
++	spd_close(connection);
++	g_mutex_lock(&mutex);
++	jobject speaker = g_hash_table_lookup(speakers, id);
++	g_hash_table_remove(speakers, id);
++	g_mutex_unlock(&mutex);
++	if (speaker)
++		_UNREF(speaker);
++}
+ 
+-	spd_set_notification_on(connection, SPD_END);
+-	spd_set_notification_on(connection, SPD_CANCEL);
++JNIEXPORT void JNICALL Java_android_speech_tts_TextToSpeech_native_1stop(JNIEnv *env, jclass this, jlong connection)
++{
++	spd_cancel(_PTR(connection));
+ }
+ 
+ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setLanguage(JNIEnv *env, jclass this, jlong connection, jstring lang)
+@@ -79,12 +103,22 @@ JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setLangu
+ 	return spd_set_language(_PTR(connection), _CSTRING(lang)) == 0;
+ }
+ 
+-JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1speak(JNIEnv *env, jclass this, jlong connection, jstring text, jstring utterance_id)
++JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setRate(JNIEnv *env, jclass this, jlong connection, jint rate)
+ {
+-	size_t msg_id = spd_say(_PTR(connection), SPD_TEXT, _CSTRING(text));
++	return spd_set_voice_rate(_PTR(connection), rate) == 0;
++}
+ 
+-	if (utterance_id)
+-		g_hash_table_insert(msgid_to_javaid, GSIZE_TO_POINTER(msg_id), _REF(utterance_id));
++JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1setPitch(JNIEnv *env, jclass this, jlong connection, jint pitch)
++{
++	return spd_set_voice_pitch(_PTR(connection), pitch) == 0;
++}
+ 
++JNIEXPORT jboolean JNICALL Java_android_speech_tts_TextToSpeech_native_1speak(JNIEnv *env, jclass this, jlong connection, jstring text, jstring utterance_id)
++{
++	g_mutex_lock(&mutex);
++	int msg_id = spd_say(_PTR(connection), SPD_MESSAGE, /* waits for what is spoken already; SPD_TEXT would cut it off */ _CSTRING(text));
++	if (msg_id != -1 && utterance_id)
++		g_hash_table_insert(utterances, GSIZE_TO_POINTER((size_t)msg_id), _REF(utterance_id));
++	g_mutex_unlock(&mutex);
+ 	return msg_id != -1;
+ }
+diff --git a/src/api-impl/android/speech/tts/TextToSpeech.java b/src/api-impl/android/speech/tts/TextToSpeech.java
+index 1061aa8..4e47efc 100644
+--- a/src/api-impl/android/speech/tts/TextToSpeech.java
++++ b/src/api-impl/android/speech/tts/TextToSpeech.java
+@@ -2,90 +2,237 @@ package android.speech.tts;
+ 
+ import android.atl.annotation.Export;
+ import android.content.Context;
++import android.media.AudioAttributes;
++import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.Looper;
++import java.io.File;
++import java.util.Collections;
+ import java.util.HashMap;
++import java.util.HashSet;
++import java.util.List;
+ import java.util.Locale;
++import java.util.Set;
+ 
++/** Speaks through the desktop's speech service, Speech Dispatcher */
+ public class TextToSpeech {
+ 	public static final int ERROR = -1;
+ 	public static final int SUCCESS = 0;
++	public static final int STOPPED = -2;
++	public static final int ERROR_SERVICE = -4;
++
++	public static final int QUEUE_FLUSH = 0;
++	public static final int QUEUE_ADD = 1;
+ 
+ 	public static final int LANG_NOT_SUPPORTED = -2;
++	public static final int LANG_MISSING_DATA = -1;
++	public static final int LANG_AVAILABLE = 0;
++	public static final int LANG_COUNTRY_AVAILABLE = 1;
+ 	public static final int LANG_COUNTRY_VAR_AVAILABLE = 2;
+ 
+-	public static final String KEY_PARAM_UTTERANCE_ID = "utteranceId";
++	private static final String ENGINE = "org.freebsoft.speechd";
+ 
+-	Voice default_voice;
+-	Voice current_voice;
++	public static class Engine {
++		public static final String KEY_PARAM_UTTERANCE_ID = "utteranceId";
++		public static final String KEY_PARAM_STREAM = "streamType";
++		public static final String KEY_PARAM_VOLUME = "volume";
++		public static final String KEY_PARAM_PAN = "pan";
++		public static final String ACTION_CHECK_TTS_DATA = "android.speech.tts.engine.CHECK_TTS_DATA";
++		public static final String ACTION_INSTALL_TTS_DATA = "android.speech.tts.engine.INSTALL_TTS_DATA";
++		public static final int CHECK_VOICE_DATA_PASS = 1;
++	}
+ 
+-	long spd_connection;
++	public static class EngineInfo {
++		public String name;
++		public String label;
++		public int icon;
++	}
+ 
+-	public TextToSpeech(Context context, OnInitListener listener) {
+-		default_voice = new Voice(context.getResources().getConfiguration().locale);
+-		current_voice = default_voice;
++	public interface OnInitListener {
++		void onInit(int status);
++	}
+ 
+-		spd_connection = native_initializer(context.getPackageName());
++	public interface OnUtteranceCompletedListener {
++		void onUtteranceCompleted(String utteranceId);
++	}
+ 
++	// anything else: cut off
++	private static final int EVENT_BEGIN = 0;
++	private static final int EVENT_END = 1;
++
++	private final Voice defaultVoice;
++	private Voice voice;
++	private long connection; // 0 without a speech service
++	private OnUtteranceCompletedListener completed;
++	private UtteranceProgressListener progress;
++	private final Set<String> waiting = new HashSet<>();
++
++	public TextToSpeech(Context context, final OnInitListener listener) {
++		defaultVoice = voice = new Voice(context.getResources().getConfiguration().locale);
++		connection = native_open(context.getPackageName(), this);
++		final int status = connection != 0 ? SUCCESS : ERROR;
+ 		new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 			@Override
+ 			public void run() {
+-				listener.onInit(spd_connection != 0 ? SUCCESS : ERROR);
++				if (listener != null)
++					listener.onInit(status);
+ 			}
+ 		});
+ 	}
+ 
++	/** there is only one engine */
++	public TextToSpeech(Context context, OnInitListener listener, String engine) {
++		this(context, listener);
++	}
++
++	/** on the main thread */
++	@Export
++	private void onEvent(int event, String utteranceId) {
++		if (event != EVENT_BEGIN) {
++			synchronized (waiting) {
++				waiting.remove(utteranceId);
++			}
++			if (completed != null)
++				completed.onUtteranceCompleted(utteranceId);
++		}
++		if (progress == null)
++			return;
++		if (event == EVENT_BEGIN)
++			progress.onStart(utteranceId);
++		else if (event == EVENT_END)
++			progress.onDone(utteranceId);
++		else
++			progress.onStop(utteranceId, true);
++	}
++
+ 	public int setOnUtteranceCompletedListener(OnUtteranceCompletedListener listener) {
+-		native_setOnUtteranceCompletedListener(spd_connection, listener);
++		completed = listener;
+ 		return SUCCESS;
+ 	}
+ 
+ 	public int setOnUtteranceProgressListener(UtteranceProgressListener listener) {
++		progress = listener;
+ 		return SUCCESS;
+ 	}
+ 
+-	public void shutdown() {
++	public synchronized void shutdown() {
++		if (connection != 0)
++			native_close(connection);
++		connection = 0;
+ 	}
+ 
+-	public int stop() {
++	public synchronized int stop() {
++		if (connection == 0)
++			return ERROR;
++		native_stop(connection);
+ 		return SUCCESS;
+ 	}
+ 
+-	public Voice getDefaultVoice() {
+-		return default_voice;
++	public boolean isSpeaking() {
++		synchronized (waiting) {
++			return !waiting.isEmpty();
++		}
+ 	}
+ 
+-	public Voice getVoice() {
+-		return current_voice;
++	public int speak(CharSequence text, int queueMode, Bundle params, String utteranceId) {
++		return say(text, queueMode, utteranceId);
+ 	}
+ 
+-	public int isLanguageAvailable(Locale locale) {
+-		return LANG_COUNTRY_VAR_AVAILABLE;
++	public int speak(String text, int queueMode, HashMap<String, String> params) {
++		return say(text, queueMode, params == null ? null : params.get(Engine.KEY_PARAM_UTTERANCE_ID));
+ 	}
+ 
+-	public int setLanguage(Locale locale) {
+-		current_voice = new Voice(locale);
+-		boolean ret = native_setLanguage(spd_connection, locale.getLanguage());
+-		return ret ? LANG_COUNTRY_VAR_AVAILABLE : LANG_NOT_SUPPORTED;
++	private synchronized int say(CharSequence text, int queueMode, String utteranceId) {
++		if (connection == 0 || text == null || text.length() > getMaxSpeechInputLength())
++			return ERROR;
++		if (queueMode == QUEUE_FLUSH)
++			native_stop(connection);
++		if (utteranceId != null) {
++			synchronized (waiting) {
++				waiting.add(utteranceId);
++			}
++		}
++		if (native_speak(connection, text.toString(), utteranceId))
++			return SUCCESS;
++		synchronized (waiting) {
++			waiting.remove(utteranceId);
++		}
++		return ERROR;
+ 	}
+ 
+-	public int speak(String text, int queueMode, HashMap<String, String> params) {
+-		String utterance_id = params.get(KEY_PARAM_UTTERANCE_ID);
+-		boolean ret = native_speak(spd_connection, text, utterance_id);
+-		return ret ? SUCCESS : ERROR;
++	/** speech only goes to the loudspeaker here */
++	public int synthesizeToFile(CharSequence text, Bundle params, File file, String utteranceId) { return ERROR; }
++
++	public static int getMaxSpeechInputLength() { return 4000; }
++
++	/** 1 is normal; the service has -100 to 100 */
++	public synchronized int setSpeechRate(float speechRate) {
++		return speechRate > 0 && connection != 0 && native_setRate(connection, scale(speechRate)) ? SUCCESS : ERROR;
++	}
++
++	public synchronized int setPitch(float pitch) {
++		return pitch > 0 && connection != 0 && native_setPitch(connection, scale(pitch)) ? SUCCESS : ERROR;
+ 	}
+ 
+-	public static interface OnInitListener {
+-		abstract void onInit(int status);
++	private static int scale(float times) {
++		return Math.max(-100, Math.min(100, Math.round((float)(Math.log(times) / Math.log(3) * 100))));
+ 	}
+ 
+-	public static interface OnUtteranceCompletedListener {
+-		@Export
+-		public abstract void onUtteranceCompleted(String utteranceId);
++	public int setAudioAttributes(AudioAttributes attributes) { return SUCCESS; }
++
++	public Voice getDefaultVoice() { return defaultVoice; }
++
++	public Voice getVoice() { return voice; }
++
++	public Set<Voice> getVoices() {
++		Set<Voice> voices = new HashSet<>();
++		voices.add(defaultVoice);
++		voices.add(voice);
++		return voices;
++	}
++
++	public int setVoice(Voice voice) {
++		return voice != null && setLanguage(voice.getLocale()) >= LANG_AVAILABLE ? SUCCESS : ERROR;
++	}
++
++	public Locale getLanguage() { return voice.getLocale(); }
++
++	public Locale getDefaultLanguage() { return defaultVoice.getLocale(); }
++
++	public Set<Locale> getAvailableLanguages() {
++		Set<Locale> languages = new HashSet<>();
++		for (Voice v : getVoices())
++			languages.add(v.getLocale());
++		return languages;
+ 	}
+ 
+-	public static native long native_initializer(String package_name);
+-	public static native void native_setOnUtteranceCompletedListener(long spd_connection, OnUtteranceCompletedListener listener);
+-	public static native boolean native_speak(long spd_connection, String text, String utterance_id);
+-	public static native boolean native_setLanguage(long spd_connection, String lang);
++	public int isLanguageAvailable(Locale locale) { return LANG_COUNTRY_VAR_AVAILABLE; }
++
++	public synchronized int setLanguage(Locale locale) {
++		if (locale == null || connection == 0 || !native_setLanguage(connection, locale.getLanguage()))
++			return LANG_NOT_SUPPORTED;
++		voice = new Voice(locale);
++		return LANG_COUNTRY_VAR_AVAILABLE;
++	}
++
++	public List<EngineInfo> getEngines() {
++		EngineInfo engine = new EngineInfo();
++		engine.name = ENGINE;
++		engine.label = "Speech Dispatcher";
++		return Collections.singletonList(engine);
++	}
++
++	public String getDefaultEngine() { return ENGINE; }
++
++	public int setEngineByPackageName(String enginePackageName) { return ENGINE.equals(enginePackageName) ? SUCCESS : ERROR; }
++
++	public boolean areDefaultsEnforced() { return false; }
++
++	private static native long native_open(String package_name, TextToSpeech events);
++	private static native void native_close(long connection);
++	private static native void native_stop(long connection);
++	private static native boolean native_speak(long connection, String text, String utterance_id);
++	private static native boolean native_setLanguage(long connection, String lang);
++	private static native boolean native_setRate(long connection, int rate);
++	private static native boolean native_setPitch(long connection, int pitch);
+ }
+diff --git a/src/api-impl/android/speech/tts/UtteranceProgressListener.java b/src/api-impl/android/speech/tts/UtteranceProgressListener.java
+index 512b720..da1b036 100644
+--- a/src/api-impl/android/speech/tts/UtteranceProgressListener.java
++++ b/src/api-impl/android/speech/tts/UtteranceProgressListener.java
+@@ -1,4 +1,21 @@
+ package android.speech.tts;
+ 
+-public class UtteranceProgressListener {
++public abstract class UtteranceProgressListener {
++	public abstract void onStart(String utteranceId);
++
++	public abstract void onDone(String utteranceId);
++
++	public abstract void onError(String utteranceId);
++
++	public void onError(String utteranceId, int errorCode) {
++		onError(utteranceId);
++	}
++
++	public void onStop(String utteranceId, boolean interrupted) {}
++
++	public void onBeginSynthesis(String utteranceId, int sampleRateInHz, int audioFormat, int channelCount) {}
++
++	public void onAudioAvailable(String utteranceId, byte[] audio) {}
++
++	public void onRangeStart(String utteranceId, int start, int end, int frame) {}
+ }
+diff --git a/src/api-impl/android/speech/tts/Voice.java b/src/api-impl/android/speech/tts/Voice.java
+index 5e0e149..452416a 100644
+--- a/src/api-impl/android/speech/tts/Voice.java
++++ b/src/api-impl/android/speech/tts/Voice.java
+@@ -1,15 +1,34 @@
+ package android.speech.tts;
+ 
++import java.util.Collections;
+ import java.util.Locale;
++import java.util.Set;
+ 
+ public class Voice {
+-	private Locale locale;
++	public static final int QUALITY_NORMAL = 300;
++	public static final int LATENCY_NORMAL = 300;
++
++	private final Locale locale;
+ 
+ 	Voice(Locale locale) {
+ 		this.locale = locale;
+ 	}
+ 
+-	public Locale getLocale() {
+-		return this.locale;
+-	}
++	public String getName() { return locale.toLanguageTag(); }
++
++	public Locale getLocale() { return locale; }
++
++	public int getQuality() { return QUALITY_NORMAL; }
++
++	public int getLatency() { return LATENCY_NORMAL; }
++
++	public boolean isNetworkConnectionRequired() { return false; }
++
++	public Set<String> getFeatures() { return Collections.emptySet(); }
++
++	@Override
++	public boolean equals(Object o) { return o instanceof Voice && ((Voice)o).locale.equals(locale); }
++
++	@Override
++	public int hashCode() { return locale.hashCode(); }
+ }

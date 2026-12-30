@@ -1,0 +1,1684 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 02:26:40 -0700
+Subject: [PATCH 098/110] MediaPlayer that plays: files, parts of files and
+ addresses, with pause, seek, loop, volume and events; ringtones; an app's
+ volume is its own
+
+Mono tracks with a volume no longer write past their buffer.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ meson.build                                   |   3 +-
+ .../audio/android_media_AudioManager.c        |  42 --
+ .../audio/android_media_AudioTrack.c          |   8 +-
+ .../android_media_MediaPlayer.h               |  88 ++-
+ .../media/android_media_MediaPlayer.c         | 432 +++++++++++++--
+ .../android/media/AudioAttributes.java        |  82 ++-
+ src/api-impl/android/media/AudioManager.java  |  73 ++-
+ src/api-impl/android/media/AudioTrack.java    |   4 +-
+ src/api-impl/android/media/MediaPlayer.java   | 518 ++++++++++++++++--
+ src/api-impl/android/media/Ringtone.java      |  65 ++-
+ .../android/media/RingtoneManager.java        |  26 +-
+ 11 files changed, 1175 insertions(+), 166 deletions(-)
+ delete mode 100644 src/api-impl-jni/audio/android_media_AudioManager.c
+
+diff --git a/meson.build b/meson.build
+index 2824938..e545d7b 100644
+--- a/meson.build
++++ b/meson.build
+@@ -166,7 +166,6 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/app/android_app_WallpaperManager.c',
+                                                                         'src/api-impl-jni/android_inputmethodservice_InputMethodService.c',
+                                                                   	'src/api-impl-jni/AssetInputStream.c',
+-                                                                  	'src/api-impl-jni/audio/android_media_AudioManager.c',
+                                                                   	'src/api-impl-jni/audio/android_media_AudioRecord.c',
+                                                                   	'src/api-impl-jni/audio/android_media_AudioTrack.c',
+                                                                   	'src/api-impl-jni/audio/android_media_SoundPool.c',
+@@ -246,7 +245,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   dependencies: [
+                                                                         extra_deps,
+                                                                   	dependency('gtk4', version: '>=4.14'), dependency('gl'), dependency('egl'), dependency('wayland-client'), dependency('jni'),
+-                                                                  	dependency('libportal'), dependency('sqlite3'), dependency('libavcodec', version: '>=59'), dependency('libavformat'), dependency('libavutil'), dependency('libdrm'),
++                                                                  	dependency('libportal'), dependency('sqlite3'), dependency('libavcodec', version: '>=59'), dependency('libavformat'), dependency('libavutil'), dependency('libswresample'), dependency('libdrm'),
+                                                                   	dependency('gudev-1.0'), dependency('libswscale'), dependency('webkitgtk-6.0'), dependency('libsecret-1'), dependency('speech-dispatcher'),
+                                                                         libart_dep, wayland_protos_dep, upcalls_header
+                                                                   ],
+diff --git a/src/api-impl-jni/audio/android_media_AudioManager.c b/src/api-impl-jni/audio/android_media_AudioManager.c
+deleted file mode 100644
+index d0e27de..0000000
+--- a/src/api-impl-jni/audio/android_media_AudioManager.c
++++ /dev/null
+@@ -1,42 +0,0 @@
+-#include <alsa/asoundlib.h>
+-#include <gio/gio.h>
+-#include <stdio.h>
+-
+-#include "../generated_headers/android_media_AudioManager.h"
+-
+-static void set_stream_volume(GTask *task, gpointer source_object, gpointer task_data, GCancellable *cancellable)
+-{
+-	snd_mixer_t *handle;
+-	snd_mixer_selem_id_t *sid;
+-	long minv, maxv;
+-	int volume = GPOINTER_TO_INT(task_data);
+-
+-	snd_mixer_open(&handle, 0);
+-	snd_mixer_attach(handle, "default");
+-	snd_mixer_selem_register(handle, NULL, NULL);
+-	snd_mixer_load(handle);
+-
+-	snd_mixer_selem_id_malloc(&sid);
+-	snd_mixer_selem_id_set_index(sid, 0);
+-	snd_mixer_selem_id_set_name(sid, "Master");
+-
+-	snd_mixer_elem_t *elem = snd_mixer_find_selem(handle, sid);
+-	if (!elem) {
+-		fprintf(stderr, "AudioManager: Unable to find alsamixer Master element\n");
+-		return;
+-	}
+-
+-	snd_mixer_selem_get_playback_volume_range(elem, &minv, &maxv);
+-	snd_mixer_selem_set_playback_volume_all(elem, volume * (maxv - minv) / 100 + minv);
+-
+-	snd_mixer_close(handle);
+-	snd_mixer_selem_id_free(sid);
+-}
+-
+-JNIEXPORT void JNICALL Java_android_media_AudioManager_nativeSetStreamVolume(JNIEnv *env, jobject clazz, jint volume)
+-{
+-	GTask *task = g_task_new(NULL, NULL, NULL, NULL);
+-	g_task_set_task_data(task, GINT_TO_POINTER(volume), NULL);
+-	g_task_run_in_thread(task, set_stream_volume);
+-	g_object_unref(task);
+-}
+diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
+index d8946d6..2550188 100644
+--- a/src/api-impl-jni/audio/android_media_AudioTrack.c
++++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
+@@ -207,10 +207,10 @@ JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1play(JNIEnv *env, j
+ 	/*--↑*/
+ }
+ 
+-static int write_frames(snd_pcm_t *pcm_handle, const void *buffer, int frames_to_write, float volume)
++static int write_frames(snd_pcm_t *pcm_handle, const void *buffer, int frames_to_write, int channels, float volume)
+ {
+ 	if (volume != 1.f) {
+-		for (int i = 0; i < frames_to_write * 2; i++)
++		for (int i = 0; i < frames_to_write * channels; i++)
+ 			((jshort *)(buffer))[i] *= volume;
+ 	}
+ 	snd_pcm_sframes_t frames_written = snd_pcm_writei(pcm_handle, buffer, frames_to_write);
+@@ -232,7 +232,7 @@ JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write___3BIIF(JNIEn
+ 	snd_pcm_t *pcm_handle = _PTR(_GET_LONG_FIELD(this, "pcm_handle"));
+ 
+ 	jbyte *buffer = _GET_BYTE_ARRAY_ELEMENTS(audio_data);
+-	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_bytes, frames_to_write, volume);
++	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_bytes, frames_to_write, _GET_INT_FIELD(this, "channels"), volume);
+ 	_RELEASE_BYTE_ARRAY_ELEMENTS(audio_data, buffer);
+ 
+ 	return frames_written;
+@@ -243,7 +243,7 @@ JNIEXPORT jint JNICALL Java_android_media_AudioTrack_native_1write___3SIIF(JNIEn
+ 	snd_pcm_t *pcm_handle = _PTR(_GET_LONG_FIELD(this, "pcm_handle"));
+ 
+ 	jshort *buffer = (*env)->GetShortArrayElements(env, audio_data, NULL);
+-	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_shorts, frames_to_write, volume);
++	snd_pcm_sframes_t frames_written = write_frames(pcm_handle, buffer + offset_in_shorts, frames_to_write, _GET_INT_FIELD(this, "channels"), volume);
+ 	(*env)->ReleaseShortArrayElements(env, audio_data, buffer, 0);
+ 
+ 	return frames_written;
+diff --git a/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h b/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h
+index 3d1ea19..bbc8f7b 100644
+--- a/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h
++++ b/src/api-impl-jni/generated_headers/android_media_MediaPlayer.h
+@@ -7,52 +7,100 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_media_MediaPlayer_MEDIA_ERROR_UNKNOWN
++#define android_media_MediaPlayer_MEDIA_ERROR_UNKNOWN 1L
++#undef android_media_MediaPlayer_MEDIA_ERROR_SERVER_DIED
++#define android_media_MediaPlayer_MEDIA_ERROR_SERVER_DIED 100L
++#undef android_media_MediaPlayer_MEDIA_ERROR_IO
++#define android_media_MediaPlayer_MEDIA_ERROR_IO -1004L
++#undef android_media_MediaPlayer_MEDIA_INFO_VIDEO_RENDERING_START
++#define android_media_MediaPlayer_MEDIA_INFO_VIDEO_RENDERING_START 3L
++#undef android_media_MediaPlayer_SEEK_PREVIOUS_SYNC
++#define android_media_MediaPlayer_SEEK_PREVIOUS_SYNC 0L
++#undef android_media_MediaPlayer_SEEK_NEXT_SYNC
++#define android_media_MediaPlayer_SEEK_NEXT_SYNC 1L
++#undef android_media_MediaPlayer_SEEK_CLOSEST_SYNC
++#define android_media_MediaPlayer_SEEK_CLOSEST_SYNC 2L
++#undef android_media_MediaPlayer_SEEK_CLOSEST
++#define android_media_MediaPlayer_SEEK_CLOSEST 3L
++#undef android_media_MediaPlayer_EVENT_CLOSED
++#define android_media_MediaPlayer_EVENT_CLOSED 0L
++#undef android_media_MediaPlayer_EVENT_COMPLETED
++#define android_media_MediaPlayer_EVENT_COMPLETED 1L
++#undef android_media_MediaPlayer_EVENT_SOUGHT
++#define android_media_MediaPlayer_EVENT_SOUGHT 2L
++#undef android_media_MediaPlayer_EVENT_ERROR
++#define android_media_MediaPlayer_EVENT_ERROR 3L
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_prepare
+- * Signature: (J)V
++ * Method:    native_open
++ * Signature: (Ljava/lang/String;Ljava/io/FileDescriptor;JJ)J
++ */
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1open
++  (JNIEnv *, jclass, jstring, jobject, jlong, jlong);
++
++/*
++ * Class:     android_media_MediaPlayer
++ * Method:    native_run
++ * Signature: (J)I
+  */
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1prepare
++JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1run
+   (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_setDataSource
+- * Signature: (Ljava/lang/String;)J
++ * Method:    native_play
++ * Signature: (JZ)V
+  */
+-JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1setDataSource
+-  (JNIEnv *, jobject, jstring);
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1play
++  (JNIEnv *, jclass, jlong, jboolean);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_setOnCompletionListener
+- * Signature: (JLandroid/media/MediaPlayer/OnCompletionListener;)V
++ * Method:    native_set
++ * Signature: (JZFF)V
+  */
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setOnCompletionListener
+-  (JNIEnv *, jclass, jlong, jobject);
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1set
++  (JNIEnv *, jclass, jlong, jboolean, jfloat, jfloat);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_start
+- * Signature: (J)V
++ * Method:    native_seek
++ * Signature: (JJ)V
++ */
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seek
++  (JNIEnv *, jclass, jlong, jlong);
++
++/*
++ * Class:     android_media_MediaPlayer
++ * Method:    native_position
++ * Signature: (J)J
+  */
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1start
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1position
+   (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_getDuration
+- * Signature: (J)I
++ * Method:    native_duration
++ * Signature: (J)J
+  */
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getDuration
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1duration
+   (JNIEnv *, jclass, jlong);
+ 
+ /*
+  * Class:     android_media_MediaPlayer
+- * Method:    native_getCurrentPosition
+- * Signature: (J)I
++ * Method:    native_close
++ * Signature: (J)V
++ */
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1close
++  (JNIEnv *, jclass, jlong);
++
++/*
++ * Class:     android_media_MediaPlayer
++ * Method:    native_free
++ * Signature: (J)V
+  */
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1free
+   (JNIEnv *, jclass, jlong);
+ 
+ #ifdef __cplusplus
+diff --git a/src/api-impl-jni/media/android_media_MediaPlayer.c b/src/api-impl-jni/media/android_media_MediaPlayer.c
+index 59bc1de..17219f3 100644
+--- a/src/api-impl-jni/media/android_media_MediaPlayer.c
++++ b/src/api-impl-jni/media/android_media_MediaPlayer.c
+@@ -1,72 +1,434 @@
+-#include <gtk/gtk.h>
++/* The sound of a file, a part of a file or an address: FFmpeg decodes it, ALSA plays it. One Java thread per player sits in
++ * native_run() and does all the work; the other calls only leave wishes for it. Pictures of a video aren't shown. */
++
++#include <alsa/asoundlib.h>
++#include <glib.h>
++#include <libavcodec/avcodec.h>
++#include <libavformat/avformat.h>
++#include <libswresample/swresample.h>
++#include <unistd.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
++
+ #include "../generated_headers/android_media_MediaPlayer.h"
+ 
+-static void on_prepared(GtkMediaStream *media_stream)
++#define RATE  48000
++#define CHUNK (RATE / 50) /* 20 ms: how soon a pause or a new volume counts */
++#define FRAMES_MS (RATE / 1000)
++#define IO_SIZE 32768
++
++/* what native_run() returns, also in MediaPlayer.java */
++enum { EVENT_CLOSED, EVENT_COMPLETED, EVENT_SOUGHT, EVENT_ERROR };
++
++struct player {
++	GMutex mutex;
++	GCond wake;
++	/* wishes, guarded by the mutex */
++	gboolean closed, playing, looping;
++	gint64 seek; /* ms, or -1 */
++	float left, right;
++	gint64 position; /* ms */
++
++	gint64 duration; /* ms, or -1 */
++	int fd;
++	gint64 start, length, at; /* the part of fd that is the file */
++	AVFormatContext *format;
++	AVCodecContext *codec;
++	SwrContext *swr;
++	int stream;
++	snd_pcm_t *pcm;
++	gint64 skip_to; /* ms: decoded sound before this isn't played */
++	gint64 next;    /* frames: where the sound handed to pcm ends */
++	gint64 silent_until; /* without a sound card: when the sound so far would be over */
++	gboolean ended;
++};
++
++static int read_part(void *data, uint8_t *buffer, int size)
+ {
+-	// play once muted to ensure file is fully loaded
+-	gtk_media_stream_set_muted(media_stream, true);
+-	gtk_media_stream_play(media_stream);
++	struct player *p = data;
++	if (p->length >= 0)
++		size = MIN(size, p->length - p->at);
++	if (size <= 0)
++		return AVERROR_EOF;
++	ssize_t n = pread(p->fd, buffer, size, p->start + p->at);
++	if (n == 0)
++		return AVERROR_EOF;
++	if (n < 0)
++		return AVERROR(errno);
++	p->at += n;
++	return n;
+ }
+ 
+-JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1setDataSource(JNIEnv *env, jobject this, jstring path_jstr)
++static int64_t seek_part(void *data, int64_t offset, int whence)
+ {
+-	const char *path = _CSTRING(path_jstr);
++	struct player *p = data;
++	gint64 length = p->length >= 0 ? p->length : lseek(p->fd, 0, SEEK_END) - p->start;
++	if (whence & AVSEEK_SIZE)
++		return length;
++	gint64 to = (whence & 3) == SEEK_CUR ? p->at + offset : (whence & 3) == SEEK_END ? length + offset : offset;
++	if (to < 0)
++		return AVERROR(EINVAL);
++	return p->at = to;
++}
++
++static int is_closed(void *data)
++{
++	return g_atomic_int_get(&((struct player *)data)->closed);
++}
++
++static void free_player(struct player *p)
++{
++	if (p->pcm)
++		snd_pcm_close(p->pcm);
++	swr_free(&p->swr);
++	avcodec_free_context(&p->codec);
++	AVIOContext *io = p->fd >= 0 && p->format ? p->format->pb : NULL;
++	avformat_close_input(&p->format);
++	if (io) {
++		av_freep(&io->buffer);
++		avio_context_free(&io);
++	}
++	if (p->fd >= 0)
++		close(p->fd);
++	g_mutex_clear(&p->mutex);
++	g_cond_clear(&p->wake);
++	g_free(p);
++}
++
++/* blocks until the kind of sound is known. 0: can't be played. url or fd; fd stays the caller's */
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1open(JNIEnv *env, jclass class, jstring url_jstr, jobject fd, jlong start, jlong length)
++{
++	struct player *p = g_new0(struct player, 1);
++	g_mutex_init(&p->mutex);
++	g_cond_init(&p->wake);
++	p->seek = p->skip_to = p->duration = -1;
++	p->left = p->right = 1;
++	p->fd = fd ? dup(_GET_INT_FIELD(fd, "descriptor")) : -1;
++	p->start = start;
++	p->length = length;
++	if (p->fd >= 0 && length >= 0) { // apps say "very long" for all of it
++		gint64 size = lseek(p->fd, 0, SEEK_END);
++		if (size >= 0)
++			p->length = CLAMP(size - start, 0, length);
++	}
++	p->format = avformat_alloc_context();
++	p->format->interrupt_callback = (AVIOInterruptCB) {is_closed, p};
++	const char *url = url_jstr ? (*env)->GetStringUTFChars(env, url_jstr, NULL) : NULL;
++	if (p->fd >= 0) {
++		p->format->pb = avio_alloc_context(av_malloc(IO_SIZE), IO_SIZE, 0, p, read_part, NULL, seek_part);
++		p->format->flags |= AVFMT_FLAG_CUSTOM_IO;
++	}
++	AVIOContext *io = p->format->pb;
++	int ret = p->fd >= 0 || url ? avformat_open_input(&p->format, url, NULL, NULL) : AVERROR(EBADF);
++	if (url)
++		(*env)->ReleaseStringUTFChars(env, url_jstr, url);
++	if (ret < 0) {
++		fprintf(stderr, "MediaPlayer: can't open: %s\n", av_err2str(ret));
++		if (io && !p->format) { // avformat_open_input() has freed the rest
++			av_freep(&io->buffer);
++			avio_context_free(&io);
++		}
++		free_player(p);
++		return 0;
++	}
++	const AVCodec *codec = NULL;
++	if ((ret = avformat_find_stream_info(p->format, NULL)) >= 0
++	    && (ret = p->stream = av_find_best_stream(p->format, AVMEDIA_TYPE_AUDIO, -1, -1, &codec, 0)) >= 0) {
++		for (unsigned i = 0; i < p->format->nb_streams; i++) {
++			if (i != (unsigned)p->stream)
++				p->format->streams[i]->discard = AVDISCARD_ALL;
++		}
++		p->codec = avcodec_alloc_context3(codec);
++		avcodec_parameters_to_context(p->codec, p->format->streams[p->stream]->codecpar);
++		p->codec->pkt_timebase = p->format->streams[p->stream]->time_base;
++		ret = avcodec_open2(p->codec, codec, NULL);
++	}
++	if (ret < 0) {
++		fprintf(stderr, "MediaPlayer: can't play: %s\n", av_err2str(ret));
++		free_player(p);
++		return 0;
++	}
++	if (p->format->duration != AV_NOPTS_VALUE)
++		p->duration = p->format->duration / (AV_TIME_BASE / 1000);
++	return _INTPTR(p);
++}
+ 
+-	GtkMediaStream *media_stream = gtk_media_file_new_for_filename(path);
++/* the sound that the listener hasn't heard yet, in ms */
++static gint64 waiting(struct player *p)
++{
++	snd_pcm_sframes_t frames = 0;
++	if (!p->pcm)
++		return MAX(0, (p->silent_until - g_get_monotonic_time()) / 1000);
++	return snd_pcm_delay(p->pcm, &frames) < 0 || frames < 0 ? 0 : frames * 1000 / RATE;
++}
+ 
+-	g_object_set_data(G_OBJECT(media_stream), "media_player", _REF(this));
+-	g_signal_connect(media_stream, "notify::prepared", G_CALLBACK(on_prepared), NULL);
+-	return _INTPTR(media_stream);
++static void tell_position(struct player *p)
++{
++	gint64 now = MAX(0, p->next / FRAMES_MS - waiting(p));
++	g_mutex_lock(&p->mutex);
++	if (p->seek < 0)
++		p->position = p->duration >= 0 ? MIN(now, p->duration) : now;
++	g_mutex_unlock(&p->mutex);
+ }
+ 
+-static void on_ended(GtkMediaStream *media_stream, GParamSpec *pspec, jobject listener)
++static void quiet(struct player *p)
+ {
+-	JNIEnv *env = get_jni_env();
++	if (p->pcm)
++		snd_pcm_drop(p->pcm);
++	p->silent_until = 0;
++}
+ 
+-	J__MediaPlayer__OnCompletionListener__onCompletion(env, listener, g_object_get_data(G_OBJECT(media_stream), "media_player"));
++static void go_to(struct player *p, gint64 ms)
++{
++	AVStream *stream = p->format->streams[p->stream];
++	gint64 first = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
++	if (av_seek_frame(p->format, p->stream, first + av_rescale(ms, stream->time_base.den, 1000LL * stream->time_base.num), AVSEEK_FLAG_BACKWARD) < 0)
++		fprintf(stderr, "MediaPlayer: can't seek\n");
++	avcodec_flush_buffers(p->codec);
++	swr_free(&p->swr);
++	p->skip_to = ms;
++	p->next = ms * FRAMES_MS;
++	p->ended = FALSE;
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1setOnCompletionListener(JNIEnv *env, jclass this, jlong media_stream_ptr, jobject listener)
++static void play(struct player *p, int16_t *samples, int frames)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	if (!p->pcm && !p->silent_until && snd_pcm_open(&p->pcm, "default", SND_PCM_STREAM_PLAYBACK, 0) < 0)
++		p->pcm = NULL;
++	if (p->pcm && snd_pcm_state(p->pcm) == SND_PCM_STATE_OPEN
++	    && snd_pcm_set_params(p->pcm, SND_PCM_FORMAT_S16, SND_PCM_ACCESS_RW_INTERLEAVED, 2, RATE, 1, 120000) < 0) {
++		snd_pcm_close(p->pcm);
++		p->pcm = NULL;
++	}
++	if (p->pcm && snd_pcm_state(p->pcm) == SND_PCM_STATE_SETUP)
++		snd_pcm_prepare(p->pcm);
++	while (frames > 0) {
++		g_mutex_lock(&p->mutex);
++		gboolean go = p->playing && !p->closed && p->seek < 0;
++		float left = p->left, right = p->right;
++		g_mutex_unlock(&p->mutex);
++		if (!go) // native_run() goes back to the place that was heard last
++			return;
++		int n = MIN(frames, CHUNK);
++		if (left != 1 || right != 1) {
++			for (int i = 0; i < n; i++) {
++				samples[2 * i] *= left;
++				samples[2 * i + 1] *= right;
++			}
++		}
++		if (p->pcm) {
++			snd_pcm_sframes_t done = snd_pcm_writei(p->pcm, samples, n);
++			if (done < 0 && snd_pcm_recover(p->pcm, done, 1) >= 0)
++				done = snd_pcm_writei(p->pcm, samples, n);
++			if (done < 0) { // the sound card is gone
++				snd_pcm_close(p->pcm);
++				p->pcm = NULL;
++				continue;
++			}
++			n = done;
++		} else {
++			gint64 now = g_get_monotonic_time();
++			p->silent_until = MAX(p->silent_until, now) + n * G_USEC_PER_SEC / RATE;
++			if (p->silent_until - now > 120000)
++				g_usleep(p->silent_until - now - 120000);
++		}
++		samples += 2 * n;
++		frames -= n;
++		p->next += n;
++		tell_position(p);
++	}
++}
+ 
+-	g_signal_connect(media_stream, "notify::ended", G_CALLBACK(on_ended), _REF(listener));
++static void play_frame(struct player *p, AVFrame *frame)
++{
++	AVStream *stream = p->format->streams[p->stream];
++	if (!p->swr) {
++		AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
++		if (swr_alloc_set_opts2(&p->swr, &stereo, AV_SAMPLE_FMT_S16, RATE, &frame->ch_layout, frame->format, frame->sample_rate, 0, NULL) < 0 || swr_init(p->swr) < 0) {
++			swr_free(&p->swr);
++			return;
++		}
++	}
++	int room = swr_get_out_samples(p->swr, frame->nb_samples);
++	int16_t *samples = g_new(int16_t, 2 * MAX(room, 1));
++	int frames = swr_convert(p->swr, (uint8_t *[]) {(uint8_t *)samples}, room, (const uint8_t **)frame->extended_data, frame->nb_samples);
++	int skip = 0;
++	if (p->skip_to >= 0) {
++		gint64 at = p->skip_to;
++		if (frame->best_effort_timestamp != AV_NOPTS_VALUE) {
++			gint64 first = stream->start_time != AV_NOPTS_VALUE ? stream->start_time : 0;
++			at = av_rescale(frame->best_effort_timestamp - first, 1000LL * stream->time_base.num, stream->time_base.den);
++		}
++		skip = CLAMP((p->skip_to - at) * RATE / 1000, 0, MAX(frames, 0));
++		if (skip < frames) {
++			p->next = MAX(at, p->skip_to) * FRAMES_MS;
++			p->skip_to = -1;
++		}
++	}
++	if (frames > skip)
++		play(p, samples + 2 * skip, frames - skip);
++	g_free(samples);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1prepare(JNIEnv *env, jclass this, jlong media_stream_ptr)
++/* plays until something happened that Java has to hear of */
++JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1run(JNIEnv *env, jclass class, jlong ptr)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	AVPacket *packet = av_packet_alloc();
++	AVFrame *frame = av_frame_alloc();
++	int event = -1;
++	gboolean sounding = TRUE;
++	while (event < 0) {
++		g_mutex_lock(&p->mutex);
++		while (!p->closed && p->seek < 0 && !p->playing) {
++			gint64 heard = p->position;
++			g_mutex_unlock(&p->mutex);
++			if (sounding) {
++				quiet(p);
++				if (!p->ended && p->format->pb && p->format->pb->seekable)
++					go_to(p, heard); // some of the sound was waiting in the card
++				sounding = FALSE;
++			}
++			g_mutex_lock(&p->mutex);
++			if (!p->closed && p->seek < 0 && !p->playing)
++				g_cond_wait(&p->wake, &p->mutex);
++		}
++		gboolean closed = p->closed;
++		gint64 seek = p->seek;
++		g_mutex_unlock(&p->mutex);
++		if (closed) {
++			quiet(p);
++			event = EVENT_CLOSED;
++			break;
++		}
++		if (seek >= 0) {
++			quiet(p);
++			go_to(p, seek);
++			g_mutex_lock(&p->mutex);
++			if (p->seek == seek) { // no newer wish
++				p->seek = -1;
++				p->position = seek;
++				event = EVENT_SOUGHT;
++			}
++			g_mutex_unlock(&p->mutex);
++			continue;
++		}
++		sounding = TRUE;
++		if (p->ended)
++			go_to(p, 0); // started again after the end
+ 
+-	if (!gtk_media_stream_is_prepared(media_stream)) {
+-		/* HACK: GtkMediaStream doesn't support synchronous initialization */
+-		gtk_media_stream_stream_prepared(media_stream, true, true, false, 0);
++		int ret = avcodec_receive_frame(p->codec, frame);
++		if (ret == 0) {
++			play_frame(p, frame);
++			av_frame_unref(frame);
++		} else if (ret == AVERROR(EAGAIN)) {
++			ret = av_read_frame(p->format, packet);
++			if (ret >= 0 && packet->stream_index == p->stream)
++				avcodec_send_packet(p->codec, packet); // a broken packet is skipped
++			else if (ret < 0)
++				avcodec_send_packet(p->codec, NULL);
++			av_packet_unref(packet);
++		} else if (ret == AVERROR_EOF) {
++			g_mutex_lock(&p->mutex);
++			gboolean looping = p->looping;
++			g_mutex_unlock(&p->mutex);
++			if (looping) {
++				gint64 end = p->next;
++				go_to(p, 0); // what is waiting plays on, so there is no gap
++				if (end == 0)
++					g_usleep(10000); // nothing in it
++				continue;
++			}
++			while (waiting(p) > 0) {
++				g_mutex_lock(&p->mutex);
++				gboolean go = p->playing && !p->closed && p->seek < 0;
++				g_mutex_unlock(&p->mutex);
++				if (!go)
++					break;
++				tell_position(p);
++				g_usleep(10000);
++				if (p->pcm && snd_pcm_state(p->pcm) != SND_PCM_STATE_RUNNING) {
++					// less than the card starts with: drain plays it and waits
++					snd_pcm_drain(p->pcm);
++					break;
++				}
++			}
++			g_mutex_lock(&p->mutex);
++			if (p->playing && !p->closed && p->seek < 0) {
++				p->playing = FALSE;
++				p->ended = TRUE;
++				if (p->duration >= 0)
++					p->position = p->duration;
++				event = EVENT_COMPLETED;
++			}
++			g_mutex_unlock(&p->mutex);
++		} else {
++			g_mutex_lock(&p->mutex);
++			p->playing = FALSE;
++			g_mutex_unlock(&p->mutex);
++			fprintf(stderr, "MediaPlayer: %s\n", av_err2str(ret));
++			event = EVENT_ERROR;
++		}
+ 	}
++	av_frame_free(&frame);
++	av_packet_free(&packet);
++	return event;
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1start(JNIEnv *env, jclass this, jlong media_stream_ptr)
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1play(JNIEnv *env, jclass class, jlong ptr, jboolean playing)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	p->playing = playing;
++	g_cond_signal(&p->wake);
++	g_mutex_unlock(&p->mutex);
++}
++
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1set(JNIEnv *env, jclass class, jlong ptr, jboolean looping, jfloat left, jfloat right)
++{
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	p->looping = looping;
++	p->left = CLAMP(left, 0, 1);
++	p->right = CLAMP(right, 0, 1);
++	g_mutex_unlock(&p->mutex);
++}
+ 
+-	gtk_media_stream_set_muted(media_stream, false);
+-	gtk_media_stream_set_volume(media_stream, 1.0);
+-	gtk_media_stream_play(media_stream);
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1seek(JNIEnv *env, jclass class, jlong ptr, jlong ms)
++{
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	p->seek = p->position = p->duration >= 0 ? CLAMP(ms, 0, p->duration) : MAX(ms, 0);
++	g_cond_signal(&p->wake);
++	g_mutex_unlock(&p->mutex);
+ }
+ 
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getDuration(JNIEnv *env, jclass this, jlong media_stream_ptr)
++/* native_run() returns EVENT_CLOSED soon */
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1close(JNIEnv *env, jclass class, jlong ptr)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	g_atomic_int_set(&p->closed, TRUE);
++	g_cond_signal(&p->wake);
++	g_mutex_unlock(&p->mutex);
++}
+ 
+-	// convert from microseconds to milliseconds
+-	return gtk_media_stream_get_duration(media_stream) / 1000;
++JNIEXPORT void JNICALL Java_android_media_MediaPlayer_native_1free(JNIEnv *env, jclass class, jlong ptr)
++{
++	free_player(_PTR(ptr));
+ }
+ 
+-JNIEXPORT jint JNICALL Java_android_media_MediaPlayer_native_1getCurrentPosition(JNIEnv *env, jclass this, jlong media_stream_ptr)
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1position(JNIEnv *env, jclass class, jlong ptr)
+ {
+-	GtkMediaStream *media_stream = _PTR(media_stream_ptr);
++	struct player *p = _PTR(ptr);
++	g_mutex_lock(&p->mutex);
++	gint64 position = p->position;
++	g_mutex_unlock(&p->mutex);
++	return position;
++}
+ 
+-	// convert from microseconds to milliseconds
+-	return gtk_media_stream_get_timestamp(media_stream) / 1000;
++JNIEXPORT jlong JNICALL Java_android_media_MediaPlayer_native_1duration(JNIEnv *env, jclass class, jlong ptr)
++{
++	return ((struct player *)_PTR(ptr))->duration;
+ }
+diff --git a/src/api-impl/android/media/AudioAttributes.java b/src/api-impl/android/media/AudioAttributes.java
+index 33ea2bc..1b56f83 100644
+--- a/src/api-impl/android/media/AudioAttributes.java
++++ b/src/api-impl/android/media/AudioAttributes.java
+@@ -1,35 +1,107 @@
+ package android.media;
+ 
+-public class AudioAttributes {
++import android.os.Parcelable;
+ 
++public class AudioAttributes implements Parcelable {
++	public static final int CONTENT_TYPE_UNKNOWN = 0;
++	public static final int CONTENT_TYPE_SPEECH = 1;
++	public static final int CONTENT_TYPE_MUSIC = 2;
++	public static final int CONTENT_TYPE_MOVIE = 3;
++	public static final int CONTENT_TYPE_SONIFICATION = 4;
++
++	public static final int USAGE_UNKNOWN = 0;
+ 	public static final int USAGE_MEDIA = 1;
++	public static final int USAGE_VOICE_COMMUNICATION = 2;
++	public static final int USAGE_VOICE_COMMUNICATION_SIGNALLING = 3;
++	public static final int USAGE_ALARM = 4;
++	public static final int USAGE_NOTIFICATION = 5;
++	public static final int USAGE_NOTIFICATION_RINGTONE = 6;
++	public static final int USAGE_NOTIFICATION_EVENT = 10;
++	public static final int USAGE_ASSISTANCE_SONIFICATION = 13;
++	public static final int USAGE_GAME = 14;
++
++	int streamType = AudioManager.STREAM_MUSIC;
++	private int usage, contentType, flags;
++
++	public int getFlags() { return flags; }
+ 
+-	int streamType;
++	public int getUsage() { return usage; }
+ 
+-	public int getFlags() { return 0; }
++	public int getContentType() { return contentType; }
++
++	public int getVolumeControlStream() { return streamType; }
++
++	private static int streamOf(int usage) {
++		switch (usage) {
++			case USAGE_VOICE_COMMUNICATION:
++			case USAGE_VOICE_COMMUNICATION_SIGNALLING:
++				return AudioManager.STREAM_VOICE_CALL;
++			case USAGE_ALARM:
++				return AudioManager.STREAM_ALARM;
++			case USAGE_NOTIFICATION_RINGTONE:
++				return AudioManager.STREAM_RING;
++			case USAGE_ASSISTANCE_SONIFICATION:
++				return AudioManager.STREAM_SYSTEM;
++			default:
++				return usage >= USAGE_NOTIFICATION && usage <= USAGE_NOTIFICATION_EVENT ? AudioManager.STREAM_NOTIFICATION : AudioManager.STREAM_MUSIC;
++		}
++	}
+ 
+-	public int getUsage() { return 0; }
++	private static int usageOf(int streamType) {
++		switch (streamType) {
++			case AudioManager.STREAM_VOICE_CALL:
++				return USAGE_VOICE_COMMUNICATION;
++			case AudioManager.STREAM_SYSTEM:
++				return USAGE_ASSISTANCE_SONIFICATION;
++			case AudioManager.STREAM_RING:
++				return USAGE_NOTIFICATION_RINGTONE;
++			case AudioManager.STREAM_ALARM:
++				return USAGE_ALARM;
++			case AudioManager.STREAM_NOTIFICATION:
++				return USAGE_NOTIFICATION;
++			default:
++				return USAGE_MEDIA;
++		}
++	}
+ 
+ 	public static class Builder {
++		private int usage, contentType, flags;
++
++		public Builder() {}
++
++		public Builder(AudioAttributes attributes) {
++			usage = attributes.usage;
++			contentType = attributes.contentType;
++			flags = attributes.flags;
++		}
+ 
+ 		public Builder setContentType(int content_type) {
++			contentType = content_type;
+ 			return this;
+ 		}
+ 
+ 		public Builder setUsage(int usage) {
++			this.usage = usage;
+ 			return this;
+ 		}
+ 
+ 		public Builder setFlags(int flags) {
++			this.flags = flags;
+ 			return this;
+ 		}
+ 
+ 		public Builder setLegacyStreamType(int legacy_stream_type) {
++			usage = usageOf(legacy_stream_type);
+ 			return this;
+ 		}
+ 
+ 		public AudioAttributes build() {
+-			return new AudioAttributes();
++			AudioAttributes attributes = new AudioAttributes();
++			attributes.usage = usage;
++			attributes.contentType = contentType;
++			attributes.flags = flags;
++			attributes.streamType = streamOf(usage);
++			return attributes;
+ 		}
+ 	}
+ }
+diff --git a/src/api-impl/android/media/AudioManager.java b/src/api-impl/android/media/AudioManager.java
+index 1469385..b281f5c 100644
+--- a/src/api-impl/android/media/AudioManager.java
++++ b/src/api-impl/android/media/AudioManager.java
+@@ -8,7 +8,37 @@ public class AudioManager {
+ 
+ 	public static final int STREAM_MUSIC = 0x3;
+ 
+-	private native void nativeSetStreamVolume(int volume);
++	public static final int STREAM_VOICE_CALL = 0;
++	public static final int STREAM_SYSTEM = 1;
++	public static final int STREAM_RING = 2;
++	public static final int STREAM_ALARM = 4;
++	public static final int STREAM_NOTIFICATION = 5;
++
++	public static final int ADJUST_LOWER = -1;
++	public static final int ADJUST_SAME = 0;
++	public static final int ADJUST_RAISE = 1;
++	public static final int ADJUST_MUTE = -100;
++	public static final int ADJUST_UNMUTE = 100;
++	public static final int ADJUST_TOGGLE_MUTE = 101;
++
++	private static final int MAX_VOLUME = 100;
++
++	// The loudness of the phone is the user's. What an app sets here only makes its own sound quieter
++	private static final int[] volumes = new int[12];
++	private static final boolean[] muted = new boolean[12];
++	static {
++		java.util.Arrays.fill(volumes, MAX_VOLUME);
++	}
++
++	private static int index(int streamType) {
++		return streamType < 0 || streamType >= volumes.length ? STREAM_MUSIC : streamType;
++	}
++
++	/** 0 to 1, for this app's players and tracks */
++	static synchronized float gain(int streamType) {
++		int stream = index(streamType);
++		return muted[stream] ? 0 : volumes[stream] / (float)MAX_VOLUME;
++	}
+ 
+ 	public boolean isBluetoothA2dpOn() {
+ 		return false;
+@@ -52,15 +82,40 @@ public class AudioManager {
+ 	public static final int GET_DEVICES_ALL = GET_DEVICES_OUTPUTS | GET_DEVICES_INPUTS;
+ 
+ 	public int getRingerMode() {
+-		return 0;
++		return /*RINGER_MODE_NORMAL*/ 2;
+ 	}
+ 
+ 	public int getStreamVolume(int streamType) {
+-		return 0; // arbitrary, shouldn't matter too much?
++		return Math.round(gain(streamType) * MAX_VOLUME);
+ 	}
+ 
+ 	public int getStreamMaxVolume(int streamType) {
+-		return 100;
++		return MAX_VOLUME;
++	}
++
++	public int getStreamMinVolume(int streamType) {
++		return 0;
++	}
++
++	public void adjustStreamVolume(int streamType, int direction, int flags) {
++		int stream = index(streamType);
++		synchronized (AudioManager.class) {
++			if (direction == ADJUST_MUTE || direction == ADJUST_UNMUTE)
++				muted[stream] = direction == ADJUST_MUTE;
++			else if (direction == ADJUST_TOGGLE_MUTE)
++				muted[stream] = !muted[stream];
++			else if (direction != ADJUST_SAME)
++				volumes[stream] = Math.max(0, Math.min(MAX_VOLUME, volumes[stream] + direction * 7));
++		}
++		MediaPlayer.volumeChanged();
++	}
++
++	public void adjustVolume(int direction, int flags) {
++		adjustStreamVolume(STREAM_MUSIC, direction, flags);
++	}
++
++	public void adjustSuggestedStreamVolume(int direction, int suggestedStreamType, int flags) {
++		adjustStreamVolume(suggestedStreamType, direction, flags);
+ 	}
+ 
+ 	public int requestAudioFocus(OnAudioFocusChangeListener listener, int streamType, int durationHint) {
+@@ -90,15 +145,19 @@ public class AudioManager {
+ 	}
+ 
+ 	public void setStreamVolume(int streamType, int index, int flags) {
+-		nativeSetStreamVolume(index);
++		synchronized (AudioManager.class) {
++			volumes[index(streamType)] = Math.max(0, Math.min(MAX_VOLUME, index));
++			muted[index(streamType)] = false;
++		}
++		MediaPlayer.volumeChanged();
+ 	}
+ 
+ 	public boolean isStreamMute(int streamType) {
+-		return false;
++		return gain(streamType) == 0;
+ 	}
+ 
+ 	public boolean isMusicActive() {
+-		return false;
++		return MediaPlayer.isAnyPlaying();
+ 	}
+ 
+ 	public void setSpeakerphoneOn(boolean on) {}
+diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
+index b0059a5..76a24c7 100644
+--- a/src/api-impl/android/media/AudioTrack.java
++++ b/src/api-impl/android/media/AudioTrack.java
+@@ -136,7 +136,7 @@ public class AudioTrack {
+ 		}
+ 
+ 		int framesToWrite = sizeInBytes / channels / 2; // 2 means PCM16
+-		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInBytes, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInBytes, framesToWrite, volume * AudioManager.gain(streamType));
+ 		if (ret > 0) {
+ 			playbackHeadPosition += ret;
+ 		}
+@@ -159,7 +159,7 @@ public class AudioTrack {
+ 		}
+ 
+ 		int framesToWrite = sizeInShorts / channels;
+-		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInShorts, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInShorts, framesToWrite, volume * AudioManager.gain(streamType));
+ 		if (ret > 0) {
+ 			playbackHeadPosition += ret;
+ 		}
+diff --git a/src/api-impl/android/media/MediaPlayer.java b/src/api-impl/android/media/MediaPlayer.java
+index 4aceead..f842df2 100644
+--- a/src/api-impl/android/media/MediaPlayer.java
++++ b/src/api-impl/android/media/MediaPlayer.java
+@@ -1,103 +1,529 @@
+ package android.media;
+ 
+-import android.atl.annotation.Export;
+ import android.content.Context;
++import android.content.res.AssetFileDescriptor;
+ import android.net.Uri;
++import android.os.Handler;
++import android.os.Looper;
++import android.util.Log;
++import android.view.Surface;
++import android.view.SurfaceHolder;
+ import java.io.FileDescriptor;
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
+ import java.util.Map;
++import java.util.Set;
++import java.util.WeakHashMap;
+ 
++/** Plays the sound of files, of parts of files and of addresses. The picture of a video isn't shown. */
+ public class MediaPlayer {
+-	private long gtk_media_stream;
++	private static final String TAG = "MediaPlayer";
++
++	public static final int MEDIA_ERROR_UNKNOWN = 1;
++	public static final int MEDIA_ERROR_SERVER_DIED = 100;
++	public static final int MEDIA_ERROR_IO = -1004;
++	public static final int MEDIA_INFO_VIDEO_RENDERING_START = 3;
++	public static final int SEEK_PREVIOUS_SYNC = 0;
++	public static final int SEEK_NEXT_SYNC = 1;
++	public static final int SEEK_CLOSEST_SYNC = 2;
++	public static final int SEEK_CLOSEST = 3;
++
++	// from native_run()
++	private static final int EVENT_CLOSED = 0;
++	private static final int EVENT_COMPLETED = 1;
++	private static final int EVENT_SOUGHT = 2;
++	private static final int EVENT_ERROR = 3;
+ 
+ 	public interface OnCompletionListener {
+-		@Export
+ 		void onCompletion(MediaPlayer media_player);
+ 	}
+ 	public interface OnErrorListener {
++		boolean onError(MediaPlayer mp, int what, int extra);
+ 	}
+ 	public interface OnPreparedListener {
++		void onPrepared(MediaPlayer mp);
+ 	}
+ 	public interface OnBufferingUpdateListener {
++		void onBufferingUpdate(MediaPlayer mp, int percent);
+ 	}
+ 	public interface OnInfoListener {
++		boolean onInfo(MediaPlayer mp, int what, int extra);
+ 	}
+ 	public interface OnSeekCompleteListener {
++		void onSeekComplete(MediaPlayer mp);
+ 	}
+ 	public interface OnVideoSizeChangedListener {
++		void onVideoSizeChanged(MediaPlayer mp, int width, int height);
+ 	}
+ 	public interface MediaPlayerControl {
+ 	}
+ 
+-	public static MediaPlayer create(Context context, int dummy) { return new MediaPlayer(); }
++	private static final Set<MediaPlayer> players = Collections.newSetFromMap(new WeakHashMap<MediaPlayer, Boolean>());
++
++	private final Handler handler;
++
++	// All guarded by this. A new source or a reset() makes a new session; what an older one still reports is dropped
++	private int session;
++	private long player; // 0 until prepared
++	private boolean preparing, playing, looping, released;
++	private float left = 1, right = 1;
++	private int streamType = AudioManager.STREAM_MUSIC;
++	private String url;
++	private AssetFileDescriptor file;
++	private MediaPlayer next;
++
++	private OnCompletionListener onCompletion;
++	private OnErrorListener onError;
++	private OnPreparedListener onPrepared;
++	private OnSeekCompleteListener onSeekComplete;
++
++	public MediaPlayer() {
++		Looper looper = Looper.myLooper();
++		handler = new Handler(looper != null ? looper : Looper.getMainLooper());
++		synchronized (players) {
++			players.add(this);
++		}
++	}
++
++	public MediaPlayer(Context context) {
++		this();
++	}
++
++	public static MediaPlayer create(Context context, int resId) {
++		return create(context, resId, null, 0);
++	}
++
++	public static MediaPlayer create(Context context, int resId, AudioAttributes attributes, int sessionId) {
++		AssetFileDescriptor sound = context.getResources().openRawResourceFd(resId);
++		if (sound == null)
++			return null;
++		MediaPlayer mp = new MediaPlayer();
++		try {
++			if (attributes != null)
++				mp.setAudioAttributes(attributes);
++			mp.setDataSource(sound);
++			mp.prepare();
++			return mp;
++		} catch (IOException e) {
++			Log.w(TAG, "create failed", e);
++			mp.release();
++			return null;
++		}
++	}
+ 
+-	public void setDataSource(FileDescriptor src, long offset, long length) {}
++	public static MediaPlayer create(Context context, Uri uri) {
++		return create(context, uri, null, null, 0);
++	}
+ 
+-	public void setDataSource(String path) {
+-		gtk_media_stream = native_setDataSource(path);
++	public static MediaPlayer create(Context context, Uri uri, SurfaceHolder holder) {
++		return create(context, uri, holder, null, 0);
+ 	}
+ 
+-	public void setDataSource(Context context, Uri uri) {
+-		System.out.println("setDataSource(" + uri + ") called");
+-		setDataSource(uri.getPath());
++	public static MediaPlayer create(Context context, Uri uri, SurfaceHolder holder, AudioAttributes attributes, int sessionId) {
++		MediaPlayer mp = new MediaPlayer();
++		try {
++			if (attributes != null)
++				mp.setAudioAttributes(attributes);
++			mp.setDataSource(context, uri);
++			mp.prepare();
++			return mp;
++		} catch (IOException | SecurityException | IllegalArgumentException e) {
++			Log.w(TAG, "create failed", e);
++			mp.release();
++			return null;
++		}
+ 	}
+ 
+-	public void setDataSource(Context context, Uri uri, Map<String, String> headers) {
+-		System.out.println("setDataSource(" + uri + ") called");
+-		setDataSource(uri.getPath());
++	private synchronized void setSource(String url, AssetFileDescriptor file) {
++		if (released || player != 0 || preparing || this.url != null || this.file != null)
++			throw new IllegalStateException("setDataSource called in the wrong state");
++		this.url = url;
++		this.file = file;
+ 	}
+ 
+-	public void setLooping(boolean dummy) {}
++	public void setDataSource(String path) throws IOException {
++		if (path == null)
++			throw new IllegalArgumentException("path is null");
++		setSource(path.startsWith("file://") ? Uri.parse(path).getPath() : path, null);
++	}
+ 
+-	public void setOnCompletionListener(MediaPlayer.OnCompletionListener listener) {
+-		native_setOnCompletionListener(gtk_media_stream, listener);
++	/** the caller may close fd right after this */
++	public void setDataSource(FileDescriptor fd, long offset, long length) throws IOException {
++		setSource(null, new AssetFileDescriptor(android.os.ParcelFileDescriptor.dup(fd), offset, length));
+ 	}
+ 
+-	public void setOnErrorListener(MediaPlayer.OnErrorListener dummy) {}
+-	public void setOnPreparedListener(MediaPlayer.OnPreparedListener dummy) {}
+-	public void setOnBufferingUpdateListener(MediaPlayer.OnBufferingUpdateListener dummy) {}
+-	public void setOnInfoListener(MediaPlayer.OnInfoListener dummy) {}
+-	public void setOnSeekCompleteListener(MediaPlayer.OnSeekCompleteListener dummy) {}
+-	public void setOnVideoSizeChangedListener(MediaPlayer.OnVideoSizeChangedListener dummy) {}
+-	public void setAudioAttributes(AudioAttributes attributes) {}
+-	public void setAudioStreamType(int dummy) {}
++	public void setDataSource(FileDescriptor fd) throws IOException {
++		setDataSource(fd, 0, 0x7ffffffffffffffL);
++	}
+ 
+-	public void start() {
+-		native_start(gtk_media_stream);
++	public void setDataSource(AssetFileDescriptor afd) throws IOException {
++		if (afd.getDeclaredLength() < 0)
++			setDataSource(afd.getFileDescriptor());
++		else
++			setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getDeclaredLength());
+ 	}
+ 
+-	public void stop() {}
+-	public void pause() {}
++	public void setDataSource(Context context, Uri uri) throws IOException {
++		String scheme = uri.getScheme();
++		if (scheme == null || scheme.equals("file")) {
++			setDataSource(uri.getPath());
++		} else if (scheme.equals("android.resource")) {
++			List<String> path = uri.getPathSegments();
++			int id;
++			if (path.size() == 1)
++				id = Integer.parseInt(path.get(0));
++			else
++				id = context.getResources().getIdentifier(path.get(1), path.get(0), uri.getAuthority());
++			setAndClose(context.getResources().openRawResourceFd(id), uri);
++		} else if (scheme.equals("content")) {
++			setAndClose(context.getContentResolver().openAssetFileDescriptor(uri, "r"), uri);
++		} else {
++			setDataSource(uri.toString());
++		}
++	}
+ 
+-	public void prepare() {
+-		native_prepare(gtk_media_stream);
++	private void setAndClose(AssetFileDescriptor sound, Uri uri) throws IOException {
++		if (sound == null)
++			throw new IOException("nothing at " + uri);
++		try {
++			setDataSource(sound);
++		} finally {
++			sound.close();
++		}
+ 	}
+ 
+-	public void prepareAsync() {}
+-	public void reset() {}
+-	public void release() {}
++	public void setDataSource(Context context, Uri uri, Map<String, String> headers) throws IOException {
++		setDataSource(context, uri);
++	}
+ 
+-	public boolean isPlaying() { return false; }
++	public void prepare() throws IOException {
++		int session;
++		synchronized (this) {
++			session = beginPrepare();
++		}
++		if (!open(session))
++			throw new IOException("Prepare failed.: status=0x1");
++	}
+ 
+-	public void seekTo(int dummy) {}
++	public void prepareAsync() {
++		final int session;
++		synchronized (this) {
++			session = beginPrepare();
++		}
++		new Thread("MediaPlayer open") {
++			@Override
++			public void run() {
++				final boolean ok = open(session);
++				post(session, new Runnable() {
++					@Override
++					public void run() {
++						OnPreparedListener listener = onPrepared;
++						if (!ok)
++							failed(MEDIA_ERROR_UNKNOWN, MEDIA_ERROR_IO);
++						else if (listener != null)
++							listener.onPrepared(MediaPlayer.this);
++					}
++				});
++			}
++		}.start();
++	}
++
++	private int beginPrepare() {
++		if (released || preparing || (url == null && file == null))
++			throw new IllegalStateException("prepare called in the wrong state");
++		if (player != 0) // after stop()
++			close();
++		preparing = true;
++		return ++session;
++	}
+ 
+-	public void setVolume(float leftVolume, float rightVolume) {}
++	private boolean open(final int session) {
++		String url;
++		android.os.ParcelFileDescriptor fd = null;
++		long start = 0, length = -1;
++		synchronized (this) {
++			if (this.session != session)
++				return false;
++			url = this.url;
++			if (file != null) {
++				try { // one of our own: release() may close the other while this is being read
++					fd = android.os.ParcelFileDescriptor.dup(file.getFileDescriptor());
++				} catch (IOException e) {
++					Log.w(TAG, "the source is gone", e);
++				}
++				start = file.getStartOffset();
++				length = file.getDeclaredLength();
++			}
++		}
++		final long opened = native_open(url, fd == null ? null : fd.getFileDescriptor(), start, length);
++		if (fd != null) {
++			try {
++				fd.close();
++			} catch (IOException e) {
++				Log.w(TAG, "closing the source", e);
++			}
++		}
++		synchronized (this) {
++			if (this.session != session) { // reset or released meanwhile
++				if (opened != 0)
++					native_free(opened);
++				return false;
++			}
++			preparing = false;
++			player = opened;
++			if (opened == 0)
++				return false;
++			native_set(opened, looping, left * AudioManager.gain(streamType), right * AudioManager.gain(streamType));
++		}
++		Thread thread = new Thread("MediaPlayer") {
++			@Override
++			public void run() {
++				int event;
++				while ((event = native_run(opened)) != EVENT_CLOSED)
++					report(session, event);
++				native_free(opened);
++			}
++		};
++		thread.setPriority(Thread.MAX_PRIORITY);
++		thread.start();
++		return true;
++	}
++
++	private void post(final int session, final Runnable what) {
++		handler.post(new Runnable() {
++			@Override
++			public void run() {
++				synchronized (MediaPlayer.this) {
++					if (MediaPlayer.this.session != session)
++						return;
++				}
++				what.run();
++			}
++		});
++	}
++
++	/** on the player's thread */
++	private void report(int session, final int event) {
++		MediaPlayer follower = null;
++		synchronized (this) {
++			if (this.session != session)
++				return;
++			if (event != EVENT_SOUGHT)
++				playing = false;
++			if (event == EVENT_COMPLETED)
++				follower = next;
++		}
++		if (follower != null)
++			follower.start();
++		post(session, new Runnable() {
++			@Override
++			public void run() {
++				if (event == EVENT_COMPLETED && onCompletion != null)
++					onCompletion.onCompletion(MediaPlayer.this);
++				else if (event == EVENT_SOUGHT && onSeekComplete != null)
++					onSeekComplete.onSeekComplete(MediaPlayer.this);
++				else if (event == EVENT_ERROR)
++					failed(MEDIA_ERROR_UNKNOWN, 0);
++			}
++		});
++	}
++
++	private void failed(int what, int extra) {
++		OnErrorListener error = onError;
++		OnCompletionListener completion = onCompletion;
++		if ((error == null || !error.onError(this, what, extra)) && completion != null)
++			completion.onCompletion(this);
++	}
++
++	private long prepared() {
++		if (player == 0)
++			throw new IllegalStateException();
++		return player;
++	}
++
++	public synchronized void start() {
++		native_play(prepared(), true);
++		playing = true;
++	}
++
++	public synchronized void pause() {
++		native_play(prepared(), false);
++		playing = false;
++	}
++
++	public synchronized void stop() {
++		native_play(prepared(), false);
++		native_seek(player, 0);
++		playing = false;
++	}
++
++	public void seekTo(int ms) {
++		seekTo(ms, SEEK_PREVIOUS_SYNC);
++	}
++
++	public synchronized void seekTo(long ms, int mode) {
++		native_seek(prepared(), ms);
++	}
++
++	/** the player's thread ends and frees it */
++	private void close() {
++		session++;
++		if (player != 0)
++			native_close(player);
++		player = 0;
++		preparing = playing = false;
++	}
+ 
+-	public int getDuration() {
+-		return native_getDuration(gtk_media_stream);
++	public synchronized void reset() {
++		close();
++		if (file != null) {
++			try {
++				file.close();
++			} catch (IOException e) {
++				Log.w(TAG, "closing the source", e);
++			}
++		}
++		url = null;
++		file = null;
++		looping = false;
++		left = right = 1;
++		next = null;
+ 	}
+ 
+-	public int getCurrentPosition() {
+-		return native_getCurrentPosition(gtk_media_stream);
++	public synchronized void release() {
++		reset();
++		released = true;
++		onCompletion = null;
++		onError = null;
++		onPrepared = null;
++		onSeekComplete = null;
+ 	}
+ 
++	@SuppressWarnings("deprecation")
++	@Override
++	protected void finalize() throws Throwable {
++		try {
++			release();
++		} finally {
++			super.finalize();
++		}
++	}
++
++	public synchronized boolean isPlaying() {
++		return playing;
++	}
++
++	static boolean isAnyPlaying() {
++		synchronized (players) {
++			for (MediaPlayer mp : players) {
++				if (mp.playing)
++					return true;
++			}
++		}
++		return false;
++	}
++
++	static void volumeChanged() {
++		List<MediaPlayer> all;
++		synchronized (players) {
++			all = new ArrayList<>(players);
++		}
++		for (MediaPlayer mp : all)
++			mp.update();
++	}
++
++	private synchronized void update() {
++		float gain = AudioManager.gain(streamType);
++		if (player != 0)
++			native_set(player, looping, left * gain, right * gain);
++	}
++
++	public synchronized void setLooping(boolean looping) {
++		this.looping = looping;
++		update();
++	}
++
++	public synchronized boolean isLooping() {
++		return looping;
++	}
++
++	public synchronized void setVolume(float leftVolume, float rightVolume) {
++		left = leftVolume;
++		right = rightVolume;
++		update();
++	}
++
++	public synchronized void setAudioAttributes(AudioAttributes attributes) {
++		streamType = attributes.getVolumeControlStream();
++		update();
++	}
++
++	public synchronized void setAudioStreamType(int streamType) {
++		this.streamType = streamType;
++		update();
++	}
++
++	/** in ms, -1 if unknown */
++	public synchronized int getDuration() {
++		return player == 0 ? -1 : (int)native_duration(player);
++	}
++
++	public synchronized int getCurrentPosition() {
++		return player == 0 ? 0 : (int)native_position(player);
++	}
++
++	public synchronized void setNextMediaPlayer(MediaPlayer next) {
++		this.next = next;
++	}
++
++	public void setOnCompletionListener(OnCompletionListener listener) {
++		onCompletion = listener;
++	}
++
++	public void setOnErrorListener(OnErrorListener listener) {
++		onError = listener;
++	}
++
++	public void setOnPreparedListener(OnPreparedListener listener) {
++		onPrepared = listener;
++	}
++
++	public void setOnSeekCompleteListener(OnSeekCompleteListener listener) {
++		onSeekComplete = listener;
++	}
++
++	public void setOnBufferingUpdateListener(OnBufferingUpdateListener listener) {}
++	public void setOnInfoListener(OnInfoListener listener) {}
++	public void setOnVideoSizeChangedListener(OnVideoSizeChangedListener listener) {}
++
++	public int getVideoWidth() { return 0; }
++
++	public int getVideoHeight() { return 0; }
++
++	public void setSurface(Surface surface) {}
++
++	public void setDisplay(SurfaceHolder holder) {}
++
++	public void setScreenOnWhilePlaying(boolean on) {}
++
++	public void setVideoScalingMode(int mode) {}
++
+ 	public int getAudioSessionId() { return 0; }
+ 
++	public void setAudioSessionId(int sessionId) {}
++
+ 	public void setWakeMode(Context context, int mode) {}
+ 
+-	public static native void native_prepare(long gtk_media_stream);
+-	public native long native_setDataSource(String path);
+-	public static native void native_setOnCompletionListener(long gtk_media_stream, MediaPlayer.OnCompletionListener listener);
+-	public static native void native_start(long gtk_media_stream);
+-	public static native int native_getDuration(long gtk_media_stream);
+-	public static native int native_getCurrentPosition(long gtk_media_stream);
++	/** url or fd, the other is null. 0 if it can't be played */
++	private static native long native_open(String url, FileDescriptor fd, long start, long length);
++	private static native int native_run(long player);
++	private static native void native_play(long player, boolean playing);
++	private static native void native_set(long player, boolean looping, float left, float right);
++	private static native void native_seek(long player, long ms);
++	private static native long native_position(long player);
++	private static native long native_duration(long player);
++	private static native void native_close(long player);
++	private static native void native_free(long player);
+ }
+diff --git a/src/api-impl/android/media/Ringtone.java b/src/api-impl/android/media/Ringtone.java
+index 431f66c..5310e09 100644
+--- a/src/api-impl/android/media/Ringtone.java
++++ b/src/api-impl/android/media/Ringtone.java
+@@ -2,11 +2,18 @@ package android.media;
+ 
+ import android.content.Context;
+ import android.net.Uri;
++import android.util.Log;
+ 
+ public class Ringtone {
++	private final Context context;
+ 	private final Uri uri;
++	private AudioAttributes attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build();
++	private MediaPlayer player;
++	private boolean looping;
++	private float volume = 1;
+ 
+-	Ringtone(Uri uri) {
++	Ringtone(Context context, Uri uri) {
++		this.context = context;
+ 		this.uri = uri;
+ 	}
+ 
+@@ -17,4 +24,60 @@ public class Ringtone {
+ 		int dot = name.lastIndexOf('.');
+ 		return dot > 0 ? name.substring(0, dot) : name;
+ 	}
++
++	public synchronized void play() {
++		if (player == null && uri != null && uri.getPath() != null && !uri.toString().isEmpty())
++			player = MediaPlayer.create(context, uri, null, attributes, 0);
++		if (player == null) {
++			Log.w("Ringtone", "nothing to play: " + uri);
++			return;
++		}
++		player.setLooping(looping);
++		player.setVolume(volume, volume);
++		player.start();
++	}
++
++	public synchronized void stop() {
++		if (player != null)
++			player.release();
++		player = null;
++	}
++
++	public synchronized boolean isPlaying() {
++		return player != null && player.isPlaying();
++	}
++
++	public synchronized void setLooping(boolean looping) {
++		this.looping = looping;
++		if (player != null)
++			player.setLooping(looping);
++	}
++
++	public synchronized boolean isLooping() {
++		return looping;
++	}
++
++	public synchronized void setVolume(float volume) {
++		this.volume = volume;
++		if (player != null)
++			player.setVolume(volume, volume);
++	}
++
++	public synchronized void setAudioAttributes(AudioAttributes attributes) {
++		this.attributes = attributes;
++		if (player != null)
++			player.setAudioAttributes(attributes);
++	}
++
++	public AudioAttributes getAudioAttributes() {
++		return attributes;
++	}
++
++	public void setStreamType(int streamType) {
++		setAudioAttributes(new AudioAttributes.Builder().setLegacyStreamType(streamType).build());
++	}
++
++	public int getStreamType() {
++		return attributes.getVolumeControlStream();
++	}
+ }
+diff --git a/src/api-impl/android/media/RingtoneManager.java b/src/api-impl/android/media/RingtoneManager.java
+index 1587af4..9c5126b 100644
+--- a/src/api-impl/android/media/RingtoneManager.java
++++ b/src/api-impl/android/media/RingtoneManager.java
+@@ -2,13 +2,35 @@ package android.media;
+ 
+ import android.content.Context;
+ import android.net.Uri;
++import java.io.File;
+ 
+ public class RingtoneManager {
++	public static final int TYPE_RINGTONE = 1;
++	public static final int TYPE_NOTIFICATION = 2;
++	public static final int TYPE_ALARM = 4;
++	public static final int TYPE_ALL = TYPE_RINGTONE | TYPE_NOTIFICATION | TYPE_ALARM;
++
++	private static final String SOUNDS = "/usr/share/sounds/freedesktop/stereo/";
++
+ 	public static Ringtone getRingtone(Context context, Uri uri) {
+-		return new Ringtone(uri);
++		return uri == null ? null : new Ringtone(context, uri);
+ 	}
+ 
++	/** the desktop's own sounds; empty if there are none */
+ 	public static Uri getDefaultUri(int type) {
+-		return new Uri.Builder().build();
++		String name = (type & TYPE_RINGTONE) != 0 ? "phone-incoming-call.oga" : (type & TYPE_ALARM) != 0 ? "alarm-clock-elapsed.oga"
++		            : (type & TYPE_NOTIFICATION) != 0 ? "message.oga" : null;
++		if (name == null)
++			return null;
++		File file = new File(SOUNDS + name);
++		return file.exists() ? Uri.fromFile(file) : new Uri.Builder().build();
++	}
++
++	public static Uri getActualDefaultRingtoneUri(Context context, int type) {
++		return getDefaultUri(type);
++	}
++
++	public static boolean isDefault(Uri uri) {
++		return uri != null && (uri.equals(getDefaultUri(TYPE_RINGTONE)) || uri.equals(getDefaultUri(TYPE_NOTIFICATION)) || uri.equals(getDefaultUri(TYPE_ALARM)));
+ 	}
+ }

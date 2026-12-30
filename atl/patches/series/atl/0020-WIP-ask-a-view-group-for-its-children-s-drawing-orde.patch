@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:34:27 -0700
+Subject: [PATCH 020/110] WIP: ask a view group for its children's drawing
+ order; Litho draws its own content from there
+
+---
+ .../android_view_ViewGroup.h                  |  8 ++++++
+ .../views/android_view_ViewGroup.c            |  6 +++++
+ src/api-impl/android/view/ViewGroup.java      | 27 +++++++++++++++++--
+ 3 files changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
+index d0a0954..9866814 100644
+--- a/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
++++ b/src/api-impl-jni/generated_headers/android_view_ViewGroup.h
+@@ -283,6 +283,14 @@ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChildren
+ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChild
+   (JNIEnv *, jobject, jlong, jlong, jlong);
+ 
++/*
++ * Class:     android_view_ViewGroup
++ * Method:    native_drawChildInOrder
++ * Signature: (JJJ)V
++ */
++JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChildInOrder
++  (JNIEnv *, jobject, jlong, jlong, jlong);
++
+ /*
+  * Class:     android_view_ViewGroup
+  * Method:    native_offsetRect
+diff --git a/src/api-impl-jni/views/android_view_ViewGroup.c b/src/api-impl-jni/views/android_view_ViewGroup.c
+index bf35361..031977b 100644
+--- a/src/api-impl-jni/views/android_view_ViewGroup.c
++++ b/src/api-impl-jni/views/android_view_ViewGroup.c
+@@ -64,6 +64,12 @@ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChild(JNIEnv *env
+ 	gtk_widget_snapshot_child(widget, child, snapshot);
+ }
+ 
++JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1drawChildInOrder(JNIEnv *env, jobject this, jlong widget_ptr, jlong child_ptr, jlong snapshot_ptr)
++{
++	GtkWidget *child = gtk_widget_get_parent(GTK_WIDGET(_PTR(child_ptr)));
++	gtk_widget_snapshot_child(GTK_WIDGET(_PTR(widget_ptr)), child, GDK_SNAPSHOT(_PTR(snapshot_ptr)));
++}
++
+ JNIEXPORT void JNICALL Java_android_view_ViewGroup_native_1offsetRect(JNIEnv *env, jobject this, jlong from_widget_ptr, jlong to_widget_ptr, jobject rect)
+ {
+ 	GtkWidget *from_widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(from_widget_ptr)));
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index 726fab9..266b52d 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -312,6 +312,7 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 	@Override
+ 	protected native void native_drawChildren(long widget, long snapshot);
+ 	protected native void native_drawChild(long widget, long child, long snapshot);
++	protected native void native_drawChildInOrder(long widget, long child, long snapshot);
+ 	@Override
+ 	protected void native_drawContent(long widget, long snapshot) {}
+ 
+@@ -471,14 +472,36 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 
+ 	public void focusableViewAvailable(View v) {}
+ 
+-	protected void setChildrenDrawingOrderEnabled(boolean enabled) {}
++	private boolean children_drawing_order_enabled = false;
++
++	protected void setChildrenDrawingOrderEnabled(boolean enabled) {
++		children_drawing_order_enabled = enabled;
++	}
+ 
+ 	public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+ 		for (ViewGroup iter = this; iter != null; iter = iter.parent instanceof ViewGroup ? (ViewGroup)iter.parent : null)
+ 			iter.disallowIntercept = disallowIntercept;
+ 	}
+ 
+-	protected boolean isChildrenDrawingOrderEnabled() { return false; }
++	protected boolean isChildrenDrawingOrderEnabled() { return children_drawing_order_enabled; }
++
++	protected int getChildDrawingOrder(int childCount, int drawingPosition) { return drawingPosition; }
++
++	/** Litho draws its own content between the children, from inside getChildDrawingOrder: ask once for every child */
++	@Export
++	@Override
++	protected void dispatchDraw(Canvas canvas) {
++		if (!(canvas instanceof GskCanvas) || !isChildrenDrawingOrderEnabled()) {
++			super.dispatchDraw(canvas);
++			return;
++		}
++		int count = getChildCount();
++		for (int i = 0; i < count; i++) {
++			View child = getChildAt(getChildDrawingOrder(count, i));
++			if (child != null && child.getVisibility() == VISIBLE)
++				native_drawChildInOrder(widget, child.widget, ((GskCanvas)canvas).snapshot);
++		}
++	}
+ 
+ 	@Override
+ 	public boolean onStartNestedScroll(View child, View target, int nestedScrollAxes) {

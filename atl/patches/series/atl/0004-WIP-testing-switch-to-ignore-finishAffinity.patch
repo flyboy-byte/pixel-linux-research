@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 13:49:07 -0700
+Subject: [PATCH 004/110] WIP: testing switch to ignore finishAffinity
+
+---
+ src/api-impl/android/app/Activity.java | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 9c7d4b8..8aaab58 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -569,6 +569,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	}
+ 
+ 	public void finishAffinity() {
++		if ("1".equals(System.getenv("ATL_DEBUG_KEEP_OPEN"))) { // for testing: see what is behind an app that quits
++			new Throwable("finishAffinity ignored").printStackTrace();
++			return;
++		}
+ 		finish();
+ 	}
+ 

@@ -1,0 +1,690 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:49:10 -0700
+Subject: [PATCH 007/110] WIP: MediaCodec capabilities and output surface
+ switching, AudioTrack without a sound card, Parcel exception codes and strong
+ interfaces
+
+---
+ .../audio/android_media_AudioTrack.c          | 11 +++
+ .../android_media_MediaCodec.h                |  8 ++
+ .../media/android_media_MediaCodec.c          | 46 +++++++--
+ src/api-impl/android/media/AudioTrack.java    | 87 +++++++++++++++--
+ src/api-impl/android/media/MediaCodec.java    | 33 ++++++-
+ .../android/media/MediaCodecInfo.java         | 94 ++++++++++++++++++-
+ src/api-impl/android/os/Binder.java           |  4 +
+ src/api-impl/android/os/Parcel.java           | 66 ++++++++++---
+ 8 files changed, 316 insertions(+), 33 deletions(-)
+
+diff --git a/src/api-impl-jni/audio/android_media_AudioTrack.c b/src/api-impl-jni/audio/android_media_AudioTrack.c
+index 78d094f..d8946d6 100644
+--- a/src/api-impl-jni/audio/android_media_AudioTrack.c
++++ b/src/api-impl-jni/audio/android_media_AudioTrack.c
+@@ -27,6 +27,11 @@ JNIEXPORT void JNICALL Java_android_media_AudioTrack_native_1constructor(JNIEnv
+ 	ret = snd_pcm_open(&pcm_handle, PCM_DEVICE, SND_PCM_STREAM_PLAYBACK, 0);
+ 	if (ret < 0)
+ 		printf("ERROR: Can't open \"%s\" PCM device. %s\n", PCM_DEVICE, snd_strerror(ret));
++	if (ret < 0) {
++		// no sound card: pcm_handle stays 0 and AudioTrack.java keeps time without playing
++		_SET_INT_FIELD(this, "channels", MAX(__builtin_popcount(channel_config & ~1), 1));
++		return;
++	}
+ 
+ 	snd_pcm_hw_params_alloca(&params);
+ 	helper_hw_params_init(pcm_handle, params, rate, channel_config, SND_PCM_FORMAT_S16_LE, &channels);
+@@ -104,6 +109,12 @@ JNIEXPORT jint JNICALL Java_android_media_AudioTrack_getMinBufferSize(JNIEnv *en
+ 	ret = snd_pcm_open(&pcm_handle, PCM_DEVICE, SND_PCM_STREAM_PLAYBACK, 0);
+ 	if (ret < 0)
+ 		printf("Error calling snd_pcm_open: %s\n", snd_strerror(ret));
++	if (ret < 0) {
++		num_channels = MAX(__builtin_popcount(channelConfig & ~1), 1);
++		frames = sampleRateInHz / 20;
++		_SET_STATIC_INT_FIELD(this_class, "frames", frames);
++		return frames * num_channels * 2;
++	}
+ 
+ 	snd_pcm_hw_params_alloca(&params);
+ 	helper_hw_params_init(pcm_handle, params, sampleRateInHz, channelConfig, SND_PCM_FORMAT_S16_LE, &num_channels); // FIXME: a switch?
+diff --git a/src/api-impl-jni/generated_headers/android_media_MediaCodec.h b/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
+index 8e855fe..f67b936 100644
+--- a/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
++++ b/src/api-impl-jni/generated_headers/android_media_MediaCodec.h
+@@ -33,6 +33,14 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1audio
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video
+   (JNIEnv *, jobject, jlong, jobject, jobject, jobject);
+ 
++/*
++ * Class:     android_media_MediaCodec
++ * Method:    native_setOutputSurface
++ * Signature: (JLandroid/view/Surface;)V
++ */
++JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1setOutputSurface
++  (JNIEnv *, jobject, jlong, jobject);
++
+ /*
+  * Class:     android_media_MediaCodec
+  * Method:    native_start
+diff --git a/src/api-impl-jni/media/android_media_MediaCodec.c b/src/api-impl-jni/media/android_media_MediaCodec.c
+index 5cca29d..09516a2 100644
+--- a/src/api-impl-jni/media/android_media_MediaCodec.c
++++ b/src/api-impl-jni/media/android_media_MediaCodec.c
+@@ -37,7 +37,7 @@ struct ATL_codec_context {
+ 		} audio;
+ 		struct {
+ 			struct SwsContext *sws; // for software decoding
+-			SurfaceViewWidget *surface_view_widget;
++			GWeakRef surface_view_widget; // empty while the app uses a placeholder surface
+ 			size_t extradata_size;
+ 			uint8_t *extradata;
+ 		} video;
+@@ -149,7 +149,7 @@ static enum AVPixelFormat get_hw_format(AVCodecContext *ctx,
+ struct render_frame_data {
+ 	AVFrame *frame;
+ 	GdkTexture *texture; // for software decoding
+-	SurfaceViewWidget *surface_view_widget;
++	SurfaceViewWidget *surface_view_widget; // owned reference, or NULL to drop the frame
+ 	long release_time_ns; // wall-clock (monotonic, ns) at which the frame should be shown; 0 = now
+ };
+ 
+@@ -214,6 +214,20 @@ static GdkTexture *import_drm_frame_desc_as_texture(const AVDRMFrameDescriptor *
+ 	return texture;
+ }
+ 
++static void set_output_surface(JNIEnv *env, struct ATL_codec_context *ctx, jobject surface_obj)
++{
++	GtkWidget *view = surface_obj ? GTK_WIDGET(_PTR(_GET_LONG_FIELD(surface_obj, "widget"))) : NULL;
++	GtkWidget *child = view ? gtk_widget_get_first_child(view) : NULL;
++	g_weak_ref_set(&ctx->video.surface_view_widget, child ? SURFACE_VIEW_WIDGET(child) : NULL);
++}
++
++JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1setOutputSurface(JNIEnv *env, jobject this, jlong codec, jobject surface_obj)
++{
++	struct ATL_codec_context *ctx = _PTR(codec);
++	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO)
++		set_output_surface(env, ctx, surface_obj);
++}
++
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JNIEnv *env, jobject this, jlong codec, jobject csd0, jobject csd1, jobject surface_obj)
+ {
+ 	struct ATL_codec_context *ctx = _PTR(codec);
+@@ -233,11 +247,11 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
+ 	size_t extradata_size = sps_size + pps_size;
+ 	uint8_t *extradata = av_mallocz(extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+ 	if (csd0) {
+-		memcpy(extradata, get_nio_buffer(env, csd0, &array_ref, &array), extradata_size);
++		memcpy(extradata, get_nio_buffer(env, csd0, &array_ref, &array), sps_size);
+ 		release_nio_buffer(env, array_ref, array);
+ 	}
+ 	if (csd1) {
+-		memcpy(extradata + sps_size, get_nio_buffer(env, csd1, &array_ref, &array), extradata_size);
++		memcpy(extradata + sps_size, get_nio_buffer(env, csd1, &array_ref, &array), pps_size);
+ 		release_nio_buffer(env, array_ref, array);
+ 	}
+ 
+@@ -274,8 +288,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1configure_1video(JN
+ 		i++;
+ 	}
+ 
+-	SurfaceViewWidget *surface_view_widget = SURFACE_VIEW_WIDGET(gtk_widget_get_first_child(_PTR(_GET_LONG_FIELD(surface_obj, "widget"))));
+-	ctx->video.surface_view_widget = surface_view_widget;
++	set_output_surface(env, ctx, surface_obj);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1start(JNIEnv *env, jobject this, jlong codec)
+@@ -401,6 +414,12 @@ static gboolean render_frame(void *data)
+ 	AVFrame *frame = d->frame;
+ 	int ret;
+ 
++	if (!d->surface_view_widget) {
++		av_frame_free(&frame);
++		free(d);
++		return G_SOURCE_REMOVE;
++	}
++
+ 	AVFrame *drm_frame;
+ 	if (frame->format != AV_PIX_FMT_DRM_PRIME) {
+ 		drm_frame = av_frame_alloc();
+@@ -422,6 +441,7 @@ static gboolean render_frame(void *data)
+ 
+ 	GdkTexture *texture = import_drm_frame_desc_as_texture(drm_frame_desc, drm_frame->width, drm_frame->height, drm_frame);
+ 	surface_view_widget_set_texture(d->surface_view_widget, texture, FALSE);
++	g_object_unref(d->surface_view_widget);
+ 	free(d);
+ 
+ 	return G_SOURCE_REMOVE;
+@@ -431,7 +451,12 @@ static gboolean render_texture(void *data)
+ {
+ 	struct render_frame_data *d = (struct render_frame_data *)data;
+ 
+-	surface_view_widget_set_texture(d->surface_view_widget, d->texture, FALSE);
++	if (d->surface_view_widget) {
++		surface_view_widget_set_texture(d->surface_view_widget, d->texture, FALSE);
++		g_object_unref(d->surface_view_widget);
++	} else {
++		g_object_unref(d->texture);
++	}
+ 
+ 	free(d);
+ 	return G_SOURCE_REMOVE;
+@@ -485,7 +510,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer
+ 			GdkTexture *texture = gdk_memory_texture_new(frame->width, frame->height, gdk_mem_fmt, bytes, stride);
+ 			struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
+ 			data->texture = texture;
+-			data->surface_view_widget = ctx->video.surface_view_widget;
++			data->surface_view_widget = g_weak_ref_get(&ctx->video.surface_view_widget);
+ 			data->release_time_ns = presentationTimeNs;
+ 			schedule_render(render_texture, data, texture);
+ 			g_bytes_unref(bytes);
+@@ -496,7 +521,7 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1releaseOutputBuffer
+ 		struct render_frame_data *data = malloc(sizeof(struct render_frame_data));
+ 		data->frame = frame;
+ 		data->release_time_ns = presentationTimeNs;
+-		data->surface_view_widget = ctx->video.surface_view_widget;
++		data->surface_view_widget = g_weak_ref_get(&ctx->video.surface_view_widget);
+ 		schedule_render(render_frame, data, NULL);
+ 	}
+ }
+@@ -510,8 +535,9 @@ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1flush(JNIEnv *env,
+ JNIEXPORT void JNICALL Java_android_media_MediaCodec_native_1release(JNIEnv *env, jobject this, jlong codec)
+ {
+ 	struct ATL_codec_context *ctx = _PTR(codec);
+-	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO && ctx->video.sws) {
++	if (ctx->codec->codec_type == AVMEDIA_TYPE_VIDEO) {
+ 		sws_freeContext(ctx->video.sws);
++		g_weak_ref_clear(&ctx->video.surface_view_widget);
+ 	}
+ 
+ 	avcodec_free_context(&ctx->codec);
+diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
+index c0faa79..b0059a5 100644
+--- a/src/api-impl/android/media/AudioTrack.java
++++ b/src/api-impl/android/media/AudioTrack.java
+@@ -37,6 +37,29 @@ public class AudioTrack {
+ 	static int frames;
+ 	OnPlaybackPositionUpdateListener periodic_update_listener;
+ 
++	// Without a sound card the track keeps time as if it played, because players take their clock from it
++	private long silentStart;
++	private int silentPlayed;
++
++	private int getSilentPosition() {
++		long played = silentPlayed;
++		if (silentStart != 0)
++			played += (System.nanoTime() - silentStart) * sampleRateInHz / 1000000000L;
++		return (int)Math.min(played, playbackHeadPosition);
++	}
++
++	private int writeSilent(int frames) {
++		int space = bufferSizeInBytes / channels / 2 - (playbackHeadPosition - getSilentPosition());
++		if (space <= 0 && silentStart != 0) {
++			try {
++				Thread.sleep(5);
++			} catch (InterruptedException e) {
++				Thread.currentThread().interrupt();
++			}
++		}
++		return Math.max(Math.min(frames, space), 0);
++	}
++
+ 	native void native_constructor(int streamType, int sampleRateInHz, int num_channels, int audioFormat, int bufferSizeInBytes, int mode);
+ 	public AudioTrack(int streamType, int sampleRateInHz, int channelConfig, int audioFormat, int bufferSizeInBytes, int mode) {
+ 		this.streamType = streamType;
+@@ -77,7 +100,10 @@ public class AudioTrack {
+ 	public void play() {
+ 		System.out.println("calling AudioTrack.play()\n");
+ 		playbackState = PLAYSTATE_PLAYING;
+-		native_play();
++		if (pcm_handle != 0)
++			native_play();
++		else
++			silentStart = System.nanoTime();
+ 	}
+ 
+ 	public void stop() {
+@@ -91,7 +117,9 @@ public class AudioTrack {
+ 
+ 	public void release() {
+ 		System.out.println("calling AudioTrack.release()\n");
+-		native_release();
++		if (pcm_handle != 0)
++			native_release();
++		pcm_handle = 0;
+ 	}
+ 
+ 	public int getState() {
+@@ -108,7 +136,7 @@ public class AudioTrack {
+ 		}
+ 
+ 		int framesToWrite = sizeInBytes / channels / 2; // 2 means PCM16
+-		int ret = native_write(audioData, offsetInBytes, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInBytes, framesToWrite, volume);
+ 		if (ret > 0) {
+ 			playbackHeadPosition += ret;
+ 		}
+@@ -131,7 +159,7 @@ public class AudioTrack {
+ 		}
+ 
+ 		int framesToWrite = sizeInShorts / channels;
+-		int ret = native_write(audioData, offsetInShorts, framesToWrite, volume);
++		int ret = pcm_handle == 0 ? writeSilent(framesToWrite) : native_write(audioData, offsetInShorts, framesToWrite, volume);
+ 		if (ret > 0) {
+ 			playbackHeadPosition += ret;
+ 		}
+@@ -142,6 +170,34 @@ public class AudioTrack {
+ 		return sessionId;
+ 	}
+ 
++	public int getBufferSizeInFrames() {
++		return bufferSizeInBytes / channels / 2; // 2 means PCM16
++	}
++
++	public int getChannelCount() {
++		return channels;
++	}
++
++	public int getAudioFormat() {
++		return audioFormat;
++	}
++
++	public int getChannelConfiguration() {
++		return channelConfig;
++	}
++
++	public int getStreamType() {
++		return streamType;
++	}
++
++	public int getUnderrunCount() {
++		return 0;
++	}
++
++	public boolean isOffloadedPlayback() {
++		return false;
++	}
++
+ 	public int getSampleRate() {
+ 		return sampleRateInHz;
+ 	}
+@@ -158,10 +214,17 @@ public class AudioTrack {
+ 	public void pause() {
+ 		System.out.println("calling AudioTrack.pause()\n");
+ 		playbackState = PLAYSTATE_PAUSED;
+-		native_pause();
++		if (pcm_handle != 0) {
++			native_pause();
++		} else {
++			silentPlayed = getSilentPosition();
++			silentStart = 0;
++		}
+ 	}
+ 
+ 	public int getPlaybackHeadPosition() {
++		if (pcm_handle == 0)
++			return getSilentPosition();
+ 		return playbackHeadPosition - native_getPlaybackHeadPosition();
+ 	}
+ 
+@@ -190,12 +253,13 @@ public class AudioTrack {
+ 		private AudioAttributes mAttributes;
+ 		private AudioFormat mFormat;
+ 		private int mBufferSizeInBytes;
+-		private int mTransferMode;
++		private int mTransferMode = 1; // MODE_STREAM
++		private int mSessionId;
+ 
+ 		public Builder() {}
+ 
+ 		public AudioTrack build() {
+-			return new AudioTrack(mAttributes, mFormat, mBufferSizeInBytes, mTransferMode, 0);
++			return new AudioTrack(mAttributes, mFormat, mBufferSizeInBytes, mTransferMode, mSessionId);
+ 		}
+ 
+ 		public Builder setAudioAttributes(AudioAttributes attributes) {
+@@ -218,6 +282,15 @@ public class AudioTrack {
+ 			return this;
+ 		}
+ 
++		public Builder setSessionId(int sessionId) {
++			mSessionId = sessionId;
++			return this;
++		}
++
++		public Builder setOffloadedPlayback(boolean offload) {
++			return this;
++		}
++
+ 		public Builder setPerformanceMode(int performanceMode) {
+ 			return this;
+ 		}
+diff --git a/src/api-impl/android/media/MediaCodec.java b/src/api-impl/android/media/MediaCodec.java
+index 6aaa9c4..91dff7f 100644
+--- a/src/api-impl/android/media/MediaCodec.java
++++ b/src/api-impl/android/media/MediaCodec.java
+@@ -37,6 +37,34 @@ public class MediaCodec {
+ 		return new MediaCodec(codecName);
+ 	}
+ 
++	public static MediaCodec createDecoderByType(String type) throws IOException {
++		for (MediaCodecInfo info : new MediaCodecList(0).getCodecInfos()) {
++			if (info.getSupportedTypes()[0].equals(type))
++				return new MediaCodec(info.getName());
++		}
++		throw new IOException("no decoder for " + type);
++	}
++
++	public String getName() {
++		return codecName;
++	}
++
++	public MediaCodecInfo getCodecInfo() {
++		for (MediaCodecInfo info : new MediaCodecList(0).getCodecInfos()) {
++			if (info.getName().equals(codecName))
++				return info;
++		}
++		return null;
++	}
++
++	public MediaFormat getInputFormat() {
++		return mediaFormat;
++	}
++
++	public MediaFormat getOutputFormat(int index) {
++		return mediaFormat;
++	}
++
+ 	public void configure(MediaFormat format, Surface surface, MediaCrypto crypto, int flags) {
+ 		System.out.println("MediaCodec.configure(" + format + ", " + surface + ", " + crypto + ", " + flags + "): codecName=" + codecName);
+ 		this.mediaFormat = format;
+@@ -56,7 +84,7 @@ public class MediaCodec {
+ 		outputBuffers = new ByteBuffer[4];
+ 		freeOutputBuffers = new ArrayDeque<>(outputBuffers.length);
+ 		for (int i = 0; i < outputBuffers.length; i++) {
+-			outputBuffers[i] = ByteBuffer.allocate(16384).order(ByteOrder.LITTLE_ENDIAN);
++			outputBuffers[i] = ByteBuffer.allocate(65536).order(ByteOrder.LITTLE_ENDIAN);
+ 			freeOutputBuffers.add(i);
+ 		}
+ 
+@@ -198,6 +226,8 @@ public class MediaCodec {
+ 	}
+ 
+ 	public void setOutputSurface(Surface surface) {
++		if (native_codec != 0)
++			native_setOutputSurface(native_codec, surface);
+ 	}
+ 
+ 	public void setParameters(Bundle parameters) {}
+@@ -220,6 +250,7 @@ public class MediaCodec {
+ 	private native long native_constructor(String codecName);
+ 	private native void native_configure_audio(long codec, ByteBuffer extradata, int sampleRate, int channelCount);
+ 	private native void native_configure_video(long codec, ByteBuffer csd0, ByteBuffer csd1, Surface surface);
++	private native void native_setOutputSurface(long codec, Surface surface);
+ 	private native void native_start(long codec);
+ 	private native int native_queueInputBuffer(long codec, ByteBuffer buffer, long presentationTimeUs);
+ 	private native int native_dequeueOutputBuffer(long codec, ByteBuffer buffer, BufferInfo info);
+diff --git a/src/api-impl/android/media/MediaCodecInfo.java b/src/api-impl/android/media/MediaCodecInfo.java
+index ecc4b09..42f4611 100644
+--- a/src/api-impl/android/media/MediaCodecInfo.java
++++ b/src/api-impl/android/media/MediaCodecInfo.java
+@@ -1,5 +1,7 @@
+ package android.media;
+ 
++import android.util.Range;
++
+ public class MediaCodecInfo {
+ 
+ 	private String name;
+@@ -14,6 +16,27 @@ public class MediaCodecInfo {
+ 		return name;
+ 	}
+ 
++	public String getCanonicalName() {
++		return name;
++	}
++
++	public boolean isAlias() {
++		return false;
++	}
++
++	public boolean isVendor() {
++		return false;
++	}
++
++	// FFmpeg uses the hardware decoder for video when there is one
++	public boolean isHardwareAccelerated() {
++		return mime.startsWith("video/");
++	}
++
++	public boolean isSoftwareOnly() {
++		return !isHardwareAccelerated();
++	}
++
+ 	public boolean isEncoder() {
+ 		return false;
+ 	}
+@@ -28,6 +51,21 @@ public class MediaCodecInfo {
+ 			caps.profileLevels = new CodecProfileLevel[] {
+ 				new CodecProfileLevel(CodecProfileLevel.AVCProfileBaseline, CodecProfileLevel.AVCLevel61),
+ 				new CodecProfileLevel(CodecProfileLevel.AVCProfileMain, CodecProfileLevel.AVCLevel61),
++				new CodecProfileLevel(CodecProfileLevel.AVCProfileHigh, CodecProfileLevel.AVCLevel61),
++			};
++		} else if ("video/x-vnd.on2.vp9".equals(type)) {
++			caps.profileLevels = new CodecProfileLevel[] {
++				new CodecProfileLevel(CodecProfileLevel.VP9Profile0, CodecProfileLevel.VP9Level51),
++			};
++		} else if ("video/x-vnd.on2.vp8".equals(type)) {
++			caps.profileLevels = new CodecProfileLevel[] {
++				new CodecProfileLevel(CodecProfileLevel.VP8ProfileMain, CodecProfileLevel.VP8LevelMain),
++			};
++		} else if ("audio/mp4a-latm".equals(type)) {
++			caps.profileLevels = new CodecProfileLevel[] {
++				new CodecProfileLevel(CodecProfileLevel.AACObjectLC, 0),
++				new CodecProfileLevel(CodecProfileLevel.AACObjectHE, 0),
++				new CodecProfileLevel(CodecProfileLevel.AACObjectHE_PS, 0),
+ 			};
+ 		}
+ 		return caps;
+@@ -35,7 +73,8 @@ public class MediaCodecInfo {
+ 
+ 	public static class CodecCapabilities {
+ 
+-		public CodecProfileLevel[] profileLevels;
++		public CodecProfileLevel[] profileLevels = new CodecProfileLevel[0];
++		public int[] colorFormats = {0x7F420888 /* COLOR_FormatYUV420Flexible */};
+ 
+ 		public boolean isFeatureSupported(String feature) {
+ 			System.out.println("CodecCapabilities.isFeatureSupported(" + feature + ")");
+@@ -182,6 +221,45 @@ public class MediaCodecInfo {
+ 
+ 	public static class VideoCapabilities {
+ 
++		private static final int MAX_WIDTH = 4096;
++		private static final int MAX_HEIGHT = 4096;
++
++		public Range<Integer> getSupportedWidths() {
++			return new Range<Integer>(1, MAX_WIDTH);
++		}
++
++		public Range<Integer> getSupportedHeights() {
++			return new Range<Integer>(1, MAX_HEIGHT);
++		}
++
++		public Range<Integer> getSupportedWidthsFor(int height) {
++			return getSupportedWidths();
++		}
++
++		public Range<Integer> getSupportedHeightsFor(int width) {
++			return getSupportedHeights();
++		}
++
++		public Range<Integer> getSupportedFrameRates() {
++			return new Range<Integer>(0, 60);
++		}
++
++		public Range<Double> getSupportedFrameRatesFor(int width, int height) {
++			return new Range<Double>(0.0, 60.0);
++		}
++
++		public Range<Double> getAchievableFrameRatesFor(int width, int height) {
++			return null; // not measured
++		}
++
++		public Range<Integer> getBitrateRange() {
++			return new Range<Integer>(1, 120000000);
++		}
++
++		public boolean isSizeSupported(int width, int height) {
++			return width > 0 && height > 0 && width <= MAX_WIDTH && height <= MAX_HEIGHT;
++		}
++
+ 		public int getWidthAlignment() {
+ 			return 1;
+ 		}
+@@ -191,12 +269,24 @@ public class MediaCodecInfo {
+ 		}
+ 
+ 		public boolean areSizeAndRateSupported(int width, int height, double frameRate) {
+-			return width > 0 && height > 0 && frameRate > 0;
++			return isSizeSupported(width, height) && frameRate > 0 && frameRate <= 60;
+ 		}
+ 	}
+ 
+ 	public static class AudioCapabilities {
+ 
++		public Range<Integer> getBitrateRange() {
++			return new Range<Integer>(1, 1536000);
++		}
++
++		public int[] getSupportedSampleRates() {
++			return null; // any
++		}
++
++		public Range<Integer>[] getSupportedSampleRateRanges() {
++			return new Range[] {new Range<Integer>(8000, 96000)};
++		}
++
+ 		public boolean isSampleRateSupported(int sampleRate) {
+ 			return true;
+ 		}
+diff --git a/src/api-impl/android/os/Binder.java b/src/api-impl/android/os/Binder.java
+index 5235956..678de79 100644
+--- a/src/api-impl/android/os/Binder.java
++++ b/src/api-impl/android/os/Binder.java
+@@ -5,6 +5,8 @@ import android.content.Context;
+ 
+ public class Binder implements IBinder {
+ 
++	private static final boolean TRACE = System.getenv("ATL_DEBUG_BINDER") != null;
++
+ 	private String mDescriptor;
+ 	private IInterface mOwner;
+ 
+@@ -37,6 +39,8 @@ public class Binder implements IBinder {
+ 		if (data != null)
+ 			data.setDataPosition(0);
+ 		boolean r = onTransact(code, data, reply, flags);
++		if (TRACE)
++			System.err.println("ATL-BINDER " + getClass().getName() + " code " + code + " handled " + r + " reply " + (reply == null ? "none" : reply.dataSize() + " bytes"));
+ 		if (reply != null)
+ 			reply.setDataPosition(0);
+ 		return r;
+diff --git a/src/api-impl/android/os/Parcel.java b/src/api-impl/android/os/Parcel.java
+index 87ebd65..bfcd09e 100644
+--- a/src/api-impl/android/os/Parcel.java
++++ b/src/api-impl/android/os/Parcel.java
+@@ -704,27 +704,60 @@ public class Parcel {
+ 		}
+ 	}
+ 
++	// same codes and layout as AOSP: a code, then the message
++	private static final int EX_NONE = 0;
++	private static final int EX_SECURITY = -1;
++	private static final int EX_BAD_PARCELABLE = -2;
++	private static final int EX_ILLEGAL_ARGUMENT = -3;
++	private static final int EX_NULL_POINTER = -4;
++	private static final int EX_ILLEGAL_STATE = -5;
++	private static final int EX_UNSUPPORTED_OPERATION = -7;
++
+ 	public void writeException(Exception e) throws Exception {
+-		if (!(e instanceof BadParcelableException || e instanceof IllegalArgumentException || e instanceof IllegalStateException || e instanceof NullPointerException || e instanceof SecurityException || e instanceof UnsupportedOperationException))
++		int code;
++		if (e instanceof SecurityException)
++			code = EX_SECURITY;
++		else if (e instanceof BadParcelableException)
++			code = EX_BAD_PARCELABLE;
++		else if (e instanceof IllegalArgumentException)
++			code = EX_ILLEGAL_ARGUMENT;
++		else if (e instanceof NullPointerException)
++			code = EX_NULL_POINTER;
++		else if (e instanceof IllegalStateException)
++			code = EX_ILLEGAL_STATE;
++		else if (e instanceof UnsupportedOperationException)
++			code = EX_UNSUPPORTED_OPERATION;
++		else
+ 			throw e;
+-		writeSerializable(e);
++		writeInt(code);
++		writeString(e.getMessage());
+ 	}
+ 
+ 	public void writeNoException() {
+-		writeSerializable(null);
++		writeInt(EX_NONE);
+ 	}
+ 
+ 	public void readException() {
+-		if (pos >= size)
++		int code = readInt(); // 0 past the end
++		if (code == EX_NONE)
+ 			return;
+-		RuntimeException e;
+-		try {
+-			e = (RuntimeException)readSerializable();
+-		} catch (ReflectiveOperationException exception) {
+-			throw new RuntimeException(exception);
++		String message = readString();
++		switch (code) {
++			case EX_SECURITY:
++				throw new SecurityException(message);
++			case EX_BAD_PARCELABLE:
++				throw new BadParcelableException(message);
++			case EX_ILLEGAL_ARGUMENT:
++				throw new IllegalArgumentException(message);
++			case EX_NULL_POINTER:
++				throw new NullPointerException(message);
++			case EX_ILLEGAL_STATE:
++				throw new IllegalStateException(message);
++			case EX_UNSUPPORTED_OPERATION:
++				throw new UnsupportedOperationException(message);
++			default:
++				throw new RuntimeException("Unknown exception code " + code + ": " + message);
+ 		}
+-		if (e != null)
+-			throw e;
+ 	}
+ 
+ 	public void writeFileDescriptor(FileDescriptor fd) {
+@@ -763,15 +796,22 @@ public class Parcel {
+ 	}
+ 
+ 	public IBinder readStrongBinder() {
++		if (pos >= size)
++			return null; // like AOSP, reading past the end yields null
+ 		int index = readInt();
+ 		if (index != -1)
+-			return binders.get(index);
++			return getBinder(index);
+ 		else
+ 			return null;
+ 	}
+ 
++	private IBinder getBinder(int index) {
++		return binders != null && index >= 0 && index < binders.size() ? binders.get(index) : null;
++	}
++
++
+ 	public void writeStrongInterface(IInterface binder) {
+-		writeInt(binder == null ? -1 : 0);
++		writeStrongBinder(binder == null ? null : binder.asBinder());
+ 	}
+ 
+ 	public void writeBinderArray(IBinder[] array) {

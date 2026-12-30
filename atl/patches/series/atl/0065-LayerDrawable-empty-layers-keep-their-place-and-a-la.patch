@@ -1,0 +1,221 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:38:22 -0700
+Subject: [PATCH 065/110] LayerDrawable: empty layers keep their place, and a
+ layer may be a color
+
+---
+ .../graphics/drawable/LayerDrawable.java      | 68 +++++++++++--------
+ .../graphics/drawable/RippleDrawable.java     |  2 +-
+ 2 files changed, 42 insertions(+), 28 deletions(-)
+
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index a49e48f..a9f2ec5 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -80,17 +80,16 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int length = layers.length;
+ 		ChildDrawable[] r = new ChildDrawable[length];
+ 
+-		int j = 0;
++		// an empty layer keeps its place, as on Android
+ 		for (int i = 0; i < length; i++) {
+-			if (layers[i] == null)
+-				continue;
+-			r[j] = new ChildDrawable();
+-			r[j].mDrawable = layers[i];
+-			layers[i].setCallback(this);
+-			mLayerState.mChildrenChangingConfigurations |= layers[i].getChangingConfigurations();
+-			j++;
++			r[i] = new ChildDrawable();
++			r[i].mDrawable = layers[i];
++			if (layers[i] != null) {
++				layers[i].setCallback(this);
++				mLayerState.mChildrenChangingConfigurations |= layers[i].getChangingConfigurations();
++			}
+ 		}
+-		mLayerState.mNum = j;
++		mLayerState.mNum = length;
+ 		mLayerState.mChildren = r;
+ 
+ 		ensurePadding();
+@@ -154,17 +153,13 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 			right = a.getDimensionPixelOffset(com.android.internal.R.styleable.LayerDrawableItem_end, right);
+ 			int bottom = a.getDimensionPixelOffset(
+ 			    com.android.internal.R.styleable.LayerDrawableItem_bottom, 0);
+-			int drawableRes = a.getResourceId(
+-			    com.android.internal.R.styleable.LayerDrawableItem_drawable, 0);
++			Drawable dr = a.getDrawable(com.android.internal.R.styleable.LayerDrawableItem_drawable); // may also be a color
+ 			int id = a.getResourceId(com.android.internal.R.styleable.LayerDrawableItem_id,
+ 			                         View.NO_ID);
+ 
+ 			a.recycle();
+ 
+-			Drawable dr;
+-			if (drawableRes != 0) {
+-				dr = r.getDrawable(drawableRes, theme);
+-			} else {
++			if (dr == null) {
+ 				while ((type = parser.next()) == XmlPullParser.TEXT) {
+ 				}
+ 				if (type != XmlPullParser.START_TAG) {
+@@ -369,7 +364,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		final ChildDrawable[] array = mLayerState.mChildren;
+ 		final int N = mLayerState.mNum;
+ 		for (int i = 0; i < N; i++) {
+-			array[i].mDrawable.draw(canvas);
++			if (array[i].mDrawable != null)
++				array[i].mDrawable.draw(canvas);
+ 		}
+ 	}
+ 
+@@ -405,7 +401,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		final ChildDrawable[] array = mLayerState.mChildren;
+ 		final int N = mLayerState.mNum;
+ 		for (int i = 0; i < N; i++) {
+-			array[i].mDrawable.setVisible(visible, restart);
++			if (array[i].mDrawable != null)
++				array[i].mDrawable.setVisible(visible, restart);
+ 		}
+ 		return changed;
+ 	}
+@@ -503,7 +500,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 	@Override
+ 	public boolean isStateful() {
+ 		for (int i = 0; i < mLayerState.mNum; i++) {
+-			if (mLayerState.mChildren[i].mDrawable.isStateful())
++			final Drawable layer = mLayerState.mChildren[i].mDrawable;
++			if (layer != null && layer.isStateful())
+ 				return true;
+ 		}
+ 		return false;
+@@ -518,6 +516,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		boolean changed = false;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
++			if (r.mDrawable == null)
++				continue;
+ 			if (r.mDrawable.setState(state)) {
+ 				changed = true;
+ 			}
+@@ -559,6 +559,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int padL = 0, padT = 0, padR = 0, padB = 0;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
++			if (r.mDrawable == null)
++				continue;
+ 			final Rect container = new Rect(bounds.left + r.mInsetL + padL,
+ 			                                bounds.top + r.mInsetT + padT,
+ 			                                bounds.right - r.mInsetR - padR,
+@@ -580,19 +582,22 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 	@Override
+ 	public void setTintList(android.content.res.ColorStateList tint) {
+ 		for (int i = 0; i < mLayerState.mNum; i++)
+-			mLayerState.mChildren[i].mDrawable.setTintList(tint);
++			if (mLayerState.mChildren[i].mDrawable != null)
++				mLayerState.mChildren[i].mDrawable.setTintList(tint);
+ 	}
+ 
+ 	@Override
+ 	public void setTintMode(android.graphics.PorterDuff.Mode tintMode) {
+ 		for (int i = 0; i < mLayerState.mNum; i++)
+-			mLayerState.mChildren[i].mDrawable.setTintMode(tintMode);
++			if (mLayerState.mChildren[i].mDrawable != null)
++				mLayerState.mChildren[i].mDrawable.setTintMode(tintMode);
+ 	}
+ 
+ 	@Override
+ 	public void setColorFilter(android.graphics.ColorFilter filter) {
+ 		for (int i = 0; i < mLayerState.mNum; i++)
+-			mLayerState.mChildren[i].mDrawable.setColorFilter(filter);
++			if (mLayerState.mChildren[i].mDrawable != null)
++				mLayerState.mChildren[i].mDrawable.setColorFilter(filter);
+ 	}
+ 
+ 	@Override
+@@ -603,6 +608,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int padL = 0, padR = 0;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
++			if (r.mDrawable == null)
++				continue;
+ 			int w = r.getWidth() + r.mInsetL + r.mInsetR + padL + padR;
+ 			if (w > width) {
+ 				width = w;
+@@ -621,6 +628,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int padT = 0, padB = 0;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
++			if (r.mDrawable == null)
++				continue;
+ 			int h = r.getHeight() + r.mInsetT + r.mInsetB + +padT + padB;
+ 			if (h > height) {
+ 				height = h;
+@@ -633,7 +642,10 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 
+ 	private boolean reapplyPadding(int i, ChildDrawable r) {
+ 		final Rect rect = mTmpRect;
+-		r.mDrawable.getPadding(rect);
++		if (r.mDrawable != null)
++			r.mDrawable.getPadding(rect);
++		else
++			rect.setEmpty();
+ 		if (rect.left != mPaddingL[i] || rect.top != mPaddingT[i]
+ 		    || rect.right != mPaddingR[i] || rect.bottom != mPaddingB[i]) {
+ 			mPaddingL[i] = rect.left;
+@@ -672,7 +684,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 			final ChildDrawable[] array = mLayerState.mChildren;
+ 			final int N = mLayerState.mNum;
+ 			for (int i = 0; i < N; i++) {
+-				array[i].mDrawable.mutate();
++				if (array[i].mDrawable != null)
++					array[i].mDrawable.mutate();
+ 			}
+ 			mMutated = true;
+ 		}
+@@ -717,11 +730,11 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		public int mId;
+ 
+ 		int getWidth() {
+-			return mWidth < 0 ? mDrawable.getIntrinsicWidth() : mWidth;
++			return mWidth >= 0 ? mWidth : mDrawable != null ? mDrawable.getIntrinsicWidth() : -1;
+ 		}
+ 
+ 		int getHeight() {
+-			return mHeight < 0 ? mDrawable.getIntrinsicHeight() : mHeight;
++			return mHeight >= 0 ? mHeight : mDrawable != null ? mDrawable.getIntrinsicHeight() : -1;
+ 		}
+ 
+ 		/** a side without gravity or size fills the space */
+@@ -771,7 +784,7 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 				for (int i = 0; i < N; i++) {
+ 					final ChildDrawable r = mChildren[i] = new ChildDrawable();
+ 					final ChildDrawable or = origChildDrawable[i];
+-					final ConstantState child = or.mDrawable.getConstantState();
++					final ConstantState child = or.mDrawable != null ? or.mDrawable.getConstantState() : null;
+ 					if (child == null) {
+ 						r.mDrawable = or.mDrawable;
+ 					} else if (res != null) {
+@@ -779,7 +792,8 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 					} else {
+ 						r.mDrawable = child.newDrawable();
+ 					}
+-					r.mDrawable.setCallback(owner);
++					if (r.mDrawable != null)
++						r.mDrawable.setCallback(owner);
+ 					//r.mDrawable.setLayoutDirection(or.mDrawable.getLayoutDirection());
+ 					r.mInsetL = or.mInsetL;
+ 					r.mInsetT = or.mInsetT;
+diff --git a/src/api-impl/android/graphics/drawable/RippleDrawable.java b/src/api-impl/android/graphics/drawable/RippleDrawable.java
+index 204d609..51681c2 100644
+--- a/src/api-impl/android/graphics/drawable/RippleDrawable.java
++++ b/src/api-impl/android/graphics/drawable/RippleDrawable.java
+@@ -25,7 +25,7 @@ public class RippleDrawable extends LayerDrawable {
+ 		final ChildDrawable[] array = mLayerState.mChildren;
+ 		final int N = mLayerState.mNum;
+ 		for (int i = 0; i < N; i++) {
+-			if (array[i].mId != R.id.mask)
++			if (array[i].mId != R.id.mask && array[i].mDrawable != null)
+ 				array[i].mDrawable.draw(canvas);
+ 		}
+ 	}

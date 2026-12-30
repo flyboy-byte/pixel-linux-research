@@ -1,0 +1,219 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 02:03:03 -0700
+Subject: [PATCH 095/110] SensorManager: gravity, linear acceleration and the
+ game rotation vector, from accelerometer and gyroscope
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android/hardware/MotionFusion.java        | 104 ++++++++++++++++++
+ .../android/hardware/SensorManager.java       |  53 ++++++++-
+ 2 files changed, 153 insertions(+), 4 deletions(-)
+ create mode 100644 src/api-impl/android/hardware/MotionFusion.java
+
+diff --git a/src/api-impl/android/hardware/MotionFusion.java b/src/api-impl/android/hardware/MotionFusion.java
+new file mode 100644
+index 0000000..5aae1a5
+--- /dev/null
++++ b/src/api-impl/android/hardware/MotionFusion.java
+@@ -0,0 +1,104 @@
++package android.hardware;
++
++/**
++ * Which way up the device is and how it has turned, from its gyroscope and accelerometer. The gyroscope follows every movement but
++ * drifts; the accelerometer knows where down is, but only while nothing else pushes the device. Without a gyroscope the
++ * accelerometer does both, slower. There is no north: the direction at the start counts as 0.
++ */
++class MotionFusion {
++	private static final float G = SensorManager.GRAVITY_EARTH;
++
++	private final boolean gyroscope;
++	private double w = 1, x, y, z; // from the device's axes to the world's, as in a rotation vector
++	private final double[] bias = new double[3];
++	private final double[] up = {0, 0, 1};
++	private double[] pushed; // the latest accelerometer sample
++	private long turnedAt, pushedAt;
++
++	MotionFusion(boolean gyroscope) {
++		this.gyroscope = gyroscope;
++	}
++
++	/** rad/s about the device's axes; ns */
++	void turned(long time, double rx, double ry, double rz) {
++		double dt = (time - turnedAt) / 1e9;
++		turnedAt = time;
++		if (pushed == null || dt <= 0 || dt > 0.25)
++			return;
++		double[] rate = {rx - bias[0], ry - bias[1], rz - bias[2]};
++		// at rest, what the gyroscope still reads is its error
++		if (length(rate) < 0.03 && Math.abs(length(pushed) - G) < 0.3) {
++			for (int i = 0; i < 3; i++)
++				bias[i] += rate[i] * Math.min(1, dt);
++		}
++		turn(rate[0] * dt, rate[1] * dt, rate[2] * dt);
++	}
++
++	/** m/s² along the device's axes; ns */
++	void pushed(long time, double ax, double ay, double az) {
++		double[] now = {ax, ay, az};
++		double size = length(now), dt = (time - pushedAt) / 1e9;
++		pushedAt = time;
++		boolean first = pushed == null || dt > 1;
++		pushed = now;
++		if (size < 0.1 * G)
++			return; // falling: nothing to learn about down
++		// the turn that brings our up to the measured one
++		double[] m = {ax / size, ay / size, az / size};
++		double[] axis = {m[1] * up[2] - m[2] * up[1], m[2] * up[0] - m[0] * up[2], m[0] * up[1] - m[1] * up[0]};
++		double sin = length(axis), angle = Math.atan2(sin, m[0] * up[0] + m[1] * up[1] + m[2] * up[2]);
++		if (sin < 1e-9) {
++			if (angle < 1)
++				return;
++			// upside down: any level axis will do
++			axis = Math.abs(up[0]) < 0.9 ? new double[] {0, up[2], -up[1]} : new double[] {-up[2], 0, up[0]};
++			sin = length(axis);
++		}
++		double share = 1;
++		if (!first) {
++			// the more the device is pushed about, the less its accelerometer says about down
++			double trust = Math.max(0, 1 - Math.abs(size - G) / (0.3 * G));
++			share = Math.min(1, Math.max(0, dt) * (gyroscope ? 1 : 5) * trust);
++		}
++		double k = angle * share / sin;
++		turn(axis[0] * k, axis[1] * k, axis[2] * k);
++	}
++
++	/** a turn about the device's own axes, in radians */
++	private void turn(double a, double b, double c) {
++		double angle = Math.sqrt(a * a + b * b + c * c);
++		double s = angle < 1e-9 ? 0.5 : Math.sin(angle / 2) / angle, q = Math.cos(angle / 2);
++		a *= s;
++		b *= s;
++		c *= s;
++		double nw = w * q - x * a - y * b - z * c;
++		double nx = w * a + x * q + y * c - z * b;
++		double ny = w * b - x * c + y * q + z * a;
++		double nz = w * c + x * b - y * a + z * q;
++		double n = Math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz);
++		w = nw / n;
++		x = nx / n;
++		y = ny / n;
++		z = nz / n;
++		up[0] = 2 * (x * z - w * y);
++		up[1] = 2 * (y * z + w * x);
++		up[2] = 1 - 2 * (x * x + y * y);
++	}
++
++	float[] gravity() {
++		return new float[] {(float)(up[0] * G), (float)(up[1] * G), (float)(up[2] * G)};
++	}
++
++	float[] linearAcceleration() {
++		return new float[] {(float)(pushed[0] - up[0] * G), (float)(pushed[1] - up[1] * G), (float)(pushed[2] - up[2] * G)};
++	}
++
++	float[] rotationVector() {
++		double sign = w < 0 ? -1 : 1;
++		return new float[] {(float)(x * sign), (float)(y * sign), (float)(z * sign), (float)(w * sign)};
++	}
++
++	private static double length(double[] v) {
++		return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
++	}
++}
+diff --git a/src/api-impl/android/hardware/SensorManager.java b/src/api-impl/android/hardware/SensorManager.java
+index 80f3765..58bbc7a 100644
+--- a/src/api-impl/android/hardware/SensorManager.java
++++ b/src/api-impl/android/hardware/SensorManager.java
+@@ -72,6 +72,19 @@ public class SensorManager {
+ 	private static final int[] running = new int[Sensor.TYPE_PROXIMITY + 1]; // the period each sensor runs at, 0: off
+ 	private static final float[][] last = new float[Sensor.TYPE_PROXIMITY + 1][];
+ 	private static List<Sensor> sensors;
++	private static MotionFusion fusion; // while someone listens to a sensor that is worked out from others
++
++	private static boolean isFused(int type) {
++		return type == Sensor.TYPE_GRAVITY || type == Sensor.TYPE_LINEAR_ACCELERATION || type == Sensor.TYPE_GAME_ROTATION_VECTOR;
++	}
++
++	private static boolean has(int type) {
++		for (Sensor sensor : sensors()) {
++			if (sensor.getType() == type)
++				return true;
++		}
++		return false;
++	}
+ 
+ 	private static synchronized List<Sensor> sensors() {
+ 		if (sensors == null) {
+@@ -80,6 +93,13 @@ public class SensorManager {
+ 				found.add(new Sensor(Sensor.TYPE_ACCELEROMETER, "Accelerometer", 78.4532f, 0.0023928226f, MIN_PERIOD_US));
+ 			if (nativeHas(Sensor.TYPE_GYROSCOPE))
+ 				found.add(new Sensor(Sensor.TYPE_GYROSCOPE, "Gyroscope", 34.906586f, 0.0012217305f, MIN_PERIOD_US));
++			// worked out from the two above, see MotionFusion
++			if (nativeHas(Sensor.TYPE_ACCELEROMETER)) {
++				found.add(new Sensor(Sensor.TYPE_GRAVITY, "Gravity", 9.80665f, 0.0023928226f, MIN_PERIOD_US));
++				found.add(new Sensor(Sensor.TYPE_LINEAR_ACCELERATION, "Linear acceleration", 78.4532f, 0.0023928226f, MIN_PERIOD_US));
++				if (nativeHas(Sensor.TYPE_GYROSCOPE))
++					found.add(new Sensor(Sensor.TYPE_GAME_ROTATION_VECTOR, "Game rotation vector", 1, 0.00001f, MIN_PERIOD_US));
++			}
+ 			if (nativeHas(Sensor.TYPE_LIGHT))
+ 				found.add(new Sensor(Sensor.TYPE_LIGHT, "Ambient light", 100000, 0.01f, 0));
+ 			if (nativeHas(Sensor.TYPE_PROXIMITY))
+@@ -149,7 +169,7 @@ public class SensorManager {
+ 				return false;
+ 			}
+ 			// a sensor that only reports changes tells a newcomer how things are
+-			if (sensor.getMinDelay() == 0 && last[type] != null)
++			if (sensor.getMinDelay() == 0 && type < last.length && last[type] != null)
+ 				registration.send(android.os.SystemClock.elapsedRealtimeNanos(), last[type]);
+ 		}
+ 		return true;
+@@ -211,9 +231,21 @@ public class SensorManager {
+ 
+ 	/** run the sensor for the fastest of its listeners, or stop it after the last */
+ 	private static boolean update(int type) {
++		if (isFused(type)) {
++			boolean wanted = false;
++			for (Registration registration : registrations)
++				wanted |= isFused(registration.sensor.getType());
++			if (!wanted)
++				fusion = null;
++			else if (fusion == null)
++				fusion = new MotionFusion(has(Sensor.TYPE_GYROSCOPE));
++			return update(Sensor.TYPE_ACCELEROMETER) & (!has(Sensor.TYPE_GYROSCOPE) || update(Sensor.TYPE_GYROSCOPE));
++		}
++		boolean feeds = type == Sensor.TYPE_ACCELEROMETER || type == Sensor.TYPE_GYROSCOPE;
+ 		int fastest = 0;
+ 		for (Registration registration : registrations) {
+-			if (registration.sensor.getType() == type && (fastest == 0 || registration.periodUs < fastest))
++			int asked = registration.sensor.getType();
++			if ((asked == type || (feeds && isFused(asked))) && (fastest == 0 || registration.periodUs < fastest))
+ 				fastest = registration.periodUs;
+ 		}
+ 		if (fastest == running[type])
+@@ -232,10 +264,23 @@ public class SensorManager {
+ 	/** from the main loop; timestamp in ns of elapsedRealtimeNanos() */
+ 	@Export
+ 	private static void sample(int type, long timestamp, float x, float y, float z) {
+-		float[] values = {x, y, z};
+ 		synchronized (registrations) {
+ 			if (type < last.length)
+-				last[type] = values;
++				last[type] = new float[] {x, y, z};
++			deliver(type, timestamp, new float[] {x, y, z});
++			if (fusion != null && type == Sensor.TYPE_GYROSCOPE) {
++				fusion.turned(timestamp, x, y, z);
++			} else if (fusion != null && type == Sensor.TYPE_ACCELEROMETER) {
++				fusion.pushed(timestamp, x, y, z);
++				deliver(Sensor.TYPE_GRAVITY, timestamp, fusion.gravity());
++				deliver(Sensor.TYPE_LINEAR_ACCELERATION, timestamp, fusion.linearAcceleration());
++				deliver(Sensor.TYPE_GAME_ROTATION_VECTOR, timestamp, fusion.rotationVector());
++			}
++		}
++	}
++
++	private static void deliver(int type, long timestamp, float[] values) {
++		synchronized (registrations) {
+ 			for (Registration registration : registrations) {
+ 				if (registration.sensor.getType() != type)
+ 					continue;

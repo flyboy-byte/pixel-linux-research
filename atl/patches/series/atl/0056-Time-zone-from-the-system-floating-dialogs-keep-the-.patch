@@ -1,0 +1,122 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 15:49:27 -0700
+Subject: [PATCH 056/110] Time zone from the system, floating dialogs keep the
+ theme's minimum width, a Space asks for no room of its own
+
+---
+ src/api-impl/android/app/Dialog.java      | 11 ++++++++
+ src/api-impl/android/content/Context.java | 15 ++++++++++
+ src/api-impl/android/widget/Space.java    | 34 +++++++++++++++++++++--
+ 3 files changed, 57 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
+index 41fd0b6..20af2eb 100644
+--- a/src/api-impl/android/app/Dialog.java
++++ b/src/api-impl/android/app/Dialog.java
+@@ -202,11 +202,13 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		if (show && !touchOutsideSet && a.hasValue(R.styleable.Window_windowCloseOnTouchOutside))
+ 			nativeSetCanceledOnTouchOutside(nativePtr, cancelable && a.getBoolean(R.styleable.Window_windowCloseOnTouchOutside, true));
+ 		float windowWidthFraction = 1;
++		boolean hasMinWidth = false;
+ 		if (a.getBoolean(R.styleable.Window_windowIsFloating, false)) {
+ 			if (displayFrame.width() > displayFrame.height())
+ 				windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMajor, 1, 1, 1);
+ 			else
+ 				windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMinor, 1, 1, 1);
++			hasMinWidth = windowWidthFraction > 0 && windowWidthFraction < 1;
+ 		}
+ 		a.recycle();
+ 
+@@ -217,6 +219,15 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		int heightMeasureSpec = View.MeasureSpec.makeMeasureSpec(lp.height >= 0 ? lp.height : (int)(displayFrame.height()),
+ 		                                                         lp.height == LayoutParams.WRAP_CONTENT ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY);
+ 
++		if (hasMinWidth && lp.width == LayoutParams.WRAP_CONTENT) {
++			// As Android does: as wide as the content likes, but not below the theme's minimum
++			int minWidth = View.MeasureSpec.getSize(widthMeasureSpec);
++			View decorView = getWindow().getDecorView();
++			decorView.measure(widthMeasureSpec, heightMeasureSpec);
++			if (decorView.getMeasuredWidth() < minWidth)
++				widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(minWidth, View.MeasureSpec.EXACTLY);
++		}
++
+ 		getWindow().getDecorView().internalSetDefaultMeasureSpec(widthMeasureSpec, heightMeasureSpec);
+ 
+ 		Context owner = context;
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 6d02862..c68356a 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -139,7 +139,22 @@ public abstract class Context {
+ 
+ 	private static Map<IntentFilter, BroadcastReceiver> receiverMap = new ConcurrentHashMap<>();
+ 
++	/** The system's time zone; without it Java takes UTC. TZ goes first, as for every other program */
++	private static void setTimeZone() {
++		try {
++			String id = System.getenv("TZ");
++			if (id == null || id.isEmpty())
++				id = new File("/etc/localtime").getCanonicalPath();
++			int at = id.indexOf("zoneinfo/");
++			java.util.TimeZone zone = java.util.TimeZone.getTimeZone(at < 0 ? id.replaceFirst("^:", "") : id.substring(at + 9));
++			java.util.TimeZone.setDefault(zone);
++		} catch (IOException e) {
++			Slog.w(TAG, "no time zone: " + e);
++		}
++	}
++
+ 	static {
++		setTimeZone();
+ 		sys_config = new Configuration();
+ 		native_updateConfig(sys_config);
+ 		// Android always reports one or the other; AppCompat recurses forever if it can't make the two agree
+diff --git a/src/api-impl/android/widget/Space.java b/src/api-impl/android/widget/Space.java
+index 138409a..ce32bef 100644
+--- a/src/api-impl/android/widget/Space.java
++++ b/src/api-impl/android/widget/Space.java
+@@ -4,13 +4,41 @@ import android.content.Context;
+ import android.util.AttributeSet;
+ import android.view.View;
+ 
++/** Takes up room and draws nothing. Where the parent leaves the size open it asks for none, unlike a plain View. */
+ public class Space extends View {
+ 
+ 	public Space(Context context) {
+-		super(context);
++		this(context, null);
+ 	}
+ 
+-	public Space(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++	public Space(Context context, AttributeSet attrs) {
++		this(context, attrs, 0);
++	}
++
++	public Space(Context context, AttributeSet attrs, int defStyleAttr) {
++		this(context, attrs, defStyleAttr, 0);
++	}
++
++	public Space(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
++		super(context, attrs, defStyleAttr, defStyleRes);
++		if (getVisibility() == VISIBLE)
++			setVisibility(INVISIBLE);
++	}
++
++	private static int sizeFor(int minimum, int measureSpec) {
++		int size = MeasureSpec.getSize(measureSpec);
++		switch (MeasureSpec.getMode(measureSpec)) {
++			case MeasureSpec.EXACTLY:
++				return size;
++			case MeasureSpec.AT_MOST:
++				return Math.min(minimum, size);
++			default:
++				return minimum;
++		}
++	}
++
++	@Override
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		setMeasuredDimension(sizeFor(getSuggestedMinimumWidth(), widthMeasureSpec), sizeFor(getSuggestedMinimumHeight(), heightMeasureSpec));
+ 	}
+ }

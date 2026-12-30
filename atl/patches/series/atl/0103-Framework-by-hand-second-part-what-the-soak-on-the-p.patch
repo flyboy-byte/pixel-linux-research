@@ -1,0 +1,2818 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 04:23:24 -0700
+Subject: [PATCH 103/110] Framework by hand, second part: what the soak on the
+ phone and common libraries call
+
+Pinch to zoom, touch areas larger than the view, the time a touch began, saved view states through a
+parcel, clip bounds, text field and font getters, accessibility info that holds what it is given, layers'
+insets and sizes, window callbacks, menus, positions, input connections.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/animation/Keyframe.java  |  12 +
+ src/api-impl/android/app/Activity.java        |  33 ++
+ src/api-impl/android/app/Dialog.java          |  16 +
+ src/api-impl/android/graphics/Canvas.java     |  61 +++
+ src/api-impl/android/graphics/Paint.java      |  18 +-
+ .../android/graphics/drawable/Drawable.java   |  31 ++
+ .../graphics/drawable/GradientDrawable.java   |   4 +
+ .../graphics/drawable/LayerDrawable.java      |  49 ++
+ .../graphics/drawable/NinePatchDrawable.java  |   2 +-
+ src/api-impl/android/location/Location.java   |  81 +++-
+ src/api-impl/android/os/BaseBundle.java       |  14 +
+ src/api-impl/android/os/Handler.java          |   2 +
+ src/api-impl/android/os/Parcel.java           |  14 +-
+ src/api-impl/android/os/Parcelable.java       |   4 +-
+ .../android/transition/Transition.java        |  23 +
+ .../android/transition/TransitionSet.java     |  25 ++
+ src/api-impl/android/view/AbsSavedState.java  |  52 ++-
+ src/api-impl/android/view/Display.java        |  16 +
+ .../android/view/KeyboardShortcutGroup.java   |   9 +
+ src/api-impl/android/view/Menu.java           |  19 +
+ src/api-impl/android/view/MenuItem.java       |  38 ++
+ src/api-impl/android/view/MotionEvent.java    |  12 +-
+ .../android/view/ScaleGestureDetector.java    | 116 ++++-
+ src/api-impl/android/view/SearchEvent.java    |   9 +
+ src/api-impl/android/view/SubMenu.java        |  12 +
+ src/api-impl/android/view/TouchDelegate.java  |  24 +
+ src/api-impl/android/view/View.java           | 231 +++++++++-
+ src/api-impl/android/view/ViewGroup.java      |  91 +++-
+ .../android/view/ViewPropertyAnimator.java    |  50 +++
+ src/api-impl/android/view/ViewStructure.java  |   4 +
+ src/api-impl/android/view/Window.java         |  36 ++
+ src/api-impl/android/view/WindowInsets.java   |   2 +
+ .../accessibility/AccessibilityEvent.java     |  67 +++
+ .../accessibility/AccessibilityNodeInfo.java  | 420 +++++++++++++++++-
+ .../accessibility/AccessibilityRecord.java    | 136 ++++++
+ .../view/inputmethod/ExtractedText.java       |  15 +
+ .../view/inputmethod/InputConnection.java     |   8 +-
+ .../inputmethod/InputConnectionWrapper.java   |  95 +++-
+ .../view/inputmethod/InputContentInfo.java    |  28 ++
+ .../view/textclassifier/TextClassifier.java   |   6 +
+ src/api-impl/android/widget/EditText.java     |   6 +
+ src/api-impl/android/widget/PopupWindow.java  |   5 +
+ src/api-impl/android/widget/TextView.java     | 117 ++++-
+ src/api-impl/meson.build                      |   8 +
+ 44 files changed, 1948 insertions(+), 73 deletions(-)
+ create mode 100644 src/api-impl/android/view/KeyboardShortcutGroup.java
+ create mode 100644 src/api-impl/android/view/SearchEvent.java
+ create mode 100644 src/api-impl/android/view/ViewStructure.java
+ create mode 100644 src/api-impl/android/view/accessibility/AccessibilityEvent.java
+ create mode 100644 src/api-impl/android/view/accessibility/AccessibilityRecord.java
+ create mode 100644 src/api-impl/android/view/inputmethod/ExtractedText.java
+ create mode 100644 src/api-impl/android/view/inputmethod/InputContentInfo.java
+ create mode 100644 src/api-impl/android/view/textclassifier/TextClassifier.java
+
+diff --git a/src/api-impl/android/animation/Keyframe.java b/src/api-impl/android/animation/Keyframe.java
+index 9609953..c1e702a 100644
+--- a/src/api-impl/android/animation/Keyframe.java
++++ b/src/api-impl/android/animation/Keyframe.java
+@@ -1,6 +1,18 @@
+ package android.animation;
+ 
+ public class Keyframe {
++	private TimeInterpolator interpolator;
++
++	public static Keyframe ofInt(float fraction) { return ofFloat(fraction); }
++
++	public static Keyframe ofObject(float fraction) { return ofFloat(fraction); }
++
++	public TimeInterpolator getInterpolator() { return interpolator; }
++
++	public void setInterpolator(TimeInterpolator interpolator) { this.interpolator = interpolator; }
++
++	public Class getType() { return value == null ? float.class : value instanceof Integer ? int.class : value instanceof Float ? float.class : value.getClass(); }
++
+ 	private float fraction;
+ 	private Object value;
+ 
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 5ffe6d3..a3517eb 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -41,6 +41,39 @@ import java.util.List;
+ import java.util.Map;
+ 
+ public class Activity extends ContextThemeWrapper implements Window.Callback, LayoutInflater.Factory2 {
++	public void onUserInteraction() {}
++
++	protected void onUserLeaveHint() {}
++
++	protected void onTitleChanged(CharSequence title, int color) {}
++
++	public void onTrimMemory(int level) {}
++
++	public void onMultiWindowModeChanged(boolean isInMultiWindowMode, Configuration newConfig) {}
++
++	public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode, Configuration newConfig) {}
++
++	public void onCreateContextMenu(android.view.ContextMenu menu, View v, android.view.ContextMenu.ContextMenuInfo menuInfo) {}
++
++	public View onCreateView(String name, Context context, android.util.AttributeSet attrs) { return null; }
++
++	public boolean onKeyDown(int keyCode, KeyEvent event) { return false; }
++
++	public boolean onKeyUp(int keyCode, KeyEvent event) { return false; }
++
++	public boolean dispatchKeyShortcutEvent(KeyEvent event) { return false; }
++
++	protected void onRestoreInstanceState(Bundle savedInstanceState) {}
++
++	public boolean shouldUpRecreateTask(Intent targetIntent) { return false; }
++
++	public boolean navigateUpTo(Intent upIntent) {
++		finish();
++		return false;
++	}
++
++	public void openOptionsMenu() {}
++
+ 	private android.media.session.MediaController mediaController;
+ 
+ 	public final void setMediaController(android.media.session.MediaController controller) { mediaController = controller; }
+diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
+index 20af2eb..505032c 100644
+--- a/src/api-impl/android/app/Dialog.java
++++ b/src/api-impl/android/app/Dialog.java
+@@ -24,6 +24,22 @@ import android.view.Window;
+ import android.view.WindowManager.LayoutParams;
+ 
+ public class Dialog implements Window.Callback, DialogInterface {
++	protected void onStart() {}
++
++	protected void onStop() {}
++
++	public void onAttachedToWindow() {}
++
++	public android.os.Bundle onSaveInstanceState() { return new android.os.Bundle(); }
++
++	public void onRestoreInstanceState(android.os.Bundle savedInstanceState) {}
++
++	public boolean onKeyDown(int keyCode, android.view.KeyEvent event) { return false; }
++
++	public boolean onKeyUp(int keyCode, android.view.KeyEvent event) { return false; }
++
++	public boolean dispatchKeyEvent(android.view.KeyEvent event) { return false; }
++
+ 	protected long nativePtr;
+ 
+ 	protected native long nativeInit(long decor_view);
+diff --git a/src/api-impl/android/graphics/Canvas.java b/src/api-impl/android/graphics/Canvas.java
+index fe152b7..126b810 100644
+--- a/src/api-impl/android/graphics/Canvas.java
++++ b/src/api-impl/android/graphics/Canvas.java
+@@ -6,6 +6,67 @@ import android.content.res.Resources;
+ import android.util.Log;
+ 
+ public class Canvas {
++	private int density;
++
++	public void setDensity(int density) { this.density = density; }
++
++	public int getDensity() { return density; }
++
++	public boolean isOpaque() { return false; }
++
++	public void enableZ() {}
++
++	public void disableZ() {}
++
++	public int getMaximumBitmapWidth() { return 16384; }
++
++	public int getMaximumBitmapHeight() { return 16384; }
++
++	public void drawRGB(int r, int g, int b) { drawColor(0xff000000 | r << 16 | g << 8 | b); }
++
++	public void skew(float sx, float sy) {
++		Matrix matrix = new Matrix();
++		matrix.setSkew(sx, sy);
++		concat(matrix);
++	}
++
++	public int saveLayerAlpha(float left, float top, float right, float bottom, int alpha, int flags) { return saveLayerAlpha(left, top, right, bottom, alpha); }
++
++	public int saveLayer(float left, float top, float right, float bottom, Paint paint, int flags) { return saveLayer(left, top, right, bottom, paint); }
++
++	public boolean quickReject(RectF rect, EdgeType type) { return quickReject(rect.left, rect.top, rect.right, rect.bottom, type); }
++
++	public boolean quickReject(Path path, EdgeType type) {
++		RectF bounds = new RectF();
++		path.computeBounds(bounds, true);
++		return quickReject(bounds, type);
++	}
++
++	/** the ring between two rounded rectangles */
++	public void drawDoubleRoundRect(RectF outer, float outerRx, float outerRy, RectF inner, float innerRx, float innerRy, Paint paint) {
++		Path path = new Path();
++		path.addRoundRect(outer, outerRx, outerRy, Path.Direction.CW);
++		path.addRoundRect(inner, innerRx, innerRy, Path.Direction.CW);
++		path.setFillType(Path.FillType.EVEN_ODD);
++		drawPath(path, paint);
++	}
++
++	public void drawDoubleRoundRect(RectF outer, float[] outerRadii, RectF inner, float[] innerRadii, Paint paint) {
++		Path path = new Path();
++		path.addRoundRect(outer, outerRadii, Path.Direction.CW);
++		path.addRoundRect(inner, innerRadii, Path.Direction.CW);
++		path.setFillType(Path.FillType.EVEN_ODD);
++		drawPath(path, paint);
++	}
++
++	public void drawTextRun(CharSequence text, int start, int end, int contextStart, int contextEnd, float x, float y, boolean isRtl, Paint paint) {
++		drawText(text, start, end, x, y, paint);
++	}
++
++	public void drawTextRun(char[] text, int index, int count, int contextIndex, int contextCount, float x, float y, boolean isRtl, Paint paint) {
++		drawText(new String(text, index, count), x, y, paint);
++	}
++
+ 	/** everything but the path */
+ 	public boolean clipOutPath(Path path) {
+ 		Path rest = new Path();
+diff --git a/src/api-impl/android/graphics/Paint.java b/src/api-impl/android/graphics/Paint.java
+index 76729b5..caccc61 100644
+--- a/src/api-impl/android/graphics/Paint.java
++++ b/src/api-impl/android/graphics/Paint.java
+@@ -88,7 +88,23 @@ public class Paint {
+ 		return true;
+ 	}
+ 
++	private String fontVariation, fontFeatures;
++	private boolean elegantTextHeight;
++
++	public String getFontVariationSettings() { return fontVariation; }
++
++	public String getFontFeatureSettings() { return fontFeatures; }
++
++	public boolean isElegantTextHeight() { return elegantTextHeight; }
++
++	/** from one line to the next */
++	public float getFontSpacing() {
++		FontMetrics metrics = getFontMetrics();
++		return metrics.descent - metrics.ascent + metrics.leading;
++	}
++
+ 	public boolean setFontVariationSettings(String fvs) {
++		fontVariation = fvs;
+ 		return true;
+ 	}
+ 
+@@ -530,7 +546,7 @@ public class Paint {
+ 		return false;
+ 	}
+ 
+-	public void setFontFeatureSettings(String settings) {}
++	public void setFontFeatureSettings(String settings) { fontFeatures = settings; }
+ 
+ 	public boolean getFillPath(Path src, Path dst) {
+ 		return false;
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index 232681f..b0ff8f9 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -32,6 +32,37 @@ import org.xmlpull.v1.XmlPullParser;
+ import org.xmlpull.v1.XmlPullParserException;
+ 
+ public class Drawable {
++	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs) throws XmlPullParserException, IOException { inflate(r, parser, attrs, null); }
++
++	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme) throws XmlPullParserException, IOException {}
++
++	/** maybe see-through: what is behind is drawn too */
++	public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
++
++	public static int resolveOpacity(int op1, int op2) {
++		int[] order = {0 /* unknown */, android.graphics.PixelFormat.TRANSLUCENT, android.graphics.PixelFormat.TRANSPARENT};
++		if (op1 == op2)
++			return op1;
++		for (int o : order) {
++			if (op1 == o || op2 == o)
++				return o;
++		}
++		return android.graphics.PixelFormat.OPAQUE;
++	}
++
++	public boolean onLayoutDirectionChanged(int layoutDirection) { return false; }
++
++	public void getHotspotBounds(Rect outRect) { outRect.set(getBounds()); }
++
++	public Rect getDirtyBounds() { return getBounds(); }
++
++	public android.graphics.Region getTransparentRegion() { return null; }
++
++	public static Drawable createFromStream(InputStream is, String srcName) {
++		android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeStream(is);
++		return bitmap == null ? null : new BitmapDrawable(bitmap);
++	}
++
+ 	public static interface Callback {
+ 		public void invalidateDrawable(Drawable drawable);
+ 		public void scheduleDrawable(Drawable drawable, Runnable runnable, long time);
+diff --git a/src/api-impl/android/graphics/drawable/GradientDrawable.java b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+index 1137ba3..390af77 100644
+--- a/src/api-impl/android/graphics/drawable/GradientDrawable.java
++++ b/src/api-impl/android/graphics/drawable/GradientDrawable.java
+@@ -79,6 +79,10 @@ import org.xmlpull.v1.XmlPullParserException;
+  * @attr ref android.R.styleable#GradientDrawablePadding_bottom
+  */
+ public class GradientDrawable extends Drawable {
++	public float getCornerRadius() { return mGradientState.mRadius; }
++
++	public float[] getCornerRadii() { return mGradientState.mRadiusArray == null ? null : mGradientState.mRadiusArray.clone(); }
++
+ 	/**
+ 	 * Shape is a rectangle, possibly with rounded corners
+ 	 */
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index 1d48236..c4a371f 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -48,6 +48,55 @@ import org.xmlpull.v1.XmlPullParserException;
+  * @attr ref android.R.styleable#LayerDrawableItem_id
+  */
+ public class LayerDrawable extends Drawable implements Drawable.Callback {
++	public void setLayerInsetLeft(int index, int inset) {
++		mLayerState.mChildren[index].mInsetL = inset;
++		invalidateSelf();
++	}
++
++	public int getLayerInsetLeft(int index) { return mLayerState.mChildren[index].mInsetL; }
++
++	public void setLayerInsetTop(int index, int inset) {
++		mLayerState.mChildren[index].mInsetT = inset;
++		invalidateSelf();
++	}
++
++	public int getLayerInsetTop(int index) { return mLayerState.mChildren[index].mInsetT; }
++
++	public void setLayerInsetRight(int index, int inset) {
++		mLayerState.mChildren[index].mInsetR = inset;
++		invalidateSelf();
++	}
++
++	public int getLayerInsetRight(int index) { return mLayerState.mChildren[index].mInsetR; }
++
++	public void setLayerInsetBottom(int index, int inset) {
++		mLayerState.mChildren[index].mInsetB = inset;
++		invalidateSelf();
++	}
++
++	public int getLayerInsetBottom(int index) { return mLayerState.mChildren[index].mInsetB; }
++
++	// left to right
++	public void setLayerInsetStart(int index, int inset) { setLayerInsetLeft(index, inset); }
++
++	public int getLayerInsetStart(int index) { return getLayerInsetLeft(index); }
++
++	public void setLayerInsetEnd(int index, int inset) { setLayerInsetRight(index, inset); }
++
++	public int getLayerInsetEnd(int index) { return getLayerInsetRight(index); }
++
++	public void setLayerSize(int index, int width, int height) {
++		mLayerState.mChildren[index].mWidth = width;
++		mLayerState.mChildren[index].mHeight = height;
++		invalidateSelf();
++	}
++
++	public int getLayerWidth(int index) { return mLayerState.mChildren[index].mWidth; }
++
++	public int getLayerHeight(int index) { return mLayerState.mChildren[index].mHeight; }
++
++	public int getLayerGravity(int index) { return mLayerState.mChildren[index].mGravity; }
++
+ 	LayerState mLayerState;
+ 
+ 	//private int mOpacityOverride = PixelFormat.UNKNOWN;
+diff --git a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+index bc7b191..0f82935 100644
+--- a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
++++ b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+@@ -59,7 +59,7 @@ public class NinePatchDrawable extends Drawable {
+ 			nativeSetScale(paintable, scale);
+ 	}
+ 
+-	void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme) throws XmlPullParserException {
++	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme) throws XmlPullParserException {
+ 		TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.NinePatchDrawable);
+ 		Drawable src = a.getDrawable(R.styleable.NinePatchDrawable_src);
+ 		android.content.res.ColorStateList tint = a.getColorStateList(R.styleable.NinePatchDrawable_tint);
+diff --git a/src/api-impl/android/location/Location.java b/src/api-impl/android/location/Location.java
+index 1f16d10..b0415ad 100644
+--- a/src/api-impl/android/location/Location.java
++++ b/src/api-impl/android/location/Location.java
+@@ -3,6 +3,78 @@ package android.location;
+ import android.annotation.FloatRange;
+ 
+ public class Location {
++	private String provider = "fused";
++	private android.os.Bundle extras;
++	private long elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos();
++	private float verticalAccuracy = -1, speedAccuracy = -1, bearingAccuracy = -1;
++
++	public boolean hasVerticalAccuracy() { return verticalAccuracy >= 0; }
++
++	public float getVerticalAccuracyMeters() { return Math.max(verticalAccuracy, 0); }
++
++	public void setVerticalAccuracyMeters(float value) { verticalAccuracy = value; }
++
++	public boolean hasSpeedAccuracy() { return speedAccuracy >= 0; }
++
++	public float getSpeedAccuracyMetersPerSecond() { return Math.max(speedAccuracy, 0); }
++
++	public void setSpeedAccuracyMetersPerSecond(float value) { speedAccuracy = value; }
++
++	public boolean hasBearingAccuracy() { return bearingAccuracy >= 0; }
++
++	public float getBearingAccuracyDegrees() { return Math.max(bearingAccuracy, 0); }
++
++	public void setBearingAccuracyDegrees(float value) { bearingAccuracy = value; }
++
++	public void set(Location other) {
++		latitude = other.latitude;
++		longitude = other.longitude;
++		altitude = other.altitude;
++		accuracy = other.accuracy;
++		speed = other.speed;
++		bearing = other.bearing;
++		timestamp = other.timestamp;
++		provider = other.provider;
++		extras = other.extras;
++		elapsedRealtimeNanos = other.elapsedRealtimeNanos;
++		verticalAccuracy = other.verticalAccuracy;
++		speedAccuracy = other.speedAccuracy;
++		bearingAccuracy = other.bearingAccuracy;
++	}
++
++	public void reset() {
++		latitude = longitude = accuracy = 0;
++		altitude = -Double.MAX_VALUE;
++		speed = bearing = -1;
++		timestamp = elapsedRealtimeNanos = 0;
++		extras = null;
++		verticalAccuracy = speedAccuracy = bearingAccuracy = -1;
++	}
++
++	public void setProvider(String provider) { this.provider = provider; }
++
++	public void setTime(long time) { timestamp = time; }
++
++	public void setAltitude(double altitude) { this.altitude = altitude; }
++
++	public void setSpeed(float speed) { this.speed = speed; }
++
++	public void setBearing(float bearing) { this.bearing = bearing; }
++
++	public android.os.Bundle getExtras() { return extras; }
++
++	public void setExtras(android.os.Bundle extras) { this.extras = extras; }
++
++	public long getElapsedRealtimeNanos() { return elapsedRealtimeNanos; }
++
++	public void setElapsedRealtimeNanos(long time) { elapsedRealtimeNanos = time; }
++
++	public double getElapsedRealtimeUncertaintyNanos() { return 0; }
++
++	public void setElapsedRealtimeUncertaintyNanos(double time) {}
++
++	public boolean isFromMockProvider() { return false; }
++
+ 
+ 	private double latitude;
+ 	private double longitude;
+@@ -12,7 +84,12 @@ public class Location {
+ 	private double bearing;
+ 	private long timestamp;
+ 
+-	public Location(String provider) {}
++	public Location(String provider) {
++		this.provider = provider;
++		reset();
++	}
++
++	public Location(Location other) { set(other); }
+ 
+ 	/* for internal use */
+ 	public Location(double latitude,
+@@ -88,7 +165,7 @@ public class Location {
+ 	}
+ 
+ 	public String getProvider() {
+-		return "fused";
++		return provider;
+ 	}
+ 
+ 	/* Copyright (C) 2007 The Android Open Source Project */
+diff --git a/src/api-impl/android/os/BaseBundle.java b/src/api-impl/android/os/BaseBundle.java
+index bb382df..724a9c9 100644
+--- a/src/api-impl/android/os/BaseBundle.java
++++ b/src/api-impl/android/os/BaseBundle.java
+@@ -6,6 +6,20 @@ import android.util.Log;
+ import java.util.Set;
+ 
+ public class BaseBundle {
++	public void putDouble(String key, double value) { mMap.put(key, value); }
++
++	public double getDouble(String key) { return getDouble(key, 0); }
++
++	public double getDouble(String key, double defaultValue) { return mMap.get(key) instanceof Double ? (Double)mMap.get(key) : defaultValue; }
++
++	public void putDoubleArray(String key, double[] value) { mMap.put(key, value); }
++
++	public double[] getDoubleArray(String key) { return mMap.get(key) instanceof double[] ? (double[])mMap.get(key) : null; }
++
++	public void putBooleanArray(String key, boolean[] value) { mMap.put(key, value); }
++
++	public boolean[] getBooleanArray(String key) { return mMap.get(key) instanceof boolean[] ? (boolean[])mMap.get(key) : null; }
++
+ 	protected static final String TAG = "Bundle";
+ 	static final boolean DEBUG = false;
+ 
+diff --git a/src/api-impl/android/os/Handler.java b/src/api-impl/android/os/Handler.java
+index 26f9f04..067a5ae 100644
+--- a/src/api-impl/android/os/Handler.java
++++ b/src/api-impl/android/os/Handler.java
+@@ -61,6 +61,8 @@ import java.lang.reflect.Modifier;
+  * in the Handler's message queue and processed when appropriate.
+  */
+ public class Handler {
++	public static Handler createAsync(Looper looper, Callback callback) { return new Handler(looper, callback); }
++
+ 	/*
+ 	 * Set this flag to true to detect anonymous, local or member classes
+ 	 * that extend this Handler class and that are not static. These kind
+diff --git a/src/api-impl/android/os/Parcel.java b/src/api-impl/android/os/Parcel.java
+index c99adca..843d2b1 100644
+--- a/src/api-impl/android/os/Parcel.java
++++ b/src/api-impl/android/os/Parcel.java
+@@ -23,6 +23,14 @@ import java.util.List;
+ import java.util.Map;
+ 
+ public class Parcel {
++	public <T extends Parcelable> void writeTypedObject(T value, int flags) {
++		writeInt(value != null ? 1 : 0);
++		if (value != null)
++			value.writeToParcel(this, flags);
++	}
++
++	public <T> T readTypedObject(Parcelable.Creator<T> creator) { return readInt() != 0 ? creator.createFromParcel(this) : null; }
++
+ 
+ 	private DataInputStream is;
+ 	private DataOutputStream os;
+@@ -425,7 +433,11 @@ public class Parcel {
+ 		if (className == null)
+ 			return null;
+ 		try {
+-			Parcelable.Creator<?> creator = (Parcelable.Creator<?>)loader.loadClass(className).getField("CREATOR").get(null);
++			if (loader == null)
++				loader = Thread.currentThread().getContextClassLoader();
++			Parcelable.Creator<?> creator = (Parcelable.Creator<?>)Class.forName(className, true, loader).getField("CREATOR").get(null);
++			if (creator instanceof Parcelable.ClassLoaderCreator)
++				return (Parcelable)((Parcelable.ClassLoaderCreator<?>)creator).createFromParcel(this, loader);
+ 			return (Parcelable)creator.createFromParcel(this);
+ 		} catch (ReflectiveOperationException | IllegalArgumentException e) {
+ 			throw new BadParcelableException(e);
+diff --git a/src/api-impl/android/os/Parcelable.java b/src/api-impl/android/os/Parcelable.java
+index c78e3e2..c241783 100644
+--- a/src/api-impl/android/os/Parcelable.java
++++ b/src/api-impl/android/os/Parcelable.java
+@@ -12,7 +12,9 @@ public interface Parcelable {
+ 		public T[] newArray(int size);
+ 	}
+ 
+-	public static interface ClassLoaderCreator<T> extends Creator<T> {}
++	public static interface ClassLoaderCreator<T> extends Creator<T> {
++		public T createFromParcel(Parcel source, ClassLoader loader);
++	}
+ 
+ 	// unlike AOSP, we have a default implementations, so we don't need to stub it in every individual class
+ 	public default int describeContents() {
+diff --git a/src/api-impl/android/transition/Transition.java b/src/api-impl/android/transition/Transition.java
+index fa725eb..6cd45bf 100644
+--- a/src/api-impl/android/transition/Transition.java
++++ b/src/api-impl/android/transition/Transition.java
+@@ -4,6 +4,27 @@ import android.animation.TimeInterpolator;
+ import android.view.View;
+ 
+ public class Transition {
++	private final java.util.List<View> targets = new java.util.ArrayList<>();
++	private final java.util.List<TransitionListener> listeners = new java.util.ArrayList<>();
++
++	public java.util.List<View> getTargets() { return targets; }
++
++	public java.util.List<Integer> getTargetIds() { return java.util.Collections.emptyList(); }
++
++	public java.util.List<String> getTargetNames() { return null; }
++
++	public java.util.List<Class> getTargetTypes() { return null; }
++
++	public Transition removeListener(TransitionListener listener) {
++		listeners.remove(listener);
++		return this;
++	}
++
++	public Transition removeTarget(View target) {
++		targets.remove(target);
++		return this;
++	}
++
+ 	public void setPathMotion(PathMotion pathMotion) {}
+ 
+ 	public void setEpicenterCallback(EpicenterCallback epicenterCallback) {}
+@@ -26,6 +47,7 @@ public class Transition {
+ 	}
+ 
+ 	public Transition addListener(TransitionListener listener) {
++		listeners.add(listener);
+ 		return this;
+ 	}
+ 
+@@ -34,6 +56,7 @@ public class Transition {
+ 	}
+ 
+ 	public Transition addTarget(View target) {
++		targets.add(target);
+ 		return this;
+ 	}
+ 
+diff --git a/src/api-impl/android/transition/TransitionSet.java b/src/api-impl/android/transition/TransitionSet.java
+index 52d78f9..22c3343 100644
+--- a/src/api-impl/android/transition/TransitionSet.java
++++ b/src/api-impl/android/transition/TransitionSet.java
+@@ -1,8 +1,33 @@
+ package android.transition;
+ 
++import java.util.ArrayList;
++import java.util.List;
++
+ public class TransitionSet extends Transition {
++	public static final int ORDERING_TOGETHER = 0;
++	public static final int ORDERING_SEQUENTIAL = 1;
++
++	private final List<Transition> transitions = new ArrayList<>();
++	private int ordering;
+ 
+ 	public TransitionSet addTransition(Transition transition) {
++		transitions.add(transition);
++		return this;
++	}
++
++	public TransitionSet removeTransition(Transition transition) {
++		transitions.remove(transition);
+ 		return this;
+ 	}
++
++	public int getTransitionCount() { return transitions.size(); }
++
++	public Transition getTransitionAt(int index) { return index < 0 || index >= transitions.size() ? null : transitions.get(index); }
++
++	public TransitionSet setOrdering(int ordering) {
++		this.ordering = ordering;
++		return this;
++	}
++
++	public int getOrdering() { return ordering; }
+ }
+diff --git a/src/api-impl/android/view/AbsSavedState.java b/src/api-impl/android/view/AbsSavedState.java
+index b9ef9f9..6ccb898 100644
+--- a/src/api-impl/android/view/AbsSavedState.java
++++ b/src/api-impl/android/view/AbsSavedState.java
+@@ -1,4 +1,54 @@
+ package android.view;
+ 
+-public class AbsSavedState {
++import android.os.Parcel;
++import android.os.Parcelable;
++
++public abstract class AbsSavedState implements Parcelable {
++	public static final AbsSavedState EMPTY_STATE = new AbsSavedState() {};
++
++	public static final Parcelable.Creator<AbsSavedState> CREATOR = new Parcelable.ClassLoaderCreator<AbsSavedState>() {
++		@Override
++		public AbsSavedState createFromParcel(Parcel in) { return createFromParcel(in, null); }
++
++		@Override
++		public AbsSavedState createFromParcel(Parcel in, ClassLoader loader) {
++			if (in.readParcelable(loader) != null)
++				throw new IllegalStateException("superState must be null");
++			return EMPTY_STATE;
++		}
++
++		@Override
++		public AbsSavedState[] newArray(int size) { return new AbsSavedState[size]; }
++	};
++
++	private final Parcelable superState;
++
++	private AbsSavedState() {
++		superState = null;
++	}
++
++	protected AbsSavedState(Parcelable superState) {
++		if (superState == null)
++			throw new IllegalArgumentException("superState must not be null");
++		this.superState = superState != EMPTY_STATE ? superState : null;
++	}
++
++	protected AbsSavedState(Parcel source) {
++		this(source, null);
++	}
++
++	protected AbsSavedState(Parcel source, ClassLoader loader) {
++		Parcelable state = source.readParcelable(loader);
++		superState = state != null ? state : EMPTY_STATE;
++	}
++
++	public final Parcelable getSuperState() { return superState; }
++
++	@Override
++	public int describeContents() { return 0; }
++
++	@Override
++	public void writeToParcel(Parcel dest, int flags) {
++		dest.writeParcelable(superState, flags);
++	}
+ }
+diff --git a/src/api-impl/android/view/Display.java b/src/api-impl/android/view/Display.java
+index 05757d1..b078b21 100644
+--- a/src/api-impl/android/view/Display.java
++++ b/src/api-impl/android/view/Display.java
+@@ -7,6 +7,22 @@ import android.util.DisplayMetrics;
+ 
+ @Export
+ public final class Display {
++	public boolean isValid() { return true; }
++
++	public String getName() { return "Built-in Screen"; }
++
++	public int getFlags() { return 0; }
++
++	public int getOrientation() { return getRotation(); }
++
++	public int getPixelFormat() { return android.graphics.PixelFormat.RGBA_8888; }
++
++	public void getCurrentSizeRange(Point smallest, Point largest) {
++		int small = Math.min(window_width, window_height), large = Math.max(window_width, window_height);
++		smallest.set(small, small);
++		largest.set(large, large);
++	}
++
+ 	public static final class HdrCapabilities {
+ 		public static final float INVALID_LUMINANCE = -1;
+ 
+diff --git a/src/api-impl/android/view/KeyboardShortcutGroup.java b/src/api-impl/android/view/KeyboardShortcutGroup.java
+new file mode 100644
+index 0000000..9a6b1e3
+--- /dev/null
++++ b/src/api-impl/android/view/KeyboardShortcutGroup.java
+@@ -0,0 +1,9 @@
++package android.view;
++
++public final class KeyboardShortcutGroup {
++	private final CharSequence label;
++
++	public KeyboardShortcutGroup(CharSequence label) { this.label = label; }
++
++	public CharSequence getLabel() { return label; }
++}
+diff --git a/src/api-impl/android/view/Menu.java b/src/api-impl/android/view/Menu.java
+index a386763..caeb016 100644
+--- a/src/api-impl/android/view/Menu.java
++++ b/src/api-impl/android/view/Menu.java
+@@ -5,6 +5,25 @@ import android.content.Intent;
+ import android.view.MenuItem;
+ 
+ public interface Menu {
++	default SubMenu addSubMenu(CharSequence title) { return addSubMenu(NONE, NONE, NONE, title); }
++
++	default void setGroupEnabled(int group, boolean enabled) {
++		for (int i = 0; i < size(); i++) {
++			if (getItem(i).getGroupId() == group)
++				getItem(i).setEnabled(enabled);
++		}
++	}
++
++	default void setGroupDividerEnabled(boolean enabled) {}
++
++	default void setQwertyMode(boolean isQwerty) {}
++
++	default boolean performShortcut(int keyCode, KeyEvent event, int flags) { return false; }
++
++	default boolean isShortcutKey(int keyCode, KeyEvent event) { return false; }
++
++	default boolean performIdentifierAction(int id, int flags) { return false; }
++
+ 
+ 	public static final int NONE = 0;
+ 
+diff --git a/src/api-impl/android/view/MenuItem.java b/src/api-impl/android/view/MenuItem.java
+index 7fa4f3f..059080b 100644
+--- a/src/api-impl/android/view/MenuItem.java
++++ b/src/api-impl/android/view/MenuItem.java
+@@ -5,6 +5,44 @@ import android.content.res.ColorStateList;
+ import android.graphics.drawable.Drawable;
+ 
+ public interface MenuItem {
++	default MenuItem setTooltipText(CharSequence text) { return this; }
++
++	default CharSequence getTooltipText() { return null; }
++
++	default MenuItem setContentDescription(CharSequence text) { return this; }
++
++	default CharSequence getContentDescription() { return null; }
++
++	default MenuItem setIconTintMode(android.graphics.PorterDuff.Mode mode) { return this; }
++
++	default android.graphics.PorterDuff.Mode getIconTintMode() { return null; }
++
++	default ColorStateList getIconTintList() { return null; }
++
++	default MenuItem setNumericShortcut(char numericChar, int modifiers) { return setNumericShortcut(numericChar); }
++
++	default MenuItem setAlphabeticShortcut(char alphaChar, int modifiers) { return setAlphabeticShortcut(alphaChar); }
++
++	default MenuItem setShortcut(char numericChar, char alphaChar, int numericModifiers, int alphaModifiers) { return setShortcut(numericChar, alphaChar); }
++
++	default char getNumericShortcut() { return 0; }
++
++	default char getAlphabeticShortcut() { return 0; }
++
++	default int getNumericModifiers() { return KeyEvent.META_CTRL_ON; }
++
++	default int getAlphabeticModifiers() { return KeyEvent.META_CTRL_ON; }
++
++	default ContextMenu.ContextMenuInfo getMenuInfo() { return null; }
++
++	default Intent getIntent() { return null; }
++
++	default boolean collapseActionView() { return false; }
++
++	default MenuItem setActionProvider(ActionProvider provider) { return this; }
++
++	default ActionProvider getActionProvider() { return null; }
++
+ 	int SHOW_AS_ACTION_NEVER = 0;
+ 	int SHOW_AS_ACTION_IF_ROOM = 1;
+ 	int SHOW_AS_ACTION_ALWAYS = 2;
+diff --git a/src/api-impl/android/view/MotionEvent.java b/src/api-impl/android/view/MotionEvent.java
+index bd45aef..755cb10 100644
+--- a/src/api-impl/android/view/MotionEvent.java
++++ b/src/api-impl/android/view/MotionEvent.java
+@@ -1385,6 +1385,9 @@ public final class MotionEvent extends InputEvent {
+ 	float scroll_dx;
+ 	float scroll_dy;
+ 
++	private static long lastDownTime;
++	private long downTime;
++
+ 	private MotionEvent() {
+ 	}
+ 
+@@ -1405,6 +1408,9 @@ public final class MotionEvent extends InputEvent {
+ 		this.source = source;
+ 		this.action = action;
+ 		this.eventTime = eventTime;
++		if ((action & ACTION_MASK) == ACTION_DOWN)
++			lastDownTime = eventTime;
++		downTime = lastDownTime;
+ 
+ 		this.ids = ids;
+ 		this.coords = coords;
+@@ -1480,6 +1486,7 @@ public final class MotionEvent extends InputEvent {
+ 		ev.source = source;
+ 		ev.action = action;
+ 		ev.eventTime = eventTime;
++		ev.downTime = downTime;
+ 		ev.ids = new int[pointerCount];
+ 		ev.coords = new float[pointerCount * 4];
+ 		for (int i = 0; i < pointerCount; i++) {
+@@ -1594,6 +1601,7 @@ public final class MotionEvent extends InputEvent {
+ 			ev.ids = new int[] {1};
+ 			ev.coords = new float[] {x, y, 0, 0};
+ 			ev.eventTime = eventTime;
++		ev.downTime = downTime;
+ 			return ev;
+ 		}
+ 	}
+@@ -1674,6 +1682,7 @@ public final class MotionEvent extends InputEvent {
+ 		ev.ids = other.ids.clone();
+ 		ev.coords = other.coords.clone();
+ 		ev.eventTime = other.eventTime;
++		ev.downTime = other.downTime;
+ 
+ 		return ev;
+ 	}
+@@ -1842,8 +1851,7 @@ public final class MotionEvent extends InputEvent {
+ 	 * a stream of position events.
+ 	 */
+ 	public final long getDownTime() {
+-		return getEventTime(); // FIXME?
+-				       //		return nativeGetDownTimeNanos(mNativePtr) / NS_PER_MS;
++		return downTime;
+ 	}
+ 
+ 	/**
+diff --git a/src/api-impl/android/view/ScaleGestureDetector.java b/src/api-impl/android/view/ScaleGestureDetector.java
+index 1d28b91..501a9bc 100644
+--- a/src/api-impl/android/view/ScaleGestureDetector.java
++++ b/src/api-impl/android/view/ScaleGestureDetector.java
+@@ -1,39 +1,125 @@
+ package android.view;
+ 
+ import android.content.Context;
++import android.os.Handler;
+ 
++/** two fingers moving apart or together */
+ public class ScaleGestureDetector {
+-
+ 	public interface OnScaleGestureListener {
+ 		boolean onScale(ScaleGestureDetector detector);
+ 		boolean onScaleBegin(ScaleGestureDetector detector);
+ 		void onScaleEnd(ScaleGestureDetector detector);
+ 	}
+ 
+-	public ScaleGestureDetector(Context context, OnScaleGestureListener listener) {}
++	public static class SimpleOnScaleGestureListener implements OnScaleGestureListener {
++		public boolean onScale(ScaleGestureDetector detector) { return false; }
++		public boolean onScaleBegin(ScaleGestureDetector detector) { return true; }
++		public void onScaleEnd(ScaleGestureDetector detector) {}
++	}
+ 
+-	public void setQuickScaleEnabled(boolean enabled) {}
+-	public void setStylusScaleEnabled(boolean enabled) {}
++	private final OnScaleGestureListener listener;
++	private final int slop;
++	private float focusX, focusY, span, spanX, spanY, previousSpan, previousSpanX, previousSpanY, initialSpan;
++	private long time, previousTime;
++	private boolean inProgress, quickScale, stylusScale;
+ 
+-	public boolean onTouchEvent(MotionEvent event) {
+-		return false;
++	public ScaleGestureDetector(Context context, OnScaleGestureListener listener) {
++		this(context, listener, null);
+ 	}
+ 
+-	public boolean isInProgress() {
+-		return false;
++	public ScaleGestureDetector(Context context, OnScaleGestureListener listener, Handler handler) {
++		this.listener = listener;
++		slop = ViewConfiguration.get(context).getScaledTouchSlop() * 2;
+ 	}
+ 
+-	public static class SimpleOnScaleGestureListener implements OnScaleGestureListener {
+-		public SimpleOnScaleGestureListener() {
++	public boolean onTouchEvent(MotionEvent event) {
++		int action = event.getActionMasked();
++		boolean over = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
++		time = event.getEventTime();
++		int lifted = action == MotionEvent.ACTION_POINTER_UP ? event.getActionIndex() : -1;
++		int count = event.getPointerCount() - (lifted >= 0 ? 1 : 0);
++		if (over || count < 2) {
++			stop();
++			return true;
+ 		}
+ 
+-		public boolean onScale(ScaleGestureDetector detector) {
+-			return false;
++		float sumX = 0, sumY = 0;
++		for (int i = 0; i < event.getPointerCount(); i++) {
++			if (i != lifted) {
++				sumX += event.getX(i);
++				sumY += event.getY(i);
++			}
+ 		}
+-		public boolean onScaleBegin(ScaleGestureDetector detector) {
+-			return true;
++		float x = sumX / count, y = sumY / count, awayX = 0, awayY = 0;
++		for (int i = 0; i < event.getPointerCount(); i++) {
++			if (i != lifted) {
++				awayX += Math.abs(event.getX(i) - x);
++				awayY += Math.abs(event.getY(i) - y);
++			}
+ 		}
+-		public void onScaleEnd(ScaleGestureDetector detector) {
++		boolean fingersChanged = action != MotionEvent.ACTION_MOVE;
++		if (fingersChanged)
++			stop();
++		focusX = x;
++		focusY = y;
++		spanX = awayX / count * 2;
++		spanY = awayY / count * 2;
++		span = (float)Math.hypot(spanX, spanY);
++		if (fingersChanged) {
++			initialSpan = span;
++			remember();
++		} else if (!inProgress && Math.abs(span - initialSpan) > slop) {
++			remember();
++			inProgress = listener.onScaleBegin(this);
++		} else if (inProgress && listener.onScale(this)) {
++			remember();
+ 		}
++		return true;
++	}
++
++	private void remember() {
++		previousSpan = span;
++		previousSpanX = spanX;
++		previousSpanY = spanY;
++		previousTime = time;
+ 	}
++
++	private void stop() {
++		if (inProgress)
++			listener.onScaleEnd(this);
++		inProgress = false;
++	}
++
++	public boolean isInProgress() { return inProgress; }
++
++	public float getScaleFactor() { return previousSpan > 0 ? span / previousSpan : 1; }
++
++	public float getFocusX() { return focusX; }
++
++	public float getFocusY() { return focusY; }
++
++	public float getCurrentSpan() { return span; }
++
++	public float getCurrentSpanX() { return spanX; }
++
++	public float getCurrentSpanY() { return spanY; }
++
++	public float getPreviousSpan() { return previousSpan; }
++
++	public float getPreviousSpanX() { return previousSpanX; }
++
++	public float getPreviousSpanY() { return previousSpanY; }
++
++	public long getEventTime() { return time; }
++
++	public long getTimeDelta() { return time - previousTime; }
++
++	// TODO: double tap and drag
++	public void setQuickScaleEnabled(boolean enabled) { quickScale = enabled; }
++
++	public boolean isQuickScaleEnabled() { return quickScale; }
++
++	public void setStylusScaleEnabled(boolean enabled) { stylusScale = enabled; }
++
++	public boolean isStylusScaleEnabled() { return stylusScale; }
+ }
+diff --git a/src/api-impl/android/view/SearchEvent.java b/src/api-impl/android/view/SearchEvent.java
+new file mode 100644
+index 0000000..afa2463
+--- /dev/null
++++ b/src/api-impl/android/view/SearchEvent.java
+@@ -0,0 +1,9 @@
++package android.view;
++
++public class SearchEvent {
++	private final InputDevice device;
++
++	public SearchEvent(InputDevice device) { this.device = device; }
++
++	public InputDevice getInputDevice() { return device; }
++}
+diff --git a/src/api-impl/android/view/SubMenu.java b/src/api-impl/android/view/SubMenu.java
+index 4541454..516f2ee 100644
+--- a/src/api-impl/android/view/SubMenu.java
++++ b/src/api-impl/android/view/SubMenu.java
+@@ -3,6 +3,18 @@ package android.view;
+ import android.graphics.drawable.Drawable;
+ 
+ public interface SubMenu extends Menu {
++	default SubMenu setHeaderTitle(CharSequence title) { return this; }
++
++	default SubMenu setHeaderTitle(int titleRes) { return this; }
++
++	default SubMenu setHeaderIcon(Drawable icon) { return this; }
++
++	default SubMenu setHeaderIcon(int iconRes) { return this; }
++
++	default SubMenu setHeaderView(View view) { return this; }
++
++	default SubMenu setIcon(int iconRes) { return this; }
++
+ 
+ 	public MenuItem getItem();
+ 
+diff --git a/src/api-impl/android/view/TouchDelegate.java b/src/api-impl/android/view/TouchDelegate.java
+index 9d6cedf..123a657 100644
+--- a/src/api-impl/android/view/TouchDelegate.java
++++ b/src/api-impl/android/view/TouchDelegate.java
+@@ -2,8 +2,32 @@ package android.view;
+ 
+ import android.graphics.Rect;
+ 
++/** lets a view take touches from a bigger area than its own */
+ public class TouchDelegate {
++	public static final int ABOVE = 1;
++	public static final int BELOW = 2;
++	public static final int TO_LEFT = 4;
++	public static final int TO_RIGHT = 8;
++
++	private final Rect bounds;
++	private final View delegate;
++	private boolean targeted;
+ 
+ 	public TouchDelegate(Rect bounds, View delegate) {
++		this.bounds = bounds;
++		this.delegate = delegate;
++	}
++
++	public boolean onTouchEvent(MotionEvent event) {
++		if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
++			targeted = bounds.contains((int)event.getX(), (int)event.getY());
++		if (!targeted)
++			return false;
++		if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL)
++			targeted = false;
++		event.setLocation(delegate.getWidth() / 2, delegate.getHeight() / 2);
++		return delegate.dispatchTouchEvent(event);
+ 	}
++
++	public boolean onTouchExplorationHoverEvent(MotionEvent event) { return false; }
+ }
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index f9183e0..466fa2b 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1,5 +1,7 @@
+ package android.view;
+ 
++import android.view.accessibility.AccessibilityEvent;
++import android.view.accessibility.AccessibilityNodeInfo;
+ import android.view.contentcapture.ContentCaptureSession;
+ import android.R;
+ import android.animation.AnimatorInflater;
+@@ -64,6 +66,177 @@ import java.util.concurrent.atomic.AtomicInteger;
+ class WindowId {}
+ 
+ public class View implements Drawable.Callback {
++	// no parent scrolls along yet
++	public boolean startNestedScroll(int axes) { return false; }
++
++	public boolean hasNestedScrollingParent() { return false; }
++
++	public boolean dispatchNestedScroll(int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed, int[] offsetInWindow) { return false; }
++
++	public boolean dispatchNestedPreScroll(int dx, int dy, int[] consumed, int[] offsetInWindow) { return false; }
++
++	public boolean dispatchNestedFling(float velocityX, float velocityY, boolean consumed) { return false; }
++
++	public boolean dispatchNestedPreFling(float velocityX, float velocityY) { return false; }
++
++	public void setScrollIndicators(int indicators) {}
++
++	public int getScrollIndicators() { return 0; }
++
++	public void dispatchProvideAutofillStructure(ViewStructure structure, int flags) {}
++
++	public void onProvideAutofillStructure(ViewStructure structure, int flags) {}
++
++	public void onProvideAutofillVirtualStructure(ViewStructure structure, int flags) {}
++
++	public void setAutofillId(AutofillId id) {}
++
++	public void setAutofillHints(String... hints) {}
++
++	public boolean isImportantForAutofill() { return false; }
++
++	public int getAutofillType() { return 0; }
++
++	public void autofill(android.view.autofill.AutofillValue value) {}
++
++	public boolean isImportantForAccessibility() { return false; }
++
++	public boolean hasExplicitFocusable() { return isFocusable(); }
++
++	public void setFocusedByDefault(boolean isFocusedByDefault) {}
++
++	public boolean isFocusedByDefault() { return false; }
++
++	public boolean restoreDefaultFocus() { return requestFocus(); }
++
++	public void onVisibilityAggregated(boolean isVisible) {}
++
++	private Rect clipBounds;
++	private CharSequence accessibilityPaneTitle;
++	private boolean accessibilityHeading, screenReaderFocusable;
++	private float transitionAlpha = 1;
++	private KeyEvent.DispatcherState keyDispatcherState;
++
++	public void setClipBounds(Rect clipBounds) {
++		this.clipBounds = clipBounds == null ? null : new Rect(clipBounds);
++		invalidate();
++	}
++
++	public Rect getClipBounds() { return clipBounds == null ? null : new Rect(clipBounds); }
++
++	public void setAccessibilityPaneTitle(CharSequence paneTitle) { accessibilityPaneTitle = paneTitle; }
++
++	public CharSequence getAccessibilityPaneTitle() { return accessibilityPaneTitle; }
++
++	public void setAccessibilityHeading(boolean heading) { accessibilityHeading = heading; }
++
++	public boolean isAccessibilityHeading() { return accessibilityHeading; }
++
++	public void setScreenReaderFocusable(boolean focusable) { screenReaderFocusable = focusable; }
++
++	public boolean isScreenReaderFocusable() { return screenReaderFocusable; }
++
++	public void sendAccessibilityEventUnchecked(AccessibilityEvent event) {}
++
++	public void onInitializeAccessibilityEvent(AccessibilityEvent event) {}
++
++	public void onPopulateAccessibilityEvent(AccessibilityEvent event) {}
++
++	public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) { return false; }
++
++	public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
++		info.setClassName(getAccessibilityClassName());
++		info.setEnabled(isEnabled());
++		info.setClickable(isClickable());
++		info.setContentDescription(getContentDescription());
++	}
++
++	public AccessibilityNodeInfo createAccessibilityNodeInfo() {
++		AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain();
++		onInitializeAccessibilityNodeInfo(info);
++		return info;
++	}
++
++	public CharSequence getAccessibilityClassName() { return View.class.getName(); }
++
++	public ViewParent getParentForAccessibility() { return getParent(); }
++
++	public void setTransitionAlpha(float alpha) { transitionAlpha = alpha; }
++
++	public void setTransitionVisibility(int visibility) { setVisibility(visibility); }
++
++	public void setAnimationMatrix(Matrix matrix) {}
++
++	public void setLeftTopRightBottom(int left, int top, int right, int bottom) { layout(left, top, right, bottom); }
++
++	public boolean hasOverlappingRendering() { return true; }
++
++	public void drawableHotspotChanged(float x, float y) {}
++
++	public WindowInsets dispatchApplyWindowInsets(WindowInsets insets) { return onApplyWindowInsets(insets); }
++
++	protected boolean fitSystemWindows(Rect insets) { return false; }
++
++	public KeyEvent.DispatcherState getKeyDispatcherState() {
++		if (keyDispatcherState == null)
++			keyDispatcherState = new KeyEvent.DispatcherState();
++		return keyDispatcherState;
++	}
++
++	public boolean onKeyUp(int keyCode, KeyEvent event) { return false; }
++
++	public boolean onKeyPreIme(int keyCode, KeyEvent event) { return false; }
++
++	public boolean dispatchKeyEventPreIme(KeyEvent event) { return onKeyPreIme(event.getKeyCode(), event); }
++
++	public boolean dispatchKeyShortcutEvent(KeyEvent event) { return false; }
++
++	public boolean onHoverEvent(MotionEvent event) { return false; }
++
++	public boolean onDragEvent(DragEvent event) { return false; }
++
++	/** nothing is dragged between views yet */
++	public final boolean startDragAndDrop(android.content.ClipData data, DragShadowBuilder shadowBuilder, Object myLocalState, int flags) { return false; }
++
++	public PointerIcon onResolvePointerIcon(MotionEvent event, int pointerIndex) { return null; }
++
++	protected android.os.Parcelable onSaveInstanceState() { return AbsSavedState.EMPTY_STATE; }
++
++	protected void onRestoreInstanceState(android.os.Parcelable state) {}
++
++	protected void dispatchRestoreInstanceState(SparseArray<android.os.Parcelable> container) {}
++
++	public int getMeasuredHeightAndState() { return getMeasuredHeight(); }
++
++	public boolean isFocusableInTouchMode() { return isFocusable(); }
++
++	public boolean isOpaque() { return background != null && background.getOpacity() == android.graphics.PixelFormat.OPAQUE; }
++
++	protected boolean verifyDrawable(Drawable who) { return who == background; }
++
++	public void onRtlPropertiesChanged(int layoutDirection) {}
++
++	protected void onWindowVisibilityChanged(int visibility) {}
++
++	public void onWindowSystemUiVisibilityChanged(int visible) {}
++
++	public void addFocusables(ArrayList<View> views, int direction, int focusableMode) {
++		if (isFocusable() && getVisibility() == VISIBLE && isEnabled())
++			views.add(this);
++	}
++
++	public void addTouchables(ArrayList<View> views) {
++		if (isClickable() && isEnabled())
++			views.add(this);
++	}
++
++	/** from the window's coordinates to this view's */
++	public void transformMatrixToLocal(Matrix matrix) {
++		int[] at = new int[2];
++		getLocationInWindow(at);
++		matrix.postTranslate(-at[0], -at[1]);
++	}
++
+ 	public interface OnContextClickListener {
+ 		boolean onContextClick(View v);
+ 	}
+@@ -1347,6 +1520,10 @@ public class View implements Drawable.Callback {
+ 
+ 	@Export
+ 	public void draw(Canvas canvas) {
++		if (clipBounds != null) {
++			canvas.save();
++			canvas.clipRect(clipBounds);
++		}
+ 		if (canvas instanceof GskCanvas)
+ 			native_drawBackground(widget, ((GskCanvas)canvas).snapshot);
+ 		onDraw(canvas);
+@@ -1356,6 +1533,8 @@ public class View implements Drawable.Callback {
+ 		} catch (IllegalArgumentException e) {
+ 			e.printStackTrace();
+ 		}
++		if (clipBounds != null)
++			canvas.restore();
+ 	}
+ 
+ 	public View(Context context) {
+@@ -1435,6 +1614,8 @@ public class View implements Drawable.Callback {
+ 
+ 	@Export
+ 	public boolean onTouchEvent(MotionEvent event) {
++		if (touchDelegate != null && touchDelegate.onTouchEvent(event))
++			return true;
+ 		if (isClickable() || isLongClickable()) {
+ 			switch (event.getActionMasked()) {
+ 				case MotionEvent.ACTION_DOWN:
+@@ -1943,8 +2124,25 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setAccessibilityDelegate(AccessibilityDelegate delegate) {}
+ 
++	/** nothing reads the screen aloud yet, so these pass on to the view and are otherwise not asked */
+ 	public static class AccessibilityDelegate {
+-		public void sendAccessibilityEvent(View view, int eventType) {}
++		public void sendAccessibilityEvent(View host, int eventType) {}
++
++		public void sendAccessibilityEventUnchecked(View host, AccessibilityEvent event) {}
++
++		public boolean performAccessibilityAction(View host, int action, Bundle args) { return false; }
++
++		public boolean onRequestSendAccessibilityEvent(ViewGroup host, View child, AccessibilityEvent event) { return false; }
++
++		public void onPopulateAccessibilityEvent(View host, AccessibilityEvent event) { host.onPopulateAccessibilityEvent(event); }
++
++		public boolean dispatchPopulateAccessibilityEvent(View host, AccessibilityEvent event) { return host.dispatchPopulateAccessibilityEvent(event); }
++
++		public void onInitializeAccessibilityEvent(View host, AccessibilityEvent event) { host.onInitializeAccessibilityEvent(event); }
++
++		public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) { host.onInitializeAccessibilityNodeInfo(info); }
++
++		public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider(View host) { return null; }
+ 	}
+ 
+ 	public Drawable getBackground() {
+@@ -2505,6 +2703,22 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public static class BaseSavedState extends AbsSavedState {
++		public static final android.os.Parcelable.Creator<BaseSavedState> CREATOR = new android.os.Parcelable.ClassLoaderCreator<BaseSavedState>() {
++			@Override
++			public BaseSavedState createFromParcel(android.os.Parcel in) { return new BaseSavedState(in); }
++
++			@Override
++			public BaseSavedState createFromParcel(android.os.Parcel in, ClassLoader loader) { return new BaseSavedState(in, loader); }
++
++			@Override
++			public BaseSavedState[] newArray(int size) { return new BaseSavedState[size]; }
++		};
++
++		public BaseSavedState(android.os.Parcel source) { super(source); }
++
++		public BaseSavedState(android.os.Parcel source, ClassLoader loader) { super(source, loader); }
++
++		public BaseSavedState(android.os.Parcelable superState) { super(superState); }
+ 	}
+ 
+ 	public void clearFocus() {}
+@@ -3062,13 +3276,19 @@ public class View implements Drawable.Callback {
+ 
+ 	public void setScrollbarFadingEnabled(boolean fadeEnabled) {}
+ 
+-	public void setScrollBarStyle(int style) {}
++	private int scrollBarStyle;
++
++	public void setScrollBarStyle(int style) { scrollBarStyle = style & SCROLLBARS_STYLE_MASK; }
++
++	public int getScrollBarStyle() { return scrollBarStyle; }
+ 
+ 	public void setVerticalScrollbarPosition(int position) {}
+ 
+ 	public void setNestedScrollingEnabled(boolean enabled) {}
+ 
+-	public void setTouchDelegate(TouchDelegate touchDelegate) {}
++	private TouchDelegate touchDelegate;
++
++	public void setTouchDelegate(TouchDelegate touchDelegate) { this.touchDelegate = touchDelegate; }
+ 
+ 	public void setOnDragListener(OnDragListener onDragListener) {}
+ 
+@@ -3113,7 +3333,6 @@ public class View implements Drawable.Callback {
+ 		return false;
+ 	}
+ 
+-	public void setClipBounds(Rect clipBounds) {}
+ 
+ 
+ 	public void setLeft(int left) {
+@@ -3223,9 +3442,7 @@ public class View implements Drawable.Callback {
+ 		scrollTo(scrollX + x, scrollY + y);
+ 	}
+ 
+-	public void setAccessibilityPaneTitle(CharSequence paneTitle) {}
+ 
+-	public void setAccessibilityHeading(boolean heading) {}
+ 
+ 	public WindowInsets computeSystemWindowInsets(WindowInsets insets, Rect contentInsets) { return insets; }
+ 
+@@ -3395,7 +3612,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public int getTextDirection() { return 0; /* TEXT_DIRECTION_INHERIT */ }
+ 
+-	public TouchDelegate getTouchDelegate() { return null; }
++	public TouchDelegate getTouchDelegate() { return touchDelegate; }
+ 
+ 	public void setZ(float z) {}
+ 
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index c95c5fd..0a8badc 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -1,5 +1,6 @@
+ package android.view;
+ 
++import android.util.SparseArray;
+ import android.R;
+ import android.animation.LayoutTransition;
+ import android.annotation.UnsupportedAppUsage;
+@@ -19,6 +20,76 @@ import java.util.Iterator;
+ import java.util.Objects;
+ 
+ public class ViewGroup extends View implements ViewParent, ViewManager {
++	public int getNestedScrollAxes() { return 0; }
++
++	public int getLayoutMode() { return 0; }
++
++	public void setLayoutMode(int layoutMode) {}
++
++	public boolean onRequestSendAccessibilityEvent(View child, android.view.accessibility.AccessibilityEvent event) { return false; }
++
++	public void addChildrenForAccessibility(ArrayList<View> outChildren) {
++		for (int i = 0; i < getChildCount(); i++)
++			outChildren.add(getChildAt(i));
++	}
++
++	public void notifySubtreeAccessibilityStateChanged(View child, View source, int changeType) {}
++
++	public boolean requestSendAccessibilityEvent(View child, android.view.accessibility.AccessibilityEvent event) { return false; }
++
++	private boolean transitionGroup;
++
++	public void suppressLayout(boolean suppress) {}
++
++	public boolean isLayoutSuppressed() { return false; }
++
++	public void setTransitionGroup(boolean isTransitionGroup) { transitionGroup = isTransitionGroup; }
++
++	public void removeViews(int start, int count) {
++		for (int i = start + count - 1; i >= start; i--)
++			removeViewAt(i);
++	}
++
++	public void removeViewsInLayout(int start, int count) { removeViews(start, count); }
++
++	protected void setChildrenDrawingCacheEnabled(boolean enabled) {}
++
++	@Override
++	public void addFocusables(ArrayList<View> views, int direction, int focusableMode) {
++		super.addFocusables(views, direction, focusableMode);
++		for (int i = 0; i < getChildCount(); i++) {
++			if (getChildAt(i).getVisibility() == VISIBLE)
++				getChildAt(i).addFocusables(views, direction, focusableMode);
++		}
++	}
++
++	@Override
++	public void addTouchables(ArrayList<View> views) {
++		super.addTouchables(views);
++		for (int i = 0; i < getChildCount(); i++) {
++			if (getChildAt(i).getVisibility() == VISIBLE)
++				getChildAt(i).addTouchables(views);
++		}
++	}
++
++	public View focusSearch(View focused, int direction) { return FocusFinder.getInstance().findNextFocus(this, focused, direction); }
++
++	public boolean requestChildRectangleOnScreen(View child, Rect rectangle, boolean immediate) { return false; }
++
++	protected boolean onRequestFocusInDescendants(int direction, Rect previouslyFocusedRect) {
++		for (int i = 0; i < getChildCount(); i++) {
++			if (getChildAt(i).getVisibility() == VISIBLE && getChildAt(i).requestFocus())
++				return true;
++		}
++		return false;
++	}
++
++	public ActionMode startActionModeForChild(View originalView, ActionMode.Callback callback, int type) { return null; }
++
++	protected void dispatchFreezeSelfOnly(SparseArray<android.os.Parcelable> container) {}
++
++	protected void dispatchThawSelfOnly(SparseArray<android.os.Parcelable> container) {}
++
+ 	/* clang-format off */
+ 	static final int FLAG_CLIP_CHILDREN        = (1 << 0);
+ 	static final int FLAG_INVALIDATE_REQUIRED  = (1 << 2);
+@@ -853,28 +924,16 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 	}
+ 
+ 	@Override
+-	public void onNestedScrollAccepted(View child, View target, int nestedScrollAxes) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'onNestedScrollAccepted'");
+-	}
++	public void onNestedScrollAccepted(View child, View target, int nestedScrollAxes) {}
+ 
+ 	@Override
+-	public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'onNestedPreScroll'");
+-	}
++	public void onNestedPreScroll(View target, int dx, int dy, int[] consumed) {}
+ 
+ 	@Override
+-	public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'onNestedScroll'");
+-	}
++	public void onNestedScroll(View target, int dxConsumed, int dyConsumed, int dxUnconsumed, int dyUnconsumed) {}
+ 
+ 	@Override
+-	public void onStopNestedScroll(View target) {
+-		// TODO Auto-generated method stub
+-		throw new UnsupportedOperationException("Unimplemented method 'onStopNestedScroll'");
+-	}
++	public void onStopNestedScroll(View target) {}
+ 
+ 	public void requestChildFocus(View child, View focused) {}
+ 
+diff --git a/src/api-impl/android/view/ViewPropertyAnimator.java b/src/api-impl/android/view/ViewPropertyAnimator.java
+index c8bcc56..08ddc93 100644
+--- a/src/api-impl/android/view/ViewPropertyAnimator.java
++++ b/src/api-impl/android/view/ViewPropertyAnimator.java
+@@ -9,6 +9,56 @@ import java.util.ArrayList;
+ import java.util.List;
+ 
+ public class ViewPropertyAnimator {
++	public ViewPropertyAnimator z(float value) {
++		values.add(PropertyValuesHolder.ofFloat("z", value));
++		scheduleAutoStart();
++		return this;
++	}
++
++	public ViewPropertyAnimator translationZ(float value) {
++		values.add(PropertyValuesHolder.ofFloat("translationZ", value));
++		scheduleAutoStart();
++		return this;
++	}
++
++	public ViewPropertyAnimator rotationX(float value) {
++		values.add(PropertyValuesHolder.ofFloat("rotationX", value));
++		scheduleAutoStart();
++		return this;
++	}
++
++	public ViewPropertyAnimator rotationY(float value) {
++		values.add(PropertyValuesHolder.ofFloat("rotationY", value));
++		scheduleAutoStart();
++		return this;
++	}
++
++	public ViewPropertyAnimator xBy(float value) { return x(view.getX() + value); }
++
++	public ViewPropertyAnimator yBy(float value) { return y(view.getY() + value); }
++
++	public ViewPropertyAnimator zBy(float value) { return z(view.getZ() + value); }
++
++	public ViewPropertyAnimator translationYBy(float value) { return translationY(view.getTranslationY() + value); }
++
++	public ViewPropertyAnimator translationZBy(float value) { return translationZ(view.getTranslationZ() + value); }
++
++	public ViewPropertyAnimator rotationXBy(float value) { return rotationX(view.getRotationX() + value); }
++
++	public ViewPropertyAnimator rotationYBy(float value) { return rotationY(view.getRotationY() + value); }
++
++	public ViewPropertyAnimator scaleXBy(float value) { return scaleX(view.getScaleX() + value); }
++
++	public ViewPropertyAnimator scaleYBy(float value) { return scaleY(view.getScaleY() + value); }
++
++	public ViewPropertyAnimator alphaBy(float value) { return alpha(view.getAlpha() + value); }
++
++	public long getDuration() { return duration; }
++
++	public long getStartDelay() { return startDelay; }
++
++	public TimeInterpolator getInterpolator() { return interpolator; }
++
+ 
+ 	private View view;
+ 	private Animator.AnimatorListener listener;
+diff --git a/src/api-impl/android/view/ViewStructure.java b/src/api-impl/android/view/ViewStructure.java
+new file mode 100644
+index 0000000..4310795
+--- /dev/null
++++ b/src/api-impl/android/view/ViewStructure.java
+@@ -0,0 +1,4 @@
++package android.view;
++
++/** a description of a view for filling in forms; nothing asks for one yet */
++public abstract class ViewStructure {}
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index 386dd46..b2c1d35 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -27,6 +27,42 @@ public class Window {
+ 	private WindowManager.LayoutParams params = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, 0, 0, 0);
+ 
+ 	public static interface Callback {
++		default boolean dispatchKeyEvent(KeyEvent event) { return false; }
++
++		default boolean dispatchKeyShortcutEvent(KeyEvent event) { return false; }
++
++		default boolean dispatchTouchEvent(MotionEvent event) { return false; }
++
++		default boolean dispatchTrackballEvent(MotionEvent event) { return false; }
++
++		default boolean dispatchGenericMotionEvent(MotionEvent event) { return false; }
++
++		default boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent event) { return false; }
++
++		default void onWindowAttributesChanged(WindowManager.LayoutParams attrs) {}
++
++		default void onWindowFocusChanged(boolean hasFocus) {}
++
++		default void onAttachedToWindow() {}
++
++		default void onDetachedFromWindow() {}
++
++		default boolean onSearchRequested() { return false; }
++
++		default boolean onSearchRequested(SearchEvent event) { return onSearchRequested(); }
++
++		default ActionMode onWindowStartingActionMode(ActionMode.Callback callback) { return null; }
++
++		default ActionMode onWindowStartingActionMode(ActionMode.Callback callback, int type) { return null; }
++
++		default void onActionModeStarted(ActionMode mode) {}
++
++		default void onActionModeFinished(ActionMode mode) {}
++
++		default void onProvideKeyboardShortcuts(java.util.List<KeyboardShortcutGroup> data, Menu menu, int deviceId) {}
++
++		default void onPointerCaptureChanged(boolean hasCapture) {}
++
+ 		public void onContentChanged();
+ 
+ 		public abstract boolean onCreatePanelMenu(int featureId, Menu menu);
+diff --git a/src/api-impl/android/view/WindowInsets.java b/src/api-impl/android/view/WindowInsets.java
+index d37b69e..8dea780 100644
+--- a/src/api-impl/android/view/WindowInsets.java
++++ b/src/api-impl/android/view/WindowInsets.java
+@@ -6,6 +6,8 @@ import android.view.DisplayCutout;
+ import java.util.List;
+ 
+ public class WindowInsets {
++	public WindowInsets inset(int left, int top, int right, int bottom) { return this; }
++
+ 
+ 	public static final WindowInsets CONSUMED = new WindowInsets();
+ 
+diff --git a/src/api-impl/android/view/accessibility/AccessibilityEvent.java b/src/api-impl/android/view/accessibility/AccessibilityEvent.java
+new file mode 100644
+index 0000000..d5ccc14
+--- /dev/null
++++ b/src/api-impl/android/view/accessibility/AccessibilityEvent.java
+@@ -0,0 +1,67 @@
++package android.view.accessibility;
++
++/** what a view tells a screen reader; nothing listens yet */
++public final class AccessibilityEvent extends AccessibilityRecord {
++	public static final int TYPE_VIEW_CLICKED = 0x1;
++	public static final int TYPE_VIEW_LONG_CLICKED = 0x2;
++	public static final int TYPE_VIEW_SELECTED = 0x4;
++	public static final int TYPE_VIEW_FOCUSED = 0x8;
++	public static final int TYPE_VIEW_TEXT_CHANGED = 0x10;
++	public static final int TYPE_WINDOW_STATE_CHANGED = 0x20;
++	public static final int TYPE_NOTIFICATION_STATE_CHANGED = 0x40;
++	public static final int TYPE_VIEW_HOVER_ENTER = 0x80;
++	public static final int TYPE_VIEW_HOVER_EXIT = 0x100;
++	public static final int TYPE_TOUCH_EXPLORATION_GESTURE_START = 0x200;
++	public static final int TYPE_TOUCH_EXPLORATION_GESTURE_END = 0x400;
++	public static final int TYPE_WINDOW_CONTENT_CHANGED = 0x800;
++	public static final int TYPE_VIEW_SCROLLED = 0x1000;
++	public static final int TYPE_VIEW_TEXT_SELECTION_CHANGED = 0x2000;
++	public static final int TYPE_ANNOUNCEMENT = 0x4000;
++	public static final int TYPE_VIEW_ACCESSIBILITY_FOCUSED = 0x8000;
++	public static final int TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED = 0x10000;
++	public static final int TYPES_ALL_MASK = -1;
++
++	public static AccessibilityEvent obtain() { return new AccessibilityEvent(); }
++
++	public static AccessibilityEvent obtain(int eventType) {
++		AccessibilityEvent event = new AccessibilityEvent();
++		event.setEventType(eventType);
++		return event;
++	}
++
++	private int eventType;
++
++	public void setEventType(int value) { eventType = value; }
++
++	public int getEventType() { return eventType; }
++
++	private int contentChangeTypes;
++
++	public void setContentChangeTypes(int value) { contentChangeTypes = value; }
++
++	public int getContentChangeTypes() { return contentChangeTypes; }
++
++	private int action;
++
++	public void setAction(int value) { action = value; }
++
++	public int getAction() { return action; }
++
++	private int movementGranularity;
++
++	public void setMovementGranularity(int value) { movementGranularity = value; }
++
++	public int getMovementGranularity() { return movementGranularity; }
++
++	private long eventTime;
++
++	public void setEventTime(long value) { eventTime = value; }
++
++	public long getEventTime() { return eventTime; }
++
++	private CharSequence packageName;
++
++	public void setPackageName(CharSequence value) { packageName = value; }
++
++	public CharSequence getPackageName() { return packageName; }
++}
+diff --git a/src/api-impl/android/view/accessibility/AccessibilityNodeInfo.java b/src/api-impl/android/view/accessibility/AccessibilityNodeInfo.java
+index 13e4166..cf3bc56 100644
+--- a/src/api-impl/android/view/accessibility/AccessibilityNodeInfo.java
++++ b/src/api-impl/android/view/accessibility/AccessibilityNodeInfo.java
+@@ -1,6 +1,10 @@
+ package android.view.accessibility;
+ 
+-import java.lang.CharSequence;
++import android.graphics.Rect;
++import android.os.Bundle;
++import android.view.View;
++import java.util.ArrayList;
++import java.util.List;
+ 
+ public class AccessibilityNodeInfo {
+ 	public static final class AccessibilityAction {
+@@ -20,46 +24,422 @@ public class AccessibilityNodeInfo {
+ 		public static final AccessibilityAction ACTION_SHOW_TOOLTIP = new AccessibilityAction(0, null);
+ 		public static final AccessibilityAction ACTION_HIDE_TOOLTIP = new AccessibilityAction(0, null);
+ 
+-		public AccessibilityAction(int actionId, CharSequence label) {}
++		public static final AccessibilityAction ACTION_CLICK = new AccessibilityAction(0x10, null);
++		public static final AccessibilityAction ACTION_LONG_CLICK = new AccessibilityAction(0x20, null);
++		public static final AccessibilityAction ACTION_SCROLL_FORWARD = new AccessibilityAction(0x1000, null);
++		public static final AccessibilityAction ACTION_SCROLL_BACKWARD = new AccessibilityAction(0x2000, null);
+ 
+-		public int getId() { return 0; }
++		private final int id;
++		private final CharSequence label;
++
++		public AccessibilityAction(int actionId, CharSequence label) {
++			id = actionId;
++			this.label = label;
++		}
++
++		public int getId() { return id; }
++
++		public CharSequence getLabel() { return label; }
++	}
++
++	public static class CollectionInfo {
++		private int rowCount;
++		private int columnCount;
++		private boolean hierarchical;
++		private int selectionMode;
++
++		public static CollectionInfo obtain(int rowCount, int columnCount, boolean hierarchical) { return obtain(rowCount, columnCount, hierarchical, 0); }
++
++		public static CollectionInfo obtain(int rowCount, int columnCount, boolean hierarchical, int selectionMode) {
++			CollectionInfo info = new CollectionInfo();
++			info.rowCount = rowCount;
++			info.columnCount = columnCount;
++			info.hierarchical = hierarchical;
++			info.selectionMode = selectionMode;
++			return info;
++		}
++
++		public int getRowCount() { return rowCount; }
++
++		public int getColumnCount() { return columnCount; }
++
++		public boolean isHierarchical() { return hierarchical; }
++
++		public int getSelectionMode() { return selectionMode; }
++
++	}
++
++	public static class CollectionItemInfo {
++		private int rowIndex;
++		private int rowSpan;
++		private int columnIndex;
++		private int columnSpan;
++		private boolean heading;
++		private boolean selected;
++
++		public static CollectionItemInfo obtain(int rowIndex, int rowSpan, int columnIndex, int columnSpan, boolean heading) { return obtain(rowIndex, rowSpan, columnIndex, columnSpan, heading, false); }
++
++		public static CollectionItemInfo obtain(int rowIndex, int rowSpan, int columnIndex, int columnSpan, boolean heading, boolean selected) {
++			CollectionItemInfo info = new CollectionItemInfo();
++			info.rowIndex = rowIndex;
++			info.rowSpan = rowSpan;
++			info.columnIndex = columnIndex;
++			info.columnSpan = columnSpan;
++			info.heading = heading;
++			info.selected = selected;
++			return info;
++		}
++
++		public int getRowIndex() { return rowIndex; }
++
++		public int getRowSpan() { return rowSpan; }
++
++		public int getColumnIndex() { return columnIndex; }
++
++		public int getColumnSpan() { return columnSpan; }
++
++		public boolean isHeading() { return heading; }
++
++		public boolean isSelected() { return selected; }
+ 
+-		public CharSequence getLabel() { return null; }
+ 	}
+ 
+-	public class RangeInfo {
++	public static class RangeInfo {
++		private final int type;
++		private final float min, max, current;
++
++		private RangeInfo(int type, float min, float max, float current) {
++			this.type = type;
++			this.min = min;
++			this.max = max;
++			this.current = current;
++		}
++
++		public static RangeInfo obtain(int type, float min, float max, float current) { return new RangeInfo(type, min, max, current); }
++
++		public int getType() { return type; }
++
++		public float getMin() { return min; }
++
++		public float getMax() { return max; }
++
++		public float getCurrent() { return current; }
++
+ 		public static final int RANGE_TYPE_INT = 0;
+ 		public static final int RANGE_TYPE_FLOAT = 1;
+ 		public static final int RANGE_TYPE_PERCENT = 2;
+ 	}
+ 
+-	public static AccessibilityNodeInfo obtain() { return null; }
++	public static AccessibilityNodeInfo obtain() { return new AccessibilityNodeInfo(); }
++
++	public static AccessibilityNodeInfo obtain(View source) { return obtain(); }
++
++	public static AccessibilityNodeInfo obtain(View root, int virtualDescendantId) { return obtain(); }
++
++	public void recycle() {}
++
++	private final List<AccessibilityAction> actions = new ArrayList<>();
++	private final Rect inScreen = new Rect(), inParent = new Rect();
++	private final Bundle extras = new Bundle();
++	private String viewIdResourceName;
++	private RangeInfo rangeInfo;
++	private int selectionStart = -1, selectionEnd = -1, children;
++
++	public void addAction(AccessibilityAction action) { actions.add(action); }
++
++	public void addAction(int action) { actions.add(new AccessibilityAction(action, null)); }
++
++	public boolean removeAction(AccessibilityAction action) { return actions.remove(action); }
++
++	public List<AccessibilityAction> getActionList() { return actions; }
++
++	public int getActions() {
++		int all = 0;
++		for (AccessibilityAction action : actions)
++			all |= action.getId() < 0x400000 ? action.getId() : 0;
++		return all;
++	}
++
++	public boolean performAction(int action) { return false; }
++
++	public boolean performAction(int action, Bundle arguments) { return false; }
++
++	public void addChild(View child) { children++; }
++
++	public void addChild(View root, int virtualDescendantId) { children++; }
++
++	public int getChildCount() { return children; }
++
++	public Bundle getExtras() { return extras; }
++
++	public void setAvailableExtraData(List<String> extraDataKeys) {}
++
++	public void setViewIdResourceName(String name) { viewIdResourceName = name; }
++
++	public String getViewIdResourceName() { return viewIdResourceName; }
++
++	public void setBoundsInScreen(Rect bounds) { inScreen.set(bounds); }
++
++	public void getBoundsInScreen(Rect outBounds) { outBounds.set(inScreen); }
++
++	public void setBoundsInParent(Rect bounds) { inParent.set(bounds); }
++
++	public void getBoundsInParent(Rect outBounds) { outBounds.set(inParent); }
++
++	public void setTextSelection(int start, int end) {
++		selectionStart = start;
++		selectionEnd = end;
++	}
++
++	public int getTextSelectionStart() { return selectionStart; }
++
++	public int getTextSelectionEnd() { return selectionEnd; }
++
++	public void setRangeInfo(RangeInfo info) { rangeInfo = info; }
++
++	public RangeInfo getRangeInfo() { return rangeInfo; }
++
++	public void setCollectionInfo(CollectionInfo info) {}
++
++	public void setCollectionItemInfo(CollectionItemInfo info) {}
++
++	private boolean checkable;
++
++	public void setCheckable(boolean value) { checkable = value; }
++
++	public boolean isCheckable() { return checkable; }
++
++	private boolean checked;
++
++	public void setChecked(boolean value) { checked = value; }
++
++	public boolean isChecked() { return checked; }
++
++	private boolean clickable;
++
++	public void setClickable(boolean value) { clickable = value; }
++
++	public boolean isClickable() { return clickable; }
++
++	private boolean longClickable;
++
++	public void setLongClickable(boolean value) { longClickable = value; }
++
++	public boolean isLongClickable() { return longClickable; }
++
++	private boolean contextClickable;
++
++	public void setContextClickable(boolean value) { contextClickable = value; }
++
++	public boolean isContextClickable() { return contextClickable; }
++
++	private boolean editable;
++
++	public void setEditable(boolean value) { editable = value; }
++
++	public boolean isEditable() { return editable; }
++
++	private boolean enabled;
++
++	public void setEnabled(boolean value) { enabled = value; }
++
++	public boolean isEnabled() { return enabled; }
++
++	private boolean focusable;
++
++	public void setFocusable(boolean value) { focusable = value; }
++
++	public boolean isFocusable() { return focusable; }
++
++	private boolean focused;
++
++	public void setFocused(boolean value) { focused = value; }
++
++	public boolean isFocused() { return focused; }
++
++	private boolean scrollable;
++
++	public void setScrollable(boolean value) { scrollable = value; }
++
++	public boolean isScrollable() { return scrollable; }
++
++	private boolean visibleToUser;
++
++	public void setVisibleToUser(boolean value) { visibleToUser = value; }
++
++	public boolean isVisibleToUser() { return visibleToUser; }
++
++	private boolean selected;
++
++	public void setSelected(boolean value) { selected = value; }
++
++	public boolean isSelected() { return selected; }
++
++	private boolean password;
++
++	public void setPassword(boolean value) { password = value; }
++
++	public boolean isPassword() { return password; }
++
++	private boolean dismissable;
++
++	public void setDismissable(boolean value) { dismissable = value; }
++
++	public boolean isDismissable() { return dismissable; }
++
++	private boolean accessibilityFocused;
++
++	public void setAccessibilityFocused(boolean value) { accessibilityFocused = value; }
++
++	public boolean isAccessibilityFocused() { return accessibilityFocused; }
++
++	private boolean screenReaderFocusable;
++
++	public void setScreenReaderFocusable(boolean value) { screenReaderFocusable = value; }
++
++	public boolean isScreenReaderFocusable() { return screenReaderFocusable; }
++
++	private boolean heading;
++
++	public void setHeading(boolean value) { heading = value; }
++
++	public boolean isHeading() { return heading; }
++
++	private boolean showingHintText;
++
++	public void setShowingHintText(boolean value) { showingHintText = value; }
++
++	public boolean isShowingHintText() { return showingHintText; }
++
++	private boolean importantForAccessibility;
++
++	public void setImportantForAccessibility(boolean value) { importantForAccessibility = value; }
++
++	public boolean isImportantForAccessibility() { return importantForAccessibility; }
++
++	private boolean contentInvalid;
++
++	public void setContentInvalid(boolean value) { contentInvalid = value; }
++
++	public boolean isContentInvalid() { return contentInvalid; }
++
++	private boolean textEntryKey;
++
++	public void setTextEntryKey(boolean value) { textEntryKey = value; }
++
++	public boolean isTextEntryKey() { return textEntryKey; }
++
++	private boolean multiLine;
++
++	public void setMultiLine(boolean value) { multiLine = value; }
++
++	public boolean isMultiLine() { return multiLine; }
++
++	private boolean opensPopup;
++
++	public void setCanOpenPopup(boolean value) { opensPopup = value; }
++
++	public boolean canOpenPopup() { return opensPopup; }
++
++	private CharSequence text;
++
++	public void setText(CharSequence value) { text = value; }
++
++	public CharSequence getText() { return text; }
++
++	private CharSequence className;
++
++	public void setClassName(CharSequence value) { className = value; }
++
++	public CharSequence getClassName() { return className; }
++
++	private CharSequence packageName;
++
++	public void setPackageName(CharSequence value) { packageName = value; }
++
++	public CharSequence getPackageName() { return packageName; }
++
++	private CharSequence contentDescription;
++
++	public void setContentDescription(CharSequence value) { contentDescription = value; }
++
++	public CharSequence getContentDescription() { return contentDescription; }
++
++	private CharSequence paneTitle;
++
++	public void setPaneTitle(CharSequence value) { paneTitle = value; }
++
++	public CharSequence getPaneTitle() { return paneTitle; }
++
++	private CharSequence hintText;
++
++	public void setHintText(CharSequence value) { hintText = value; }
++
++	public CharSequence getHintText() { return hintText; }
++
++	private CharSequence error;
++
++	public void setError(CharSequence value) { error = value; }
++
++	public CharSequence getError() { return error; }
++
++	private CharSequence tooltipText;
++
++	public void setTooltipText(CharSequence value) { tooltipText = value; }
++
++	public CharSequence getTooltipText() { return tooltipText; }
++
++	private int maxTextLength;
++
++	public void setMaxTextLength(int value) { maxTextLength = value; }
++
++	public int getMaxTextLength() { return maxTextLength; }
++
++	private int movementGranularities;
++
++	public void setMovementGranularities(int value) { movementGranularities = value; }
++
++	public int getMovementGranularities() { return movementGranularities; }
++
++	private int liveRegion;
++
++	public void setLiveRegion(int value) { liveRegion = value; }
++
++	public int getLiveRegion() { return liveRegion; }
++
++	private int drawingOrder;
++
++	public void setDrawingOrder(int value) { drawingOrder = value; }
++
++	public int getDrawingOrder() { return drawingOrder; }
++
++	private int inputType;
+ 
+-	public void setClassName(CharSequence className) {}
++	public void setInputType(int value) { inputType = value; }
+ 
+-	public void addAction(int action) {}
++	public int getInputType() { return inputType; }
+ 
+-	public void setCheckable(boolean checkable) {}
++	public void setSource(View view) {}
+ 
+-	public void setChecked(boolean checked) {}
++	public void setSource(View view, int virtualDescendantId) {}
+ 
+-	public void setClickable(boolean clickable) {}
++	public void setParent(View view) {}
+ 
+-	public void setContentDescription(CharSequence description) {}
++	public void setParent(View view, int virtualDescendantId) {}
+ 
+-	public void setEditable(boolean editable) {}
++	public void setTraversalAfter(View view) {}
+ 
+-	public void setEnabled(boolean enabled) {}
++	public void setTraversalAfter(View view, int virtualDescendantId) {}
+ 
+-	public void setFocusable(boolean focusable) {}
++	public void setTraversalBefore(View view) {}
+ 
+-	public void setFocused(boolean focused) {}
++	public void setTraversalBefore(View view, int virtualDescendantId) {}
+ 
+-	public void setScrollable(boolean scrollable) {}
++	public void setLabelFor(View view) {}
+ 
+-	public void setVisibleToUser(boolean visible) {}
++	public void setLabelFor(View view, int virtualDescendantId) {}
+ 
+-	public void setTextSelection(int start, int end) {}
++	public void setLabeledBy(View view) {}
+ 
+-	public void setRangeInfo(RangeInfo info) {}
++	public void setLabeledBy(View view, int virtualDescendantId) {}
+ }
+diff --git a/src/api-impl/android/view/accessibility/AccessibilityRecord.java b/src/api-impl/android/view/accessibility/AccessibilityRecord.java
+new file mode 100644
+index 0000000..67073fb
+--- /dev/null
++++ b/src/api-impl/android/view/accessibility/AccessibilityRecord.java
+@@ -0,0 +1,136 @@
++package android.view.accessibility;
++
++import android.os.Parcelable;
++import android.view.View;
++import java.util.ArrayList;
++import java.util.List;
++
++public class AccessibilityRecord {
++	private final List<CharSequence> text = new ArrayList<>();
++
++	public static AccessibilityRecord obtain() { return new AccessibilityRecord(); }
++
++	public void recycle() {}
++
++	public List<CharSequence> getText() { return text; }
++
++	public void setSource(View source) {}
++
++	public void setSource(View root, int virtualDescendantId) {}
++
++	public AccessibilityNodeInfo getSource() { return null; }
++
++	private boolean checked;
++
++	public void setChecked(boolean value) { checked = value; }
++
++	public boolean isChecked() { return checked; }
++
++	private boolean enabled;
++
++	public void setEnabled(boolean value) { enabled = value; }
++
++	public boolean isEnabled() { return enabled; }
++
++	private boolean password;
++
++	public void setPassword(boolean value) { password = value; }
++
++	public boolean isPassword() { return password; }
++
++	private boolean fullScreen;
++
++	public void setFullScreen(boolean value) { fullScreen = value; }
++
++	public boolean isFullScreen() { return fullScreen; }
++
++	private boolean scrollable;
++
++	public void setScrollable(boolean value) { scrollable = value; }
++
++	public boolean isScrollable() { return scrollable; }
++
++	private int itemCount = -1;
++
++	public void setItemCount(int value) { itemCount = value; }
++
++	public int getItemCount() { return itemCount; }
++
++	private int currentItemIndex = -1;
++
++	public void setCurrentItemIndex(int value) { currentItemIndex = value; }
++
++	public int getCurrentItemIndex() { return currentItemIndex; }
++
++	private int fromIndex = -1;
++
++	public void setFromIndex(int value) { fromIndex = value; }
++
++	public int getFromIndex() { return fromIndex; }
++
++	private int toIndex = -1;
++
++	public void setToIndex(int value) { toIndex = value; }
++
++	public int getToIndex() { return toIndex; }
++
++	private int addedCount = -1;
++
++	public void setAddedCount(int value) { addedCount = value; }
++
++	public int getAddedCount() { return addedCount; }
++
++	private int removedCount = -1;
++
++	public void setRemovedCount(int value) { removedCount = value; }
++
++	public int getRemovedCount() { return removedCount; }
++
++	private int scrollX;
++
++	public void setScrollX(int value) { scrollX = value; }
++
++	public int getScrollX() { return scrollX; }
++
++	private int scrollY;
++
++	public void setScrollY(int value) { scrollY = value; }
++
++	public int getScrollY() { return scrollY; }
++
++	private int maxScrollX;
++
++	public void setMaxScrollX(int value) { maxScrollX = value; }
++
++	public int getMaxScrollX() { return maxScrollX; }
++
++	private int maxScrollY;
++
++	public void setMaxScrollY(int value) { maxScrollY = value; }
++
++	public int getMaxScrollY() { return maxScrollY; }
++
++	private CharSequence className;
++
++	public void setClassName(CharSequence value) { className = value; }
++
++	public CharSequence getClassName() { return className; }
++
++	private CharSequence contentDescription;
++
++	public void setContentDescription(CharSequence value) { contentDescription = value; }
++
++	public CharSequence getContentDescription() { return contentDescription; }
++
++	private CharSequence beforeText;
++
++	public void setBeforeText(CharSequence value) { beforeText = value; }
++
++	public CharSequence getBeforeText() { return beforeText; }
++
++	private Parcelable parcelableData;
++
++	public void setParcelableData(Parcelable value) { parcelableData = value; }
++
++	public Parcelable getParcelableData() { return parcelableData; }
++}
+diff --git a/src/api-impl/android/view/inputmethod/ExtractedText.java b/src/api-impl/android/view/inputmethod/ExtractedText.java
+new file mode 100644
+index 0000000..d8b02da
+--- /dev/null
++++ b/src/api-impl/android/view/inputmethod/ExtractedText.java
+@@ -0,0 +1,15 @@
++package android.view.inputmethod;
++
++public class ExtractedText {
++	public static final int FLAG_SINGLE_LINE = 1;
++	public static final int FLAG_SELECTING = 2;
++
++	public CharSequence text;
++	public CharSequence hint;
++	public int startOffset;
++	public int partialStartOffset;
++	public int partialEndOffset;
++	public int selectionStart;
++	public int selectionEnd;
++	public int flags;
++}
+diff --git a/src/api-impl/android/view/inputmethod/InputConnection.java b/src/api-impl/android/view/inputmethod/InputConnection.java
+index 112afc1..bb63bc5 100644
+--- a/src/api-impl/android/view/inputmethod/InputConnection.java
++++ b/src/api-impl/android/view/inputmethod/InputConnection.java
+@@ -18,8 +18,6 @@ import android.atl.annotation.Export;
+ import android.os.Bundle;
+ import android.view.KeyEvent;
+ 
+-class ExtractedText {}
+-
+ /**
+  * The InputConnection interface is the communication channel from an
+  * {@link InputMethod} back to the application that is receiving its input. It
+@@ -31,6 +29,12 @@ class ExtractedText {}
+  * application does not break when new methods are added to the interface.
+  */
+ public interface InputConnection {
++	default boolean commitContent(InputContentInfo inputContentInfo, int flags, Bundle opts) { return false; }
++
++	default boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) { return deleteSurroundingText(beforeLength, afterLength); }
++
++	default android.os.Handler getHandler() { return null; }
++
+ 	/**
+ 	 * Flag for use with {@link #getTextAfterCursor} and
+ 	 * {@link #getTextBeforeCursor} to have style information returned along
+diff --git a/src/api-impl/android/view/inputmethod/InputConnectionWrapper.java b/src/api-impl/android/view/inputmethod/InputConnectionWrapper.java
+index 9f819eb..7519c19 100644
+--- a/src/api-impl/android/view/inputmethod/InputConnectionWrapper.java
++++ b/src/api-impl/android/view/inputmethod/InputConnectionWrapper.java
+@@ -1,6 +1,97 @@
+ package android.view.inputmethod;
+ 
+-public class InputConnectionWrapper {
++import android.os.Bundle;
++import android.os.Handler;
++import android.view.KeyEvent;
+ 
+-	public InputConnectionWrapper(InputConnection ic, boolean mutable) {}
++/** passes everything on to another connection */
++public class InputConnectionWrapper implements InputConnection {
++	private InputConnection target;
++	private final boolean mutable;
++
++	public InputConnectionWrapper(InputConnection target, boolean mutable) {
++		this.target = target;
++		this.mutable = mutable;
++	}
++
++	public void setTarget(InputConnection target) {
++		if (this.target != null && !mutable)
++			throw new SecurityException("not mutable");
++		this.target = target;
++	}
++
++	@Override
++	public CharSequence getTextBeforeCursor(int n, int flags) { return target.getTextBeforeCursor(n, flags); }
++
++	@Override
++	public CharSequence getTextAfterCursor(int n, int flags) { return target.getTextAfterCursor(n, flags); }
++
++	@Override
++	public CharSequence getSelectedText(int flags) { return target.getSelectedText(flags); }
++
++	@Override
++	public int getCursorCapsMode(int reqModes) { return target.getCursorCapsMode(reqModes); }
++
++	@Override
++	public ExtractedText getExtractedText(ExtractedTextRequest request, int flags) { return target.getExtractedText(request, flags); }
++
++	@Override
++	public boolean deleteSurroundingText(int beforeLength, int afterLength) { return target.deleteSurroundingText(beforeLength, afterLength); }
++
++	@Override
++	public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) { return target.deleteSurroundingTextInCodePoints(beforeLength, afterLength); }
++
++	@Override
++	public boolean setComposingText(CharSequence text, int newCursorPosition) { return target.setComposingText(text, newCursorPosition); }
++
++	@Override
++	public boolean setComposingRegion(int start, int end) { return target.setComposingRegion(start, end); }
++
++	@Override
++	public boolean finishComposingText() { return target.finishComposingText(); }
++
++	@Override
++	public boolean commitText(CharSequence text, int newCursorPosition) { return target.commitText(text, newCursorPosition); }
++
++	@Override
++	public boolean commitCompletion(CompletionInfo text) { return target.commitCompletion(text); }
++
++	@Override
++	public boolean commitCorrection(CorrectionInfo correctionInfo) { return target.commitCorrection(correctionInfo); }
++
++	@Override
++	public boolean commitContent(InputContentInfo inputContentInfo, int flags, Bundle opts) { return target.commitContent(inputContentInfo, flags, opts); }
++
++	@Override
++	public boolean setSelection(int start, int end) { return target.setSelection(start, end); }
++
++	@Override
++	public boolean performEditorAction(int editorAction) { return target.performEditorAction(editorAction); }
++
++	@Override
++	public boolean performContextMenuAction(int id) { return target.performContextMenuAction(id); }
++
++	@Override
++	public boolean beginBatchEdit() { return target.beginBatchEdit(); }
++
++	@Override
++	public boolean endBatchEdit() { return target.endBatchEdit(); }
++
++	@Override
++	public boolean sendKeyEvent(KeyEvent event) { return target.sendKeyEvent(event); }
++
++	@Override
++	public boolean clearMetaKeyStates(int states) { return target.clearMetaKeyStates(states); }
++
++	@Override
++	public boolean reportFullscreenMode(boolean enabled) { return target.reportFullscreenMode(enabled); }
++
++	@Override
++	public boolean performPrivateCommand(String action, Bundle data) { return target.performPrivateCommand(action, data); }
++
++	@Override
++	public Handler getHandler() { return target.getHandler(); }
++
++	@Override
++	public void closeConnection() { target.closeConnection(); }
+ }
+diff --git a/src/api-impl/android/view/inputmethod/InputContentInfo.java b/src/api-impl/android/view/inputmethod/InputContentInfo.java
+new file mode 100644
+index 0000000..25fbe2c
+--- /dev/null
++++ b/src/api-impl/android/view/inputmethod/InputContentInfo.java
+@@ -0,0 +1,28 @@
++package android.view.inputmethod;
++
++import android.content.ClipDescription;
++import android.net.Uri;
++
++/** a picture or other content a keyboard puts into a text */
++public final class InputContentInfo {
++	private final Uri contentUri, linkUri;
++	private final ClipDescription description;
++
++	public InputContentInfo(Uri contentUri, ClipDescription description) { this(contentUri, description, null); }
++
++	public InputContentInfo(Uri contentUri, ClipDescription description, Uri linkUri) {
++		this.contentUri = contentUri;
++		this.description = description;
++		this.linkUri = linkUri;
++	}
++
++	public Uri getContentUri() { return contentUri; }
++
++	public ClipDescription getDescription() { return description; }
++
++	public Uri getLinkUri() { return linkUri; }
++
++	public void requestPermission() {}
++
++	public void releasePermission() {}
++}
+diff --git a/src/api-impl/android/view/textclassifier/TextClassifier.java b/src/api-impl/android/view/textclassifier/TextClassifier.java
+new file mode 100644
+index 0000000..2c03033
+--- /dev/null
++++ b/src/api-impl/android/view/textclassifier/TextClassifier.java
+@@ -0,0 +1,6 @@
++package android.view.textclassifier;
++
++/** finds addresses and numbers in a text; this one finds nothing */
++public interface TextClassifier {
++	TextClassifier NO_OP = new TextClassifier() {};
++}
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index fb01eb6..d13d4d5 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -18,6 +18,11 @@ import com.android.internal.R;
+ 
+ /** The text is kept here, in an Editable that apps may change; GTK edits a copy of it. */
+ public class EditText extends TextView {
++	private ColorStateList hintTextColors;
++
++	@Override
++	public ColorStateList getHintTextColors() { return hintTextColors; }
++
+ 	// android.text.InputType
+ 	private static final int TYPE_MASK_CLASS = 0x0f;
+ 	private static final int TYPE_CLASS_TEXT = 1;
+@@ -373,6 +378,7 @@ public class EditText extends TextView {
+ 
+ 	@Override
+ 	public void setHintTextColor(ColorStateList colors) {
++		hintTextColors = colors;
+ 		if (colors != null)
+ 			setHintTextColor(colors.getDefaultColor());
+ 	}
+diff --git a/src/api-impl/android/widget/PopupWindow.java b/src/api-impl/android/widget/PopupWindow.java
+index 35f4d61..d0296f3 100644
+--- a/src/api-impl/android/widget/PopupWindow.java
++++ b/src/api-impl/android/widget/PopupWindow.java
+@@ -10,6 +10,11 @@ import android.view.Gravity;
+ import android.view.View;
+ 
+ public class PopupWindow {
++	// it opens and closes at once
++	public void setEnterTransition(android.transition.Transition enterTransition) {}
++
++	public void setExitTransition(android.transition.Transition exitTransition) {}
++
+ 
+ 	int input_method_mode = 0;
+ 
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index ca0f72c..fa3b6de 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -34,6 +34,118 @@ import android.view.View;
+ import java.util.ArrayList;
+ 
+ public class TextView extends View {
++	public android.graphics.PorterDuff.Mode getCompoundDrawableTintMode() { return compoundTintMode; }
++
++	public ColorStateList getCompoundDrawableTintList() { return compoundTint; }
++
++	public void setTextScaleX(float size) { textScaleX = size; }
++
++	public float getTextScaleX() { return textScaleX; }
++
++	public void setTextKeepState(CharSequence text) { setText(text); }
++
++	public boolean onPreDraw() { return true; }
++
++	public boolean isCursorVisible() { return true; }
++
++	public boolean isSuggestionsEnabled() { return false; }
++
++	public void setImeHintLocales(android.os.LocaleList locales) {}
++
++	public android.os.LocaleList getImeHintLocales() { return null; }
++
++	public boolean bringPointIntoView(int offset) { return false; }
++
++	private android.view.textclassifier.TextClassifier textClassifier = android.view.textclassifier.TextClassifier.NO_OP;
++
++	public void setTextClassifier(android.view.textclassifier.TextClassifier classifier) { textClassifier = classifier; }
++
++	public android.view.textclassifier.TextClassifier getTextClassifier() { return textClassifier; }
++
++	private boolean fallbackLineSpacing = true;
++	private java.util.Locale textLocale;
++	private ActionMode.Callback customSelection;
++
++	public void setFallbackLineSpacing(boolean enabled) { fallbackLineSpacing = enabled; }
++
++	public boolean isFallbackLineSpacing() { return fallbackLineSpacing; }
++
++	/** null: GTK draws the cursor and the handles */
++	public Drawable getTextCursorDrawable() { return null; }
++
++	public void setTextCursorDrawable(Drawable cursor) {}
++
++	public void setTextCursorDrawable(int cursor) {}
++
++	public Drawable getTextSelectHandle() { return null; }
++
++	public Drawable getTextSelectHandleLeft() { return null; }
++
++	public Drawable getTextSelectHandleRight() { return null; }
++
++	public void setTextSelectHandle(Drawable handle) {}
++
++	public void setTextSelectHandleLeft(Drawable handle) {}
++
++	public void setTextSelectHandleRight(Drawable handle) {}
++
++	/** by the space above the text */
++	public void setFirstBaselineToTopHeight(int height) {
++		int above = -getPaint().getFontMetricsInt(null) + getPaint().getFontMetricsInt().descent;
++		setPadding(getPaddingLeft(), Math.max(0, height + above), getPaddingRight(), getPaddingBottom());
++	}
++
++	public void setLastBaselineToBottomHeight(int height) {
++		setPadding(getPaddingLeft(), getPaddingTop(), getPaddingRight(), Math.max(0, height - getPaint().getFontMetricsInt().descent));
++	}
++
++	public int getFirstBaselineToTopHeight() { return getPaddingTop() - getPaint().getFontMetricsInt().ascent; }
++
++	public int getLastBaselineToBottomHeight() { return getPaddingBottom() + getPaint().getFontMetricsInt().descent; }
++
++	public void beginBatchEdit() {}
++
++	public void endBatchEdit() {}
++
++	public void setTextLocale(java.util.Locale locale) { textLocale = locale; }
++
++	public java.util.Locale getTextLocale() { return textLocale != null ? textLocale : java.util.Locale.getDefault(); }
++
++	public void setTextLocales(android.os.LocaleList locales) { textLocale = locales.get(0); }
++
++	public ColorStateList getHintTextColors() { return null; }
++
++	public void setMinEms(int ems) { setMinWidth(ems * getLineHeight() + getPaddingLeft() + getPaddingRight()); }
++
++	public void setMaxEms(int ems) { setMaxWidth(ems * getLineHeight() + getPaddingLeft() + getPaddingRight()); }
++
++	public void setEms(int ems) { setWidth(ems * getLineHeight() + getPaddingLeft() + getPaddingRight()); }
++
++	/** the font has no variations here */
++	public boolean setFontVariationSettings(String settings) { return false; }
++
++	public String getFontVariationSettings() { return null; }
++
++	private android.graphics.PorterDuff.Mode compoundTintMode;
++	private ColorStateList compoundTint;
++	private float textScaleX = 1;
++
++	public void setCompoundDrawableTintMode(android.graphics.PorterDuff.Mode mode) { compoundTintMode = mode; }
++
++	public ActionMode.Callback getCustomSelectionActionModeCallback() { return customSelection; }
++
++	public boolean onTextContextMenuItem(int id) { return false; }
++
++	public boolean isHorizontallyScrollable() { return false; }
++
++	public int getOffsetForPosition(float x, float y) {
++		Layout layout = getLayout();
++		if (layout == null)
++			return -1;
++		int line = layout.getLineForVertical((int)(y - getPaddingTop()) + getScrollY());
++		return layout.getOffsetForHorizontal(line, x - getPaddingLeft() + getScrollX());
++	}
++
+ 	private String privateImeOptions;
+ 
+ 	public void setPrivateImeOptions(String type) { privateImeOptions = type; }
+@@ -861,7 +973,7 @@ public class TextView extends View {
+ 			setText(text);
+ 	}
+ 
+-	public void setCustomSelectionActionModeCallback(ActionMode.Callback actionModeCallback) {}
++	public void setCustomSelectionActionModeCallback(ActionMode.Callback actionModeCallback) { customSelection = actionModeCallback; }
+ 
+ 	public int getExtendedPaddingTop() { return 0; }
+ 
+@@ -961,7 +1073,8 @@ public class TextView extends View {
+ 		return layout.getLineCount() <= maxLines && layout.getHeight() <= height;
+ 	}
+ 
+-	public void setCompoundDrawableTintList(ColorStateList tint) {}
++	// TODO: colour them
++	public void setCompoundDrawableTintList(ColorStateList tint) { compoundTint = tint; }
+ 
+ 	public int getHyphenationFrequency() {
+ 		return hyphenation_frequency;
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 194d925..c270d72 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -709,6 +709,7 @@ srcs = [
+ 	'android/view/InsetsController.java',
+ 	'android/view/KeyCharacterMap.java',
+ 	'android/view/KeyEvent.java',
++	'android/view/KeyboardShortcutGroup.java',
+ 	'android/view/LayoutInflater.java',
+ 	'android/view/Menu.java',
+ 	'android/view/MenuInflater.java',
+@@ -719,6 +720,7 @@ srcs = [
+ 	'android/view/PointerIcon.java',
+ 	'android/view/RenderNode.java',
+ 	'android/view/ScaleGestureDetector.java',
++	'android/view/SearchEvent.java',
+ 	'android/view/SoundEffectConstants.java',
+ 	'android/view/SubMenu.java',
+ 	'android/view/Surface.java',
+@@ -738,6 +740,7 @@ srcs = [
+ 	'android/view/ViewOverlay.java',
+ 	'android/view/ViewParent.java',
+ 	'android/view/ViewPropertyAnimator.java',
++	'android/view/ViewStructure.java',
+ 	'android/view/ViewStub.java',
+ 	'android/view/ViewTreeObserver.java',
+ 	'android/view/Window.java',
+@@ -747,9 +750,11 @@ srcs = [
+ 	'android/view/WindowManager.java',
+ 	'android/view/WindowManagerGlobal.java',
+ 	'android/view/WindowManagerImpl.java',
++	'android/view/accessibility/AccessibilityEvent.java',
+ 	'android/view/accessibility/AccessibilityManager.java',
+ 	'android/view/accessibility/AccessibilityNodeInfo.java',
+ 	'android/view/accessibility/AccessibilityNodeProvider.java',
++	'android/view/accessibility/AccessibilityRecord.java',
+ 	'android/view/accessibility/CaptioningManager.java',
+ 	'android/view/animation/AccelerateDecelerateInterpolator.java',
+ 	'android/view/animation/AccelerateInterpolator.java',
+@@ -781,10 +786,12 @@ srcs = [
+ 	'android/view/inputmethod/CorrectionInfo.java',
+ 	'android/view/inputmethod/CursorAnchorInfo.java',
+ 	'android/view/inputmethod/EditorInfo.java',
++	'android/view/inputmethod/ExtractedText.java',
+ 	'android/view/inputmethod/ExtractedTextRequest.java',
+ 	'android/view/inputmethod/InputBinding.java',
+ 	'android/view/inputmethod/InputConnection.java',
+ 	'android/view/inputmethod/InputConnectionWrapper.java',
++	'android/view/inputmethod/InputContentInfo.java',
+ 	'android/view/inputmethod/InputMethod.java',
+ 	'android/view/inputmethod/InputMethodInfo.java',
+ 	'android/view/inputmethod/InputMethodManager.java',
+@@ -793,6 +800,7 @@ srcs = [
+ 	'android/view/inspector/InspectionCompanion.java',
+ 	'android/view/inspector/PropertyMapper.java',
+ 	'android/view/inspector/PropertyReader.java',
++	'android/view/textclassifier/TextClassifier.java',
+ 	'android/view/textservice/TextServicesManager.java',
+ 	'android/view/translation/ViewTranslationCallback.java',
+ 	'android/webkit/CookieManager.java',

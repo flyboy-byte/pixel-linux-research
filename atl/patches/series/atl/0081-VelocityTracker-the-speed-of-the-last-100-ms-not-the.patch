@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:32:56 -0700
+Subject: [PATCH 081/110] VelocityTracker: the speed of the last 100 ms, not
+ the average of the whole gesture
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android/view/VelocityTracker.java         | 84 +++++++++++++------
+ 1 file changed, 57 insertions(+), 27 deletions(-)
+
+diff --git a/src/api-impl/android/view/VelocityTracker.java b/src/api-impl/android/view/VelocityTracker.java
+index be2ff15..fe0c9c9 100644
+--- a/src/api-impl/android/view/VelocityTracker.java
++++ b/src/api-impl/android/view/VelocityTracker.java
+@@ -1,54 +1,84 @@
+ package android.view;
+ 
++/** How fast a finger moves, from its last tenth of a second */
+ public class VelocityTracker {
++	private static final int HORIZON = 100; // ms, as on Android
++	private static final int STOPPED = 40;  // ms without a movement: the finger rests
++
++	private final float[] xs = new float[32], ys = new float[32];
++	private final long[] times = new long[32];
++	private int count; // of all movements; the arrays hold the last ones
++	private float xVelocity, yVelocity;
+ 
+ 	public static VelocityTracker obtain() {
+ 		return new VelocityTracker();
+ 	}
+ 
+-	private float startX;
+-	private float startY;
+-	private long startEventTime;
+-	private float currentX;
+-	private float currentY;
+-	private long currentEventTime;
+-
+ 	public void addMovement(MotionEvent event) {
+-		if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+-			startX = currentX = event.getX();
+-			startY = currentY = event.getY();
+-			startEventTime = currentEventTime = event.getEventTime();
+-		} else {
+-			currentX = event.getX();
+-			currentY = event.getY();
+-			currentEventTime = event.getEventTime();
+-		}
++		if (event.getActionMasked() == MotionEvent.ACTION_DOWN)
++			clear();
++		else if (count > 0 && event.getEventTime() - times[(count - 1) % times.length] >= STOPPED)
++			count = 0;
++		int i = count++ % times.length;
++		xs[i] = event.getX();
++		ys[i] = event.getY();
++		times[i] = event.getEventTime();
+ 	}
+ 
+ 	public void recycle() {}
+ 
+-	public void computeCurrentVelocity(int units, float maxVelocity) {}
+-	public void computeCurrentVelocity(int units) {}
++	public void computeCurrentVelocity(int units, float maxVelocity) {
++		xVelocity = yVelocity = 0;
++		int last = count - 1, first = last;
++		while (first > 0 && first > count - times.length && times[last % times.length] - times[(first - 1) % times.length] <= HORIZON)
++			first--;
++		if (last <= first)
++			return;
++		// the line through the positions that fits best
++		double n = last - first + 1, t = 0, x = 0, y = 0, tt = 0, tx = 0, ty = 0;
++		for (int i = first; i <= last; i++) {
++			int at = i % times.length;
++			double dt = times[at] - times[last % times.length];
++			t += dt;
++			x += xs[at];
++			y += ys[at];
++			tt += dt * dt;
++			tx += dt * xs[at];
++			ty += dt * ys[at];
++		}
++		double spread = n * tt - t * t;
++		if (spread == 0)
++			return;
++		xVelocity = limit((float)((n * tx - t * x) / spread * units), maxVelocity);
++		yVelocity = limit((float)((n * ty - t * y) / spread * units), maxVelocity);
++	}
++
++	private static float limit(float velocity, float max) {
++		return Math.max(-max, Math.min(velocity, max));
++	}
++
++	public void computeCurrentVelocity(int units) {
++		computeCurrentVelocity(units, Float.MAX_VALUE);
++	}
+ 
+ 	public float getXVelocity() {
+-		return getXVelocity(-1);
++		return xVelocity;
+ 	}
+ 
+ 	public float getXVelocity(int id) {
+-		if (currentEventTime == startEventTime)
+-			return 0.f;
+-		return (currentX - startX) / (currentEventTime - startEventTime) * 1000;
++		return xVelocity;
+ 	}
+ 
+ 	public float getYVelocity() {
+-		return getYVelocity(-1);
++		return yVelocity;
+ 	}
+ 
+ 	public float getYVelocity(int id) {
+-		if (currentEventTime == startEventTime)
+-			return 0.f;
+-		return (currentY - startY) / (currentEventTime - startEventTime) * 1000;
++		return yVelocity;
+ 	}
+ 
+-	public void clear() {}
++	public void clear() {
++		count = 0;
++		xVelocity = yVelocity = 0;
++	}
+ }

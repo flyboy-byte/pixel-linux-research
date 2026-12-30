@@ -1,0 +1,729 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 12:33:22 -0700
+Subject: [PATCH 051/110] WIP: GTK knows how views are moved, turned and
+ scaled, so touches and positions follow and animations need no layout;
+ rotationX/Y; switches drag and slide; icons in menus
+
+---
+ .../generated_headers/android_view_View.h     |   8 +-
+ src/api-impl-jni/util.c                       |   4 +-
+ src/api-impl-jni/views/android_view_View.c    |  78 ++++++++------
+ src/api-impl-jni/widgets/WrapperWidget.c      |  48 +++++++--
+ src/api-impl-jni/widgets/WrapperWidget.h      |   7 +-
+ src/api-impl/android/view/MotionEvent.java    |   9 +-
+ src/api-impl/android/view/View.java           |  68 +++++++++---
+ src/api-impl/android/view/ViewGroup.java      |  30 +++++-
+ src/api-impl/android/widget/PopupMenu.java    |  10 +-
+ src/api-impl/android/widget/Switch.java       | 101 +++++++++++++++++-
+ 10 files changed, 291 insertions(+), 72 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
+index be81d7d..2a41433 100644
+--- a/src/api-impl-jni/generated_headers/android_view_View.h
++++ b/src/api-impl-jni/generated_headers/android_view_View.h
+@@ -512,10 +512,10 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1keep_1screen_1on
+ /*
+  * Class:     android_view_View
+  * Method:    native_getGlobalVisibleRect
+- * Signature: (JLandroid/graphics/Rect;)Z
++ * Signature: (JLandroid/graphics/Rect;Z)Z
+  */
+ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect
+-  (JNIEnv *, jobject, jlong, jobject);
++  (JNIEnv *, jobject, jlong, jobject, jboolean);
+ 
+ /*
+  * Class:     android_view_View
+@@ -528,10 +528,10 @@ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame
+ /*
+  * Class:     android_view_View
+  * Method:    native_setTransform
+- * Signature: (JFFFZFF)V
++ * Signature: (JFFFFFFFFZFFZ)V
+  */
+ JNIEXPORT void JNICALL Java_android_view_View_native_1setTransform
+-  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jboolean, jfloat, jfloat);
++  (JNIEnv *, jobject, jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat, jboolean, jfloat, jfloat, jboolean);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/api-impl-jni/util.c b/src/api-impl-jni/util.c
+index 7a567ee..1a8c458 100644
+--- a/src/api-impl-jni/util.c
++++ b/src/api-impl-jni/util.c
+@@ -6,6 +6,7 @@
+ 
+ #include "src/api-impl-jni/defines.h"
+ #include "util.h"
++#include "widgets/WrapperWidget.h"
+ 
+ const char *attribute_set_get_string(JNIEnv *env, jobject attrs, char *attribute, char *schema)
+ {
+@@ -195,7 +196,8 @@ void atl_ensure_widget_snapshotability(GtkWidget *widget)
+ 		G_GNUC_END_IGNORE_DEPRECATIONS
+ 		/* this clears resize request, which seems to be necessary in some cases */
+ 		gtk_widget_get_request_mode(widget);
+-		gtk_widget_size_allocate(widget, &allocation, gtk_widget_get_baseline(widget));
++		if (!WRAPPER_IS_WIDGET(widget) || !wrapper_widget_place(WRAPPER_WIDGET(widget)))
++			gtk_widget_size_allocate(widget, &allocation, gtk_widget_get_baseline(widget));
+ 		// maybe we should schedule a call to queue_queue_allocate, but that causes problems in composeUI apps.
+ 
+ 		/* the problematic flags get set all the way up the hierarchy */
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index bb2fbbf..b7035f6 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -176,7 +176,8 @@ static void transform_coords_to_widget_relative(GtkWidget *widget, double *x, do
+ 	GtkWidget *window = GTK_WIDGET(gtk_widget_get_native(widget));
+ 	gtk_native_get_surface_transform(GTK_NATIVE(window), &off_x, &off_y);
+ 	ret = gtk_widget_compute_point(window, widget, &GRAPHENE_POINT_INIT(*x - off_x, *y - off_y), &p);
+-	assert(ret);
++	if (!ret) // the view faces the edge of the screen, or has left the window under the finger
++		return;
+ 
+ 	*x = p.x;
+ 	*y = p.y;
+@@ -455,10 +456,11 @@ void _setOnTouchListener(JNIEnv *env, jobject this, GtkWidget *widget)
+ 		g_object_set_data(G_OBJECT(widget), "on_intercept_touch_listener", controller);
+ 	}
+ 
+-	if (!wrapper->needs_allocation && (wrapper->real_width || wrapper->real_height))
++	bool first = !wrapper->needs_allocation;
++	wrapper->needs_allocation = true;
++	if (first && (wrapper->real_width || wrapper->real_height) && !wrapper_widget_place(wrapper))
+ 		gtk_widget_size_allocate(GTK_WIDGET(wrapper), &(GtkAllocation){.x = 0, .y = 0, .width = wrapper->real_width, .height = wrapper->real_height}, 0);
+ 
+-	wrapper->needs_allocation = true;
+ 	gtk_widget_set_overflow(GTK_WIDGET(wrapper), GTK_OVERFLOW_HIDDEN);
+ }
+ 
+@@ -699,10 +701,6 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
+ {
+ 	GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
+ 
+-	GtkAllocation allocation = {
+-		.x = l,
+-		.y = t,
+-	};
+ 	int width = r - l;
+ 	int height = b - t;
+ 	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
+@@ -712,17 +710,12 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1layout(JNIEnv *env, jobjec
+ 		if (!wrapper->needs_allocation)
+ 			gtk_widget_queue_allocate(widget);
+ 	}
+-	if (wrapper->needs_allocation) {
+-		allocation.width = width;
+-		allocation.height = height;
+-	}
++	wrapper->left = l;
++	wrapper->top = t;
++	wrapper->placed = true;
+ 
+-	if (wrapper->jobj) {
+-		allocation.x += _GET_FLOAT_FIELD(wrapper->jobj, "translationX");
+-		allocation.y += _GET_FLOAT_FIELD(wrapper->jobj, "translationY");
+-	}
+-
+-	gtk_widget_size_allocate(widget, &allocation, -1);
++	if (!wrapper_widget_place(wrapper))
++		gtk_widget_size_allocate(widget, &(GtkAllocation){.x = l + wrapper->translation_x, .y = t + wrapper->translation_y, .width = wrapper->needs_allocation ? width : 0, .height = wrapper->needs_allocation ? height : 0}, -1);
+ 	atl_widget_queue_draw_to_root(widget);
+ }
+ 
+@@ -823,14 +816,11 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setBackgroundDrawable(JNIE
+ }
+ #pragma GCC diagnostic pop
+ 
+-JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect(JNIEnv *env, jobject this, jlong widget_ptr, jobject rect)
++JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect(JNIEnv *env, jobject this, jlong widget_ptr, jobject rect, jboolean origin_only)
+ {
+ 	GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
+-	graphene_point_t point_in = {0, 0};
+-	graphene_point_t point_out;
+ 	double off_x;
+ 	double off_y;
+-	gboolean ret;
+ 	GtkWidget *window = GTK_WIDGET(gtk_widget_get_native(widget));
+ 	if (!window)
+ 		return false;
+@@ -840,17 +830,22 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getGlobalVisibleRect(J
+ 		off_x += gdk_popup_get_position_x(GDK_POPUP(surface));
+ 		off_y += gdk_popup_get_position_y(GDK_POPUP(surface));
+ 	}
+-	ret = gtk_widget_compute_point(widget, window, &point_in, &point_out);
+-	if (!ret)
+-		return false;
+-	_SET_INT_FIELD(rect, "left", point_out.x + off_x);
+-	_SET_INT_FIELD(rect, "top", point_out.y + off_y);
+-	point_in = (graphene_point_t){Java_android_view_View_getWidth(env, this), Java_android_view_View_getHeight(env, this)};
+-	ret = gtk_widget_compute_point(widget, window, &point_in, &point_out);
+-	if (!ret)
+-		return false;
+-	_SET_INT_FIELD(rect, "right", point_out.x + off_x);
+-	_SET_INT_FIELD(rect, "bottom", point_out.y + off_y);
++	float width = origin_only ? 0 : Java_android_view_View_getWidth(env, this);
++	float height = origin_only ? 0 : Java_android_view_View_getHeight(env, this);
++	float left = G_MAXFLOAT, top = G_MAXFLOAT, right = -G_MAXFLOAT, bottom = -G_MAXFLOAT;
++	for (int i = 0; i < 4; i++) { // a turned view: the box around its four corners
++		graphene_point_t p;
++		if (!gtk_widget_compute_point(widget, window, &GRAPHENE_POINT_INIT(i & 1 ? width : 0, i & 2 ? height : 0), &p))
++			return false;
++		left = MIN(left, p.x);
++		top = MIN(top, p.y);
++		right = MAX(right, p.x);
++		bottom = MAX(bottom, p.y);
++	}
++	_SET_INT_FIELD(rect, "left", left + off_x);
++	_SET_INT_FIELD(rect, "top", top + off_y);
++	_SET_INT_FIELD(rect, "right", right + off_x);
++	_SET_INT_FIELD(rect, "bottom", bottom + off_y);
+ 	return true;
+ }
+ 
+@@ -1129,6 +1124,12 @@ static gboolean redraw_from_parent(gpointer data)
+ 	return G_SOURCE_REMOVE;
+ }
+ 
++static gboolean place_later(gpointer data)
++{
++	wrapper_widget_place(WRAPPER_WIDGET(data));
++	return G_SOURCE_REMOVE;
++}
++
+ static void queue_redraw(WrapperWidget *wrapper)
+ {
+ 	if (snapshot_in_progress)
+@@ -1137,16 +1138,25 @@ static void queue_redraw(WrapperWidget *wrapper)
+ 		atl_widget_queue_draw_to_root(GTK_WIDGET(wrapper));
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_view_View_native_1setTransform(JNIEnv *env, jobject this, jlong widget_ptr, jfloat scale_x, jfloat scale_y, jfloat rotation, jboolean has_pivot, jfloat pivot_x, jfloat pivot_y)
++JNIEXPORT void JNICALL Java_android_view_View_native_1setTransform(JNIEnv *env, jobject this, jlong widget_ptr, jfloat translation_x, jfloat translation_y, jfloat scale_x, jfloat scale_y, jfloat rotation, jfloat rotation_x, jfloat rotation_y, jfloat camera_distance, jboolean has_pivot, jfloat pivot_x, jfloat pivot_y, jboolean place)
+ {
+ 	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr))));
+-	wrapper->transformed = scale_x != 1 || scale_y != 1 || rotation != 0;
++	wrapper->transformed = scale_x != 1 || scale_y != 1 || rotation != 0 || rotation_x != 0 || rotation_y != 0;
++	wrapper->translation_x = translation_x;
++	wrapper->translation_y = translation_y;
+ 	wrapper->scale_x = scale_x;
+ 	wrapper->scale_y = scale_y;
+ 	wrapper->rotation = rotation;
++	wrapper->rotation_x = rotation_x;
++	wrapper->rotation_y = rotation_y;
++	wrapper->camera_distance = camera_distance;
+ 	wrapper->has_pivot = has_pivot;
+ 	wrapper->pivot_x = pivot_x;
+ 	wrapper->pivot_y = pivot_y;
++	if (place && !snapshot_in_progress)
++		wrapper_widget_place(wrapper);
++	else if (place && wrapper->placed)
++		g_idle_add_full(G_PRIORITY_HIGH_IDLE + 15, place_later, g_object_ref(wrapper), g_object_unref);
+ 	queue_redraw(wrapper);
+ }
+ 
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index 62f3ca8..26db9dd 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -136,6 +136,43 @@ void wrapper_widget_measure(GtkWidget *widget, GtkOrientation orientation, int f
+ 	}
+ }
+ 
++static GskTransform *transform_around_pivot(WrapperWidget *wrapper, GskTransform *transform)
++{
++	GtkWidget *widget = GTK_WIDGET(wrapper);
++	float pivot_x = wrapper->has_pivot ? wrapper->pivot_x : (wrapper->real_width > 0 ? wrapper->real_width : gtk_widget_get_width(widget)) / 2.f;
++	float pivot_y = wrapper->has_pivot ? wrapper->pivot_y : (wrapper->real_height > 0 ? wrapper->real_height : gtk_widget_get_height(widget)) / 2.f;
++	transform = gsk_transform_translate(transform, &GRAPHENE_POINT_INIT(pivot_x, pivot_y));
++	if (wrapper->rotation_x || wrapper->rotation_y) {
++		transform = gsk_transform_perspective(transform, wrapper->camera_distance);
++		transform = gsk_transform_rotate_3d(transform, wrapper->rotation_x, graphene_vec3_x_axis());
++		transform = gsk_transform_rotate_3d(transform, wrapper->rotation_y, graphene_vec3_y_axis());
++	}
++	transform = gsk_transform_rotate(transform, wrapper->rotation);
++	/* a view scaled to 0 is not drawn, but GTK must still be able to compute positions in it */
++	transform = gsk_transform_scale(transform, wrapper->scale_x ?: 1e-4f, wrapper->scale_y ?: 1e-4f);
++	return gsk_transform_translate(transform, &GRAPHENE_POINT_INIT(-pivot_x, -pivot_y));
++}
++
++/* Views inside a GTK container (a scroll view, the window) are placed by that container and not by View.layout() */
++static bool placed_by_view(WrapperWidget *wrapper)
++{
++	GtkWidget *parent = gtk_widget_get_parent(GTK_WIDGET(wrapper));
++	return wrapper->placed && parent && ATL_IS_ANDROID_LAYOUT(gtk_widget_get_layout_manager(parent));
++}
++
++/* Puts the view where View.layout() wants it, moved, turned and scaled. GTK knows about all of it, so touches and
++ * positions follow. Cheap if only the transform changed: the content is neither laid out nor painted again. */
++bool wrapper_widget_place(WrapperWidget *wrapper)
++{
++	if (!placed_by_view(wrapper))
++		return false;
++	GskTransform *transform = gsk_transform_translate(NULL, &GRAPHENE_POINT_INIT(wrapper->left + wrapper->translation_x, wrapper->top + wrapper->translation_y));
++	if (wrapper->transformed)
++		transform = transform_around_pivot(wrapper, transform);
++	gtk_widget_allocate(GTK_WIDGET(wrapper), wrapper->needs_allocation ? wrapper->real_width : 0, wrapper->needs_allocation ? wrapper->real_height : 0, -1, transform);
++	return true;
++}
++
+ /* this is used to avoid queing layout changes in the middle of snapshotting */
+ int snapshot_in_progress = 0;
+ 
+@@ -203,13 +240,10 @@ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ 	snapshot_in_progress++;
+ 
+ 	gtk_snapshot_save(snapshot);
+-	if (wrapper->transformed) {
+-		float pivot_x = wrapper->has_pivot ? wrapper->pivot_x : (wrapper->real_width > 0 ? wrapper->real_width : gtk_widget_get_width(widget)) / 2.f;
+-		float pivot_y = wrapper->has_pivot ? wrapper->pivot_y : (wrapper->real_height > 0 ? wrapper->real_height : gtk_widget_get_height(widget)) / 2.f;
+-		gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(pivot_x, pivot_y));
+-		gtk_snapshot_rotate(snapshot, wrapper->rotation);
+-		gtk_snapshot_scale(snapshot, wrapper->scale_x, wrapper->scale_y);
+-		gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(-pivot_x, -pivot_y));
++	if (wrapper->transformed && !placed_by_view(wrapper)) {
++		GskTransform *transform = transform_around_pivot(wrapper, NULL);
++		gtk_snapshot_transform(snapshot, transform);
++		gsk_transform_unref(transform);
+ 	}
+ 	GskPath *clip = wrapper->clip ? gsk_path_ref(wrapper->clip) : NULL;
+ 	if (clip)
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index 7c0efd5..ccadf11 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -29,8 +29,12 @@ struct _WrapperWidget {
+ 	bool have_custom_computeScroll;
+ 	/* how the view is drawn, without a change to its layout */
+ 	bool transformed;
++	float translation_x, translation_y;
+ 	float scale_x, scale_y;
+-	float rotation;
++	float rotation, rotation_x, rotation_y;
++	float camera_distance;
++	bool placed; // by View.layout(), at left, top
++	int left, top;
+ 	bool has_pivot; // else around the middle
+ 	float pivot_x, pivot_y;
+ 	GskPath *clip; // View.setClipToOutline
+@@ -46,6 +50,7 @@ GtkWidget *wrapper_widget_new(void);
+ void wrapper_widget_set_child(WrapperWidget *parent, GtkWidget *child);
+ void wrapper_widget_tell_attached(WrapperWidget *wrapper);
+ void wrapper_widget_set_jobject(WrapperWidget *wrapper, JNIEnv *env, jobject jobj);
++bool wrapper_widget_place(WrapperWidget *wrapper);
+ void wrapper_widget_queue_draw(WrapperWidget *wrapper);
+ void atl_widget_queue_draw_to_root(GtkWidget *widget);
+ void wrapper_widget_set_layout_params(WrapperWidget *wrapper, int width, int height);
+diff --git a/src/api-impl/android/view/MotionEvent.java b/src/api-impl/android/view/MotionEvent.java
+index 442d7b1..74d417c 100644
+--- a/src/api-impl/android/view/MotionEvent.java
++++ b/src/api-impl/android/view/MotionEvent.java
+@@ -2820,7 +2820,14 @@ public final class MotionEvent extends InputEvent {
+ 			throw new IllegalArgumentException("matrix must not be null");
+ 		}
+ 
+-		nativeTransform(mNativePtr, matrix);
++		float[] point = new float[2];
++		for (int i = 0; i < ids.length; i++) {
++			point[0] = coords[4 * i + X_OFFSET];
++			point[1] = coords[4 * i + Y_OFFSET];
++			matrix.mapPoints(point);
++			coords[4 * i + X_OFFSET] = point[0];
++			coords[4 * i + Y_OFFSET] = point[1];
++		}
+ 	}
+ 
+ 	/**
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 2eb38e8..267e45f 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -20,6 +20,7 @@ import android.graphics.Paint;
+ import android.graphics.Point;
+ import android.graphics.PorterDuff;
+ import android.graphics.Rect;
++import android.graphics.RectF;
+ import android.graphics.drawable.ColorDrawable;
+ import android.graphics.drawable.Drawable;
+ import android.os.Binder;
+@@ -1697,7 +1698,14 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void getHitRect(Rect outRect) {
+-		outRect.set(left, top, right, bottom);
++		Matrix matrix = getMatrix();
++		if (matrix == Matrix.IDENTITY_MATRIX) {
++			outRect.set(left, top, right, bottom);
++			return;
++		}
++		RectF rect = new RectF(0, 0, getWidth(), getHeight());
++		matrix.mapRect(rect);
++		outRect.set(Math.round(rect.left) + left, Math.round(rect.top) + top, Math.round(rect.right) + left, Math.round(rect.bottom) + top);
+ 	}
+ 	/** The part of this view that no ancestor clips away, in the view's own coordinates. */
+ 	public final boolean getLocalVisibleRect(Rect r) {
+@@ -1768,7 +1776,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public void getLocationOnScreen(int[] location) {
+ 		Rect rect = new Rect();
+-		getGlobalVisibleRect(rect);
++		native_getGlobalVisibleRect(widget, rect, true); // where the top left corner is drawn, also of a turned view
+ 		location[0] = rect.left;
+ 		location[1] = rect.top;
+ 	}
+@@ -2289,15 +2297,17 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public void setTranslationX(float translationX) {
++		if (translationX == this.translationX)
++			return;
+ 		this.translationX = translationX;
+-		if (parent instanceof View)
+-			((View)parent).native_queueAllocate(((View)parent).widget);
++		updateTransform();
+ 	}
+ 
+ 	public void setTranslationY(float translationY) {
++		if (translationY == this.translationY)
++			return;
+ 		this.translationY = translationY;
+-		if (parent instanceof View)
+-			((View)parent).native_queueAllocate(((View)parent).widget);
++		updateTransform();
+ 	}
+ 
+ 	public void setX(float x) {
+@@ -2325,7 +2335,14 @@ public class View implements Drawable.Callback {
+ 
+ 	protected native boolean native_getMatrix(long widget, long matrix);
+ 	public Matrix getMatrix() {
+-		return Matrix.IDENTITY_MATRIX;
++		if (translationX == 0 && translationY == 0 && scaleX == 1 && scaleY == 1 && rotation == 0)
++			return Matrix.IDENTITY_MATRIX;
++		Matrix matrix = new Matrix();
++		matrix.setTranslate(translationX + getPivotX(), translationY + getPivotY());
++		matrix.preRotate(rotation);
++		matrix.preScale(scaleX, scaleY);
++		matrix.preTranslate(-getPivotX(), -getPivotY());
++		return matrix;
+ 	}
+ 
+ 	protected static final int[] EMPTY_STATE_SET = new int[0];
+@@ -2761,10 +2778,10 @@ public class View implements Drawable.Callback {
+ 		return range != 0 && (direction < 0 ? offset > 0 : offset < range - 1);
+ 	}
+ 
+-	protected native boolean native_getGlobalVisibleRect(long widget, Rect visibleRect);
++	protected native boolean native_getGlobalVisibleRect(long widget, Rect visibleRect, boolean originOnly);
+ 
+ 	public boolean getGlobalVisibleRect(Rect visibleRect) {
+-		return native_getGlobalVisibleRect(widget, visibleRect);
++		return native_getGlobalVisibleRect(widget, visibleRect, false);
+ 	}
+ 
+ 	public boolean onCheckIsTextEditor() { return false; }
+@@ -2812,9 +2829,13 @@ public class View implements Drawable.Callback {
+ 	private boolean hasPivotX = false; // else the middle
+ 	private boolean hasPivotY = false;
+ 
+-	private native void native_setTransform(long widget, float scaleX, float scaleY, float rotation, boolean hasPivot, float pivotX, float pivotY);
++	private native void native_setTransform(long widget, float translationX, float translationY, float scaleX, float scaleY, float rotation, float rotationX, float rotationY, float cameraDistance, boolean hasPivot, float pivotX, float pivotY, boolean place);
+ 	private void updateTransform() {
+-		native_setTransform(widget, scaleX, scaleY, rotation, hasPivotX || hasPivotY, getPivotX(), getPivotY());
++		// with a layout on its way the view is placed there; doing it here would lay out what isn't measured yet
++		boolean place = !layoutRequested && !in_layout;
++		native_setTransform(widget, translationX, translationY, scaleX, scaleY, rotation, rotationX, rotationY, getCameraDistance(), hasPivotX || hasPivotY, getPivotX(), getPivotY(), place);
++		if (!place && parent instanceof View)
++			((View)parent).native_queueAllocate(((View)parent).widget);
+ 	}
+ 
+ 	public void setRotation(float rotation) {
+@@ -2823,8 +2844,18 @@ public class View implements Drawable.Callback {
+ 		this.rotation = rotation;
+ 		updateTransform();
+ 	}
+-	public void setRotationX(float deg) { rotationX = deg; }
+-	public void setRotationY(float deg) { rotationY = deg; }
++	public void setRotationX(float deg) {
++		if (deg == rotationX)
++			return;
++		rotationX = deg;
++		updateTransform();
++	}
++	public void setRotationY(float deg) {
++		if (deg == rotationY)
++			return;
++		rotationY = deg;
++		updateTransform();
++	}
+ 
+ 	public float getRotationX() { return rotationX; }
+ 	public float getRotationY() { return rotationY; }
+@@ -2961,7 +2992,12 @@ public class View implements Drawable.Callback {
+ 		layout(left, top, right, bottom);
+ 	}
+ 
+-	public void setCameraDistance(float distance) {}
++	private float cameraDistance = 0; // 0: Android's default
++	public void setCameraDistance(float distance) {
++		cameraDistance = Math.abs(distance);
++		if (rotationX != 0 || rotationY != 0)
++			updateTransform();
++	}
+ 
+ 	public boolean requestRectangleOnScreen(Rect rectangle, boolean immediate) { return false; }
+ 
+@@ -3036,7 +3072,7 @@ public class View implements Drawable.Callback {
+ 	}
+ 
+ 	public boolean getGlobalVisibleRect(Rect visibleRect, Point globalOffset) {
+-		boolean result = native_getGlobalVisibleRect(widget, visibleRect);
++		boolean result = native_getGlobalVisibleRect(widget, visibleRect, false);
+ 		globalOffset.set(visibleRect.left, visibleRect.top);
+ 		return result;
+ 	}
+@@ -3213,7 +3249,7 @@ public class View implements Drawable.Callback {
+ 
+ 	public boolean isAccessibilityFocused() { return false; }
+ 
+-	public float getCameraDistance() { return 0; }
++	public float getCameraDistance() { return cameraDistance > 0 ? cameraDistance : 1280 * getResources().getDisplayMetrics().density; }
+ 
+ 	public OnFocusChangeListener getOnFocusChangeListener() { return onFocusChangeListener; }
+ 
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index 610349a..3e0d972 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -8,6 +8,7 @@ import android.atl.annotation.Export;
+ import android.content.Context;
+ import android.content.res.TypedArray;
+ import android.graphics.Canvas;
++import android.graphics.Matrix;
+ import android.graphics.Rect;
+ import android.util.AttributeSet;
+ import android.util.Log;
+@@ -136,8 +137,18 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 	private boolean isTouchPointInView(float x, float y, View child) {
+ 		if (child.getVisibility() != View.VISIBLE)
+ 			return false;
+-		float localX = x + getScrollX() - child.getLeft() - child.getTranslationX();
+-		float localY = y + getScrollY() - child.getTop() - child.getTranslationY();
++		float localX = x + getScrollX() - child.getLeft();
++		float localY = y + getScrollY() - child.getTop();
++		Matrix matrix = child.getMatrix();
++		if (matrix != Matrix.IDENTITY_MATRIX) {
++			Matrix inverse = new Matrix();
++			if (!matrix.invert(inverse))
++				return false; // scaled to nothing
++			float[] point = {localX, localY};
++			inverse.mapPoints(point);
++			localX = point[0];
++			localY = point[1];
++		}
+ 		return localX >= 0 && localX <= child.getWidth() && localY >= 0 && localY <= child.getHeight();
+ 	}
+ 
+@@ -146,10 +157,21 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 		if (cancel)
+ 			event.setAction(MotionEvent.ACTION_CANCEL);
+ 
+-		float offsetX = getScrollX() - child.getLeft() - child.getTranslationX();
+-		float offsetY = getScrollY() - child.getTop() - child.getTranslationY();
++		float offsetX = getScrollX() - child.getLeft();
++		float offsetY = getScrollY() - child.getTop();
++		Matrix matrix = child.getMatrix();
++		Matrix inverse = null;
++		if (matrix != Matrix.IDENTITY_MATRIX) {
++			inverse = new Matrix();
++			if (!matrix.invert(inverse))
++				inverse = null;
++		}
+ 		event.offsetLocation(offsetX, offsetY);
++		if (inverse != null)
++			event.transform(inverse);
+ 		boolean handled = child.dispatchTouchEvent(event);
++		if (inverse != null)
++			event.transform(matrix);
+ 		event.offsetLocation(-offsetX, -offsetY);
+ 
+ 		if (cancel)
+diff --git a/src/api-impl/android/widget/PopupMenu.java b/src/api-impl/android/widget/PopupMenu.java
+index 6915231..77320a8 100644
+--- a/src/api-impl/android/widget/PopupMenu.java
++++ b/src/api-impl/android/widget/PopupMenu.java
+@@ -30,6 +30,7 @@ public class PopupMenu {
+ 	private OnMenuItemClickListener clickListener;
+ 	private OnDismissListener dismissListener;
+ 	private PopupWindow popup;
++	private boolean showIcons;
+ 
+ 	public PopupMenu(Context context, View anchor) {
+ 		this(context, anchor, Gravity.NO_GRAVITY);
+@@ -68,7 +69,7 @@ public class PopupMenu {
+ 
+ 	public void setGravity(int gravity) {}
+ 
+-	public void setForceShowIcon(boolean forceShowIcon) {}
++	public void setForceShowIcon(boolean forceShowIcon) { showIcons = forceShowIcon; }
+ 
+ 	public void show() {
+ 		show(menu);
+@@ -140,6 +141,13 @@ public class PopupMenu {
+ 			title.setTextColor(color);
+ 		row.setBackground(a.getDrawable(1));
+ 		a.recycle();
++		if (showIcons && item.getIcon() != null) {
++			ImageView icon = new ImageView(context);
++			icon.setImageDrawable(item.getIcon());
++			LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(24), dp(24));
++			at.rightMargin = dp(16);
++			row.addView(icon, at);
++		}
+ 		row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+ 		if (item.checkable) {
+ 			CompoundButton box = item.exclusive ? new RadioButton(context) : new CheckBox(context);
+diff --git a/src/api-impl/android/widget/Switch.java b/src/api-impl/android/widget/Switch.java
+index 9807d7f..ad927fc 100644
+--- a/src/api-impl/android/widget/Switch.java
++++ b/src/api-impl/android/widget/Switch.java
+@@ -1,5 +1,6 @@
+ package android.widget;
+ 
++import android.animation.ValueAnimator;
+ import android.content.Context;
+ import android.content.res.ColorStateList;
+ import android.content.res.TypedArray;
+@@ -8,9 +9,11 @@ import android.graphics.PorterDuff;
+ import android.graphics.Rect;
+ import android.graphics.drawable.Drawable;
+ import android.util.AttributeSet;
++import android.view.MotionEvent;
++import android.view.ViewConfiguration;
+ import com.android.internal.R;
+ 
+-/** The track and the thumb come from the theme. TODO: dragging, the slide from one side to the other, text on the thumb */
++/** The track and the thumb come from the theme. TODO: text on the thumb */
+ public class Switch extends CompoundButton {
+ 	private Drawable thumb;
+ 	private Drawable track;
+@@ -18,6 +21,13 @@ public class Switch extends CompoundButton {
+ 	private int switchPadding;
+ 	private int switchWidth;
+ 	private int switchHeight;
++	private float position; // of the thumb: 0 is off, 1 is on
++	private ValueAnimator slide;
++	private boolean pressed;
++	private boolean dragging;
++	private float touchX;
++	private long touchTime;
++	private float speed; // pixels in a millisecond
+ 	private CharSequence textOn;
+ 	private CharSequence textOff;
+ 
+@@ -150,7 +160,7 @@ public class Switch extends CompoundButton {
+ 			track.draw(canvas);
+ 		}
+ 		if (thumb != null) {
+-			int thumbLeft = isChecked() ? right - padding.right - thumbWidth() : left + padding.left;
++			int thumbLeft = left + padding.left + Math.round(position * range(padding));
+ 			thumb.setBounds(thumbLeft, top, thumbLeft + thumbWidth(), top + switchHeight);
+ 			thumb.draw(canvas);
+ 		}
+@@ -165,9 +175,94 @@ public class Switch extends CompoundButton {
+ 			invalidate();
+ 	}
+ 
++	/** how far the thumb can go */
++	private int range(Rect padding) {
++		return Math.max(0, switchWidth - thumbWidth() - padding.left - padding.right);
++	}
++
++	private void moveTo(float target) {
++		if (slide != null)
++			slide.cancel();
++		slide = null;
++		if (position != target && getWidth() > 0 && isAttachedToWindow()) {
++			slide = ValueAnimator.ofFloat(position, target);
++			slide.setDuration(250);
++			slide.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
++				@Override
++				public void onAnimationUpdate(ValueAnimator animation) {
++					position = (Float)animation.getAnimatedValue();
++					invalidate();
++				}
++			});
++			slide.start();
++		} else {
++			position = target;
++			invalidate();
++		}
++	}
++
++	@Override
++	public boolean onTouchEvent(MotionEvent event) {
++		float x = event.getX();
++		switch (event.getActionMasked()) {
++			case MotionEvent.ACTION_DOWN:
++				pressed = isEnabled() && x >= getWidth() - getPaddingRight() - switchWidth;
++				dragging = false;
++				touchX = x;
++				touchTime = event.getEventTime();
++				speed = 0;
++				break;
++			case MotionEvent.ACTION_MOVE:
++				if (!pressed)
++					break;
++				if (!dragging) {
++					if (Math.abs(x - touchX) <= ViewConfiguration.get(getContext()).getScaledTouchSlop())
++						break;
++					dragging = true;
++					if (slide != null)
++						slide.cancel();
++					if (getParent() != null)
++						getParent().requestDisallowInterceptTouchEvent(true);
++					MotionEvent cancel = MotionEvent.obtain(event);
++					cancel.setAction(MotionEvent.ACTION_CANCEL);
++					super.onTouchEvent(cancel); // it is no click any more
++					touchX = x;
++					touchTime = event.getEventTime();
++					return true;
++				}
++				Rect padding = new Rect();
++				if (track != null)
++					track.getPadding(padding);
++				int range = range(padding);
++				if (range > 0)
++					position = Math.max(0, Math.min(1, position + (x - touchX) / range));
++				if (event.getEventTime() > touchTime)
++					speed = (x - touchX) / (event.getEventTime() - touchTime);
++				touchX = x;
++				touchTime = event.getEventTime();
++				invalidate();
++				return true;
++			case MotionEvent.ACTION_UP:
++			case MotionEvent.ACTION_CANCEL:
++				pressed = false;
++				if (!dragging)
++					break;
++				dragging = false;
++				boolean on = isChecked();
++				if (event.getActionMasked() == MotionEvent.ACTION_UP) // a quick flick counts more than the place
++					on = Math.abs(speed) > 0.5f && event.getEventTime() - touchTime < 50 ? speed > 0 : position > 0.5f;
++				if (on != isChecked())
++					setChecked(on);
++				else
++					moveTo(on ? 1 : 0);
++				return true;
++		}
++		return super.onTouchEvent(event);
++	}
++
+ 	@Override
+ 	public void setChecked(boolean checked) {
+ 		super.setChecked(checked);
+-		invalidate();
++		moveTo(isChecked() ? 1 : 0);
+ 	}
+ }

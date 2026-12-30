@@ -1,0 +1,229 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 20:31:18 -0700
+Subject: [PATCH 079/110] Layout: positions are UTF-16 as in Java; the edges of
+ the lines before the first and after the last
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl-jni/text/android_text_Layout.c | 32 ++++++++++++------
+ src/api-impl/android/text/Layout.java       | 37 ++++++++++++---------
+ 2 files changed, 43 insertions(+), 26 deletions(-)
+
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 6ede615..6547a3d 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -152,6 +152,14 @@ static guint utf16_offset_to_byte_index(const char *text, int offset)
+ 	return p - text;
+ }
+ 
++static int byte_index_to_utf16_offset(const char *text, int index)
++{
++	int offset = 0;
++	for (const char *p = text; *p && p - text < index; p = g_utf8_next_char(p))
++		offset += g_utf8_get_char(p) > 0xFFFF ? 2 : 1;
++	return offset;
++}
++
+ static void insert_run_attr(PangoAttrList *attrs, PangoAttribute *attr, guint start, guint end)
+ {
+ 	attr->start_index = start;
+@@ -225,7 +233,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	int byte_index = pango_layout_line_get_start_index(pango_line);
+-	return g_utf8_strlen(pango_layout_get_text(pango_layout), byte_index);
++	return byte_index_to_utf16_offset(pango_layout_get_text(pango_layout), byte_index);
+ }
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end(JNIEnv *env, jobject object, jlong layout, jint line)
+@@ -234,7 +242,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end(JNIEnv *e
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	int byte_index = pango_layout_line_get_start_index(pango_line) + pango_layout_line_get_length(pango_line);
+-	return g_utf8_strlen(pango_layout_get_text(pango_layout), byte_index);
++	return byte_index_to_utf16_offset(pango_layout_get_text(pango_layout), byte_index);
+ }
+ 
+ static void get_line_metrics(PangoLayout *pango_layout, jint line, int *baseline, PangoRectangle *logical_rect)
+@@ -324,7 +332,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
+ 	pango_layout_xy_to_index(pango_layout, 0, y * PANGO_SCALE, &index_, &trailing);
+ 	int line, x_pos;
+ 	pango_layout_index_to_line_x(pango_layout, index_, trailing, &line, &x_pos);
+-	return line;
++	return MAX(line, 0);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *env, jobject object, jlong layout, jint ellipsize_mode, jfloat ellipsize_width)
+@@ -379,8 +387,8 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
+ 	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	int line;
+-	pango_layout_index_to_line_x(pango_layout, offset, FALSE, &line, NULL);
+-	return line;
++	pango_layout_index_to_line_x(pango_layout, utf16_offset_to_byte_index(pango_layout_get_text(pango_layout), offset), FALSE, &line, NULL);
++	return MAX(line, 0); // Android has no "no such line" here
+ }
+ 
+ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
+@@ -388,7 +396,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
+ 	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoRectangle cursor_rect;
+-	pango_layout_get_cursor_pos(pango_layout, offset, &cursor_rect, NULL);
++	pango_layout_get_cursor_pos(pango_layout, utf16_offset_to_byte_index(pango_layout_get_text(pango_layout), offset), &cursor_rect, NULL);
+ 	return (jfloat)cursor_rect.x / PANGO_SCALE;
+ }
+ 
+@@ -397,7 +405,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
+ 	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoRectangle cursor_rect;
+-	pango_layout_get_cursor_pos(pango_layout, offset, NULL, &cursor_rect);
++	pango_layout_get_cursor_pos(pango_layout, utf16_offset_to_byte_index(pango_layout_get_text(pango_layout), offset), NULL, &cursor_rect);
+ 	return (jfloat)cursor_rect.x / PANGO_SCALE;
+ }
+ 
+@@ -406,9 +414,13 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
+ 	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+-	int index;
+-	pango_layout_line_x_to_index(pango_line, x * PANGO_SCALE, &index, NULL);
+-	return index;
++	int index, trailing;
++	pango_layout_line_x_to_index(pango_line, x * PANGO_SCALE, &index, &trailing);
++	const char *text = pango_layout_get_text(pango_layout);
++	const char *p = text + index;
++	while (trailing-- > 0 && *p) // the nearest gap between two characters, as on Android
++		p = g_utf8_next_char(p);
++	return byte_index_to_utf16_offset(text, p - text);
+ }
+ 
+ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JNIEnv *env, jclass class, jlong layout)
+diff --git a/src/api-impl/android/text/Layout.java b/src/api-impl/android/text/Layout.java
+index 8790f0d..a4a14fc 100644
+--- a/src/api-impl/android/text/Layout.java
++++ b/src/api-impl/android/text/Layout.java
+@@ -86,7 +86,7 @@ public class Layout {
+ 
+ 	public float getLineWidth(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_width(layout, line);
+ 	}
+ 
+@@ -96,7 +96,7 @@ public class Layout {
+ 
+ 	public int getEllipsisCount(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_ellipsis_count(layout, line);
+ 	}
+ 
+@@ -123,7 +123,7 @@ public class Layout {
+ 
+ 	public int getParagraphDirection(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return /*DIR_LEFT_TO_RIGHT*/ 1;
+ 	}
+ 
+@@ -141,19 +141,19 @@ public class Layout {
+ 
+ 	public int getLineBaseline(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_baseline(layout, line);
+ 	}
+ 
+ 	public int getLineAscent(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_ascent(layout, line);
+ 	}
+ 
+ 	public int getLineDescent(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_descent(layout, line);
+ 	}
+ 
+@@ -189,39 +189,44 @@ public class Layout {
+ 		return native_get_line_for_offset(layout, offset);
+ 	}
+ 
++	/** As on Android, the line after the last one starts where the last one ends */
+ 	public int getLineTop(int line) {
+-		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
+-		return native_get_line_top(layout, line);
++		int count = getLineCount();
++		if (line < 0 || line > count)
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + count);
++		return line == count && count > 0 ? native_get_line_bottom(layout, line - 1) : native_get_line_top(layout, line);
+ 	}
+ 
++	/** On Android this is the top of the next line, so line -1 has one too: 0. Compose asks for it when a text is empty */
+ 	public int getLineBottom(int line) {
++		if (line == -1)
++			return 0;
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_bottom(layout, line);
+ 	}
+ 
+ 	public float getLineLeft(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_left(layout, line);
+ 	}
+ 
+ 	public float getLineRight(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_right(layout, line);
+ 	}
+ 
+ 	public int getLineStart(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_start(layout, line);
+ 	}
+ 
+ 	public int getLineEnd(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return native_get_line_end(layout, line);
+ 	}
+ 
+@@ -282,7 +287,7 @@ public class Layout {
+ 
+ 	public Directions getLineDirections(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return new Directions();
+ 	}
+ 
+@@ -298,7 +303,7 @@ public class Layout {
+ 
+ 	public int getEllipsisStart(int line) {
+ 		if (line < 0 || line >= getLineCount())
+-			throw new ArrayIndexOutOfBoundsException();
++			throw new ArrayIndexOutOfBoundsException("line " + line + " of " + getLineCount());
+ 		return 0;
+ 	}
+ 

@@ -1,0 +1,689 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 01:02:35 -0700
+Subject: [PATCH 088/110] ConnectivityManager: network callbacks, metering and
+ the changed broadcast
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../android_net_ConnectivityManager.h         |  38 ++-
+ .../net/android_net_ConnectivityManager.c     |  70 ++++-
+ src/api-impl/android/content/Context.java     |  13 +-
+ .../android/net/ConnectivityManager.java      | 290 ++++++++++++++++--
+ src/api-impl/android/net/Network.java         |  24 +-
+ src/api-impl/android/net/NetworkInfo.java     |  35 ++-
+ src/api-impl/android/net/NetworkRequest.java  |  18 ++
+ 7 files changed, 418 insertions(+), 70 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
+index 4890568..a7eb30e 100644
+--- a/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
++++ b/src/api-impl-jni/generated_headers/android_net_ConnectivityManager.h
+@@ -7,29 +7,45 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_net_ConnectivityManager_TYPE_MOBILE
++#define android_net_ConnectivityManager_TYPE_MOBILE 0L
++#undef android_net_ConnectivityManager_TYPE_WIFI
++#define android_net_ConnectivityManager_TYPE_WIFI 1L
++#undef android_net_ConnectivityManager_PORTAL
++#define android_net_ConnectivityManager_PORTAL 3L
++#undef android_net_ConnectivityManager_FULL
++#define android_net_ConnectivityManager_FULL 4L
+ /*
+  * Class:     android_net_ConnectivityManager
+- * Method:    registerNetworkCallback
+- * Signature: (Landroid/net/NetworkRequest;Landroid/net/ConnectivityManager/NetworkCallback;)V
++ * Method:    nativeAvailable
++ * Signature: ()Z
+  */
+-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_registerNetworkCallback
+-  (JNIEnv *, jobject, jobject, jobject);
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeAvailable
++  (JNIEnv *, jclass);
+ 
+ /*
+  * Class:     android_net_ConnectivityManager
+- * Method:    isActiveNetworkMetered
++ * Method:    nativeMetered
+  * Signature: ()Z
+  */
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_isActiveNetworkMetered
+-  (JNIEnv *, jobject);
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeMetered
++  (JNIEnv *, jclass);
+ 
+ /*
+  * Class:     android_net_ConnectivityManager
+- * Method:    nativeGetNetworkAvailable
+- * Signature: ()Z
++ * Method:    nativeConnectivity
++ * Signature: ()I
++ */
++JNIEXPORT jint JNICALL Java_android_net_ConnectivityManager_nativeConnectivity
++  (JNIEnv *, jclass);
++
++/*
++ * Class:     android_net_ConnectivityManager
++ * Method:    nativeWatch
++ * Signature: ()V
+  */
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeGetNetworkAvailable
+-  (JNIEnv *, jobject);
++JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch
++  (JNIEnv *, jclass);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/api-impl-jni/net/android_net_ConnectivityManager.c b/src/api-impl-jni/net/android_net_ConnectivityManager.c
+index 94d9bf6..a9459e7 100644
+--- a/src/api-impl-jni/net/android_net_ConnectivityManager.c
++++ b/src/api-impl-jni/net/android_net_ConnectivityManager.c
+@@ -1,33 +1,77 @@
+ #include <gio/gio.h>
++#include <string.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
+ 
+ #include "../generated_headers/android_net_ConnectivityManager.h"
+ 
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_isActiveNetworkMetered(JNIEnv *env, jobject this)
++/* what the portal answered at the start; its monitor takes over with the first change */
++static struct {
++	gboolean valid, available, metered;
++	jint connectivity;
++} first;
++
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeAvailable(JNIEnv *env, jclass this)
+ {
+-	return g_network_monitor_get_network_metered(g_network_monitor_get_default());
++	return first.valid ? first.available : g_network_monitor_get_network_available(g_network_monitor_get_default());
+ }
+ 
+-JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeGetNetworkAvailable(JNIEnv *env, jobject this)
++JNIEXPORT jboolean JNICALL Java_android_net_ConnectivityManager_nativeMetered(JNIEnv *env, jclass this)
+ {
+-	return g_network_monitor_get_network_available(g_network_monitor_get_default());
++	return first.valid ? first.metered : g_network_monitor_get_network_metered(g_network_monitor_get_default());
+ }
+ 
+-static void on_network_changed(GNetworkMonitor *self, gboolean network_available, jobject callback)
++JNIEXPORT jint JNICALL Java_android_net_ConnectivityManager_nativeConnectivity(JNIEnv *env, jclass this)
+ {
++	return first.valid ? first.connectivity : g_network_monitor_get_connectivity(g_network_monitor_get_default());
++}
++
++static void on_network_changed(void)
++{
++	first.valid = FALSE;
+ 	JNIEnv *env = get_jni_env();
+-	if (network_available) {
+-		J__ConnectivityManager__NetworkCallback__onAvailable(env, callback, NULL);
+-	} else {
+-		J__ConnectivityManager__NetworkCallback__onLost(env, callback, NULL);
+-	}
+-	if ((*env)->ExceptionCheck(env))
++	J__ConnectivityManager__changed(env);
++	if ((*env)->ExceptionCheck(env)) {
+ 		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++}
++
++/* The portal's monitor says "offline" until its first answer has come through the main loop; an app asks before that */
++static void wait_for_portal(GNetworkMonitor *monitor)
++{
++	if (strcmp(G_OBJECT_TYPE_NAME(monitor), "GNetworkMonitorPortal"))
++		return;
++	GDBusConnection *bus = g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
++	if (!bus)
++		return;
++	GVariant *reply = g_dbus_connection_call_sync(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
++	                                              "org.freedesktop.portal.NetworkMonitor", "GetStatus", NULL, G_VARIANT_TYPE("(a{sv})"),
++	                                              G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
++	if (reply) {
++		GVariant *status = g_variant_get_child_value(reply, 0);
++		gboolean available = FALSE, metered = FALSE;
++		guint32 connectivity = G_NETWORK_CONNECTIVITY_LOCAL;
++		g_variant_lookup(status, "available", "b", &available);
++		g_variant_lookup(status, "metered", "b", &metered);
++		g_variant_lookup(status, "connectivity", "u", &connectivity);
++		first.available = available;
++		first.metered = metered;
++		first.connectivity = connectivity;
++		first.valid = TRUE;
++		g_variant_unref(status);
++		g_variant_unref(reply);
++	}
++	g_object_unref(bus);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_registerNetworkCallback(JNIEnv *env, jobject this, jobject request, jobject callback)
++JNIEXPORT void JNICALL Java_android_net_ConnectivityManager_nativeWatch(JNIEnv *env, jclass this)
+ {
+-	g_signal_connect(g_network_monitor_get_default(), "network-changed", G_CALLBACK(on_network_changed), _REF(callback));
++	GNetworkMonitor *monitor = g_network_monitor_get_default();
++	wait_for_portal(monitor);
++	g_signal_connect(monitor, "network-changed", G_CALLBACK(on_network_changed), NULL);
++	/* these change without that signal */
++	g_signal_connect(monitor, "notify::connectivity", G_CALLBACK(on_network_changed), NULL);
++	g_signal_connect(monitor, "notify::network-metered", G_CALLBACK(on_network_changed), NULL);
+ }
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 1684eb2..02406d3 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -228,20 +228,21 @@ public abstract class Context {
+ 	public abstract Object getSystemService(Class<?> serviceClass) throws InstantiationException, IllegalAccessException, InvocationTargetException;
+ 
+ 	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+-		// the one broadcast that stays: whoever comes later gets the last one, also without a receiver
+-		Intent battery = filter.matchAction(Intent.ACTION_BATTERY_CHANGED) ? android.os.BatteryManager.watch(this) : null;
++		// broadcasts that stay: whoever comes later gets the last one, also without a receiver
++		final Intent last = filter.matchAction(Intent.ACTION_BATTERY_CHANGED) ? android.os.BatteryManager.watch(this)
++		                  : filter.matchAction(android.net.ConnectivityManager.CONNECTIVITY_ACTION) ? android.net.ConnectivityManager.watch(this) : null;
+ 		if (receiver == null)
+-			return battery;
++			return last;
+ 		receiverMap.put(filter, receiver);
+-		if (battery != null) {
++		if (last != null) {
+ 			new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 				@Override
+ 				public void run() {
+ 					if (receiverMap.get(filter) == receiver)
+-						receiver.onReceive(Context.this, battery);
++						receiver.onReceive(Context.this, last);
+ 				}
+ 			});
+-			return battery;
++			return last;
+ 		}
+ 		return new Intent();
+ 	}
+diff --git a/src/api-impl/android/net/ConnectivityManager.java b/src/api-impl/android/net/ConnectivityManager.java
+index fcd1c59..36d6809 100644
+--- a/src/api-impl/android/net/ConnectivityManager.java
++++ b/src/api-impl/android/net/ConnectivityManager.java
+@@ -1,77 +1,307 @@
+ package android.net;
+ 
+ import android.atl.annotation.Export;
++import android.content.Context;
++import android.content.Intent;
+ import android.os.Handler;
++import android.os.HandlerThread;
++import java.util.ArrayList;
++import java.util.List;
+ 
+ class ProxyInfo {}
+ 
++/**
++ * The network as GLib's network monitor sees it: whether there is one, whether the internet was reached through it, and
++ * whether it costs by the byte. It doesn't say what kind it is; one that costs is called mobile data here, any other Wi-Fi.
++ */
+ public class ConnectivityManager {
++	public static final String CONNECTIVITY_ACTION = "android.net.conn.CONNECTIVITY_CHANGE";
++	public static final String EXTRA_NO_CONNECTIVITY = "noConnectivity";
++
++	public static final int TYPE_MOBILE = 0;
++	public static final int TYPE_WIFI = 1;
+ 
+ 	public static class NetworkCallback {
+-		@Export
+-		public void onAvailable(Network network) {}
++		public static final int FLAG_NONE = 0;
++		public static final int FLAG_INCLUDE_LOCATION_INFO = 1;
++
++		public NetworkCallback() {}
++		public NetworkCallback(int flags) {}
+ 
+-		@Export
++		public void onAvailable(Network network) {}
++		public void onLosing(Network network, int maxMsToLive) {}
+ 		public void onLost(Network network) {}
++		public void onUnavailable() {}
++		public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {}
++		public void onLinkPropertiesChanged(Network network, LinkProperties properties) {}
++		public void onBlockedStatusChanged(Network network, boolean blocked) {}
+ 	}
+ 
+-	public NetworkInfo getNetworkInfo(int networkType) {
+-		return new NetworkInfo(nativeGetNetworkAvailable());
++	/** android.net's GNetworkConnectivity */
++	private static final int PORTAL = 3, FULL = 4;
++
++	private static class State {
++		final Network network; // null: none
++		final boolean metered;
++		final int connectivity;
++
++		State(Network network, boolean metered, int connectivity) {
++			this.network = network;
++			this.metered = metered;
++			this.connectivity = connectivity;
++		}
++
++		NetworkCapabilities capabilities() {
++			NetworkCapabilities capabilities = new NetworkCapabilities();
++			capabilities.addTransportType(metered ? NetworkCapabilities.TRANSPORT_CELLULAR : NetworkCapabilities.TRANSPORT_WIFI);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_FOREGROUND);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED);
++			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED);
++			if (!metered)
++				capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
++			if (connectivity == FULL)
++				capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
++			else if (connectivity == PORTAL)
++				capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL);
++			return capabilities;
++		}
+ 	}
+ 
+-	public NetworkInfo getActiveNetworkInfo() {
+-		return new NetworkInfo(nativeGetNetworkAvailable());
++	private static class Registration {
++		final NetworkRequest request; // null: whatever is the default
++		final NetworkCallback callback;
++		final Handler handler;
++		State told;
++		boolean answered;
++		volatile boolean ended;
++
++		Registration(NetworkRequest request, NetworkCallback callback, Handler handler) {
++			this.request = request;
++			this.callback = callback;
++			this.handler = handler;
++		}
++
++		void tell(State now) {
++			final State before = told;
++			final State after = now.network != null && (request == null || request.matches(now.capabilities())) ? now : null;
++			told = after;
++			answered |= after != null;
++			if (before == null && after == null)
++				return;
++			handler.post(new Runnable() {
++				@Override
++				public void run() {
++					if (ended)
++						return;
++					boolean fresh = before == null || after == null || !before.network.equals(after.network);
++					if (before != null && fresh)
++						callback.onLost(before.network);
++					if (after == null || ended)
++						return;
++					if (fresh)
++						callback.onAvailable(after.network);
++					callback.onCapabilitiesChanged(after.network, after.capabilities());
++					if (fresh) {
++						callback.onLinkPropertiesChanged(after.network, new LinkProperties());
++						callback.onBlockedStatusChanged(after.network, false);
++					}
++				}
++			});
++		}
++	}
++
++	// All guarded by registrations
++	private static final List<Registration> registrations = new ArrayList<>();
++	private static State state;
++	private static long lastId = 100;
++	private static Handler thread; // Android calls back on a thread of its own too
++	private static Context broadcaster;
++
++	private static State state() {
++		synchronized (registrations) {
++			if (state == null) {
++				HandlerThread own = new HandlerThread("ConnectivityThread");
++				own.start();
++				thread = new Handler(own.getLooper());
++				nativeWatch();
++				read();
++			}
++			return state;
++		}
++	}
++
++	private static void read() {
++		boolean available = nativeAvailable();
++		boolean metered = nativeMetered();
++		Network network = null;
++		if (available) // moving between Wi-Fi and mobile data is a new network
++			network = state != null && state.network != null && state.metered == metered ? state.network : new Network(++lastId);
++		state = new State(network, metered, nativeConnectivity());
++	}
++
++	/** from the main loop */
++	@Export
++	private static void changed() {
++		Context context;
++		Intent intent;
++		synchronized (registrations) {
++			if (state == null)
++				return;
++			State before = state;
++			read();
++			boolean sameNetwork = before.network == null ? state.network == null : before.network.equals(state.network);
++			if (sameNetwork && (state.network == null || before.connectivity == state.connectivity))
++				return;
++			for (Registration registration : registrations)
++				registration.tell(state);
++			context = sameNetwork ? null : broadcaster;
++			intent = intent();
++		}
++		if (context != null)
++			context.sendBroadcast(intent);
++	}
++
++	private static Intent intent() {
++		Intent intent = new Intent(CONNECTIVITY_ACTION);
++		if (state.network == null)
++			intent.putExtra(EXTRA_NO_CONNECTIVITY, true);
++		intent.putExtra("networkType", state.metered ? TYPE_MOBILE : TYPE_WIFI);
++		return intent;
++	}
++
++	/**
++	 * For a receiver of CONNECTIVITY_ACTION: how things are now, and changes from here on
++	 * @hide
++	 */
++	public static Intent watch(Context context) {
++		synchronized (registrations) {
++			state();
++			if (broadcaster == null)
++				broadcaster = context.getApplicationContext() != null ? context.getApplicationContext() : context;
++			return intent();
++		}
++	}
++
++	private Registration register(NetworkRequest request, NetworkCallback callback, Handler handler) {
++		if (callback == null)
++			throw new IllegalArgumentException("Invalid NetworkCallback");
++		synchronized (registrations) {
++			State now = state();
++			for (Registration other : registrations) {
++				if (other.callback == callback)
++					throw new IllegalArgumentException("NetworkCallback was already registered");
++			}
++			Registration registration = new Registration(request, callback, handler != null ? handler : thread);
++			registrations.add(registration);
++			registration.tell(now);
++			return registration;
++		}
+ 	}
+ 
+-	public native void registerNetworkCallback(NetworkRequest request, NetworkCallback callback);
++	public void registerNetworkCallback(NetworkRequest request, NetworkCallback callback) {
++		register(request, callback, null);
++	}
+ 
+ 	public void registerNetworkCallback(NetworkRequest request, NetworkCallback callback, Handler handler) {
+-		registerNetworkCallback(request, callback);
++		register(request, callback, handler);
+ 	}
+ 
+-	public NetworkInfo getNetworkInfo(Network network) {
+-		return network == null ? null : getActiveNetworkInfo();
++	public void registerDefaultNetworkCallback(NetworkCallback callback) {
++		register(null, callback, null);
++	}
++
++	public void registerDefaultNetworkCallback(NetworkCallback callback, Handler handler) {
++		register(null, callback, handler);
++	}
++
++	/** nothing can be switched on for an app; it hears when a network that fits is there */
++	public void requestNetwork(NetworkRequest request, NetworkCallback callback) {
++		register(request, callback, null);
+ 	}
+ 
+-	public void unregisterNetworkCallback(NetworkCallback callback) {}
++	public void requestNetwork(NetworkRequest request, NetworkCallback callback, Handler handler) {
++		register(request, callback, handler);
++	}
+ 
+-	public native boolean isActiveNetworkMetered();
++	public void requestNetwork(NetworkRequest request, NetworkCallback callback, int timeoutMs) {
++		requestNetwork(request, callback, null, timeoutMs);
++	}
+ 
+-	protected native boolean nativeGetNetworkAvailable();
++	public void requestNetwork(NetworkRequest request, final NetworkCallback callback, Handler handler, int timeoutMs) {
++		final Registration registration = register(request, callback, handler);
++		registration.handler.postDelayed(new Runnable() {
++			@Override
++			public void run() {
++				synchronized (registrations) {
++					if (registration.ended || registration.answered)
++						return;
++					registration.ended = true;
++					registrations.remove(registration);
++				}
++				callback.onUnavailable();
++			}
++		}, timeoutMs);
++	}
+ 
+-	public NetworkInfo[] getAllNetworkInfo() {
+-		return new NetworkInfo[] {getActiveNetworkInfo()};
++	public void unregisterNetworkCallback(NetworkCallback callback) {
++		synchronized (registrations) {
++			for (int i = registrations.size() - 1; i >= 0; i--) {
++				if (registrations.get(i).callback == callback)
++					registrations.remove(i).ended = true;
++			}
++		}
+ 	}
+ 
+ 	public Network getActiveNetwork() {
+-		return new Network();
++		return state().network;
+ 	}
+ 
+ 	public Network[] getAllNetworks() {
+-		return new Network[] {getActiveNetwork()};
++		Network network = getActiveNetwork();
++		return network == null ? new Network[0] : new Network[] {network};
+ 	}
+ 
+ 	public NetworkCapabilities getNetworkCapabilities(Network network) {
+-		// as in getActiveNetworkInfo, a null network means there is none to report on
+-		if (network == null || !nativeGetNetworkAvailable())
+-			return null;
++		State now = state();
++		return network != null && network.equals(now.network) ? now.capabilities() : null;
++	}
+ 
+-		NetworkCapabilities capabilities = new NetworkCapabilities();
+-		capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
++	public LinkProperties getLinkProperties(Network network) {
++		return network != null && network.equals(state().network) ? new LinkProperties() : null;
++	}
+ 
+-		if (!isActiveNetworkMetered())
+-			capabilities.addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
++	/** null without a network, as on Android */
++	public NetworkInfo getActiveNetworkInfo() {
++		State now = state();
++		return now.network == null ? null : new NetworkInfo(now.metered ? TYPE_MOBILE : TYPE_WIFI, true);
++	}
+ 
+-		capabilities.addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
++	public NetworkInfo getNetworkInfo(int networkType) {
++		if (networkType != TYPE_MOBILE && networkType != TYPE_WIFI)
++			return null;
++		State now = state();
++		return new NetworkInfo(networkType, now.network != null && now.metered == (networkType == TYPE_MOBILE));
++	}
+ 
+-		return capabilities;
++	public NetworkInfo getNetworkInfo(Network network) {
++		return network != null && network.equals(state().network) ? getActiveNetworkInfo() : null;
+ 	}
+ 
+-	public void registerDefaultNetworkCallback(NetworkCallback cb, Handler hdl) {}
++	public NetworkInfo[] getAllNetworkInfo() {
++		return new NetworkInfo[] {getNetworkInfo(TYPE_MOBILE), getNetworkInfo(TYPE_WIFI)};
++	}
+ 
+-	public void registerDefaultNetworkCallback(NetworkCallback cb) {}
++	public boolean isActiveNetworkMetered() {
++		State now = state();
++		return now.network == null || now.metered;
++	}
+ 
+ 	public ProxyInfo getDefaultProxy() { return null; }
+ 
+-	public LinkProperties getLinkProperties(Network network) { return null; }
++	private static native boolean nativeAvailable();
++	private static native boolean nativeMetered();
++	private static native int nativeConnectivity();
++	private static native void nativeWatch();
+ }
+diff --git a/src/api-impl/android/net/Network.java b/src/api-impl/android/net/Network.java
+index 04c98e3..cbe3188 100644
+--- a/src/api-impl/android/net/Network.java
++++ b/src/api-impl/android/net/Network.java
+@@ -1,7 +1,29 @@
+ package android.net;
+ 
+ public class Network {
++	private final long id;
++
++	/** @hide */
++	public Network(long id) {
++		this.id = id;
++	}
++
+ 	public long getNetworkHandle() {
+-		return 1L;
++		return id;
++	}
++
++	@Override
++	public boolean equals(Object other) {
++		return other instanceof Network && ((Network)other).id == id;
++	}
++
++	@Override
++	public int hashCode() {
++		return (int)id;
++	}
++
++	@Override
++	public String toString() {
++		return Long.toString(id);
+ 	}
+ }
+diff --git a/src/api-impl/android/net/NetworkInfo.java b/src/api-impl/android/net/NetworkInfo.java
+index 75fba76..3219115 100644
+--- a/src/api-impl/android/net/NetworkInfo.java
++++ b/src/api-impl/android/net/NetworkInfo.java
+@@ -10,12 +10,29 @@ public class NetworkInfo {
+ 		UNKNOWN
+ 	}
+ 
+-	public enum DetailedState {}
++	public enum DetailedState {
++		IDLE,
++		SCANNING,
++		CONNECTING,
++		AUTHENTICATING,
++		OBTAINING_IPADDR,
++		CONNECTED,
++		SUSPENDED,
++		DISCONNECTING,
++		DISCONNECTED,
++		FAILED,
++		BLOCKED,
++		VERIFYING_POOR_LINK,
++		CAPTIVE_PORTAL_CHECK
++	}
+ 
+-	private State state = State.DISCONNECTED;
++	private final int type;
++	private final State state;
+ 
+-	public NetworkInfo(boolean available) {
+-		state = available ? State.CONNECTED : State.DISCONNECTED;
++	/** @hide */
++	public NetworkInfo(int type, boolean connected) {
++		this.type = type;
++		state = connected ? State.CONNECTED : State.DISCONNECTED;
+ 	}
+ 
+ 	public NetworkInfo.State getState() {
+@@ -23,7 +40,7 @@ public class NetworkInfo {
+ 	}
+ 
+ 	public int getType() {
+-		return state == State.CONNECTED ? /*TYPE_WIFI*/ 0x1 : 0x0;
++		return type;
+ 	}
+ 
+ 	public boolean isConnected() {
+@@ -47,19 +64,19 @@ public class NetworkInfo {
+ 	}
+ 
+ 	public String getTypeName() {
+-		return "UNKNOWN";
++		return type == ConnectivityManager.TYPE_MOBILE ? "MOBILE" : "WIFI";
+ 	}
+ 
+ 	public String getSubtypeName() {
+-		return "UNKNOWN";
++		return "";
+ 	}
+ 
+ 	public boolean isAvailable() {
+-		return false;
++		return state == State.CONNECTED;
+ 	}
+ 
+ 	public DetailedState getDetailedState() {
+-		return null;
++		return state == State.CONNECTED ? DetailedState.CONNECTED : DetailedState.DISCONNECTED;
+ 	}
+ 
+ 	public String getExtraInfo() {
+diff --git a/src/api-impl/android/net/NetworkRequest.java b/src/api-impl/android/net/NetworkRequest.java
+index 730b052..87c5707 100644
+--- a/src/api-impl/android/net/NetworkRequest.java
++++ b/src/api-impl/android/net/NetworkRequest.java
+@@ -20,6 +20,19 @@ public class NetworkRequest {
+ 		return transports.contains(transportType);
+ 	}
+ 
++	/** all of the capabilities, and one of the kinds of network if it names any */
++	boolean matches(NetworkCapabilities network) {
++		for (int capability : capabilities) {
++			if (!network.hasCapability(capability))
++				return false;
++		}
++		for (int transport : transports) {
++			if (network.hasTransport(transport))
++				return true;
++		}
++		return transports.isEmpty();
++	}
++
+ 	public static class Builder {
+ 		private final Set<Integer> capabilities = new HashSet<>();
+ 		private final Set<Integer> transports = new HashSet<>();
+@@ -38,6 +51,11 @@ public class NetworkRequest {
+ 			return this;
+ 		}
+ 
++		public Builder clearCapabilities() {
++			capabilities.clear();
++			return this;
++		}
++
+ 		public Builder addTransportType(int transportType) {
+ 			transports.add(transportType);
+ 			return this;

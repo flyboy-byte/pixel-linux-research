@@ -1,0 +1,764 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:10:33 -0700
+Subject: [PATCH 005/110] WIP: visible rect, text layout on background threads,
+ parcel format, process info, service names, view dump
+
+---
+ .../graphics/android_atl_GskCanvas.c          |  4 +-
+ .../graphics/android_graphics_Paint.c         | 11 +++-
+ src/api-impl-jni/text/android_text_Layout.c   | 60 ++++++++++++++++++-
+ src/api-impl-jni/text/text_lock.h             | 15 +++++
+ src/api-impl/android/animation/Keyframe.java  |  6 ++
+ src/api-impl/android/app/Activity.java        |  1 +
+ src/api-impl/android/app/ActivityManager.java | 26 ++++++--
+ src/api-impl/android/atl/ATLLoadedApp.java    |  3 +-
+ src/api-impl/android/atl/ATLViewDump.java     | 48 +++++++++++++++
+ .../android/content/pm/PackageInstaller.java  |  4 ++
+ .../android/content/pm/PackageManager.java    |  2 +
+ .../android/content/res/Configuration.java    |  4 ++
+ src/api-impl/android/net/wifi/WifiInfo.java   |  5 ++
+ src/api-impl/android/os/Parcel.java           | 37 ++++++------
+ src/api-impl/android/os/VibrationEffect.java  |  9 +++
+ src/api-impl/android/view/View.java           | 23 ++++++-
+ src/api-impl/meson.build                      |  1 +
+ 17 files changed, 228 insertions(+), 31 deletions(-)
+ create mode 100644 src/api-impl-jni/text/text_lock.h
+ create mode 100644 src/api-impl/android/atl/ATLViewDump.java
+
+diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+index c228691..4ca7eb1 100644
+--- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
++++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+@@ -4,6 +4,7 @@
+ 
+ #include "../defines.h"
+ #include "AndroidPaint.h"
++#include "../text/text_lock.h"
+ 
+ #include "../generated_headers/android_atl_GskCanvas.h"
+ 
+@@ -125,9 +126,10 @@ extern GtkWidget *window;
+ 
+ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawText(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jstring text, jfloat x, jfloat y, jlong paint_ptr)
+ {
++	ATL_TEXT_LOCK();
+ 	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
++	PangoLayout *layout = pango_layout_new(atl_text_get_context());
+ 	pango_layout_set_font_description(layout, paint->font);
+ 	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
+index a79e36d..912c12e 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Paint.c
++++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
+@@ -4,6 +4,7 @@
+ 
+ #include "../defines.h"
+ #include "AndroidPaint.h"
++#include "../text/text_lock.h"
+ #include "pango/pango-font.h"
+ 
+ #include "../generated_headers/android_graphics_Paint.h"
+@@ -141,6 +142,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1font_1style(JNIE
+ 
+ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1text_1size(JNIEnv *env, jclass clazz, jlong paint_ptr)
+ {
++	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+ 	return (jfloat)pango_font_description_get_size(paint->font) / PANGO_SCALE;
+ }
+@@ -164,8 +166,9 @@ extern GtkWidget *window;
+ 
+ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1get_1text_1bounds(JNIEnv *env, jclass clazz, jlong paint_ptr, jstring text_ptr, jobject bounds)
+ {
++	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
++	PangoLayout *layout = pango_layout_new(atl_text_get_context());
+ 	pango_layout_set_font_description(layout, paint->font);
+ 	const char *str = (*env)->GetStringUTFChars(env, text_ptr, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+@@ -192,8 +195,9 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1set_1text_1align(JNIE
+ 
+ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(JNIEnv *env, jclass clazz, jlong paint_ptr, jobject metrics)
+ {
++	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoContext *context = gtk_widget_get_pango_context(window);
++	PangoContext *context = atl_text_get_context();
+ 	PangoFontMetrics *font_metrics = pango_context_get_metrics(context, paint->font, NULL);
+ 	float height = (float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE;
+ 	if (metrics) {
+@@ -211,8 +215,9 @@ JNIEXPORT jfloat JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics(
+ 
+ JNIEXPORT jint JNICALL Java_android_graphics_Paint_native_1get_1font_1metrics_1int(JNIEnv *env, jclass clazz, jlong paint_ptr, jobject metrics)
+ {
++	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoContext *context = gtk_widget_get_pango_context(window);
++	PangoContext *context = atl_text_get_context();
+ 	PangoFontMetrics *font_metrics = pango_context_get_metrics(context, paint->font, NULL);
+ 	int height = ceil((float)pango_font_metrics_get_height(font_metrics) / PANGO_SCALE);
+ 	if (metrics) {
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 601cfb7..1643c51 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -1,17 +1,51 @@
++#define _GNU_SOURCE
++#include <unistd.h>
++
+ #include <gtk/gtk.h>
+ #include <pango/pango.h>
++#include <pango/pangocairo.h>
+ 
+ #include "../defines.h"
+ #include "../util.h"
+ #include "../generated_headers/android_text_Layout.h"
+ #include "../graphics/AndroidPaint.h"
++#include "text_lock.h"
+ 
+ extern GtkWidget *window;
+ 
++static GRecMutex text_mutex;
++
++GRecMutex *atl_text_lock(void)
++{
++	g_rec_mutex_lock(&text_mutex);
++	return &text_mutex;
++}
++
++void atl_text_unlock(GRecMutex **mutex)
++{
++	g_rec_mutex_unlock(*mutex);
++}
++
++PangoContext *atl_text_get_context(void)
++{
++	static PangoContext *background_context;
++
++	if (getpid() == gettid())
++		return gtk_widget_get_pango_context(window);
++	if (!background_context) {
++		PangoFontMap *font_map = pango_cairo_font_map_new();
++		background_context = pango_font_map_create_context(font_map);
++		pango_context_set_round_glyph_positions(background_context, FALSE);
++		g_object_unref(font_map);
++	}
++	return background_context;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env, jobject object, jstring text, jlong paint, jint width)
+ {
++	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *android_paint = _PTR(paint);
+-	PangoLayout *layout = pango_layout_new(gtk_widget_get_pango_context(window));
++	PangoLayout *layout = pango_layout_new(atl_text_get_context());
+ 	pango_layout_set_font_description(layout, android_paint->font);
+ 	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+@@ -22,6 +56,7 @@ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1alignment(JNIEnv *env, jobject object, jlong layout, jint alignment)
+ {
++	ATL_TEXT_LOCK();
+ 	pango_layout_set_alignment(_PTR(layout), alignment == 1 ? PANGO_ALIGN_CENTER : alignment == 2 ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT);
+ }
+ 
+@@ -45,6 +80,7 @@ static void insert_run_attr(PangoAttrList *attrs, PangoAttribute *attr, guint st
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style(JNIEnv *env, jclass class, jlong layout, jint start, jint end, jlong paint, jboolean set_color)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	struct AndroidPaint *android_paint = _PTR(paint);
+ 	const char *text = pango_layout_get_text(pango_layout);
+@@ -65,18 +101,21 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1run_1style(JNIEnv *
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1width(JNIEnv *env, jobject object, jlong layout, jint width)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	pango_layout_set_width(pango_layout, width * PANGO_SCALE);
+ }
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1width(JNIEnv *env, jobject object, jlong layout)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	return pango_layout_get_width(pango_layout) / PANGO_SCALE;
+ }
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env, jobject object, jlong layout)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoRectangle logical_rect;
+ 	pango_layout_get_extents(pango_layout, NULL, &logical_rect);
+@@ -85,12 +124,14 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1height(JNIEnv *env,
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1count(JNIEnv *env, jobject object, jlong layout)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	return pango_layout_get_line_count(pango_layout);
+ }
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	int byte_index = pango_layout_line_get_start_index(pango_line);
+@@ -99,6 +140,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1start(JNIEnv
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1end(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	int byte_index = pango_layout_line_get_start_index(pango_line) + pango_layout_line_get_length(pango_line);
+@@ -133,6 +175,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1bottom(JNIEnv
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
+ 	PangoRectangle logical_rect;
+ 	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
+@@ -141,6 +184,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1left(JNIEnv *
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
+ 	PangoRectangle logical_rect;
+ 	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
+@@ -149,6 +193,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1right(JNIEnv
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1width(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(PANGO_LAYOUT(_PTR(layout)), line);
+ 	PangoRectangle logical_rect;
+ 	pango_layout_line_get_extents(pango_line, NULL, &logical_rect);
+@@ -165,6 +210,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1baseline(JNIE
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	PangoRectangle logical_rect;
+@@ -174,6 +220,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1ascent(JNIEnv
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	PangoRectangle logical_rect;
+@@ -183,6 +230,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1descent(JNIEn
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical(JNIEnv *env, jobject object, jlong layout, jint y)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	int index_, trailing;
+ 	pango_layout_xy_to_index(pango_layout, 0, y * PANGO_SCALE, &index_, &trailing);
+@@ -193,6 +241,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1vertical
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *env, jobject object, jlong layout, jint ellipsize_mode, jfloat ellipsize_width)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	pango_layout_set_ellipsize(pango_layout, (PangoEllipsizeMode)ellipsize_mode);
+ 	pango_layout_set_width(pango_layout, ellipsize_width * PANGO_SCALE);
+@@ -200,12 +249,14 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1set_1ellipsize(JNIEnv *e
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1ellipsis_1count(JNIEnv *env, jobject object, jlong layout, jint line)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	return pango_layout_is_ellipsized(pango_layout);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw(JNIEnv *env, jobject object, jlong layout, jlong snapshot_ptr, jlong paint_ptr)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
+ 	GtkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
+ 	struct AndroidPaint *android_paint = _PTR(paint_ptr);
+@@ -215,6 +266,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw(JNIEnv *env, jobjec
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNIEnv *env, jobject object, jlong layout, jobject canvas, jobject paint)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = PANGO_LAYOUT(_PTR(layout));
+ 
+ 	const gchar *text = pango_layout_get_text(pango_layout);
+@@ -236,6 +288,7 @@ JNIEXPORT void JNICALL Java_android_text_Layout_native_1draw_1custom_1canvas(JNI
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(JNIEnv *env, jclass class, jlong layout, jint offset)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	int line;
+ 	pango_layout_index_to_line_x(pango_layout, offset, FALSE, &line, NULL);
+@@ -244,6 +297,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1line_1for_1offset(J
+ 
+ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoRectangle cursor_rect;
+ 	pango_layout_get_cursor_pos(pango_layout, offset, &cursor_rect, NULL);
+@@ -252,6 +306,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1primary_1horizont
+ 
+ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizontal(JNIEnv *env, jclass class, jlong layout, jint offset)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoRectangle cursor_rect;
+ 	pango_layout_get_cursor_pos(pango_layout, offset, NULL, &cursor_rect);
+@@ -260,6 +315,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1secondary_1horizo
+ 
+ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizontal(JNIEnv *env, jclass class, jlong layout, jint line, jfloat x)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	PangoLayoutLine *pango_line = pango_layout_get_line_readonly(pango_layout, line);
+ 	int index;
+@@ -269,6 +325,7 @@ JNIEXPORT jint JNICALL Java_android_text_Layout_native_1get_1offset_1for_1horizo
+ 
+ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JNIEnv *env, jclass class, jlong layout)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	int width;
+ 	pango_layout_get_size(pango_layout, &width, NULL);
+@@ -277,6 +334,7 @@ JNIEXPORT jfloat JNICALL Java_android_text_Layout_native_1get_1desired_1width(JN
+ 
+ JNIEXPORT void JNICALL Java_android_text_Layout_native_1free(JNIEnv *env, jclass class, jlong layout)
+ {
++	ATL_TEXT_LOCK();
+ 	PangoLayout *pango_layout = _PTR(layout);
+ 	g_object_unref(pango_layout);
+ }
+diff --git a/src/api-impl-jni/text/text_lock.h b/src/api-impl-jni/text/text_lock.h
+new file mode 100644
+index 0000000..0d64923
+--- /dev/null
++++ b/src/api-impl-jni/text/text_lock.h
+@@ -0,0 +1,15 @@
++#pragma once
++
++#include <pango/pango.h>
++
++/*
++ * Pango objects may not be used by two threads at once, and the widget's context belongs to GTK's thread.
++ * Android apps do lay out text on background threads, so all text functions take one lock, and other
++ * threads get a context with a font map of its own.
++ */
++GRecMutex *atl_text_lock(void);
++void atl_text_unlock(GRecMutex **mutex);
++/* call with the lock held; the context stays owned by ATL */
++PangoContext *atl_text_get_context(void);
++
++#define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
+diff --git a/src/api-impl/android/animation/Keyframe.java b/src/api-impl/android/animation/Keyframe.java
+index 60d8231..9609953 100644
+--- a/src/api-impl/android/animation/Keyframe.java
++++ b/src/api-impl/android/animation/Keyframe.java
+@@ -16,6 +16,12 @@ public class Keyframe {
+ 		return kf;
+ 	}
+ 
++	public static Keyframe ofInt(float fraction, int value) {
++		Keyframe keyframe = ofFloat(fraction);
++		keyframe.setValue(value);
++		return keyframe;
++	}
++
+ 	public float getFraction() {
+ 		return fraction;
+ 	}
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 8aaab58..f1a386e 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -190,6 +190,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		}
+ 
+ 		paused = false;
++		android.atl.ATLViewDump.schedule(this);
+ 		return;
+ 	}
+ 
+diff --git a/src/api-impl/android/app/ActivityManager.java b/src/api-impl/android/app/ActivityManager.java
+index d743cb5..0881c3c 100644
+--- a/src/api-impl/android/app/ActivityManager.java
++++ b/src/api-impl/android/app/ActivityManager.java
+@@ -22,16 +22,27 @@ public class ActivityManager {
+ 		public int pid;
+ 		public int uid;
+ 		public String processName;
++		public String[] pkgList;
++		public int importanceReasonCode;
++		public int importanceReasonPid;
++		public int lastTrimLevel;
++		public int lru;
+ 		public android.content.ComponentName importanceReasonComponent;
+ 
+ 		public RunningAppProcessInfo(String processName, int pid, String[] pkgList) {
+ 			this.processName = processName;
+ 			this.pid = pid;
++			this.pkgList = pkgList;
+ 		}
+ 
+-		private RunningAppProcessInfo(int pid, String processName) {
+-			this.pid = pid;
+-			this.processName = processName;
++		public RunningAppProcessInfo() {}
++
++		private void setToThisProcess() {
++			pid = Process.myPid();
++			uid = Process.myUid();
++			processName = ATLLoadedApp.getPrimaryApplication().pkg.packageName;
++			pkgList = new String[] {processName};
++			importance = 100; // IMPORTANCE_FOREGROUND
+ 		}
+ 	}
+ 
+@@ -41,8 +52,9 @@ public class ActivityManager {
+ 	}
+ 
+ 	public List<RunningAppProcessInfo> getRunningAppProcesses() {
+-		return Arrays.asList(new RunningAppProcessInfo(Process.myPid(),
+-		                                               ATLLoadedApp.getPrimaryApplication().pkg.packageName));
++		RunningAppProcessInfo info = new RunningAppProcessInfo();
++		info.setToThisProcess();
++		return Arrays.asList(info);
+ 	}
+ 
+ 	public boolean isLowRamDevice() { return false; }
+@@ -99,7 +111,9 @@ public class ActivityManager {
+ 	public int getMemoryClass() { return 20; }      // suggested heap size in MB
+ 	public int getLargeMemoryClass() { return 60; } // value chosen arbitrarily
+ 
+-	public static void getMyMemoryState(RunningAppProcessInfo outInfo) {}
++	public static void getMyMemoryState(RunningAppProcessInfo outInfo) {
++		outInfo.setToThisProcess();
++	}
+ 
+ 	public boolean clearApplicationUserData() { return false; }
+ 
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index 6ca40db..684b640 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -252,6 +252,7 @@ public final class ATLLoadedApp {
+ 			return null;
+ 		}
+ 		final String className = component.getClassName();
++		final ComponentName resolvedComponent = component;
+ 
+ 		new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 			@Override
+@@ -269,7 +270,7 @@ public final class ATLLoadedApp {
+ 					}
+ 
+ 					if (serviceConnection != null) {
+-						serviceConnection.onServiceConnected(intent.getComponent(), service.onBind(intent));
++						serviceConnection.onServiceConnected(resolvedComponent, service.onBind(intent));
+ 					} else {
+ 						service.onStartCommand(intent, 0, 0);
+ 					}
+diff --git a/src/api-impl/android/atl/ATLViewDump.java b/src/api-impl/android/atl/ATLViewDump.java
+new file mode 100644
+index 0000000..27f5e62
+--- /dev/null
++++ b/src/api-impl/android/atl/ATLViewDump.java
+@@ -0,0 +1,48 @@
++package android.atl;
++
++import android.app.Activity;
++import android.os.Handler;
++import android.view.View;
++import android.view.ViewGroup;
++import android.widget.TextView;
++
++/** Prints the view tree some seconds after an activity resumes. For testing: ATL_DEBUG_VIEWS=seconds */
++public class ATLViewDump {
++
++	public static void schedule(final Activity activity) {
++		String seconds = System.getenv("ATL_DEBUG_VIEWS");
++		if (seconds == null || seconds.isEmpty())
++			return;
++		new Handler().postDelayed(new Runnable() {
++			@Override
++			public void run() {
++				System.err.println("ATL-VIEWS " + activity.getClass().getName());
++				if (activity.getWindow() != null)
++					dump(activity.getWindow().getDecorView(), 0);
++			}
++		}, Integer.parseInt(seconds) * 1000L);
++	}
++
++	private static void dump(View view, int depth) {
++		if (view == null)
++			return;
++		StringBuilder line = new StringBuilder("ATL-VIEW ");
++		for (int i = 0; i < depth; i++)
++			line.append(' ');
++		String visibility = view.getVisibility() == View.VISIBLE ? "" : view.getVisibility() == View.GONE ? " GONE" : " INVISIBLE";
++		line.append(view.getClass().getName()).append(' ').append(view.getLeft()).append(',').append(view.getTop()).append(' ')
++		    .append(view.getWidth()).append('x').append(view.getHeight()).append(visibility);
++		if (view.getAlpha() != 1f)
++			line.append(" alpha=").append(view.getAlpha());
++		if (view instanceof TextView)
++			line.append(" \"").append(((TextView)view).getText()).append('"');
++		if (view.getContentDescription() != null)
++			line.append(" [").append(view.getContentDescription()).append(']');
++		System.err.println(line);
++		if (view instanceof ViewGroup) {
++			ViewGroup group = (ViewGroup)view;
++			for (int i = 0; i < group.getChildCount(); i++)
++				dump(group.getChildAt(i), depth + 1);
++		}
++	}
++}
+diff --git a/src/api-impl/android/content/pm/PackageInstaller.java b/src/api-impl/android/content/pm/PackageInstaller.java
+index a953cc5..b261054 100644
+--- a/src/api-impl/android/content/pm/PackageInstaller.java
++++ b/src/api-impl/android/content/pm/PackageInstaller.java
+@@ -22,4 +22,8 @@ public class PackageInstaller {
+ 
+ 		public abstract void onProgressChanged(int sessionId, float progress);
+ 	}
++
++	public java.util.List getAllSessions() {
++		return new java.util.ArrayList<>();
++	}
+ }
+diff --git a/src/api-impl/android/content/pm/PackageManager.java b/src/api-impl/android/content/pm/PackageManager.java
+index 82e5453..bcb368b 100644
+--- a/src/api-impl/android/content/pm/PackageManager.java
++++ b/src/api-impl/android/content/pm/PackageManager.java
+@@ -2075,6 +2075,8 @@ public class PackageManager {
+ 	 * id, or null if there are no known packages with the given id.
+ 	 */
+ 	public String[] getPackagesForUid(int uid) {
++		if (uid == android.os.Process.myUid())
++			return new String[] {android.atl.ATLLoadedApp.getPrimaryApplication().pkg.packageName};
+ 		return null;
+ 	}
+ 
+diff --git a/src/api-impl/android/content/res/Configuration.java b/src/api-impl/android/content/res/Configuration.java
+index 257bef6..0c7aa1a 100644
+--- a/src/api-impl/android/content/res/Configuration.java
++++ b/src/api-impl/android/content/res/Configuration.java
+@@ -1593,4 +1593,8 @@ public final class Configuration implements Comparable<Configuration> {
+ 		// HACK: return true when hardware is identifying as a watch
+ 		return System.getenv("ATL_IS_WATCH") != null;
+ 	}
++
++	public boolean isScreenWideColorGamut() {
++		return false;
++	}
+ }
+diff --git a/src/api-impl/android/net/wifi/WifiInfo.java b/src/api-impl/android/net/wifi/WifiInfo.java
+index 85a6c14..2c7fe8f 100644
+--- a/src/api-impl/android/net/wifi/WifiInfo.java
++++ b/src/api-impl/android/net/wifi/WifiInfo.java
+@@ -12,4 +12,9 @@ public class WifiInfo {
+ 	public int getIpAddress() {
+ 		return -1;
+ 	}
++
++	/** What Android answers when the app has no location permission. */
++	public String getSSID() {
++		return "<unknown ssid>";
++	}
+ }
+diff --git a/src/api-impl/android/os/Parcel.java b/src/api-impl/android/os/Parcel.java
+index 7dbc5c6..87ebd65 100644
+--- a/src/api-impl/android/os/Parcel.java
++++ b/src/api-impl/android/os/Parcel.java
+@@ -37,13 +37,13 @@ public class Parcel {
+ 		is = new DataInputStream(new InputStream() {
+ 			@Override
+ 			public int read() {
+-				return readByte() & 0xff;
++				return readRawByte() & 0xff;
+ 			}
+ 		});
+ 		os = new DataOutputStream(new OutputStream() {
+ 			@Override
+ 			public void write(int b) {
+-				writeByte((byte)b);
++				writeRawByte((byte)b);
+ 			}
+ 		});
+ 	}
+@@ -54,7 +54,7 @@ public class Parcel {
+ 
+ 	public void recycle() {}
+ 
+-	public void writeByte(byte value) {
++	private void writeRawByte(byte value) {
+ 		if (pos >= data.length)
+ 			data = Arrays.copyOf(data, data.length * 2 + 8);
+ 		data[pos++] = (byte)value;
+@@ -62,7 +62,7 @@ public class Parcel {
+ 			size = pos;
+ 	}
+ 
+-	public byte readByte() {
++	private byte readRawByte() {
+ 		if (pos < size)
+ 			return data[pos++];
+ 		// like AOSP, reading past the end yields zeros. Apps rely on this, e.g. when a newer client
+@@ -70,6 +70,14 @@ public class Parcel {
+ 		return 0;
+ 	}
+ 
++	public void writeByte(byte value) {
++		writeInt(value);
++	}
++
++	public byte readByte() {
++		return (byte)readInt();
++	}
++
+ 	public void writeInt(int value) {
+ 		try {
+ 			os.writeInt(value);
+@@ -151,19 +159,12 @@ public class Parcel {
+ 	}
+ 
+ 	public void writeBoolean(boolean value) {
+-		try {
+-			os.writeBoolean(value);
+-		} catch (IOException e) {
+-			throw new RuntimeException(e);
+-		}
++		// an int, like in Android: Play Services writes such flags with writeInt() and reads them with these methods
++		writeInt(value ? 1 : 0);
+ 	}
+ 
+ 	public boolean readBoolean() {
+-		try {
+-			return is.readBoolean();
+-		} catch (IOException e) {
+-			throw new RuntimeException(e);
+-		}
++		return readInt() != 0;
+ 	}
+ 
+ 	public void writeIntArray(int[] value) {
+@@ -220,7 +221,7 @@ public class Parcel {
+ 		int len = value == null ? -1 : value.length;
+ 		writeInt(len);
+ 		for (int i = 0; i < len; i++)
+-			writeByte(value[i]);
++			writeRawByte(value[i]);
+ 	}
+ 
+ 	public void writeByteArray(byte[] value, int offset, int length) {
+@@ -235,7 +236,7 @@ public class Parcel {
+ 		if (ATLLoadedApp.getPrimaryApplication().pkg.applicationInfo.targetSdkVersion < 11)
+ 			offset = 0;
+ 		for (int i = 0; i < length; i++)
+-			writeByte(value[offset + i]);
++			writeRawByte(value[offset + i]);
+ 	}
+ 
+ 	public void readByteArray(byte[] value) {
+@@ -243,7 +244,7 @@ public class Parcel {
+ 		if (value.length != len)
+ 			throw new RuntimeException("array length mismatch");
+ 		for (int i = 0; i < len; i++)
+-			value[i] = readByte();
++			value[i] = readRawByte();
+ 	}
+ 
+ 	public byte[] createByteArray() {
+@@ -252,7 +253,7 @@ public class Parcel {
+ 			return null;
+ 		byte[] value = new byte[len];
+ 		for (int i = 0; i < len; i++)
+-			value[i] = readByte();
++			value[i] = readRawByte();
+ 		return value;
+ 	}
+ 
+diff --git a/src/api-impl/android/os/VibrationEffect.java b/src/api-impl/android/os/VibrationEffect.java
+index 116f734..23cd957 100644
+--- a/src/api-impl/android/os/VibrationEffect.java
++++ b/src/api-impl/android/os/VibrationEffect.java
+@@ -2,6 +2,15 @@ package android.os;
+ 
+ public class VibrationEffect {
+ 
++	public static final int EFFECT_CLICK = 0;
++	public static final int EFFECT_DOUBLE_CLICK = 1;
++	public static final int EFFECT_TICK = 2;
++	public static final int EFFECT_HEAVY_CLICK = 5;
++
++	public static VibrationEffect createPredefined(int effectId) {
++		return new VibrationEffect();
++	}
++
+ 	public static VibrationEffect createOneShot(long milliseconds, int amplitude) {
+ 		return new VibrationEffect();
+ 	}
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 1c32191..d173d00 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -1624,7 +1624,28 @@ public class View implements Drawable.Callback {
+ 	public void getHitRect(Rect outRect) {
+ 		outRect.set(left, top, right, bottom);
+ 	}
+-	public final boolean getLocalVisibleRect(Rect r) { return false; }
++	/** The part of this view that no ancestor clips away, in the view's own coordinates. */
++	public final boolean getLocalVisibleRect(Rect r) {
++		r.set(0, 0, getWidth(), getHeight());
++		if (r.isEmpty())
++			return false;
++		int offsetX = 0;
++		int offsetY = 0;
++		View view = this;
++		while (view.getParent() instanceof View) {
++			View parent = (View)view.getParent();
++			int dx = view.getLeft() + Math.round(view.getTranslationX()) - parent.getScrollX();
++			int dy = view.getTop() + Math.round(view.getTranslationY()) - parent.getScrollY();
++			r.offset(dx, dy);
++			offsetX += dx;
++			offsetY += dy;
++			if (!r.intersect(0, 0, parent.getWidth(), parent.getHeight()))
++				return false;
++			view = parent;
++		}
++		r.offset(-offsetX, -offsetY);
++		return true;
++	}
+ 
+ 	@Export
+ 	public final int getScrollX() {
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 6575794..075d7ea 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -93,6 +93,7 @@ srcs = [
+ 	'android/appwidget/AppWidgetManager.java',
+ 	'android/appwidget/AppWidgetProvider.java',
+ 	'android/atl/ATLFill.java',
++	'android/atl/ATLViewDump.java',
+ 	'android/atl/ATLGStub.java',
+ 	'android/atl/ATLKeyboardDialog.java',
+ 	'android/atl/ATLKeyboardViewer.java',

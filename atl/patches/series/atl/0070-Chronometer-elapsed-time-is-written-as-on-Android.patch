@@ -1,0 +1,184 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:43:17 -0700
+Subject: [PATCH 070/110] Chronometer; elapsed time is written as on Android
+
+---
+ .../android/text/format/DateUtils.java        |  17 +--
+ src/api-impl/android/widget/Chronometer.java  | 125 ++++++++++++++++++
+ src/api-impl/meson.build                      |   1 +
+ 3 files changed, 130 insertions(+), 13 deletions(-)
+ create mode 100644 src/api-impl/android/widget/Chronometer.java
+
+diff --git a/src/api-impl/android/text/format/DateUtils.java b/src/api-impl/android/text/format/DateUtils.java
+index b945fd3..837e5f5 100644
+--- a/src/api-impl/android/text/format/DateUtils.java
++++ b/src/api-impl/android/text/format/DateUtils.java
+@@ -22,20 +22,11 @@ public class DateUtils {
+ 	}
+ 
+ 	public static String formatElapsedTime(long elapsedSeconds) {
+-		final long days = elapsedSeconds / (24 * 60 * 60L);
+-		final long hours = elapsedSeconds / (60 * 60L) % 24L;
+-		final long minutes = elapsedSeconds / (60L) % 60L;
++		elapsedSeconds = Math.max(elapsedSeconds, 0);
++		final long hours = elapsedSeconds / (60 * 60L);
++		final long minutes = elapsedSeconds / 60L % 60L;
+ 		final long seconds = elapsedSeconds % 60L;
+-
+-		if (elapsedSeconds < 0) {
+-			return "0:00";
+-		} else if (days > 0) {
+-			return String.format("%d:%02d:%02d:%02d", days, hours, minutes, seconds);
+-		} else if (hours > 0) {
+-			return String.format("%d:%02d:%02d", hours, minutes, seconds);
+-		} else {
+-			return String.format("%d:%02d", minutes, seconds);
+-		}
++		return hours > 0 ? String.format("%d:%02d:%02d", hours, minutes, seconds) : String.format("%02d:%02d", minutes, seconds);
+ 	}
+ 
+ 	public static String formatDateTime(Context context, long millis, int flags) {
+diff --git a/src/api-impl/android/widget/Chronometer.java b/src/api-impl/android/widget/Chronometer.java
+new file mode 100644
+index 0000000..a57ac3a
+--- /dev/null
++++ b/src/api-impl/android/widget/Chronometer.java
+@@ -0,0 +1,125 @@
++package android.widget;
++
++import android.content.Context;
++import android.os.SystemClock;
++import android.text.format.DateUtils;
++import android.util.AttributeSet;
++
++public class Chronometer extends TextView {
++
++	public interface OnChronometerTickListener {
++		void onChronometerTick(Chronometer chronometer);
++	}
++
++	private long base = SystemClock.elapsedRealtime();
++	private boolean started;
++	private boolean attached;
++	private boolean ticking;
++	private boolean countDown;
++	private String format;
++	private OnChronometerTickListener listener;
++	private final Runnable tick = new Runnable() {
++		@Override
++		public void run() {
++			if (!ticking)
++				return;
++			updateText();
++			if (listener != null)
++				listener.onChronometerTick(Chronometer.this);
++			schedule();
++		}
++	};
++
++	public Chronometer(Context context) {
++		this(context, null);
++	}
++
++	public Chronometer(Context context, AttributeSet attrs) {
++		this(context, attrs, 0);
++	}
++
++	public Chronometer(Context context, AttributeSet attrs, int defStyleAttr) {
++		this(context, attrs, defStyleAttr, 0);
++	}
++
++	public Chronometer(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
++		super(context, attrs, defStyleAttr, defStyleRes);
++		if (attrs != null)
++			format = attrs.getAttributeValue("http://schemas.android.com/apk/res/android", "format");
++		updateText();
++	}
++
++	private void updateText() {
++		long millis = countDown ? base - SystemClock.elapsedRealtime() : SystemClock.elapsedRealtime() - base;
++		String time = (millis < 0 ? "-" : "") + DateUtils.formatElapsedTime(Math.abs(millis) / 1000);
++		setText(format != null ? String.format(format, time) : time);
++	}
++
++	private void schedule() {
++		// just after the next full second
++		long rest = Math.abs(SystemClock.elapsedRealtime() - base) % 1000;
++		postDelayed(tick, (countDown ? rest : 1000 - rest) + 1);
++	}
++
++	private void updateTicking() {
++		boolean shouldTick = started && attached;
++		if (shouldTick == ticking)
++			return;
++		ticking = shouldTick;
++		if (ticking) {
++			updateText();
++			schedule();
++		} else {
++			removeCallbacks(tick);
++		}
++	}
++
++	@Override
++	protected void onAttachedToWindow() {
++		super.onAttachedToWindow();
++		attached = true;
++		updateTicking();
++	}
++
++	@Override
++	protected void onDetachedFromWindow() {
++		super.onDetachedFromWindow();
++		attached = false;
++		updateTicking();
++	}
++
++	public void start() {
++		started = true;
++		updateTicking();
++	}
++
++	public void stop() {
++		started = false;
++		updateTicking();
++	}
++
++	public void setBase(long base) {
++		this.base = base;
++		updateText();
++	}
++
++	public long getBase() { return base; }
++
++	public void setCountDown(boolean countDown) {
++		this.countDown = countDown;
++		updateText();
++	}
++
++	public boolean isCountDown() { return countDown; }
++
++	public void setFormat(String format) {
++		this.format = format;
++		updateText();
++	}
++
++	public String getFormat() { return format; }
++
++	public void setOnChronometerTickListener(OnChronometerTickListener listener) { this.listener = listener; }
++
++	public OnChronometerTickListener getOnChronometerTickListener() { return listener; }
++}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index fce2b36..cf1e952 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -783,6 +783,7 @@ srcs = [
+ 	'android/widget/Checkable.java',
+ 	'android/widget/CheckBox.java',
+ 	'android/widget/CheckedTextView.java',
++	'android/widget/Chronometer.java',
+ 	'android/widget/CompoundButton.java',
+ 	'android/widget/CursorAdapter.java',
+ 	'android/widget/CursorTreeAdapter.java',

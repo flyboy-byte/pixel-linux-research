@@ -1,0 +1,817 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 05:31:49 -0700
+Subject: [PATCH 034/110] WIP: dialogs are drawn over their activity
+
+---
+ src/api-impl-jni/android_view_Window.c        |   3 +
+ src/api-impl-jni/app/android_app_Activity.c   |  11 +-
+ .../app/android_app_AlertDialog.c             |  12 +-
+ src/api-impl-jni/app/android_app_Dialog.c     | 204 +++++++++++++++++-
+ .../generated_headers/android_app_Dialog.h    |   8 +
+ src/api-impl-jni/util.c                       |   7 +
+ src/api-impl-jni/util.h                       |   1 +
+ src/api-impl-jni/views/android_view_View.c    |  12 +-
+ .../views/android_view_ViewTreeObserver.c     |   4 +-
+ .../views/android_view_WindowManagerImpl.c    |   3 +-
+ src/api-impl/android/app/AlertDialog.java     |   2 +
+ src/api-impl/android/app/Dialog.java          | 117 +++++++---
+ .../android/content/DialogInterface.java      |   1 +
+ src/api-impl/android/view/Window.java         |  26 ++-
+ src/api-impl/android/view/WindowManager.java  |   1 +
+ .../css/default-stylesheet.css                |  11 +
+ src/main-executable/main.c                    |   5 +-
+ 17 files changed, 382 insertions(+), 46 deletions(-)
+
+diff --git a/src/api-impl-jni/android_view_Window.c b/src/api-impl-jni/android_view_Window.c
+index 427cede..6933e7e 100644
+--- a/src/api-impl-jni/android_view_Window.c
++++ b/src/api-impl-jni/android_view_Window.c
+@@ -52,6 +52,9 @@ JNIEXPORT void JNICALL Java_android_view_Window_set_1jobject(JNIEnv *env, jclass
+ JNIEXPORT void JNICALL Java_android_view_Window_remove_1gtk_1background(JNIEnv *env, jobject this, jlong window)
+ {
+ 	gtk_widget_add_css_class(GTK_WIDGET(_PTR(window)), "ATL-no-background");
++	GtkWidget *frame = g_object_get_data(G_OBJECT(_PTR(window)), "frame"); // of a dialog on screen
++	if (frame)
++		gtk_widget_remove_css_class(frame, "ATL-dialog");
+ }
+ 
+ #define FLOAT_TO_POINTER(f) GINT_TO_POINTER(*(uint32_t *)(&f))
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index d2aa5d0..7973104 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -32,7 +32,7 @@ static void activity_close(JNIEnv *env, jobject activity)
+ 	}
+ 
+ 	GtkWidget *decor_view = get_decor_view(env, activity);
+-	GtkStack *stack = GTK_STACK(gtk_window_get_child(window));
++	GtkStack *stack = atl_get_activity_stack();
+ 	gtk_stack_remove(stack, decor_view);
+ 
+ 	J__Activity__dispatchActivityPreDestroyed(env, activity);
+@@ -84,7 +84,7 @@ static void activity_focus(JNIEnv *env, jobject activity)
+ 		return;
+ 
+ 	GtkWidget *decor_view = get_decor_view(env, activity);
+-	GtkStack *stack = GTK_STACK(gtk_window_get_child(window));
++	GtkStack *stack = atl_get_activity_stack();
+ 	gtk_stack_set_visible_child(stack, decor_view);
+ 
+ 	J__Activity__onResume(env, activity);
+@@ -149,10 +149,15 @@ void activity_window_ready(void)
+ 	}
+ }
+ 
++bool atl_dialog_back_pressed(void); // android_app_Dialog.c
++
+ void current_activity_back_pressed(void)
+ {
+ 	JNIEnv *env = get_jni_env();
+ 
++	if (atl_dialog_back_pressed())
++		return;
++
+ 	jclass current_activity_class = (*env)->GetObjectClass(env, activity_current);
+ 	jmethodID current_activity_on_back_pressed_method_id = (*env)->GetMethodID(env, current_activity_class, "onBackPressed", "()V");
+ 	if ((*env)->ExceptionCheck(env))
+@@ -216,7 +221,7 @@ void activity_start(JNIEnv *env, jobject activity_object)
+ 	activity_backlog = g_list_prepend(activity_backlog, _REF(activity_object));
+ 
+ 	GtkWidget *decor_view = get_decor_view(env, activity_object);
+-	GtkStack *stack = GTK_STACK(gtk_window_get_child(window));
++	GtkStack *stack = atl_get_activity_stack();
+ 	gtk_stack_add_child(stack, decor_view);
+ 
+ 	activity_update_current(env);
+diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
+index 759d9c6..4c66d1a 100644
+--- a/src/api-impl-jni/app/android_app_AlertDialog.c
++++ b/src/api-impl-jni/app/android_app_AlertDialog.c
+@@ -82,7 +82,14 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeConstruct(JNIEnv *env,
+ 	GtkListView *list = GTK_LIST_VIEW(gtk_list_view_new(NULL, factory));
+ 	gtk_list_view_set_single_click_activate(list, TRUE);
+ 	g_signal_connect(list, "activate", G_CALLBACK(activate_cb), NULL);
+-	gtk_box_append(content_area, GTK_WIDGET(list));
++	GtkWidget *scroller = gtk_scrolled_window_new();
++	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
++	gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroller), TRUE);
++	gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroller), GTK_WIDGET(list));
++	gtk_widget_set_vexpand(scroller, TRUE);
++	gtk_widget_set_visible(scroller, FALSE); // until there are items
++	gtk_box_append(content_area, scroller);
++	g_object_set_data(G_OBJECT(dialog), "content-area", content_area);
+ 	g_object_set_data_full(G_OBJECT(dialog), "list", g_object_ref(list), g_object_unref);
+ 
+ 	/* like Android: in a row on the right, the positive button last */
+@@ -134,6 +141,7 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems(JNIEnv *env,
+ 	}
+ 	GtkSelectionModel *model = GTK_SELECTION_MODEL(gtk_single_selection_new(G_LIST_MODEL(store)));
+ 	gtk_list_view_set_model(list, model);
++	gtk_widget_set_visible(gtk_widget_get_ancestor(GTK_WIDGET(list), GTK_TYPE_SCROLLED_WINDOW), TRUE);
+ 
+ 	g_object_set_data(G_OBJECT(list), "this", _REF(this));
+ 	g_object_set_data(G_OBJECT(list), "on_click", _REF(on_click));
+@@ -143,7 +151,7 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView(JNIEnv *env, j
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+ 	GtkWidget *widget = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
+-	GtkWidget *content_area = gtk_window_get_child(dialog);
++	GtkWidget *content_area = g_object_get_data(G_OBJECT(dialog), "content-area");
+ 	GtkWidget *label = g_object_get_data(G_OBJECT(dialog), "label");
+ 
+ 	gtk_widget_insert_after(widget, content_area, label);
+diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
+index 237e119..ea3837c 100644
+--- a/src/api-impl-jni/app/android_app_Dialog.c
++++ b/src/api-impl-jni/app/android_app_Dialog.c
+@@ -3,6 +3,7 @@
+ 
+ #include "../defines.h"
+ #include "../util.h"
++#include "../views/AndroidLayout.h"
+ #include "../generated_headers/android_app_Dialog.h"
+ 
+ /* main app window */
+@@ -51,11 +52,205 @@ static void remove_touch_outside(GtkWindow *dialog)
+ 	g_object_set_data(G_OBJECT(dialog), "touch-outside", NULL);
+ }
+ 
++/*
++ * Like on Android, a dialog is drawn over its activity: dimmed behind, placed by its gravity, without a title bar, and
++ * gone from the screen with its activity. The GtkWindow made for it is never shown then; it only holds the content until
++ * the dialog is. ATL_DIALOG_WINDOWS=1 shows a real window instead, which can suit a desktop better.
++ */
++struct dialog_layer {
++	GtkWindow *dialog;
++	GtkWidget *layer;   // covers the activity: the scrim, and the frame above it
++	GtkWidget *scrim;
++	GtkWidget *frame;   // around the content
++	GtkWidget *page;    // the activity's, NULL if unknown
++	GtkWidget *old_focus;
++	gulong page_signal;
++	jobject jobj;
++};
++
++static GList *dialog_layers = NULL; // the topmost one first
++
++static bool use_dialog_layer(GtkWindow *dialog)
++{
++	static int windows = -1;
++	if (windows == -1)
++		windows = getenv("ATL_DIALOG_WINDOWS") != NULL;
++	return !windows && g_object_get_data(G_OBJECT(dialog), "layer-ok");
++}
++
++static void call_dialog(struct dialog_layer *layer, const char *method)
++{
++	JNIEnv *env = get_jni_env();
++	(*env)->CallVoidMethod(env, layer->jobj, _METHOD(_CLASS(layer->jobj), method, "()V"));
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
++}
++
++/* for the back button. The Escape key ends up here as well */
++bool atl_dialog_back_pressed(void)
++{
++	for (GList *l = dialog_layers; l; l = l->next) {
++		struct dialog_layer *layer = l->data;
++		if (gtk_widget_get_visible(layer->layer)) {
++			call_dialog(layer, "onBackPressed");
++			return true;
++		}
++	}
++	return false;
++}
++
++static gboolean on_layer_key(GtkEventControllerKey *controller, guint keyval, guint keycode, GdkModifierType state, struct dialog_layer *layer)
++{
++	if (keyval != GDK_KEY_Escape && keyval != GDK_KEY_Back)
++		return FALSE;
++	call_dialog(layer, "onBackPressed");
++	return TRUE;
++}
++
++static void on_scrim_pressed(GtkGestureClick *gesture, int n_press, double x, double y, struct dialog_layer *layer)
++{
++	gtk_gesture_set_state(GTK_GESTURE(gesture), GTK_EVENT_SEQUENCE_CLAIMED);
++	if (g_object_get_data(G_OBJECT(layer->dialog), "cancel-outside"))
++		call_dialog(layer, "cancel");
++}
++
++static void update_layer_visibility(GtkStack *stack, GParamSpec *pspec, struct dialog_layer *layer)
++{
++	bool visible = !layer->page || gtk_stack_get_visible_child(stack) == layer->page;
++	if (visible == gtk_widget_get_visible(layer->layer))
++		return;
++	gtk_widget_set_visible(layer->layer, visible);
++	if (visible)
++		gtk_widget_grab_focus(layer->layer);
++}
++
++static void place_frame(struct dialog_layer *layer, int gravity, int x, int y, int width, int height, float dim)
++{
++	GtkAlign halign = GTK_ALIGN_CENTER;
++	GtkAlign valign = GTK_ALIGN_CENTER;
++	if ((gravity & 0x7) == 0x3) // Gravity.LEFT
++		halign = GTK_ALIGN_START;
++	else if ((gravity & 0x7) == 0x5) // Gravity.RIGHT
++		halign = GTK_ALIGN_END;
++	if ((gravity & 0x70) == 0x30) // Gravity.TOP
++		valign = GTK_ALIGN_START;
++	else if ((gravity & 0x70) == 0x50) // Gravity.BOTTOM
++		valign = GTK_ALIGN_END;
++	gtk_widget_set_halign(layer->frame, width == MATCH_PARENT ? GTK_ALIGN_FILL : halign);
++	gtk_widget_set_valign(layer->frame, height == MATCH_PARENT ? GTK_ALIGN_FILL : valign);
++	/* on Android the offsets are ignored when centered in that direction and have no effect when filling it */
++	gtk_widget_set_margin_start(layer->frame, halign == GTK_ALIGN_START ? MAX(x, 0) : 0);
++	gtk_widget_set_margin_end(layer->frame, halign == GTK_ALIGN_END ? MAX(x, 0) : 0);
++	gtk_widget_set_margin_top(layer->frame, valign == GTK_ALIGN_START ? MAX(y, 0) : 0);
++	gtk_widget_set_margin_bottom(layer->frame, valign == GTK_ALIGN_END ? MAX(y, 0) : 0);
++	if (g_object_get_data(G_OBJECT(layer->dialog), "title")) { // AlertDialog: not up to the edge of the screen
++		gtk_widget_set_margin_start(layer->frame, 16);
++		gtk_widget_set_margin_end(layer->frame, 16);
++		gtk_widget_set_margin_top(layer->frame, 16);
++		gtk_widget_set_margin_bottom(layer->frame, 16);
++	}
++	gtk_widget_set_opacity(layer->scrim, dim);
++}
++
++static void show_layer(JNIEnv *env, jobject this, GtkWindow *dialog, GtkWidget *page)
++{
++	GtkWidget *overlay = gtk_window_get_child(window);
++	GtkWidget *content = gtk_window_get_child(dialog);
++	struct dialog_layer *layer = g_new0(struct dialog_layer, 1);
++	layer->dialog = dialog;
++	layer->jobj = _REF(this);
++	layer->page = page ? g_object_ref(page) : NULL;
++	layer->old_focus = gtk_root_get_focus(GTK_ROOT(window));
++	if (layer->old_focus)
++		g_object_add_weak_pointer(G_OBJECT(layer->old_focus), (gpointer *)&layer->old_focus);
++
++	layer->layer = gtk_overlay_new();
++	gtk_widget_set_focusable(layer->layer, TRUE);
++	gtk_widget_set_visible(layer->layer, FALSE);
++	layer->scrim = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
++	gtk_widget_add_css_class(layer->scrim, "ATL-dialog-scrim");
++	gtk_overlay_set_child(GTK_OVERLAY(layer->layer), layer->scrim);
++
++	GtkGesture *click = gtk_gesture_click_new();
++	g_signal_connect(click, "pressed", G_CALLBACK(on_scrim_pressed), layer);
++	gtk_widget_add_controller(layer->scrim, GTK_EVENT_CONTROLLER(click));
++	GtkEventController *key = gtk_event_controller_key_new();
++	g_signal_connect(key, "key-pressed", G_CALLBACK(on_layer_key), layer);
++	gtk_widget_add_controller(layer->layer, key);
++
++	layer->frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
++	gtk_widget_set_overflow(layer->frame, GTK_OVERFLOW_HIDDEN);
++	if (!gtk_widget_has_css_class(GTK_WIDGET(dialog), "ATL-no-background"))
++		gtk_widget_add_css_class(layer->frame, "ATL-dialog");
++	g_object_set_data(G_OBJECT(layer->frame), "atl-dialog", dialog);
++	g_object_set_data(G_OBJECT(dialog), "frame", layer->frame);
++	g_object_set_data(G_OBJECT(dialog), "layer", layer);
++	gtk_overlay_add_overlay(GTK_OVERLAY(layer->layer), layer->frame);
++	gtk_overlay_add_overlay(GTK_OVERLAY(overlay), layer->layer);
++	dialog_layers = g_list_prepend(dialog_layers, layer);
++
++	if (content) {
++		g_object_ref(content);
++		gtk_window_set_child(dialog, NULL);
++		gtk_widget_set_vexpand(content, TRUE);
++		gtk_box_append(GTK_BOX(layer->frame), content);
++		g_object_unref(content);
++	}
++
++	GtkStack *stack = atl_get_activity_stack();
++	layer->page_signal = g_signal_connect(stack, "notify::visible-child", G_CALLBACK(update_layer_visibility), layer);
++	update_layer_visibility(stack, NULL, layer);
++}
++
++static void close_layer(GtkWindow *dialog)
++{
++	struct dialog_layer *layer = g_object_steal_data(G_OBJECT(dialog), "layer");
++	if (!layer)
++		return;
++	g_object_set_data(G_OBJECT(dialog), "frame", NULL);
++	g_signal_handler_disconnect(atl_get_activity_stack(), layer->page_signal);
++	dialog_layers = g_list_remove(dialog_layers, layer);
++
++	GtkWidget *content = gtk_widget_get_first_child(layer->frame);
++	if (content) { // it may be shown again
++		g_object_ref(content);
++		gtk_box_remove(GTK_BOX(layer->frame), content);
++		gtk_window_set_child(dialog, content);
++		g_object_unref(content);
++	}
++	gtk_overlay_remove_overlay(GTK_OVERLAY(gtk_window_get_child(window)), layer->layer);
++	if (layer->old_focus) {
++		g_object_remove_weak_pointer(G_OBJECT(layer->old_focus), (gpointer *)&layer->old_focus);
++		if (gtk_widget_get_mapped(layer->old_focus))
++			gtk_widget_grab_focus(layer->old_focus);
++	}
++	if (layer->page)
++		g_object_unref(layer->page);
++	JNIEnv *env = get_jni_env();
++	_UNREF(layer->jobj);
++	g_free(layer);
++}
++
++/* shows the dialog over its activity, or updates the place of one that is there already. False: use a window. */
++JNIEXPORT jboolean JNICALL Java_android_app_Dialog_nativeShowLayer(JNIEnv *env, jobject this, jlong ptr, jlong activity_decor_view, jboolean show, jint gravity, jint x, jint y, jint width, jint height, jfloat dim)
++{
++	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
++	if (!use_dialog_layer(dialog))
++		return JNI_FALSE;
++	if (show && !g_object_get_data(G_OBJECT(dialog), "layer"))
++		show_layer(env, this, dialog, activity_decor_view ? gtk_widget_get_parent(GTK_WIDGET(_PTR(activity_decor_view))) : NULL);
++	struct dialog_layer *layer = g_object_get_data(G_OBJECT(dialog), "layer");
++	if (layer)
++		place_frame(layer, gravity, x, y, width, height, dim);
++	return JNI_TRUE;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_app_Dialog_nativeInit(JNIEnv *env, jobject this, jlong decor_view_ptr)
+ {
+ 	GtkWidget *decor_view = GTK_WIDGET(_PTR(decor_view_ptr));
+ 	GtkWidget *dialog = gtk_window_new();
+ 	gtk_window_set_transient_for(GTK_WINDOW(dialog), window);
++	g_object_set_data(G_OBJECT(dialog), "layer-ok", GINT_TO_POINTER(1)); // not for subclasses that make their own window
+ 	gtk_window_set_child(GTK_WINDOW(dialog), gtk_widget_get_parent(decor_view));
+ 	g_signal_connect(GTK_WINDOW(dialog), "close-request", G_CALLBACK(on_close_request), _REF(this));
+ 	return _INTPTR(g_object_ref(dialog));
+@@ -116,6 +311,10 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeShow(JNIEnv *env, jobject t
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeClose(JNIEnv *env, jobject this, jlong ptr)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
++	if (g_object_get_data(G_OBJECT(dialog), "layer")) {
++		close_layer(dialog);
++		return;
++	}
+ 	remove_touch_outside(dialog);
+ 	cancel_pending_show(dialog);
+ 	gtk_window_close(dialog);
+@@ -124,14 +323,15 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeClose(JNIEnv *env, jobject
+ JNIEXPORT jboolean JNICALL Java_android_app_Dialog_nativeIsShowing(JNIEnv *env, jobject this, jlong ptr)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+-	return gtk_widget_is_visible(GTK_WIDGET(dialog)) || g_object_get_data(G_OBJECT(dialog), "pending-show");
++	return g_object_get_data(G_OBJECT(dialog), "layer") || gtk_widget_is_visible(GTK_WIDGET(dialog)) || g_object_get_data(G_OBJECT(dialog), "pending-show");
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetCanceledOnTouchOutside(JNIEnv *env, jobject this, jlong ptr, jboolean cancel)
+ {
+ 	GtkWindow *dialog = GTK_WINDOW(_PTR(ptr));
+ 	remove_touch_outside(dialog);
+-	if (!cancel)
++	g_object_set_data(G_OBJECT(dialog), "cancel-outside", GINT_TO_POINTER(cancel));
++	if (!cancel || use_dialog_layer(dialog))
+ 		return;
+ 
+ 	struct touch_outside *outside = g_new0(struct touch_outside, 1);
+diff --git a/src/api-impl-jni/generated_headers/android_app_Dialog.h b/src/api-impl-jni/generated_headers/android_app_Dialog.h
+index 0307627..1cef413 100644
+--- a/src/api-impl-jni/generated_headers/android_app_Dialog.h
++++ b/src/api-impl-jni/generated_headers/android_app_Dialog.h
+@@ -39,6 +39,14 @@ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeSetContentView
+ JNIEXPORT void JNICALL Java_android_app_Dialog_nativeShow
+   (JNIEnv *, jobject, jlong);
+ 
++/*
++ * Class:     android_app_Dialog
++ * Method:    nativeShowLayer
++ * Signature: (JJZIIIIIF)Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_app_Dialog_nativeShowLayer
++  (JNIEnv *, jobject, jlong, jlong, jboolean, jint, jint, jint, jint, jint, jfloat);
++
+ /*
+  * Class:     android_app_Dialog
+  * Method:    nativeClose
+diff --git a/src/api-impl-jni/util.c b/src/api-impl-jni/util.c
+index f0011c8..7a567ee 100644
+--- a/src/api-impl-jni/util.c
++++ b/src/api-impl-jni/util.c
+@@ -366,3 +366,10 @@ const char *intent_actionname_from_type(int type)
+ 			return NULL;
+ 	}
+ }
++
++/* every activity is a page of this; the dialogs are its siblings in the overlay around it */
++GtkStack *atl_get_activity_stack(void)
++{
++	extern GtkWindow *window; // main app window
++	return GTK_STACK(gtk_overlay_get_child(GTK_OVERLAY(gtk_window_get_child(window))));
++}
+diff --git a/src/api-impl-jni/util.h b/src/api-impl-jni/util.h
+index 7e54c15..806bcc3 100644
+--- a/src/api-impl-jni/util.h
++++ b/src/api-impl-jni/util.h
+@@ -51,6 +51,7 @@ void *get_nio_buffer(JNIEnv *env, jobject buffer, jarray *array_ref, jbyte **arr
+ void release_nio_buffer(JNIEnv *env, jarray array_ref, jbyte *array);
+ int get_nio_buffer_size(JNIEnv *env, jobject buffer);
+ 
++GtkStack *atl_get_activity_stack(void);
+ void atl_ensure_widget_snapshotability(GtkWidget *widget);
+ void atl_safe_gtk_label_set_text(GtkLabel *label, const char *str);
+ void atl_safe_gtk_widget_set_visible(GtkWidget *widget, gboolean visible);
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index c1bdade..dcf8f94 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -1010,6 +1010,12 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsAttachedToWindow(JNIEn
+ JNIEXPORT jobject JNICALL Java_android_view_View_native_1get_1window(JNIEnv *env, jobject this, jlong widget_ptr)
+ {
+ 	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
++	/* a dialog drawn inside the main window has an Android window of its own */
++	for (GtkWidget *parent = widget; parent; parent = gtk_widget_get_parent(parent)) {
++		GObject *dialog = g_object_get_data(G_OBJECT(parent), "atl-dialog");
++		if (dialog)
++			return g_object_get_data(dialog, "jobject");
++	}
+ 	return g_object_get_data(G_OBJECT(gtk_widget_get_root(widget)), "jobject");
+ }
+ 
+@@ -1019,7 +1025,11 @@ JNIEXPORT void JNICALL Java_android_view_View_getWindowVisibleDisplayFrame(JNIEn
+ {
+ 	int width;
+ 	int height;
+-	gtk_window_get_default_size(window, &width, &height);
++	GtkWidget *stack = GTK_WIDGET(atl_get_activity_stack());
++	width = gtk_widget_get_width(stack);
++	height = gtk_widget_get_height(stack);
++	if (!width || !height) // not on screen yet
++		gtk_window_get_default_size(window, &width, &height);
+ 	_SET_INT_FIELD(rect, "left", 0);
+ 	_SET_INT_FIELD(rect, "top", 0);
+ 	_SET_INT_FIELD(rect, "right", width);
+diff --git a/src/api-impl-jni/views/android_view_ViewTreeObserver.c b/src/api-impl-jni/views/android_view_ViewTreeObserver.c
+index 199fbf4..93b25c1 100644
+--- a/src/api-impl-jni/views/android_view_ViewTreeObserver.c
++++ b/src/api-impl-jni/views/android_view_ViewTreeObserver.c
+@@ -38,7 +38,7 @@ JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1set_1have_1glo
+ 	}
+ 
+ 	gulong signal_handle = _GET_LONG_FIELD(this, "onGlobalLayout_signal_handle");
+-	GdkFrameClock *clock = gtk_widget_get_frame_clock(window);
++	GdkFrameClock *clock = gtk_widget_get_frame_clock(window) ?: gtk_widget_get_frame_clock(GTK_WIDGET(atl_get_activity_stack())); // dialogs share the main window's
+ 
+ 	if (have_listeners && !signal_handle) {
+ 		/* GTKs own handler is always the first, so our handler gets called after all widgets have been measured and allocated */
+@@ -63,7 +63,7 @@ JNIEXPORT void JNICALL Java_android_view_ViewTreeObserver_native_1set_1have_1pre
+ 	}
+ 
+ 	gulong signal_handle = _GET_LONG_FIELD(this, "onPreDraw_signal_handle");
+-	GdkFrameClock *clock = gtk_widget_get_frame_clock(window);
++	GdkFrameClock *clock = gtk_widget_get_frame_clock(window) ?: gtk_widget_get_frame_clock(GTK_WIDGET(atl_get_activity_stack())); // dialogs share the main window's
+ 
+ 	if (have_listeners && !signal_handle) {
+ 		/* Unlike AOSP, our hook gets invoked after all widgets have been drawn. */
+diff --git a/src/api-impl-jni/views/android_view_WindowManagerImpl.c b/src/api-impl-jni/views/android_view_WindowManagerImpl.c
+index 560084b..d82eba8 100644
+--- a/src/api-impl-jni/views/android_view_WindowManagerImpl.c
++++ b/src/api-impl-jni/views/android_view_WindowManagerImpl.c
+@@ -1,6 +1,7 @@
+ #include <gtk/gtk.h>
+ 
+ #include "../defines.h"
++#include "../util.h"
+ #include "../generated_headers/android_view_WindowManagerImpl.h"
+ #include "gdk/gdk.h"
+ #include "glib-object.h"
+@@ -22,7 +23,7 @@ JNIEXPORT void JNICALL Java_android_view_WindowManagerImpl_native_1addView(JNIEn
+ 	printf("::: x=%d, y=%d, width=%d, height=%d\n", x, y, width, height);
+ 	gtk_popover_set_autohide(popover, FALSE);
+ 	gtk_popover_set_pointing_to(popover, &(GdkRectangle){.x = x, .y = y});
+-	GtkStack *stack = GTK_STACK(gtk_window_get_child(window));
++	GtkStack *stack = atl_get_activity_stack();
+ 	GtkWidget *decor_view = gtk_stack_get_visible_child(stack);
+ 	gtk_widget_insert_before(GTK_WIDGET(popover), decor_view, NULL);
+ 	gtk_popover_present(popover);
+diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
+index d211390..0d13f9f 100644
+--- a/src/api-impl/android/app/AlertDialog.java
++++ b/src/api-impl/android/app/AlertDialog.java
+@@ -117,6 +117,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 		}
+ 
+ 		public AlertDialog.Builder setCancelable(boolean cancelable) {
++			dialog.setCancelable(cancelable);
+ 			return this;
+ 		}
+ 
+@@ -163,6 +164,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 		}
+ 
+ 		public Builder setOnCancelListener(OnCancelListener onCancelListener) {
++			dialog.setOnCancelListener(onCancelListener);
+ 			return this;
+ 		}
+ 
+diff --git a/src/api-impl/android/app/Dialog.java b/src/api-impl/android/app/Dialog.java
+index e41a562..cb49c31 100644
+--- a/src/api-impl/android/app/Dialog.java
++++ b/src/api-impl/android/app/Dialog.java
+@@ -3,6 +3,7 @@ package android.app;
+ import android.R;
+ import android.atl.annotation.Export;
+ import android.content.Context;
++import android.content.ContextWrapper;
+ import android.content.DialogInterface;
+ import android.content.res.TypedArray;
+ import android.graphics.Rect;
+@@ -10,6 +11,8 @@ import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.os.Message;
++import android.util.TypedValue;
++import android.view.ContextThemeWrapper;
+ import android.view.LayoutInflater;
+ import android.view.Menu;
+ import android.view.MenuItem;
+@@ -26,6 +29,7 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 	private native void nativeSetTitle(long ptr, String title);
+ 	private native void nativeSetContentView(long ptr, long widget);
+ 	private native void nativeShow(long ptr);
++	private native boolean nativeShowLayer(long ptr, long activityDecorView, boolean show, int gravity, int x, int y, int width, int height, float dim);
+ 	private native void nativeClose(long ptr);
+ 	private native boolean nativeIsShowing(long ptr);
+ 	private native void nativeSetCanceledOnTouchOutside(long ptr, boolean cancel);
+@@ -34,13 +38,36 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 	private Window window;
+ 	private OnDismissListener onDismissListener;
+ 	private OnShowListener onShowListener;
++	private OnCancelListener onCancelListener;
++	private boolean cancelable = true;
+ 
+ 	public Dialog(Context context, int themeResId) {
+-		this.context = context;
++		if (themeResId == 0) {
++			TypedValue value = new TypedValue();
++			if (context.getTheme().resolveAttribute(R.attr.dialogTheme, value, true))
++				themeResId = value.resourceId;
++		}
++		this.context = context = themeResId != 0 ? new ContextThemeWrapper(context, themeResId) : context;
+ 		window = new Window(context, this);
++		TypedArray a = context.obtainStyledAttributes(R.styleable.Window);
++		if (themeResId != 0 && !a.getBoolean(R.styleable.Window_windowIsFloating, false)) {
++			window.getAttributes().width = LayoutParams.MATCH_PARENT;
++			window.getAttributes().height = LayoutParams.MATCH_PARENT;
++		}
++		if (!a.getBoolean(R.styleable.Window_backgroundDimEnabled, true))
++			window.setDimAmount(0);
++		else if (a.hasValue(R.styleable.Window_backgroundDimAmount))
++			window.setDimAmount(a.getFloat(R.styleable.Window_backgroundDimAmount, 0.6f));
++		a.recycle();
+ 		nativePtr = nativeInit(window.getDecorView().widget);
+ 
+ 		window.set_native_window(nativePtr);
++		window.atl_on_layout_changed = new Runnable() {
++			@Override
++			public void run() {
++				updateLayout(false);
++			}
++		};
+ 	}
+ 
+ 	public Dialog(Context context) {
+@@ -78,9 +105,18 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 
+ 	public void setOwnerActivity(Activity activity) {}
+ 
+-	public void setCancelable(boolean cancelable) {}
++	public void setCancelable(boolean cancelable) {
++		this.cancelable = cancelable;
++	}
+ 
+-	public void setOnCancelListener(OnCancelListener onCancelListener) {}
++	public void setOnCancelListener(OnCancelListener onCancelListener) {
++		this.onCancelListener = onCancelListener;
++	}
++
++	public void onBackPressed() {
++		if (cancelable)
++			cancel();
++	}
+ 
+ 	public void setOnDismissListener(OnDismissListener onDismissListener) {
+ 		this.onDismissListener = onDismissListener;
+@@ -96,34 +132,8 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 			@Override
+ 			public void run() {
+ 				onCreate(null);
+-				// Read the size of the main window. Floating dialogs should be smaller as specified in the windowMinWidth* attributes.
+-				// Non-floating are typically constructed with MATCH_PARENT layout params and thus get the exact size of the main window.
+-				// Most non-floating dialogs are technically dialogs, but are expected to behave more like full size activities.
+-				Rect displayFrame = new Rect();
+-				getWindow().getDecorView().getWindowVisibleDisplayFrame(displayFrame);
+-
+-				TypedArray a = context.obtainStyledAttributes(R.styleable.Window);
+-				if (a.hasValue(R.styleable.Window_windowCloseOnTouchOutside))
+-					setCanceledOnTouchOutside(a.getBoolean(R.styleable.Window_windowCloseOnTouchOutside, true));
+-				float windowWidthFraction = 1;
+-				if (a.getBoolean(R.styleable.Window_windowIsFloating, false)) {
+-					if (displayFrame.width() > displayFrame.height())
+-						windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMajor, 1, 1, 1);
+-					else
+-						windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMinor, 1, 1, 1);
+-				}
+-				a.recycle();
+-
+-				LayoutParams lp = getWindow().getAttributes();
+-				int widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(lp.width >= 0 ? lp.width : (int)(displayFrame.width() * windowWidthFraction),
+-				                                                        lp.width == LayoutParams.WRAP_CONTENT ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY);
+-
+-				int heightMeasureSpec = View.MeasureSpec.makeMeasureSpec(lp.height >= 0 ? lp.height : (int)(displayFrame.height()),
+-				                                                         lp.height == LayoutParams.WRAP_CONTENT ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY);
+-
+-				getWindow().getDecorView().internalSetDefaultMeasureSpec(widthMeasureSpec, heightMeasureSpec);
+-
+-				nativeShow(nativePtr);
++				if (!updateLayout(true))
++					nativeShow(nativePtr);
+ 				if (onShowListener != null)
+ 					onShowListener.onShow(Dialog.this);
+ 			}
+@@ -135,6 +145,46 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 		}
+ 	}
+ 
++	private boolean touchOutsideSet = false;
++
++	/** Measures and places the dialog. Returns false if it has to be shown as a window of its own. */
++	private boolean updateLayout(boolean show) {
++		if (!show && !isShowing())
++			return true;
++		// Read the size of the main window. Floating dialogs should be smaller as specified in the windowMinWidth* attributes.
++		// Non-floating are typically constructed with MATCH_PARENT layout params and thus get the exact size of the main window.
++		// Most non-floating dialogs are technically dialogs, but are expected to behave more like full size activities.
++		Rect displayFrame = new Rect();
++		getWindow().getDecorView().getWindowVisibleDisplayFrame(displayFrame);
++
++		TypedArray a = context.obtainStyledAttributes(R.styleable.Window);
++		if (show && !touchOutsideSet && a.hasValue(R.styleable.Window_windowCloseOnTouchOutside))
++			nativeSetCanceledOnTouchOutside(nativePtr, cancelable && a.getBoolean(R.styleable.Window_windowCloseOnTouchOutside, true));
++		float windowWidthFraction = 1;
++		if (a.getBoolean(R.styleable.Window_windowIsFloating, false)) {
++			if (displayFrame.width() > displayFrame.height())
++				windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMajor, 1, 1, 1);
++			else
++				windowWidthFraction = a.getFraction(R.styleable.Window_windowMinWidthMinor, 1, 1, 1);
++		}
++		a.recycle();
++
++		LayoutParams lp = getWindow().getAttributes();
++		int widthMeasureSpec = View.MeasureSpec.makeMeasureSpec(lp.width >= 0 ? lp.width : (int)(displayFrame.width() * windowWidthFraction),
++		                                                        lp.width == LayoutParams.WRAP_CONTENT ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY);
++
++		int heightMeasureSpec = View.MeasureSpec.makeMeasureSpec(lp.height >= 0 ? lp.height : (int)(displayFrame.height()),
++		                                                         lp.height == LayoutParams.WRAP_CONTENT ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY);
++
++		getWindow().getDecorView().internalSetDefaultMeasureSpec(widthMeasureSpec, heightMeasureSpec);
++
++		Context owner = context;
++		while (owner instanceof ContextWrapper && !(owner instanceof Activity))
++			owner = ((ContextWrapper)owner).getBaseContext();
++		long activityDecorView = owner instanceof Activity ? ((Activity)owner).getWindow().getDecorView().widget : 0;
++		return nativeShowLayer(nativePtr, activityDecorView, show, lp.gravity, lp.x, lp.y, lp.width, lp.height, getWindow().atl_dim_amount);
++	}
++
+ 	public boolean isShowing() {
+ 		return nativeIsShowing(nativePtr);
+ 	}
+@@ -161,6 +211,9 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 	}
+ 
+ 	public void setCanceledOnTouchOutside(boolean cancel) {
++		if (cancel)
++			cancelable = true;
++		touchOutsideSet = true;
+ 		nativeSetCanceledOnTouchOutside(nativePtr, cancel);
+ 	}
+ 
+@@ -216,6 +269,8 @@ public class Dialog implements Window.Callback, DialogInterface {
+ 
+ 	@Override
+ 	public void cancel() {
++		if (onCancelListener != null)
++			onCancelListener.onCancel(this);
+ 		dismiss();
+ 	}
+ 
+diff --git a/src/api-impl/android/content/DialogInterface.java b/src/api-impl/android/content/DialogInterface.java
+index df33dbd..4bbf84c 100644
+--- a/src/api-impl/android/content/DialogInterface.java
++++ b/src/api-impl/android/content/DialogInterface.java
+@@ -26,6 +26,7 @@ public interface DialogInterface {
+ 		void onShow(DialogInterface dialog);
+ 	}
+ 	public interface OnCancelListener {
++		void onCancel(DialogInterface dialog);
+ 	}
+ 	public interface OnMultiChoiceClickListener {
+ 	}
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index 7012eab..1e0c57c 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -55,7 +55,10 @@ public class Window {
+ 
+ 	public void addFlags(int flags) {}
+ 	public void setFlags(int flags, int mask) {}
+-	public void clearFlags(int flags) {}
++	public void clearFlags(int flags) {
++		if ((flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0)
++			setDimAmount(0);
++	}
+ 
+ 	public final Callback getCallback() {
+ 		return this.callback;
+@@ -128,6 +131,17 @@ public class Window {
+ 		params.width = width;
+ 		params.height = height;
+ 		set_layout(native_window, width, height);
++		layoutChanged();
++	}
++
++	/** how dark it gets behind a dialog */
++	public float atl_dim_amount = 0.6f;
++	/** for the dialog that this is the window of */
++	public Runnable atl_on_layout_changed;
++
++	private void layoutChanged() {
++		if (atl_on_layout_changed != null)
++			atl_on_layout_changed.run();
+ 	}
+ 
+ 	public WindowManager getWindowManager() {
+@@ -180,7 +194,10 @@ public class Window {
+ 
+ 	public void setEnterTransition(Transition transition) {}
+ 
+-	public void setGravity(int gravity) {}
++	public void setGravity(int gravity) {
++		params.gravity = gravity;
++		layoutChanged();
++	}
+ 
+ 	public void setDecorFitsSystemWindows(boolean fits) {}
+ 
+@@ -200,7 +217,10 @@ public class Window {
+ 
+ 	public void setWindowAnimations(int resId) {}
+ 
+-	public void setDimAmount(float dimAmount) {}
++	public void setDimAmount(float dimAmount) {
++		atl_dim_amount = dimAmount;
++		layoutChanged();
++	}
+ 
+ 	private native void set_title(long native_window, String title);
+ 	public native void take_input_queue(long native_window, InputQueue.Callback callback, InputQueue queue);
+diff --git a/src/api-impl/android/view/WindowManager.java b/src/api-impl/android/view/WindowManager.java
+index 737897e..a4844b7 100644
+--- a/src/api-impl/android/view/WindowManager.java
++++ b/src/api-impl/android/view/WindowManager.java
+@@ -21,6 +21,7 @@ public interface WindowManager {
+ 		public float screenBrightness = -1;
+ 		public int softInputMode;
+ 		public int x;
++		public int gravity = Gravity.CENTER;
+ 		public int y;
+ 		public int windowAnimations;
+ 		public int flags;
+diff --git a/src/main-executable/css/default-stylesheet.css b/src/main-executable/css/default-stylesheet.css
+index c1a5d29..663f303 100644
+--- a/src/main-executable/css/default-stylesheet.css
++++ b/src/main-executable/css/default-stylesheet.css
+@@ -33,3 +33,14 @@
+ 	background-color: rgba(0,0,0,0);
+ 	background-image: none;
+ }
++
++/* Dialogs, drawn over the activity */
++.ATL-dialog {
++	background-color: @theme_bg_color;
++	color: @theme_fg_color;
++	border-radius: 12px;
++}
++
++.ATL-dialog-scrim {
++	background-color: black;
++}
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index f88cbd5..c4fc9c7 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -473,7 +473,10 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	window = gtk_application_window_new(app);
+ 	GtkWidget *stack = gtk_stack_new();
+ 	gtk_stack_set_transition_type(GTK_STACK(stack), GTK_STACK_TRANSITION_TYPE_SLIDE_LEFT_RIGHT);
+-	gtk_window_set_child(GTK_WINDOW(window), stack);
++	/* dialogs are drawn over the activities */
++	GtkWidget *overlay = gtk_overlay_new();
++	gtk_overlay_set_child(GTK_OVERLAY(overlay), stack);
++	gtk_window_set_child(GTK_WINDOW(window), overlay);
+ 
+ 	const char *disable_decoration_env = getenv("ATL_DISABLE_WINDOW_DECORATIONS");
+ 	gboolean decorated;

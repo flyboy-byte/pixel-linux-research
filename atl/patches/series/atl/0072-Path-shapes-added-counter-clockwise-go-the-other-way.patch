@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:54:47 -0700
+Subject: [PATCH 072/110] Path: shapes added counter-clockwise go the other way
+ round, so they can cut holes
+
+---
+ .../graphics/android_graphics_Path.c          | 27 ++++++++++++++++---
+ src/api-impl/android/graphics/Path.java       |  8 +++---
+ 2 files changed, 27 insertions(+), 8 deletions(-)
+
+diff --git a/src/api-impl-jni/graphics/android_graphics_Path.c b/src/api-impl-jni/graphics/android_graphics_Path.c
+index b91de36..74c06e5 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Path.c
++++ b/src/api-impl-jni/graphics/android_graphics_Path.c
+@@ -195,12 +195,31 @@ JNIEXPORT jlong JNICALL Java_android_graphics_Path_native_1transform(JNIEnv *env
+ 	return _INTPTR(data.builder);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1rect(JNIEnv *env, jclass this, jlong builder_ptr, jfloat left, jfloat top, jfloat right, jfloat bottom)
++/* GTK adds shapes clockwise. The direction matters where shapes overlap: one inside another the other way round is a hole. */
++static void add_shape(GskPathBuilder *builder, const GskRoundedRect *shape, bool reverse)
+ {
+-	gsk_path_builder_add_rect(_PTR(builder_ptr), &GRAPHENE_RECT_INIT(left, top, right - left, bottom - top));
++	if (!reverse) {
++		gsk_path_builder_add_rounded_rect(builder, shape);
++		return;
++	}
++	GskPathBuilder *forward = gsk_path_builder_new();
++	gsk_path_builder_add_rounded_rect(forward, shape);
++	GskPath *path = gsk_path_builder_free_to_path(forward);
++	gsk_path_builder_add_reverse_path(builder, path);
++	gsk_path_unref(path);
++}
++
++JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1rect(JNIEnv *env, jclass this, jlong builder_ptr, jfloat left, jfloat top, jfloat right, jfloat bottom, jboolean reverse)
++{
++	graphene_rect_t rect = GRAPHENE_RECT_INIT(left, top, right - left, bottom - top);
++	GskRoundedRect shape;
++	if (reverse)
++		add_shape(_PTR(builder_ptr), gsk_rounded_rect_init_from_rect(&shape, &rect, 0), true);
++	else
++		gsk_path_builder_add_rect(_PTR(builder_ptr), &rect);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1round_1rect(JNIEnv *env, jclass this, jlong builder_ptr, jfloat left, jfloat top, jfloat right, jfloat bottom, jfloatArray radii_jobj)
++JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1round_1rect(JNIEnv *env, jclass this, jlong builder_ptr, jfloat left, jfloat top, jfloat right, jfloat bottom, jfloatArray radii_jobj, jboolean reverse)
+ {
+ 	jfloat *radii = (*env)->GetFloatArrayElements(env, radii_jobj, NULL);
+ 	GskRoundedRect round_rect = {
+@@ -209,7 +228,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1add_1round_1rect(JNIEn
+ 	};
+ 	(*env)->ReleaseFloatArrayElements(env, radii_jobj, radii, 0);
+ 	gsk_rounded_rect_normalize(&round_rect); // corners larger than the sides shrink, as on Android
+-	gsk_path_builder_add_rounded_rect(_PTR(builder_ptr), &round_rect);
++	add_shape(_PTR(builder_ptr), &round_rect, reverse);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_graphics_Path_native_1get_1bounds(JNIEnv *env, jclass this, jlong path_ptr, jobject bounds)
+diff --git a/src/api-impl/android/graphics/Path.java b/src/api-impl/android/graphics/Path.java
+index f480d30..4c2a591 100644
+--- a/src/api-impl/android/graphics/Path.java
++++ b/src/api-impl/android/graphics/Path.java
+@@ -162,12 +162,12 @@ public class Path {
+ 	}
+ 
+ 	public void addRect(float left, float top, float right, float bottom, Path.Direction dir) {
+-		native_add_rect(getBuilder(), left, top, right, bottom);
++		native_add_rect(getBuilder(), left, top, right, bottom, dir == Direction.CCW);
+ 	}
+ 
+ 	public void addRoundRect(float left, float top, float right, float bottom,
+ 	                         float[] radii, Direction direction) {
+-		native_add_round_rect(getBuilder(), left, top, right, bottom, radii);
++		native_add_round_rect(getBuilder(), left, top, right, bottom, radii, direction == Direction.CCW);
+ 	}
+ 
+ 	public void addRoundRect(RectF rect, float[] radii, Direction direction) {
+@@ -303,8 +303,8 @@ public class Path {
+ 	private static native void native_rel_quad_to(long builder, float x1, float y1, float x2, float y2);
+ 	private static native void native_add_arc(long builder, float left, float top, float right, float bottom, float startAngle, float sweepAngle);
+ 	private static native void native_add_path(long builder, long path, long matrix);
+-	private static native void native_add_rect(long builder, float left, float top, float right, float bottom);
+-	private static native void native_add_round_rect(long builder, float left, float top, float right, float bottom, float[] radii);
++	private static native void native_add_rect(long builder, float left, float top, float right, float bottom, boolean reverse);
++	private static native void native_add_round_rect(long builder, float left, float top, float right, float bottom, float[] radii, boolean reverse);
+ 	private static native void native_get_bounds(long path, RectF rect);
+ 	private static native long native_transform(long path, long matrix);
+ 	private static native boolean native_contains(long path, int fill_rule, boolean inverse, float x, float y);

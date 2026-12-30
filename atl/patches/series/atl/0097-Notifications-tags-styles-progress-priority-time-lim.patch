@@ -1,0 +1,1312 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 02:18:01 -0700
+Subject: [PATCH 097/110] Notifications: tags, styles, progress, priority, time
+ limits, channels, foreground services, screens of alarms and calls
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../app/android_app_NotificationManager.c     |  58 ++-
+ .../android_app_NotificationManager.h         |  32 +-
+ src/api-impl/android/app/Notification.java    | 392 ++++++++++++++++--
+ .../android/app/NotificationChannel.java      |  82 +++-
+ .../android/app/NotificationChannelGroup.java |  26 +-
+ .../android/app/NotificationManager.java      | 262 ++++++++++--
+ src/api-impl/android/app/Service.java         |   8 +-
+ src/api-impl/android/atl/ATLLoadedApp.java    |   1 +
+ .../notification/StatusBarNotification.java   |  43 +-
+ 9 files changed, 798 insertions(+), 106 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_NotificationManager.c b/src/api-impl-jni/app/android_app_NotificationManager.c
+index 254a396..18bd70a 100644
+--- a/src/api-impl-jni/app/android_app_NotificationManager.c
++++ b/src/api-impl-jni/app/android_app_NotificationManager.c
+@@ -33,12 +33,10 @@ static gboolean send_notifcation_func(GSource *send_notifcation_timer, GSourceFu
+ 	g_mutex_lock(&pending_notifications_mutex);
+ 	g_hash_table_iter_init(&iter, pending_notifications);
+ 	while (g_hash_table_iter_next(&iter, &key, &value)) {
+-		char *id_string = g_strdup_printf("%d", GPOINTER_TO_INT(key));
+ 		if (value)
+-			g_application_send_notification(app, id_string, value);
++			g_application_send_notification(app, key, value);
+ 		else
+-			g_application_withdraw_notification(app, id_string);
+-		g_free(id_string);
++			g_application_withdraw_notification(app, key);
+ 		g_hash_table_iter_remove(&iter);
+ 		notification_sent = TRUE;
+ 	}
+@@ -60,11 +58,12 @@ static void unref_nullsafe(void *data)
+ 		g_object_unref(data);
+ }
+ 
+-static void queue_notification(int id, GNotification *notification)
++/* takes the id and the notification */
++static void queue_notification(char *id, GNotification *notification, gboolean ongoing)
+ {
+ 	g_mutex_lock(&pending_notifications_mutex);
+ 	if (!pending_notifications) {
+-		pending_notifications = g_hash_table_new_full(NULL, NULL, NULL, unref_nullsafe);
++		pending_notifications = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, unref_nullsafe);
+ 		send_notifcation_timer = g_source_new(&send_notifcation_funcs, sizeof(GSource));
+ 		g_source_attach(send_notifcation_timer, NULL);
+ 		GApplication *app = g_application_get_default();
+@@ -79,14 +78,26 @@ static void queue_notification(int id, GNotification *notification)
+ 		else
+ 			g_object_unref(info);
+ 		g_free(desktop_id);
+-		ongoing_notifications = g_hash_table_new(NULL, NULL);
++		ongoing_notifications = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
+ 	}
+-	g_hash_table_insert(pending_notifications, GINT_TO_POINTER(id), notification);
++	if (ongoing)
++		g_hash_table_add(ongoing_notifications, g_strdup(id));
++	else
++		g_hash_table_remove(ongoing_notifications, id);
++	g_hash_table_replace(pending_notifications, id, notification);
+ 	g_mutex_unlock(&pending_notifications_mutex);
+ 	if (g_source_get_ready_time(send_notifcation_timer) == -1)
+ 		g_source_set_ready_time(send_notifcation_timer, 0); // immediately
+ }
+ 
++static char *copy_string(JNIEnv *env, jstring string)
++{
++	const char *chars = (*env)->GetStringUTFChars(env, string, NULL);
++	char *copy = g_strdup(chars);
++	(*env)->ReleaseStringUTFChars(env, string, chars);
++	return copy;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_app_NotificationManager_nativeInitBuilder(JNIEnv *env, jobject this)
+ {
+ 	return _INTPTR(g_notification_new(""));
+@@ -105,7 +116,7 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction(JNIE
+ 		(*env)->ReleaseStringUTFChars(env, name_jstr, name);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jlong builder_ptr, jint id, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jboolean ongoing, jint type, jobject intent)
++JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification(JNIEnv *env, jobject this, jlong builder_ptr, jstring key, jstring title_jstr, jstring text_jstr, jstring icon_jstr, jbyteArray image, jboolean ongoing, jint priority, jint type, jobject intent)
+ {
+ 	GNotification *notification = _PTR(builder_ptr);
+ 
+@@ -119,7 +130,17 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotificati
+ 		g_notification_set_body(notification, text);
+ 		(*env)->ReleaseStringUTFChars(env, text_jstr, text);
+ 	}
+-	if (icon_jstr) {
++	g_notification_set_priority(notification, priority);
++	if (image) {
++		gsize size = (*env)->GetArrayLength(env, image);
++		jbyte *data = g_malloc(size);
++		(*env)->GetByteArrayRegion(env, image, 0, size, data);
++		GBytes *bytes = g_bytes_new_take(data, size);
++		GIcon *icon = g_bytes_icon_new(bytes);
++		g_notification_set_icon(notification, icon);
++		g_object_unref(icon);
++		g_bytes_unref(bytes);
++	} else if (icon_jstr) {
+ 		const char *icon_path = (*env)->GetStringUTFChars(env, icon_jstr, NULL);
+ 		extract_from_apk(icon_path, icon_path);
+ 		char *icon_path_full = g_strdup_printf("%s/%s", get_app_data_dir(), icon_path);
+@@ -138,21 +159,17 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotificati
+ 	const char *action = intent_actionname_from_type(type);
+ 	if (action)
+ 		g_notification_set_default_action_and_target_value(notification, action, intent_serialize(env, intent));
+-	queue_notification(id, notification);
+-	if (ongoing)
+-		g_hash_table_add(ongoing_notifications, GINT_TO_POINTER(id));
++	queue_notification(copy_string(env, key), notification, ongoing);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel(JNIEnv *env, jobject this, jint id)
++JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel(JNIEnv *env, jobject this, jstring key)
+ {
+-	queue_notification(id, NULL);
++	queue_notification(copy_string(env, key), NULL, FALSE);
+ }
+ 
+ static void remove_ongoing_notification(gpointer key, gpointer value, gpointer user_data)
+ {
+-	char *id_string = g_strdup_printf("%d", GPOINTER_TO_INT(key));
+-	g_application_withdraw_notification(g_application_get_default(), id_string);
+-	g_free(id_string);
++	g_application_withdraw_notification(g_application_get_default(), key);
+ }
+ 
+ void remove_ongoing_notifications()
+@@ -220,3 +237,8 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancelMPRIS(JN
+ 		g_clear_handle_id(&dbus_name_id, g_bus_unown_name);
+ 	}
+ }
++
++JNIEXPORT jboolean JNICALL Java_android_app_NotificationManager_nativeIsWindowShown(JNIEnv *env, jclass class)
++{
++	return window && gtk_widget_get_visible(GTK_WIDGET(window));
++}
+diff --git a/src/api-impl-jni/generated_headers/android_app_NotificationManager.h b/src/api-impl-jni/generated_headers/android_app_NotificationManager.h
+index 8722b89..34b79a2 100644
+--- a/src/api-impl-jni/generated_headers/android_app_NotificationManager.h
++++ b/src/api-impl-jni/generated_headers/android_app_NotificationManager.h
+@@ -7,6 +7,22 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++#undef android_app_NotificationManager_IMPORTANCE_UNSPECIFIED
++#define android_app_NotificationManager_IMPORTANCE_UNSPECIFIED -1000L
++#undef android_app_NotificationManager_IMPORTANCE_NONE
++#define android_app_NotificationManager_IMPORTANCE_NONE 0L
++#undef android_app_NotificationManager_IMPORTANCE_MIN
++#define android_app_NotificationManager_IMPORTANCE_MIN 1L
++#undef android_app_NotificationManager_IMPORTANCE_LOW
++#define android_app_NotificationManager_IMPORTANCE_LOW 2L
++#undef android_app_NotificationManager_IMPORTANCE_DEFAULT
++#define android_app_NotificationManager_IMPORTANCE_DEFAULT 3L
++#undef android_app_NotificationManager_IMPORTANCE_HIGH
++#define android_app_NotificationManager_IMPORTANCE_HIGH 4L
++#undef android_app_NotificationManager_IMPORTANCE_MAX
++#define android_app_NotificationManager_IMPORTANCE_MAX 5L
++#undef android_app_NotificationManager_PRIORITY_BLOCKED
++#define android_app_NotificationManager_PRIORITY_BLOCKED -1L
+ /*
+  * Class:     android_app_NotificationManager
+  * Method:    nativeInitBuilder
+@@ -26,10 +42,10 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeAddAction
+ /*
+  * Class:     android_app_NotificationManager
+  * Method:    nativeShowNotification
+- * Signature: (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILandroid/content/Intent;)V
++ * Signature: (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BZIILandroid/content/Intent;)V
+  */
+ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowNotification
+-  (JNIEnv *, jobject, jlong, jint, jstring, jstring, jstring, jboolean, jint, jobject);
++  (JNIEnv *, jobject, jlong, jstring, jstring, jstring, jstring, jbyteArray, jboolean, jint, jint, jobject);
+ 
+ /*
+  * Class:     android_app_NotificationManager
+@@ -42,10 +58,10 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeShowMPRIS
+ /*
+  * Class:     android_app_NotificationManager
+  * Method:    nativeCancel
+- * Signature: (I)V
++ * Signature: (Ljava/lang/String;)V
+  */
+ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel
+-  (JNIEnv *, jobject, jint);
++  (JNIEnv *, jobject, jstring);
+ 
+ /*
+  * Class:     android_app_NotificationManager
+@@ -55,6 +71,14 @@ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancel
+ JNIEXPORT void JNICALL Java_android_app_NotificationManager_nativeCancelMPRIS
+   (JNIEnv *, jobject);
+ 
++/*
++ * Class:     android_app_NotificationManager
++ * Method:    nativeIsWindowShown
++ * Signature: ()Z
++ */
++JNIEXPORT jboolean JNICALL Java_android_app_NotificationManager_nativeIsWindowShown
++  (JNIEnv *, jclass);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/api-impl/android/app/Notification.java b/src/api-impl/android/app/Notification.java
+index 54f49ea..9415f48 100644
+--- a/src/api-impl/android/app/Notification.java
++++ b/src/api-impl/android/app/Notification.java
+@@ -2,12 +2,14 @@ package android.app;
+ 
+ import android.content.Context;
+ import android.graphics.Bitmap;
++import android.graphics.drawable.BitmapDrawable;
+ import android.graphics.drawable.Icon;
+ import android.media.AudioAttributes;
+ import android.media.session.MediaSession;
+ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Parcelable;
++import android.text.TextUtils;
+ import android.widget.RemoteViews;
+ import java.util.ArrayList;
+ import java.util.List;
+@@ -16,6 +18,12 @@ public class Notification implements Parcelable {
+ 
+ 	public static final AudioAttributes AUDIO_ATTRIBUTES_DEFAULT = new AudioAttributes();
+ 
++	public static final int FLAG_ONGOING_EVENT = 0x02;
++	public static final int FLAG_ONLY_ALERT_ONCE = 0x08;
++	public static final int FLAG_AUTO_CANCEL = 0x10;
++	public static final int FLAG_FOREGROUND_SERVICE = 0x40;
++	public static final int FLAG_GROUP_SUMMARY = 0x200;
++
+ 	public long when;
+ 
+ 	public int audioStreamType;
+@@ -50,7 +58,15 @@ public class Notification implements Parcelable {
+ 
+ 	public AudioAttributes audioAttributes;
+ 
+-	public Bundle extras;
++	public Bundle extras = new Bundle();
++
++	public int priority;
++
++	public int number;
++
++	public PendingIntent contentIntent;
++
++	public PendingIntent fullScreenIntent;
+ 
+ 	public String category;
+ 
+@@ -61,12 +77,44 @@ public class Notification implements Parcelable {
+ 	String iconPath;
+ 	boolean ongoing;
+ 	Style style;
++	Bitmap largeIcon;
++	int progressMax;
++	int progress;
++	long timeout;
++	String channelId;
++	String group;
+ 
+ 	public String toString() {
+ 		return "Notification [" + title + ", " + text + ", " + actions + "]";
+ 	}
+ 
+-	public String getGroup() { return null; }
++	public String getGroup() {
++		return group;
++	}
++
++	public String getChannelId() {
++		return channelId;
++	}
++
++	public long getTimeoutAfter() {
++		return timeout;
++	}
++
++	/** what a desktop that shows one text can say: the long version if there is one, and how far a task is */
++	String fullText() {
++		String full = style == null ? null : style.text();
++		if (full == null || full.isEmpty())
++			full = text;
++		if (progressMax > 0) {
++			String percent = 100L * progress / progressMax + " %";
++			full = full == null || full.isEmpty() ? percent : full + "\n" + percent;
++		}
++		return full;
++	}
++
++	String fullTitle() {
++		return style == null || style.title == null ? title : style.title.toString();
++	}
+ 
+ 	public static class Builder {
+ 		private final Context mContext;
+@@ -79,12 +127,30 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder(Context context, String tag) {
+ 			this(context);
++			notification.channelId = tag;
+ 		}
+ 
+-		public Builder setWhen(long when) { return this; }
++		private Builder flag(int flag, boolean on) {
++			if (on)
++				notification.flags |= flag;
++			else
++				notification.flags &= ~flag;
++			return this;
++		}
++
++		public Builder setChannelId(String channelId) {
++			notification.channelId = channelId;
++			return this;
++		}
++
++		public Builder setWhen(long when) {
++			notification.when = when;
++			return this;
++		}
+ 
+ 		public Builder setSmallIcon(int icon, int level) {
+-			notification.iconPath = mContext.getString(icon);
++			notification.icon = icon;
++			notification.iconPath = icon == 0 ? null : mContext.getString(icon);
+ 			return this;
+ 		}
+ 
+@@ -98,22 +164,24 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setOngoing(boolean ongoing) {
+ 			notification.ongoing = ongoing;
+-			return this;
++			return flag(FLAG_ONGOING_EVENT, ongoing);
+ 		}
+ 
+-		public Builder setOnlyAlertOnce(boolean onlyAlertOnce) { return this; }
++		public Builder setOnlyAlertOnce(boolean onlyAlertOnce) { return flag(FLAG_ONLY_ALERT_ONCE, onlyAlertOnce); }
+ 
+-		public Builder setAutoCancel(boolean autoCancel) { return this; }
++		public Builder setAutoCancel(boolean autoCancel) { return flag(FLAG_AUTO_CANCEL, autoCancel); }
+ 
+ 		public Builder setDefaults(int defaults) { return this; }
+ 
+ 		public Builder setContentTitle(CharSequence title) {
+ 			notification.title = title != null ? title.toString() : null;
++			notification.extras.putCharSequence("android.title", title);
+ 			return this;
+ 		}
+ 
+ 		public Builder setContentText(CharSequence text) {
+ 			notification.text = text != null ? text.toString() : null;
++			notification.extras.putCharSequence("android.text", text);
+ 			return this;
+ 		}
+ 
+@@ -121,36 +189,62 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setContentIntent(PendingIntent intent) {
+ 			notification.intent = intent;
++			notification.contentIntent = intent;
+ 			return this;
+ 		}
+ 
+-		public Builder setDeleteIntent(PendingIntent intent) { return this; }
++		public Builder setDeleteIntent(PendingIntent intent) {
++			notification.deleteIntent = intent;
++			return this;
++		}
+ 
+-		public Builder setFullScreenIntent(PendingIntent intent, boolean highPriority) { return this; }
++		public Builder setFullScreenIntent(PendingIntent intent, boolean highPriority) {
++			notification.fullScreenIntent = intent;
++			return this;
++		}
+ 
+-		public Builder setLargeIcon(Bitmap icon) { return this; }
++		public Builder setLargeIcon(Bitmap icon) {
++			notification.largeIcon = icon;
++			return this;
++		}
+ 
+-		public Builder setNumber(int number) { return this; }
++		public Builder setNumber(int number) {
++			notification.number = number;
++			return this;
++		}
+ 
+-		public Builder setProgress(int max, int progress, boolean indeterminate) { return this; }
++		public Builder setProgress(int max, int progress, boolean indeterminate) {
++			notification.progressMax = indeterminate ? 0 : max;
++			notification.progress = progress;
++			return this;
++		}
+ 
+ 		public Builder setSubText(CharSequence subText) { return this; }
+ 
+ 		public Builder setUsesChronometer(boolean useChronometer) { return this; }
+ 
+-		public Builder setPriority(int priority) { return this; }
++		public Builder setPriority(int priority) {
++			notification.priority = priority;
++			return this;
++		}
+ 
+ 		public Builder setShowWhen(boolean showWhen) { return this; }
+ 
+ 		public Builder setLocalOnly(boolean localOnly) { return this; }
+ 
+-		public Builder setGroup(String group) { return this; }
++		public Builder setGroup(String group) {
++			notification.group = group;
++			return this;
++		}
+ 
+ 		public Builder setSortKey(String sortKey) { return this; }
+ 
+-		public Builder setGroupSummary(boolean isGroupSummary) { return this; }
++		public Builder setGroupSummary(boolean isGroupSummary) { return flag(FLAG_GROUP_SUMMARY, isGroupSummary); }
+ 
+-		public Builder setCategory(String category) { return this; }
++		public Builder setCategory(String category) {
++			notification.category = category;
++			return this;
++		}
+ 
+ 		public Builder setColor(int argb) { return this; }
+ 
+@@ -167,15 +261,24 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setStyle(Style style) {
+ 			notification.style = style;
++			if (style != null && style.builder != this)
++				style.setBuilder(this);
+ 			if (style instanceof MediaStyle) {
+ 				notification.ongoing = true;
+ 			}
+ 			return this;
+ 		}
+ 
+-		public Builder setExtras(Bundle extras) { return this; }
++		public Builder setExtras(Bundle extras) {
++			notification.extras = extras == null ? new Bundle() : extras;
++			return this;
++		}
+ 
+-		public Builder setLargeIcon(Icon icon) { return this; }
++		public Builder setLargeIcon(Icon icon) {
++			android.graphics.drawable.Drawable drawable = icon == null ? null : icon.loadDrawable(mContext);
++			notification.largeIcon = drawable instanceof BitmapDrawable ? ((BitmapDrawable)drawable).getBitmap() : null;
++			return this;
++		}
+ 
+ 		public Builder setRemoteInputHistory(CharSequence[] history) { return this; }
+ 
+@@ -185,17 +288,33 @@ public class Notification implements Parcelable {
+ 
+ 		public Builder setShortcutId(String shortcutId) { return this; }
+ 
+-		public Builder setTimeoutAfter(long timeout) { return this; }
++		public Builder setTimeoutAfter(long timeout) {
++			notification.timeout = timeout;
++			return this;
++		}
+ 
+ 		public Builder setGroupAlertBehavior(int groupAlertBehavior) { return this; }
+ 
+ 		public Builder setSound(Uri sound) { return this; }
+ 
++		/** only the icons of resources: the desktop shows the app's own otherwise */
++		public Builder setSmallIcon(Icon icon) {
++			return icon != null && icon.getType() == Icon.TYPE_RESOURCE ? setSmallIcon(icon.getResId(), -1) : this;
++		}
++
++		public Bundle getExtras() {
++			return notification.extras;
++		}
++
+ 		public Builder setSmallIcon(int icon) { return this.setSmallIcon(icon, -1); }
+ 
+ 		public Builder setTicker(CharSequence tickerText) { return this; }
+ 
+-		public Builder addExtras(Bundle bundle) { return this; }
++		public Builder addExtras(Bundle bundle) {
++			if (bundle != null)
++				notification.extras.putAll(bundle);
++			return this;
++		}
+ 
+ 		public Notification build() {
+ 			return notification;
+@@ -238,34 +357,253 @@ public class Notification implements Parcelable {
+ 		}
+ 	}
+ 
+-	public static abstract class Style {}
++	public static abstract class Style {
++		Builder builder;
++		CharSequence title;
++
++		/** the text this style shows when there is room, or null */
++		String text() {
++			return null;
++		}
++
++		public void setBuilder(Builder builder) {
++			if (this.builder == builder)
++				return;
++			this.builder = builder;
++			if (builder != null)
++				builder.setStyle(this);
++		}
++
++		public Notification build() {
++			if (builder == null)
++				throw new IllegalArgumentException("Style requires a valid Builder object");
++			return builder.build();
++		}
++	}
+ 
+ 	public static class MediaStyle extends Style {
+ 
++		public MediaStyle() {}
++
++		public MediaStyle(Builder builder) {
++			setBuilder(builder);
++		}
++
+ 		public MediaStyle setShowActionsInCompactView(int... viewActions) { return this; }
+ 
+ 		public MediaStyle setMediaSession(MediaSession.Token token) { return this; }
+ 	}
+ 
+ 	public static class BigTextStyle extends Style {
++		private CharSequence text;
++
++		public BigTextStyle() {}
+ 
+-		public BigTextStyle(Notification.Builder builder) {}
++		public BigTextStyle(Builder builder) {
++			setBuilder(builder);
++		}
+ 
+-		public BigTextStyle setBigContentTitle(CharSequence title) { return this; }
++		@Override
++		String text() {
++			return text == null ? null : text.toString();
++		}
+ 
+-		public BigTextStyle bigText(CharSequence text) { return this; }
++		public BigTextStyle setBigContentTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
++
++		public BigTextStyle bigText(CharSequence text) {
++			this.text = text;
++			return this;
++		}
+ 
+ 		public BigTextStyle setSummaryText(CharSequence summaryText) { return this; }
+ 	}
+ 
++	public static class BigPictureStyle extends Style {
++
++		public BigPictureStyle() {}
++
++		public BigPictureStyle(Builder builder) {
++			setBuilder(builder);
++		}
++
++		public BigPictureStyle setBigContentTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
++
++		public BigPictureStyle setSummaryText(CharSequence summaryText) { return this; }
++
++		public BigPictureStyle bigPicture(Bitmap picture) { return this; }
++
++		public BigPictureStyle bigLargeIcon(Bitmap icon) { return this; }
++
++		public BigPictureStyle bigLargeIcon(Icon icon) { return this; }
++	}
++
+ 	public static class InboxStyle extends Style {
++		private final List<CharSequence> lines = new ArrayList<>();
+ 
+-		public InboxStyle(Notification.Builder builder) {}
++		public InboxStyle() {}
+ 
+-		public InboxStyle setBigContentTitle(CharSequence title) { return this; }
++		public InboxStyle(Builder builder) {
++			setBuilder(builder);
++		}
++
++		@Override
++		String text() {
++			return lines.isEmpty() ? null : TextUtils.join("\n", lines);
++		}
++
++		public InboxStyle setBigContentTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
+ 
+ 		public InboxStyle setSummaryText(CharSequence summaryText) { return this; }
+ 
+-		public InboxStyle addLine(CharSequence line) { return this; }
++		public InboxStyle addLine(CharSequence line) {
++			lines.add(line);
++			return this;
++		}
++	}
++
++	public static class MessagingStyle extends Style {
++		private static final int MAXIMUM = 25;
++
++		private final CharSequence user;
++		private final Person person;
++		private final List<Message> messages = new ArrayList<>();
++		private boolean group;
++
++		public MessagingStyle(CharSequence user) {
++			this.user = user;
++			person = null;
++		}
++
++		public MessagingStyle(Person person) {
++			this.person = person;
++			user = person.getName();
++		}
++
++		@Override
++		String text() {
++			StringBuilder all = new StringBuilder();
++			for (Message message : messages) {
++				if (all.length() > 0)
++					all.append('\n');
++				if (message.sender != null)
++					all.append(message.sender).append(": ");
++				all.append(message.text);
++			}
++			return all.toString();
++		}
++
++		public MessagingStyle addMessage(CharSequence text, long timestamp, CharSequence sender) {
++			return addMessage(new Message(text, timestamp, sender));
++		}
++
++		public MessagingStyle addMessage(CharSequence text, long timestamp, Person sender) {
++			return addMessage(new Message(text, timestamp, sender));
++		}
++
++		public MessagingStyle addMessage(Message message) {
++			messages.add(message);
++			if (messages.size() > MAXIMUM)
++				messages.remove(0);
++			return this;
++		}
++
++		public MessagingStyle addHistoricMessage(Message message) { return this; }
++
++		public MessagingStyle setConversationTitle(CharSequence title) {
++			this.title = title;
++			return this;
++		}
++
++		public CharSequence getConversationTitle() {
++			return title;
++		}
++
++		public MessagingStyle setGroupConversation(boolean group) {
++			this.group = group;
++			return this;
++		}
++
++		public boolean isGroupConversation() {
++			return group;
++		}
++
++		public CharSequence getUserDisplayName() {
++			return user;
++		}
++
++		public Person getUser() {
++			return person;
++		}
++
++		public List<Message> getMessages() {
++			return messages;
++		}
++
++		public static final class Message {
++			private final CharSequence text;
++			private final long timestamp;
++			private final CharSequence sender;
++			private final Person person;
++			private final Bundle extras = new Bundle();
++			private String type;
++			private Uri uri;
++
++			public Message(CharSequence text, long timestamp, CharSequence sender) {
++				this.text = text;
++				this.timestamp = timestamp;
++				this.sender = sender;
++				person = null;
++			}
++
++			public Message(CharSequence text, long timestamp, Person sender) {
++				this.text = text;
++				this.timestamp = timestamp;
++				this.sender = sender == null ? null : sender.getName();
++				person = sender;
++			}
++
++			public Message setData(String type, Uri uri) {
++				this.type = type;
++				this.uri = uri;
++				return this;
++			}
++
++			public CharSequence getText() {
++				return text;
++			}
++
++			public long getTimestamp() {
++				return timestamp;
++			}
++
++			public CharSequence getSender() {
++				return sender;
++			}
++
++			public Person getSenderPerson() {
++				return person;
++			}
++
++			public Bundle getExtras() {
++				return extras;
++			}
++
++			public String getDataMimeType() {
++				return type;
++			}
++
++			public Uri getDataUri() {
++				return uri;
++			}
++		}
+ 	}
+ }
+diff --git a/src/api-impl/android/app/NotificationChannel.java b/src/api-impl/android/app/NotificationChannel.java
+index 4cf4092..2683d95 100644
+--- a/src/api-impl/android/app/NotificationChannel.java
++++ b/src/api-impl/android/app/NotificationChannel.java
+@@ -2,23 +2,69 @@ package android.app;
+ 
+ import android.media.AudioAttributes;
+ import android.net.Uri;
++import android.os.Parcelable;
+ 
+-public class NotificationChannel {
+-
+-	public NotificationChannel(String id, CharSequence name, int importance) {}
+-
+-	public void setLockscreenVisibility(int a) {}
+-	public void setShowBadge(boolean a) {}
+-	public void setGroup(String grp) {}
+-	public void enableLights(boolean en) {}
+-	public void setLightColor(int color) {}
+-	public void setVibrationPattern(long[] pattern) {}
+-	public void enableVibration(boolean en) {}
+-	public void setSound(Uri uri, AudioAttributes attrs) {}
+-	public boolean shouldShowLights() { return false; }
+-	public int getLightColor() { return 0; }
+-	public boolean shouldVibrate() { return false; }
+-	public Uri getSound() { return null; }
+-	public void setDescription(String description) {}
+-	public void setBypassDnd(boolean bypassDnd) {}
++public class NotificationChannel implements Parcelable {
++	public static final String DEFAULT_CHANNEL_ID = "miscellaneous";
++
++	private final String id;
++	private CharSequence name;
++	private int importance;
++	private String description;
++	private String group;
++	private Uri sound;
++	private AudioAttributes audioAttributes;
++	private boolean lights, vibrates, badge = true, bypassesDnd;
++	private int lightColor;
++	private int visibility = -1000; // VISIBILITY_NO_OVERRIDE
++	private long[] vibration;
++
++	public NotificationChannel(String id, CharSequence name, int importance) {
++		this.id = id;
++		this.name = name;
++		this.importance = importance;
++	}
++
++	public String getId() { return id; }
++
++	public CharSequence getName() { return name; }
++	public void setName(CharSequence name) { this.name = name; }
++
++	public int getImportance() { return importance; }
++	public void setImportance(int importance) { this.importance = importance; }
++
++	public String getDescription() { return description; }
++	public void setDescription(String description) { this.description = description; }
++
++	public String getGroup() { return group; }
++	public void setGroup(String group) { this.group = group; }
++
++	public Uri getSound() { return sound; }
++	public AudioAttributes getAudioAttributes() { return audioAttributes; }
++	public void setSound(Uri uri, AudioAttributes attributes) {
++		sound = uri;
++		audioAttributes = attributes;
++	}
++
++	public boolean shouldShowLights() { return lights; }
++	public void enableLights(boolean lights) { this.lights = lights; }
++	public int getLightColor() { return lightColor; }
++	public void setLightColor(int color) { lightColor = color; }
++
++	public boolean shouldVibrate() { return vibrates; }
++	public void enableVibration(boolean vibrates) { this.vibrates = vibrates; }
++	public long[] getVibrationPattern() { return vibration; }
++	public void setVibrationPattern(long[] pattern) {
++		vibrates = pattern != null && pattern.length > 0;
++		vibration = pattern;
++	}
++
++	public int getLockscreenVisibility() { return visibility; }
++	public void setLockscreenVisibility(int visibility) { this.visibility = visibility; }
++
++	public boolean canShowBadge() { return badge; }
++	public void setShowBadge(boolean badge) { this.badge = badge; }
++
++	public boolean canBypassDnd() { return bypassesDnd; }
++	public void setBypassDnd(boolean bypassDnd) { bypassesDnd = bypassDnd; }
+ }
+diff --git a/src/api-impl/android/app/NotificationChannelGroup.java b/src/api-impl/android/app/NotificationChannelGroup.java
+index 77c51df..2364d84 100644
+--- a/src/api-impl/android/app/NotificationChannelGroup.java
++++ b/src/api-impl/android/app/NotificationChannelGroup.java
+@@ -1,8 +1,28 @@
+ package android.app;
+ 
+-public class NotificationChannelGroup {
+-	public NotificationChannelGroup(String a, CharSequence b) {
++import android.os.Parcelable;
++import java.util.List;
++
++public class NotificationChannelGroup implements Parcelable {
++	private final String id;
++	private final CharSequence name;
++	private String description;
++
++	public NotificationChannelGroup(String id, CharSequence name) {
++		this.id = id;
++		this.name = name;
+ 	}
+ 
+-	public void setDescription(String description) {}
++	public String getId() { return id; }
++
++	public CharSequence getName() { return name; }
++
++	public String getDescription() { return description; }
++	public void setDescription(String description) { this.description = description; }
++
++	public boolean isBlocked() { return false; }
++
++	public List<NotificationChannel> getChannels() {
++		return NotificationManager.channelsOf(id);
++	}
+ }
+diff --git a/src/api-impl/android/app/NotificationManager.java b/src/api-impl/android/app/NotificationManager.java
+index ef47e68..d8e5a9c 100644
+--- a/src/api-impl/android/app/NotificationManager.java
++++ b/src/api-impl/android/app/NotificationManager.java
+@@ -2,31 +2,79 @@ package android.app;
+ 
+ import android.app.Notification.MediaStyle;
+ import android.atl.ATLLoadedApp;
+-import android.content.Context;
+ import android.content.Intent;
++import android.graphics.Bitmap;
+ import android.os.Handler;
+ import android.os.Looper;
+ import android.service.notification.StatusBarNotification;
+-import java.util.Collections;
++import java.io.ByteArrayOutputStream;
++import java.util.ArrayList;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ 
+ public class NotificationManager {
++	public static final int IMPORTANCE_UNSPECIFIED = -1000;
++	public static final int IMPORTANCE_NONE = 0;
++	public static final int IMPORTANCE_MIN = 1;
++	public static final int IMPORTANCE_LOW = 2;
++	public static final int IMPORTANCE_DEFAULT = 3;
++	public static final int IMPORTANCE_HIGH = 4;
++	public static final int IMPORTANCE_MAX = 5;
+ 
+-	private static int mpris_notification_id = -1;
++	private static String mpris_notification = null;
+ 
+-	public void cancelAll() {}
++	// What this process has shown and not taken back. The desktop doesn't say when the user closes one.
++	private static final Map<String, StatusBarNotification> active = new LinkedHashMap<>();
++	private static final Map<String, NotificationChannel> channels = new LinkedHashMap<>();
++	private static final Map<String, NotificationChannelGroup> groups = new LinkedHashMap<>();
++	private static final Handler handler = new Handler(Looper.getMainLooper());
+ 
+-	public void notify(String tag, int id, Notification notification) {
++	private static String key(String tag, int id) {
++		return tag == null ? String.valueOf(id) : id + "|" + tag;
++	}
++
++	public void notify(String tag, int id, final Notification notification) {
++		final String key = key(tag, id);
++		Application application = ATLLoadedApp.getPrimaryApplication().getApplication();
+ 		if (notification.style instanceof MediaStyle) { // MPRIS content is handled by MediaSession implementation
+-			if (mpris_notification_id == -1) {
+-				Application application = ATLLoadedApp.getPrimaryApplication().getApplication();
++			if (mpris_notification == null) {
+ 				nativeShowMPRIS(application.getPackageName(), application.get_app_label());
+-				mpris_notification_id = id;
++				mpris_notification = key;
+ 			}
+ 			return;
+ 		}
+ 
+ 		System.out.println("notify(" + tag + ", " + id + ", " + notification + ") called");
++		int priority = priority(notification);
++		if (priority == PRIORITY_BLOCKED)
++			return;
++		final StatusBarNotification shown = new StatusBarNotification(application.getPackageName(), tag, id, notification);
++		synchronized (active) {
++			active.remove(key);
++			boolean summary = (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
++			String group = notification.getGroup();
++			if (group != null) {
++				// Android folds a group under its summary. Here each stands alone, and the summary would say everything twice
++				String old = null;
++				for (Map.Entry<String, StatusBarNotification> entry : active.entrySet()) {
++					Notification other = entry.getValue().getNotification();
++					if (!group.equals(other.getGroup()))
++						continue;
++					boolean otherSummary = (other.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
++					if (summary && !otherSummary) {
++						active.put(key, shown);
++						return;
++					}
++					if (!summary && otherSummary)
++						old = entry.getKey();
++				}
++				if (old != null)
++					nativeCancel(old);
++			}
++			active.put(key, shown);
++		}
++
+ 		long builder = nativeInitBuilder();
+ 		for (Notification.Action action : notification.actions) {
+ 			int intentType = -1;
+@@ -44,67 +92,213 @@ public class NotificationManager {
+ 			intent = notification.intent.intent;
+ 		}
+ 		String iconPath = notification.iconPath == null || notification.iconPath.endsWith(".xml") ? null : notification.iconPath;
+-		nativeShowNotification(builder, id, notification.title, notification.text, iconPath, notification.ongoing, intentType, intent);
++		String title = notification.fullTitle();
++		if (title == null || title.isEmpty())
++			title = application.get_app_label();
++		nativeShowNotification(builder, key, title, notification.fullText(), iconPath, png(notification.largeIcon), notification.ongoing, priority, intentType, intent);
++
++		if (notification.timeout > 0) {
++			handler.postDelayed(new Runnable() {
++				@Override
++				public void run() {
++					synchronized (active) {
++						if (active.get(key) != shown) // shown anew or cancelled meanwhile
++							return;
++					}
++					cancel(key);
++				}
++			}, notification.timeout);
++		}
++		// an alarm or a call: with nothing of the app on the screen its own screen opens, as on a locked Android phone
++		if (notification.fullScreenIntent != null && !nativeIsWindowShown()) {
++			handler.post(new Runnable() {
++				@Override
++				public void run() {
++					notification.fullScreenIntent.send();
++				}
++			});
++		}
++	}
++
++	private static final int PRIORITY_BLOCKED = -1;
++
++	/** GNotificationPriority */
++	private static int priority(Notification notification) {
++		NotificationChannel channel;
++		synchronized (channels) {
++			channel = channels.get(notification.channelId);
++		}
++		if (channel != null && channel.getImportance() == IMPORTANCE_NONE)
++			return PRIORITY_BLOCKED;
++		if (notification.fullScreenIntent != null)
++			return /*G_NOTIFICATION_PRIORITY_URGENT*/ 3;
++		// Android 8 and later only look at the channel
++		int importance = channel != null ? channel.getImportance() : IMPORTANCE_DEFAULT + notification.priority;
++		return importance >= IMPORTANCE_HIGH ? /*HIGH*/ 2 : importance >= IMPORTANCE_DEFAULT ? /*NORMAL*/ 0 : /*LOW*/ 1;
++	}
++
++	/** small enough for the notification portal, which takes 512x512 */
++	private static byte[] png(Bitmap icon) {
++		if (icon == null || icon.isRecycled() || icon.getWidth() <= 0 || icon.getHeight() <= 0)
++			return null;
++		try {
++			int longest = Math.max(icon.getWidth(), icon.getHeight());
++			if (longest > 256)
++				icon = Bitmap.createScaledBitmap(icon, Math.max(1, icon.getWidth() * 256 / longest), Math.max(1, icon.getHeight() * 256 / longest), true);
++			ByteArrayOutputStream out = new ByteArrayOutputStream();
++			icon.compress(Bitmap.CompressFormat.PNG, 100, out);
++			return out.toByteArray();
++		} catch (Exception e) {
++			e.printStackTrace();
++			return null;
++		}
+ 	}
+ 
+ 	public void notify(int id, Notification notification) {
+ 		notify(null, id, notification);
+ 	}
+ 
+-	public void cancel(String tag, final int id) {
++	private void cancel(final String key) {
++		synchronized (active) {
++			active.remove(key);
++		}
+ 		// remove_notification doesn't work reliably when sent directly after add_notification in GNOME session.
+ 		// So we give some extra delay here.
+-		new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
++		handler.postDelayed(new Runnable() {
+ 			@Override
+ 			public void run() {
+-				if (mpris_notification_id == id) {
+-					mpris_notification_id = -1;
++				synchronized (active) {
++					if (active.containsKey(key)) // shown again within the delay
++						return;
++				}
++				if (key.equals(mpris_notification)) {
++					mpris_notification = null;
+ 					nativeCancelMPRIS();
+ 				} else {
+-					nativeCancel(id);
++					nativeCancel(key);
+ 				}
+ 			}
+ 		}, 100);
+ 	}
+ 
++	public void cancel(String tag, int id) {
++		cancel(key(tag, id));
++	}
++
+ 	public void cancel(int id) {
+ 		cancel(null, id);
+ 	}
+ 
+-	public void createNotificationChannel(NotificationChannel channel) {}
++	/** those of this process; what an earlier one left on the desktop stays */
++	public void cancelAll() {
++		List<String> keys = new ArrayList<>();
++		synchronized (active) {
++			for (Map.Entry<String, StatusBarNotification> entry : active.entrySet()) {
++				if ((entry.getValue().getNotification().flags & Notification.FLAG_FOREGROUND_SERVICE) == 0)
++					keys.add(entry.getKey());
++			}
++		}
++		for (String key : keys)
++			cancel(key);
++	}
+ 
+-	protected native long nativeInitBuilder();
+-	protected native void nativeAddAction(long builder, String title, int intentType, Intent intent);
+-	protected native void nativeShowNotification(long builder, int id, String title, String text, String iconPath, boolean ongoing, int intentType, Intent intent);
+-	protected native void nativeShowMPRIS(String packageName, String identiy);
+-	protected native void nativeCancel(int id);
+-	protected native void nativeCancelMPRIS();
++	public StatusBarNotification[] getActiveNotifications() {
++		synchronized (active) {
++			return active.values().toArray(new StatusBarNotification[0]);
++		}
++	}
++
++	public void createNotificationChannel(NotificationChannel channel) {
++		synchronized (channels) {
++			NotificationChannel known = channels.get(channel.getId());
++			if (known == null) {
++				channels.put(channel.getId(), channel);
++				return;
++			}
++			// the rest belongs to the user once a channel exists; an app may only make it quieter
++			known.setName(channel.getName());
++			known.setDescription(channel.getDescription());
++			if (known.getGroup() == null)
++				known.setGroup(channel.getGroup());
++			if (channel.getImportance() < known.getImportance())
++				known.setImportance(channel.getImportance());
++		}
++	}
+ 
+-	public void createNotificationChannelGroup(NotificationChannelGroup v) {}
++	public void createNotificationChannels(List<NotificationChannel> channels) {
++		for (NotificationChannel channel : channels)
++			createNotificationChannel(channel);
++	}
++
++	public NotificationChannel getNotificationChannel(String channel) {
++		synchronized (channels) {
++			return channels.get(channel);
++		}
++	}
+ 
+ 	public List<NotificationChannel> getNotificationChannels() {
+-		return Collections.emptyList();
++		synchronized (channels) {
++			return new ArrayList<>(channels.values());
++		}
+ 	}
+ 
+-	public List<NotificationChannelGroup> getNotificationChannelGroups() {
+-		return Collections.emptyList();
++	public void deleteNotificationChannel(String channelId) {
++		synchronized (channels) {
++			channels.remove(channelId);
++		}
+ 	}
+ 
+-	public boolean areNotificationsEnabled() {
+-		return true;
++	static List<NotificationChannel> channelsOf(String group) {
++		List<NotificationChannel> found = new ArrayList<>();
++		synchronized (channels) {
++			for (NotificationChannel channel : channels.values()) {
++				if (group.equals(channel.getGroup()))
++					found.add(channel);
++			}
++		}
++		return found;
++	}
++
++	public void createNotificationChannelGroup(NotificationChannelGroup group) {
++		synchronized (channels) {
++			groups.put(group.getId(), group);
++		}
+ 	}
+ 
+-	public void deleteNotificationChannel(String channelId) {}
++	public void createNotificationChannelGroups(List<NotificationChannelGroup> groups) {
++		for (NotificationChannelGroup group : groups)
++			createNotificationChannelGroup(group);
++	}
+ 
+-	public void createNotificationChannelGroups(List<NotificationChannelGroup> groups) {}
++	public NotificationChannelGroup getNotificationChannelGroup(String id) {
++		synchronized (channels) {
++			return groups.get(id);
++		}
++	}
+ 
+-	public void createNotificationChannels(List<NotificationChannel> channels) {}
++	public List<NotificationChannelGroup> getNotificationChannelGroups() {
++		synchronized (channels) {
++			return new ArrayList<>(groups.values());
++		}
++	}
+ 
+-	public StatusBarNotification[] getActiveNotifications() {
+-		return new StatusBarNotification[0];
++	public void deleteNotificationChannelGroup(String id) {
++		synchronized (channels) {
++			groups.remove(id);
++			for (NotificationChannel channel : channelsOf(id))
++				channels.remove(channel.getId());
++		}
+ 	}
+ 
+-	public NotificationChannel getNotificationChannel(String channel) {
+-		return null;
++	public boolean areNotificationsEnabled() {
++		return true;
+ 	}
++
++	protected native long nativeInitBuilder();
++	protected native void nativeAddAction(long builder, String title, int intentType, Intent intent);
++	protected native void nativeShowNotification(long builder, String key, String title, String text, String iconPath, byte[] image, boolean ongoing, int priority, int intentType, Intent intent);
++	protected native void nativeShowMPRIS(String packageName, String identiy);
++	protected native void nativeCancel(String key);
++	protected native void nativeCancelMPRIS();
++	private static native boolean nativeIsWindowShown();
+ }
+diff --git a/src/api-impl/android/app/Service.java b/src/api-impl/android/app/Service.java
+index cc909ec..40785c9 100644
+--- a/src/api-impl/android/app/Service.java
++++ b/src/api-impl/android/app/Service.java
+@@ -41,12 +41,18 @@ public abstract class Service extends ContextWrapper {
+ 	public void startForeground(int id, Notification notification) {
+ 		System.out.println("startForeground(" + id + ", " + notification + ") called");
+ 		this.notification_id = id;
++		if (notification != null) { // the app's sign that it works in the background
++			notification.flags |= Notification.FLAG_FOREGROUND_SERVICE | Notification.FLAG_ONGOING_EVENT;
++			notification.ongoing = true;
++			new NotificationManager().notify(id, notification);
++		}
+ 	}
+ 
+ 	public void stopForeground(boolean remove) {
+ 		System.out.println("stopForeground(" + remove + ") called");
+-		if (remove)
++		if (remove && notification_id != 0)
+ 			new NotificationManager().cancel(notification_id);
++		notification_id = 0;
+ 	}
+ 
+ 	public void stopForeground(int remove) {
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index 18c8e34..63ad4e5 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -355,6 +355,7 @@ public final class ATLLoadedApp {
+ 			running_services.remove(className);
+ 		}
+ 		running.service.onDestroy();
++		running.service.stopForeground(true); // its notification goes with it
+ 	}
+ 
+ 	public static void unbindService(final ServiceConnection serviceConnection) {
+diff --git a/src/api-impl/android/service/notification/StatusBarNotification.java b/src/api-impl/android/service/notification/StatusBarNotification.java
+index 6a2bf11..2fb85b4 100644
+--- a/src/api-impl/android/service/notification/StatusBarNotification.java
++++ b/src/api-impl/android/service/notification/StatusBarNotification.java
+@@ -1,4 +1,45 @@
+ package android.service.notification;
+ 
+-public class StatusBarNotification {
++import android.app.Notification;
++import android.os.Parcelable;
++
++public class StatusBarNotification implements Parcelable {
++	private final String packageName;
++	private final String tag;
++	private final int id;
++	private final Notification notification;
++	private final long postTime = System.currentTimeMillis();
++
++	/** @hide */
++	public StatusBarNotification(String packageName, String tag, int id, Notification notification) {
++		this.packageName = packageName;
++		this.tag = tag;
++		this.id = id;
++		this.notification = notification;
++	}
++
++	public String getPackageName() { return packageName; }
++
++	public String getTag() { return tag; }
++
++	public int getId() { return id; }
++
++	public Notification getNotification() { return notification; }
++
++	public long getPostTime() { return postTime; }
++
++	public String getKey() { return "0|" + packageName + "|" + id + "|" + tag + "|0"; }
++
++	public String getGroupKey() {
++		String group = notification.getGroup();
++		return group == null ? getKey() : "0|" + packageName + "|g:" + group;
++	}
++
++	public boolean isGroup() { return notification.getGroup() != null; }
++
++	public boolean isOngoing() { return (notification.flags & Notification.FLAG_ONGOING_EVENT) != 0; }
++
++	public boolean isClearable() {
++		return (notification.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) == 0;
++	}
+ }

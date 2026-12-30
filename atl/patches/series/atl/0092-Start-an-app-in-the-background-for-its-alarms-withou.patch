@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 01:22:23 -0700
+Subject: [PATCH 092/110] Start an app in the background for its alarms,
+ without a window
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl-jni/app/android_app_Activity.c |  3 ++
+ src/api-impl/android/app/AlarmManager.java  | 11 +++++++
+ src/api-impl/android/atl/ATLLoadedApp.java  | 16 ++++++++++
+ src/main-executable/main.c                  | 34 +++++++++++++++++++--
+ 4 files changed, 61 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index 4bf8641..10d7632 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -250,6 +250,9 @@ void activity_start(JNIEnv *env, jobject activity_object)
+ 	GtkWidget *decor_view = get_decor_view(env, activity_object);
+ 	GtkStack *stack = atl_get_activity_stack();
+ 	gtk_stack_add_child(stack, decor_view);
++	GtkWidget *toplevel = GTK_WIDGET(gtk_widget_get_root(GTK_WIDGET(stack)));
++	if (toplevel && !gtk_widget_get_visible(toplevel)) // started in the background
++		gtk_window_present(GTK_WINDOW(toplevel));
+ 
+ 	activity_update_current(env);
+ }
+diff --git a/src/api-impl/android/app/AlarmManager.java b/src/api-impl/android/app/AlarmManager.java
+index 950f052..15d0168 100644
+--- a/src/api-impl/android/app/AlarmManager.java
++++ b/src/api-impl/android/app/AlarmManager.java
+@@ -143,6 +143,17 @@ public class AlarmManager {
+ 		}
+ 	}
+ 
++	/** @hide */
++	public static boolean isDueWithin(long ms) {
++		synchronized (alarms) {
++			for (Alarm alarm : alarms) {
++				if (alarm.time - now(alarm.elapsed()) < ms)
++					return true;
++			}
++		}
++		return false;
++	}
++
+ 	private static native String nativeStore(Intent intent, String type);
+ 	private static native Intent nativeLoad(String stored);
+ 
+diff --git a/src/api-impl/android/atl/ATLLoadedApp.java b/src/api-impl/android/atl/ATLLoadedApp.java
+index cd74f96..18c8e34 100644
+--- a/src/api-impl/android/atl/ATLLoadedApp.java
++++ b/src/api-impl/android/atl/ATLLoadedApp.java
+@@ -5,6 +5,7 @@ import android.app.Activity;
+ import android.app.Application;
+ import android.app.ContextImpl;
+ import android.app.Service;
++import android.atl.annotation.Export;
+ import android.content.*;
+ import android.content.pm.PackageManager;
+ import android.content.pm.PackageParser;
+@@ -438,6 +439,21 @@ public final class ATLLoadedApp {
+ 		return false;
+ 	}
+ 
++	/** Is there a reason to keep an app without a window going? */
++	@Export
++	static boolean isBusy() {
++		synchronized (bindings) {
++			if (!bindings.isEmpty())
++				return true;
++		}
++		ATLLoadedApp app = getPrimaryApplication();
++		synchronized (app.running_services) {
++			if (!app.running_services.isEmpty())
++				return true;
++		}
++		return android.app.AlarmManager.isDueWithin(60 * 1000);
++	}
++
+ 	public long getNativeWindow() {
+ 		return this.application == null ? 0 : this.application.native_window;
+ 	}
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index 2c0a053..e0c83ed 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -265,6 +265,7 @@ struct jni_callback_data {
+ 	char **extra_jvm_options;
+ 	char **extra_string_keys;
+ 	char *sdk_int;
++	gboolean background;
+ };
+ 
+ /* Apps read the size of the screen as soon as they start, long before the window is there, and some lay out whole pages for
+@@ -391,6 +392,26 @@ static gboolean install_dbus_service_file(const char *package_name, const char *
+ 	return TRUE;
+ }
+ 
++/* Started for an alarm: a receiver has at least 10 s, as on Android; a service or another alarm soon after keeps the app longer */
++static gboolean end_when_idle(gpointer started)
++{
++	if (gtk_widget_get_visible(window))
++		return G_SOURCE_REMOVE; // an app like any other now
++	if (g_get_monotonic_time() / G_USEC_PER_SEC - GPOINTER_TO_INT(started) < 10)
++		return G_SOURCE_CONTINUE;
++	JNIEnv *env = get_jni_env();
++	gboolean busy = J__ATLLoadedApp__isBusy(env);
++	if ((*env)->ExceptionCheck(env)) {
++		(*env)->ExceptionDescribe(env);
++		(*env)->ExceptionClear(env);
++	}
++	if (busy)
++		return G_SOURCE_CONTINUE;
++	fprintf(stderr, "nothing left to do in the background\n");
++	app_exit(GTK_WINDOW(window), env);
++	return G_SOURCE_REMOVE;
++}
++
+ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *hint, struct jni_callback_data *d)
+ {
+ 	if (window) { // this is not the first launch, but a DBus request to open an URI in the running app
+@@ -606,7 +627,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	}
+ 
+ 	// construct main Activity
+-	if (!d->apk_instrumentation_class && !d->install_internal) {
++	if (!d->apk_instrumentation_class && !d->install_internal && !d->background) {
+ 		activity_object = J__Activity__createMainActivity(env, _JSTRING(d->apk_main_activity_class),
+ 		                                                  _INTPTR(window), (uri_option && *uri_option) ? _JSTRING(uri_option) : NULL);
+ 		if ((*env)->ExceptionCheck(env))
+@@ -757,7 +778,12 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	GtkDropTarget *drop_target = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_COPY);
+ 	g_signal_connect(drop_target, "drop", G_CALLBACK(on_drop), NULL);
+ 	gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(drop_target));
+-	gtk_window_present(GTK_WINDOW(window));
++	if (d->background) {
++		gtk_widget_realize(window); // activity_start() shows it if the app opens an activity
++		g_timeout_add_seconds(5, G_SOURCE_FUNC(end_when_idle), GINT_TO_POINTER((int)(g_get_monotonic_time() / G_USEC_PER_SEC)));
++	} else {
++		gtk_window_present(GTK_WINDOW(window));
++	}
+ 
+ 	// set package name as application id for window icon on Wayland. Needs a {package_name}.desktop file defining the icon
+ 	const char *app_id = g_application_get_application_id(G_APPLICATION(app));
+@@ -785,7 +811,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 		g_signal_connect_after(window, "realize", G_CALLBACK(icon_override), icon_list);
+ 	}
+ 
+-	if (!d->apk_instrumentation_class) {
++	if (!d->apk_instrumentation_class && !d->background) {
+ 		activity_start(env, activity_object);
+ 
+ 		g_timeout_add(10, G_SOURCE_FUNC(hacky_on_window_focus_changed_callback), env);
+@@ -845,6 +871,7 @@ void init_cmd_parameters(GApplication *app, struct jni_callback_data *d)
+ 		{ "extra-jvm-option", 'X', 0, G_OPTION_ARG_STRING_ARRAY, &d->extra_jvm_options,         "pass an additional option directly to art (e.g -X \"-verbose:jni\")",                          "\"OPTION\""    },
+ 		{ "extra-string-key", 'e', 0, G_OPTION_ARG_STRING_ARRAY, &d->extra_string_keys,         "pass a string extra (-e key=value)",                                                           "\"KEY=VALUE\"" },
+ 		{ "sdk-int",           0 , 0, G_OPTION_ARG_STRING,       &d->sdk_int,                   "shorthand for -X \"-DBuild.VERSION.SDK_INT=<version>\"",                                                           "SDK_INT" },
++		{ "background",        0 , 0, G_OPTION_ARG_NONE,         &d->background,                "start without a window, deliver the alarms that are due, and end when nothing is left to do",  NULL            },
+ 		/* long_name | short_name | flags                     | arg                  | arg_data     | description                                                                              | arg_desc */
+ 		{ "uri",              'u', G_OPTION_FLAG_OPTIONAL_ARG, G_OPTION_ARG_CALLBACK, option_uri_cb, "open the given URI inside the application",                                               "URI"           },
+ 		{NULL}
+@@ -914,6 +941,7 @@ int main(int argc, char **argv)
+ 	callback_data->extra_jvm_options = NULL;
+ 	callback_data->extra_string_keys = NULL;
+ 	callback_data->sdk_int = NULL;
++	callback_data->background = FALSE;
+ 
+ 	app = gtk_application_new("com.example.demo_application", G_APPLICATION_NON_UNIQUE | G_APPLICATION_HANDLES_OPEN | G_APPLICATION_CAN_OVERRIDE_APP_ID);
+ 

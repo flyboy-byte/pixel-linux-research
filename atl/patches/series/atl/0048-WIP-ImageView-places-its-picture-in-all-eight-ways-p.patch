@@ -1,0 +1,620 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 09:32:37 -0700
+Subject: [PATCH 048/110] WIP: ImageView places its picture in all eight ways;
+ pictures honour alpha; padding counts at once and is freed
+
+---
+ meson.build                                   |   1 +
+ .../android_widget_ImageView.h                |  16 ++
+ .../graphics/android_atl_GskCanvas.c          |  31 ++--
+ .../android_graphics_drawable_Drawable.c      |   3 +-
+ src/api-impl-jni/views/android_view_View.c    |   9 +-
+ src/api-impl-jni/widgets/ImageWidget.c        | 161 ++++++++++++++++++
+ src/api-impl-jni/widgets/ImageWidget.h        |  15 ++
+ .../widgets/android_widget_ImageButton.c      |   7 +-
+ .../widgets/android_widget_ImageView.c        |  49 +++---
+ .../graphics/drawable/BitmapDrawable.java     |  19 +++
+ src/api-impl/android/widget/ImageButton.java  |   2 -
+ src/api-impl/android/widget/ImageView.java    |  45 ++++-
+ 12 files changed, 307 insertions(+), 51 deletions(-)
+ create mode 100644 src/api-impl-jni/widgets/ImageWidget.c
+ create mode 100644 src/api-impl-jni/widgets/ImageWidget.h
+
+diff --git a/meson.build b/meson.build
+index e918c6b..702d703 100644
+--- a/meson.build
++++ b/meson.build
+@@ -221,6 +221,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/widgets/android_widget_DatePicker.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_EditText.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_ImageButton.c',
++                                                                  	'src/api-impl-jni/widgets/ImageWidget.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_ImageView.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_PopupWindow.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_ScrollView.c',
+diff --git a/src/api-impl-jni/generated_headers/android_widget_ImageView.h b/src/api-impl-jni/generated_headers/android_widget_ImageView.h
+index 52f0683..b9a3a5e 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_ImageView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_ImageView.h
+@@ -245,6 +245,22 @@ JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setDrawable
+ JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setScaleType
+   (JNIEnv *, jobject, jlong, jint);
+ 
++/*
++ * Class:     android_widget_ImageView
++ * Method:    native_setMatrix
++ * Signature: (JJ)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setMatrix
++  (JNIEnv *, jobject, jlong, jlong);
++
++/*
++ * Class:     android_widget_ImageView
++ * Method:    native_setAdjustViewBounds
++ * Signature: (JZ)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setAdjustViewBounds
++  (JNIEnv *, jobject, jlong, jboolean);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+index f2f1738..d02368e 100644
+--- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
++++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+@@ -9,17 +9,31 @@
+ 
+ #include "../generated_headers/android_atl_GskCanvas.h"
+ 
++/* only the alpha of the paint's color counts for pictures */
++static void push_bitmap_paint(GtkSnapshot *snapshot, struct AndroidPaint *paint)
++{
++	if (paint->color.alpha < 1)
++		gtk_snapshot_push_opacity(snapshot, paint->color.alpha);
++	if (paint->use_color_filter)
++		gtk_snapshot_push_color_matrix(snapshot, &paint->color_matrix, &paint->color_offset);
++}
++
++static void pop_bitmap_paint(GtkSnapshot *snapshot, struct AndroidPaint *paint)
++{
++	if (paint->use_color_filter)
++		gtk_snapshot_pop(snapshot);
++	if (paint->color.alpha < 1)
++		gtk_snapshot_pop(snapshot);
++}
++
+ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawBitmap__JJIIIIJ(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jlong texture_ptr, jint x, jint y, jint width, jint height, jlong paint_ptr)
+ {
+ 	GdkSnapshot *snapshot = (GdkSnapshot *)_PTR(snapshot_ptr);
+ 	GdkTexture *texture = GDK_TEXTURE(_PTR(texture_ptr));
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	if (paint->use_color_filter) {
+-		gtk_snapshot_push_color_matrix(snapshot, &paint->color_matrix, &paint->color_offset);
+-	}
++	push_bitmap_paint(snapshot, paint);
+ 	gtk_snapshot_append_texture(snapshot, texture, &GRAPHENE_RECT_INIT(x, y, width, height));
+-	if (paint->use_color_filter)
+-		gtk_snapshot_pop(snapshot);
++	pop_bitmap_paint(snapshot, paint);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawBitmap__JJIIIIIIIIJ(JNIEnv *env, jclass this_class, jlong snapshot_ptr, jlong texture_ptr, jint x, jint y, jint width, jint height, jint src_x, jint src_y, jint src_width, jint src_height, jlong paint_ptr)
+@@ -27,9 +41,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawBitmap__JJIIIIIIII
+ 	GdkSnapshot *snapshot = (GdkSnapshot *)_PTR(snapshot_ptr);
+ 	GdkTexture *texture = GDK_TEXTURE(_PTR(texture_ptr));
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	if (paint->use_color_filter) {
+-		gtk_snapshot_push_color_matrix(snapshot, &paint->color_matrix, &paint->color_offset);
+-	}
++	push_bitmap_paint(snapshot, paint);
+ 	gtk_snapshot_push_clip(snapshot, &GRAPHENE_RECT_INIT(x, y, width, height));
+ 	float xscale = width / (float)src_width;
+ 	float yscale = height / (float)src_height;
+@@ -37,8 +49,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawBitmap__JJIIIIIIII
+ 	float scaled_height = gdk_texture_get_height(texture) * yscale;
+ 	gtk_snapshot_append_texture(snapshot, texture, &GRAPHENE_RECT_INIT(x - src_x * xscale, y - src_y * yscale, scaled_width, scaled_height));
+ 	gtk_snapshot_pop(snapshot);
+-	if (paint->use_color_filter)
+-		gtk_snapshot_pop(snapshot);
++	pop_bitmap_paint(snapshot, paint);
+ }
+ 
+ /* Android centers the stroke on the outline */
+diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
+index b7a5ddd..05d8136 100644
+--- a/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
++++ b/src/api-impl-jni/graphics/android_graphics_drawable_Drawable.c
+@@ -99,7 +99,8 @@ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_Drawable_native_1construc
+ 
+ static guint queue_invalidate_contents(GdkPaintable *paintable)
+ {
+-	gdk_paintable_invalidate_contents(paintable);
++	if (!(gdk_paintable_get_flags(paintable) & GDK_PAINTABLE_STATIC_CONTENTS)) // a texture never changes
++		gdk_paintable_invalidate_contents(paintable);
+ 	g_object_unref(paintable);
+ 	return G_SOURCE_REMOVE;
+ }
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 0b14fc6..acd8f30 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -571,6 +571,12 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding(JNIEnv *env, jo
+ 		return;
+ 	}
+ 
++	int *old = g_object_get_data(G_OBJECT(widget), "padding");
++	const int padding[4] = {left, top, right, bottom};
++	if (old && !memcmp(old, padding, sizeof(padding)))
++		return;
++	g_object_set_data_full(G_OBJECT(widget), "padding", g_memdup2(padding, sizeof(padding)), g_free);
++
+ 	GtkStyleContext *style_context = gtk_widget_get_style_context(widget);
+ 	GtkCssProvider *old_provider = g_object_get_data(G_OBJECT(widget), "padding_style_provider");
+ 	if (old_provider)
+@@ -582,7 +588,8 @@ JNIEXPORT void JNICALL Java_android_view_View_native_1setPadding(JNIEnv *env, jo
+ 	g_free(css_string);
+ 
+ 	gtk_style_context_add_provider(style_context, GTK_STYLE_PROVIDER(css_provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+-	g_object_set_data(G_OBJECT(widget), "padding_style_provider", css_provider);
++	g_object_set_data_full(G_OBJECT(widget), "padding_style_provider", css_provider, g_object_unref);
++	gtk_widget_queue_resize(widget); // the app may measure before GTK looks at the style again
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_view_View_native_1setVisibility(JNIEnv *env, jobject this, jlong widget_ptr, jint visibility, jfloat alpha, jboolean sensitive)
+diff --git a/src/api-impl-jni/widgets/ImageWidget.c b/src/api-impl-jni/widgets/ImageWidget.c
+new file mode 100644
+index 0000000..7a998d8
+--- /dev/null
++++ b/src/api-impl-jni/widgets/ImageWidget.c
+@@ -0,0 +1,161 @@
++#include <math.h>
++
++#include "ImageWidget.h"
++
++enum {
++	MATRIX,
++	FIT_XY,
++	FIT_START,
++	FIT_CENTER,
++	FIT_END,
++	CENTER,
++	CENTER_CROP,
++	CENTER_INSIDE,
++};
++
++struct _ImageWidget {
++	GtkWidget parent_instance;
++	GdkPaintable *paintable;
++	int scale_type;
++	graphene_matrix_t matrix;
++	gboolean adjust_view_bounds;
++};
++
++G_DEFINE_FINAL_TYPE(ImageWidget, image_widget, GTK_TYPE_WIDGET)
++
++static void image_widget_snapshot(GtkWidget *widget, GtkSnapshot *snapshot)
++{
++	ImageWidget *image = IMAGE_WIDGET(widget);
++	int width = gtk_widget_get_width(widget);
++	int height = gtk_widget_get_height(widget);
++	if (!image->paintable || width <= 0 || height <= 0)
++		return;
++	int own_width = gdk_paintable_get_intrinsic_width(image->paintable);
++	int own_height = gdk_paintable_get_intrinsic_height(image->paintable);
++	if (own_width <= 0 || own_height <= 0 || image->scale_type == FIT_XY) {
++		gdk_paintable_snapshot(image->paintable, snapshot, width, height);
++		return;
++	}
++
++	gtk_snapshot_save(snapshot);
++	float x_scale = width / (float)own_width;
++	float y_scale = height / (float)own_height;
++	float scale = 1;
++	float align = 0.5f;
++	switch (image->scale_type) {
++		case MATRIX:
++			gtk_snapshot_transform_matrix(snapshot, &image->matrix);
++			align = 0;
++			break;
++		case FIT_START:
++			align = 0;
++			scale = MIN(x_scale, y_scale);
++			break;
++		case FIT_CENTER:
++			scale = MIN(x_scale, y_scale);
++			break;
++		case FIT_END:
++			align = 1;
++			scale = MIN(x_scale, y_scale);
++			break;
++		case CENTER_CROP:
++			scale = MAX(x_scale, y_scale);
++			break;
++		case CENTER_INSIDE:
++			scale = MIN(1, MIN(x_scale, y_scale));
++			break;
++	}
++	if (align > 0)
++		gtk_snapshot_translate(snapshot, &GRAPHENE_POINT_INIT(roundf((width - own_width * scale) * align), roundf((height - own_height * scale) * align)));
++	gdk_paintable_snapshot(image->paintable, snapshot, own_width * scale, own_height * scale);
++	gtk_snapshot_restore(snapshot);
++}
++
++static GtkSizeRequestMode image_widget_get_request_mode(GtkWidget *widget)
++{
++	return IMAGE_WIDGET(widget)->adjust_view_bounds ? GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH : GTK_SIZE_REQUEST_CONSTANT_SIZE;
++}
++
++static void image_widget_measure(GtkWidget *widget, GtkOrientation orientation, int for_size, int *minimum, int *natural, int *minimum_baseline, int *natural_baseline)
++{
++	ImageWidget *image = IMAGE_WIDGET(widget);
++	int width = 0;
++	int height = 0;
++	if (image->paintable) {
++		width = MAX(gdk_paintable_get_intrinsic_width(image->paintable), 0);
++		height = MAX(gdk_paintable_get_intrinsic_height(image->paintable), 0);
++	}
++	int size = orientation == GTK_ORIENTATION_HORIZONTAL ? width : height;
++	int other = orientation == GTK_ORIENTATION_HORIZONTAL ? height : width;
++	if (image->adjust_view_bounds && for_size >= 0 && other > 0)
++		size = (int)((gint64)size * for_size / other);
++	*minimum = 0;
++	*natural = size;
++}
++
++static void image_widget_dispose(GObject *object)
++{
++	image_widget_set_paintable(IMAGE_WIDGET(object), NULL);
++	G_OBJECT_CLASS(image_widget_parent_class)->dispose(object);
++}
++
++static void image_widget_class_init(ImageWidgetClass *class)
++{
++	GtkWidgetClass *widget_class = GTK_WIDGET_CLASS(class);
++	G_OBJECT_CLASS(class)->dispose = image_widget_dispose;
++	widget_class->snapshot = image_widget_snapshot;
++	widget_class->measure = image_widget_measure;
++	widget_class->get_request_mode = image_widget_get_request_mode;
++	gtk_widget_class_set_css_name(widget_class, "picture");
++}
++
++static void image_widget_init(ImageWidget *image)
++{
++	image->scale_type = FIT_CENTER;
++	graphene_matrix_init_identity(&image->matrix);
++	gtk_widget_set_overflow(GTK_WIDGET(image), GTK_OVERFLOW_HIDDEN);
++}
++
++GtkWidget *image_widget_new(void)
++{
++	return g_object_new(image_widget_get_type(), NULL);
++}
++
++void image_widget_set_paintable(ImageWidget *image, GdkPaintable *paintable)
++{
++	if (paintable == image->paintable)
++		return;
++	if (image->paintable) {
++		g_signal_handlers_disconnect_by_data(image->paintable, image);
++		g_clear_object(&image->paintable);
++	}
++	if (paintable) {
++		image->paintable = g_object_ref(paintable);
++		GdkPaintableFlags flags = gdk_paintable_get_flags(paintable);
++		if (!(flags & GDK_PAINTABLE_STATIC_CONTENTS))
++			g_signal_connect_swapped(paintable, "invalidate-contents", G_CALLBACK(gtk_widget_queue_draw), image);
++		if (!(flags & GDK_PAINTABLE_STATIC_SIZE))
++			g_signal_connect_swapped(paintable, "invalidate-size", G_CALLBACK(gtk_widget_queue_resize), image);
++	}
++	gtk_widget_queue_resize(GTK_WIDGET(image));
++	gtk_widget_queue_draw(GTK_WIDGET(image));
++}
++
++void image_widget_set_scale_type(ImageWidget *image, int scale_type)
++{
++	image->scale_type = scale_type;
++	gtk_widget_queue_draw(GTK_WIDGET(image));
++}
++
++void image_widget_set_matrix(ImageWidget *image, const graphene_matrix_t *matrix)
++{
++	graphene_matrix_init_from_matrix(&image->matrix, matrix);
++	if (image->scale_type == MATRIX)
++		gtk_widget_queue_draw(GTK_WIDGET(image));
++}
++
++void image_widget_set_adjust_view_bounds(ImageWidget *image, gboolean adjust)
++{
++	image->adjust_view_bounds = adjust;
++	gtk_widget_queue_resize(GTK_WIDGET(image));
++}
+diff --git a/src/api-impl-jni/widgets/ImageWidget.h b/src/api-impl-jni/widgets/ImageWidget.h
+new file mode 100644
+index 0000000..64d8fb0
+--- /dev/null
++++ b/src/api-impl-jni/widgets/ImageWidget.h
+@@ -0,0 +1,15 @@
++#ifndef IMAGE_WIDGET_H
++#define IMAGE_WIDGET_H
++
++#include <gtk/gtk.h>
++
++/* Shows a paintable the way ImageView does: with its eight ways to place it */
++G_DECLARE_FINAL_TYPE(ImageWidget, image_widget, IMAGE, WIDGET, GtkWidget)
++
++GtkWidget *image_widget_new(void);
++void image_widget_set_paintable(ImageWidget *image, GdkPaintable *paintable);
++void image_widget_set_scale_type(ImageWidget *image, int scale_type); // ImageView.ScaleType.nativeInt
++void image_widget_set_matrix(ImageWidget *image, const graphene_matrix_t *matrix);
++void image_widget_set_adjust_view_bounds(ImageWidget *image, gboolean adjust);
++
++#endif
+diff --git a/src/api-impl-jni/widgets/android_widget_ImageButton.c b/src/api-impl-jni/widgets/android_widget_ImageButton.c
+index de0b6ea..106ab17 100644
+--- a/src/api-impl-jni/widgets/android_widget_ImageButton.c
++++ b/src/api-impl-jni/widgets/android_widget_ImageButton.c
+@@ -3,6 +3,7 @@
+ #include "../defines.h"
+ #include "../util.h"
+ 
++#include "ImageWidget.h"
+ #include "WrapperWidget.h"
+ 
+ #include "../generated_headers/android_widget_ImageButton.h"
+@@ -11,7 +12,7 @@ JNIEXPORT jlong JNICALL Java_android_widget_ImageButton_native_1constructor(JNIE
+ {
+ 	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+ 	GtkWidget *button = gtk_button_new();
+-	GtkWidget *image = gtk_picture_new_for_resource("/org/gtk/libgtk/icons/16x16/status/image-missing.png"); // show "broken image" icon
++	GtkWidget *image = image_widget_new();
+ 	gtk_button_set_child(GTK_BUTTON(button), image);
+ 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), button);
+ 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+@@ -44,9 +45,7 @@ JNIEXPORT void JNICALL Java_android_widget_ImageButton_nativeSetOnClickListener(
+ JNIEXPORT void JNICALL Java_android_widget_ImageButton_native_1setDrawable(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable_ptr)
+ {
+ 	GtkButton *button = _PTR(widget_ptr);
+-	GtkPicture *picture = GTK_PICTURE(gtk_button_get_child(GTK_BUTTON(button)));
+-	GdkPaintable *paintable = _PTR(paintable_ptr);
+-	gtk_picture_set_paintable(picture, paintable);
++	image_widget_set_paintable(IMAGE_WIDGET(gtk_button_get_child(button)), _PTR(paintable_ptr));
+ 
+ 	gtk_widget_add_css_class(GTK_WIDGET(button), "ATL-no-border");
+ }
+diff --git a/src/api-impl-jni/widgets/android_widget_ImageView.c b/src/api-impl-jni/widgets/android_widget_ImageView.c
+index 93753b9..72c135f 100644
+--- a/src/api-impl-jni/widgets/android_widget_ImageView.c
++++ b/src/api-impl-jni/widgets/android_widget_ImageView.c
+@@ -3,23 +3,22 @@
+ #include "../defines.h"
+ #include "../util.h"
+ 
++#include "ImageWidget.h"
+ #include "WrapperWidget.h"
+ 
+ #include "../generated_headers/android_widget_ImageView.h"
+ 
+-#define SCALE_TYPE_MATRIX        0
+-#define SCALE_TYPE_FIT_XY        1
+-#define SCALE_TYPE_FIT_START     2
+-#define SCALE_TYPE_FIT_CENTER    3
+-#define SCALE_TYPE_FIT_END       4
+-#define SCALE_TYPE_CENTER        5
+-#define SCALE_TYPE_CENTER_CROP   6
+-#define SCALE_TYPE_CENTER_INSIDE 7
++/* the image itself, or a button with the image inside */
++static ImageWidget *get_image(jlong widget_ptr)
++{
++	GtkWidget *widget = _PTR(widget_ptr);
++	return IMAGE_WIDGET(GTK_IS_BUTTON(widget) ? gtk_button_get_child(GTK_BUTTON(widget)) : widget);
++}
+ 
+ JNIEXPORT jlong JNICALL Java_android_widget_ImageView_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+ {
+ 	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+-	GtkWidget *image = gtk_picture_new();
++	GtkWidget *image = image_widget_new();
+ 	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), image);
+ 	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+ 	return _INTPTR(image);
+@@ -27,28 +26,20 @@ JNIEXPORT jlong JNICALL Java_android_widget_ImageView_native_1constructor(JNIEnv
+ 
+ JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setDrawable(JNIEnv *env, jobject this, jlong widget_ptr, jlong paintable_ptr)
+ {
+-	GtkPicture *picture = _PTR(widget_ptr);
+-	GdkPaintable *paintable = _PTR(paintable_ptr);
+-	gtk_picture_set_paintable(picture, paintable);
++	image_widget_set_paintable(get_image(widget_ptr), _PTR(paintable_ptr));
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setScaleType(JNIEnv *env, jobject this, jlong widget_ptr, jint scale_type)
+ {
+-	GtkPicture *picture = _PTR(widget_ptr);
+-	/* TODO: somehow handle all the types */
+-	switch (scale_type) {
+-		case SCALE_TYPE_FIT_XY:
+-			gtk_picture_set_content_fit(picture, GTK_CONTENT_FIT_FILL);
+-			break;
+-		case SCALE_TYPE_CENTER:
+-			/* should probably let it overflow instead */
+-			gtk_picture_set_content_fit(picture, GTK_CONTENT_FIT_SCALE_DOWN);
+-			break;
+-		case SCALE_TYPE_CENTER_CROP:
+-			gtk_picture_set_content_fit(picture, GTK_CONTENT_FIT_COVER);
+-			break;
+-		case SCALE_TYPE_CENTER_INSIDE:
+-			gtk_picture_set_content_fit(picture, GTK_CONTENT_FIT_CONTAIN);
+-			break;
+-	}
++	image_widget_set_scale_type(get_image(widget_ptr), scale_type);
++}
++
++JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setMatrix(JNIEnv *env, jobject this, jlong widget_ptr, jlong matrix_ptr)
++{
++	image_widget_set_matrix(get_image(widget_ptr), _PTR(matrix_ptr));
++}
++
++JNIEXPORT void JNICALL Java_android_widget_ImageView_native_1setAdjustViewBounds(JNIEnv *env, jobject this, jlong widget_ptr, jboolean adjust)
++{
++	image_widget_set_adjust_view_bounds(get_image(widget_ptr), adjust);
+ }
+diff --git a/src/api-impl/android/graphics/drawable/BitmapDrawable.java b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
+index 63579b1..e342f75 100644
+--- a/src/api-impl/android/graphics/drawable/BitmapDrawable.java
++++ b/src/api-impl/android/graphics/drawable/BitmapDrawable.java
+@@ -119,6 +119,10 @@ public class BitmapDrawable extends Drawable {
+ 		if (filter == paint.getColorFilter())
+ 			return;
+ 		paint.setColorFilter(filter);
++		paintChanged();
++	}
++
++	private void paintChanged() {
+ 		if (!drawnByJava && bitmap != null) {
+ 			drawnByJava = true;
+ 			useJavaPaintable();
+@@ -128,6 +132,19 @@ public class BitmapDrawable extends Drawable {
+ 		invalidateSelf();
+ 	}
+ 
++	@Override
++	public void setAlpha(int alpha) {
++		if (alpha == paint.getAlpha())
++			return;
++		paint.setAlpha(alpha);
++		paintChanged();
++	}
++
++	@Override
++	public int getAlpha() {
++		return paint.getAlpha();
++	}
++
+ 	@Override
+ 	public void draw(Canvas canvas) {
+ 		if (bitmap != null)
+@@ -198,6 +215,7 @@ public class BitmapDrawable extends Drawable {
+ 		final BitmapDrawable original = this;
+ 		final ColorStateList tint = this.tint;
+ 		final PorterDuff.Mode tintMode = this.tintMode;
++		final int alpha = getAlpha();
+ 		return new ConstantState() {
+ 			@Override
+ 			public Drawable newDrawable() {
+@@ -206,6 +224,7 @@ public class BitmapDrawable extends Drawable {
+ 				drawable.tintMode = tintMode;
+ 				if (tint != null)
+ 					drawable.setTintList(tint);
++				drawable.setAlpha(alpha);
+ 				return drawable;
+ 			}
+ 
+diff --git a/src/api-impl/android/widget/ImageButton.java b/src/api-impl/android/widget/ImageButton.java
+index 6156f4d..a68ad94 100644
+--- a/src/api-impl/android/widget/ImageButton.java
++++ b/src/api-impl/android/widget/ImageButton.java
+@@ -23,6 +23,4 @@ public class ImageButton extends ImageView {
+ 	protected native void native_setDrawable(long widget, long paintable);
+ 	@Override
+ 	protected native void nativeSetOnClickListener(long widget);
+-	@Override
+-	protected void native_setScaleType(long widget, int scale_type) {}
+ }
+diff --git a/src/api-impl/android/widget/ImageView.java b/src/api-impl/android/widget/ImageView.java
+index 8910fe5..1ab2aea 100644
+--- a/src/api-impl/android/widget/ImageView.java
++++ b/src/api-impl/android/widget/ImageView.java
+@@ -47,6 +47,8 @@ public class ImageView extends View {
+ 		Drawable src = a.getDrawable(com.android.internal.R.styleable.ImageView_src);
+ 		if (src != null)
+ 			setImageDrawable(src);
++		if (a.getBoolean(com.android.internal.R.styleable.ImageView_adjustViewBounds, false))
++			setAdjustViewBounds(true);
+ 		if (a.hasValue(com.android.internal.R.styleable.ImageView_scaleType))
+ 			setScaleType(scaletype_from_int[a.getInt(com.android.internal.R.styleable.ImageView_scaleType, 3 /*CENTER*/)]);
+ 		a.recycle();
+@@ -60,7 +62,19 @@ public class ImageView extends View {
+ 		bitmap = BitmapFactory.decodeResource(this.getResources(), resid);
+ 		setImageDrawable(bitmap != null ? new BitmapDrawable(getResources(), bitmap) : null);
+ 	}
+-	public void setAdjustViewBounds(boolean adjustViewBounds) {}
++
++	private boolean adjustViewBounds = false;
++	public void setAdjustViewBounds(boolean adjustViewBounds) {
++		this.adjustViewBounds = adjustViewBounds;
++		if (adjustViewBounds)
++			setScaleType(ScaleType.FIT_CENTER);
++		native_setAdjustViewBounds(widget, adjustViewBounds);
++		requestLayout();
++	}
++
++	public boolean getAdjustViewBounds() {
++		return adjustViewBounds;
++	}
+ 
+ 	public void setScaleType(ScaleType scaleType) {
+ 		this.scaleType = scaleType;
+@@ -97,6 +111,10 @@ public class ImageView extends View {
+ 			if (colorFilter != null)
+ 				drawable.setColorFilter(colorFilter);
+ 		}
++		if (drawable != null && imageAlpha != 255) {
++			drawable = drawable.mutate();
++			drawable.setAlpha(imageAlpha);
++		}
+ 		if (this.drawable != null) {
+ 			this.drawable.setCallback(null);
+ 		}
+@@ -110,7 +128,11 @@ public class ImageView extends View {
+ 		native_setDrawable(widget, drawable != null ? drawable.paintable : 0);
+ 	}
+ 
+-	public void setImageMatrix(Matrix matrix) {}
++	private Matrix imageMatrix;
++	public void setImageMatrix(Matrix matrix) {
++		imageMatrix = new Matrix(matrix); // null: the identity
++		native_setMatrix(widget, imageMatrix.native_instance);
++	}
+ 
+ 	public void setImageBitmap(Bitmap bitmap) {
+ 		setImageDrawable(bitmap != null ? new BitmapDrawable(getResources(), bitmap) : null);
+@@ -204,7 +226,20 @@ public class ImageView extends View {
+ 			super.atl_onPaintableChanged(drawable);
+ 	}
+ 
+-	public void setImageAlpha(int alpha) {}
++	private int imageAlpha = 255;
++	public void setImageAlpha(int alpha) {
++		alpha &= 0xff;
++		if (alpha == imageAlpha)
++			return;
++		imageAlpha = alpha;
++		if (drawable == null)
++			return;
++		Drawable own = drawable.mutate();
++		own.setAlpha(alpha);
++		if (own != drawable)
++			setImageDrawable(own);
++	}
++	public int getImageAlpha() { return imageAlpha; }
+ 
+ 	public void setMaxWidth(int width) {}
+ 
+@@ -243,7 +278,7 @@ public class ImageView extends View {
+ 	}
+ 
+ 	public Matrix getImageMatrix() {
+-		return Matrix.IDENTITY_MATRIX;
++		return scaleType == ScaleType.MATRIX && imageMatrix != null ? new Matrix(imageMatrix) : Matrix.IDENTITY_MATRIX; // TODO: what the other scale types do
+ 	}
+ 
+ 	public void clearColorFilter() {
+@@ -254,4 +289,6 @@ public class ImageView extends View {
+ 	protected native long native_constructor(Context context, AttributeSet attrs);
+ 	protected native void native_setDrawable(long widget, long paintable);
+ 	protected native void native_setScaleType(long widget, int scale_type);
++	protected native void native_setMatrix(long widget, long matrix);
++	protected native void native_setAdjustViewBounds(long widget, boolean adjust);
+ }

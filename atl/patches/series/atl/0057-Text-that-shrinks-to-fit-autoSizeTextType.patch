@@ -1,0 +1,232 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 16:05:32 -0700
+Subject: [PATCH 057/110] Text that shrinks to fit (autoSizeTextType)
+
+---
+ .../generated_headers/android_widget_Button.h |   4 +
+ .../android_widget_CompoundButton.h           |   4 +
+ .../android_widget_EditText.h                 |   4 +
+ .../android_widget_TextView.h                 |   4 +
+ src/api-impl/android/widget/TextView.java     | 118 +++++++++++++++++-
+ 5 files changed, 130 insertions(+), 4 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_widget_Button.h b/src/api-impl-jni/generated_headers/android_widget_Button.h
+index edd93bb..3285b78 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_Button.h
++++ b/src/api-impl-jni/generated_headers/android_widget_Button.h
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_Button_PFLAG_HOVERED 268435456L
+ #undef android_widget_Button_PFLAG_ACTIVATED
+ #define android_widget_Button_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_Button_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_Button_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_Button_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_Button_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ /*
+  * Class:     android_widget_Button
+  * Method:    native_constructor
+diff --git a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
+index e197371..7ec9628 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
++++ b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_CompoundButton_PFLAG_HOVERED 268435456L
+ #undef android_widget_CompoundButton_PFLAG_ACTIVATED
+ #define android_widget_CompoundButton_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_CompoundButton_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ /*
+  * Class:     android_widget_CompoundButton
+  * Method:    native_constructor
+diff --git a/src/api-impl-jni/generated_headers/android_widget_EditText.h b/src/api-impl-jni/generated_headers/android_widget_EditText.h
+index 838f3f7..b516679 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_EditText.h
++++ b/src/api-impl-jni/generated_headers/android_widget_EditText.h
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_EditText_PFLAG_HOVERED 268435456L
+ #undef android_widget_EditText_PFLAG_ACTIVATED
+ #define android_widget_EditText_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_EditText_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_EditText_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_EditText_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_EditText_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ #undef android_widget_EditText_TYPE_MASK_CLASS
+ #define android_widget_EditText_TYPE_MASK_CLASS 15L
+ #undef android_widget_EditText_TYPE_CLASS_TEXT
+diff --git a/src/api-impl-jni/generated_headers/android_widget_TextView.h b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+index c239449..07bdabb 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_TextView.h
++++ b/src/api-impl-jni/generated_headers/android_widget_TextView.h
+@@ -221,6 +221,10 @@ extern "C" {
+ #define android_widget_TextView_PFLAG_HOVERED 268435456L
+ #undef android_widget_TextView_PFLAG_ACTIVATED
+ #define android_widget_TextView_PFLAG_ACTIVATED 1073741824L
++#undef android_widget_TextView_AUTO_SIZE_TEXT_TYPE_NONE
++#define android_widget_TextView_AUTO_SIZE_TEXT_TYPE_NONE 0L
++#undef android_widget_TextView_AUTO_SIZE_TEXT_TYPE_UNIFORM
++#define android_widget_TextView_AUTO_SIZE_TEXT_TYPE_UNIFORM 1L
+ /*
+  * Class:     android_widget_TextView
+  * Method:    native_constructor
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index 8d7fec5..a7f2ffc 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -14,6 +14,7 @@ import android.text.Editable;
+ import android.text.InputFilter;
+ import android.text.Layout;
+ import android.text.SpannableStringBuilder;
++import android.text.StaticLayout;
+ import android.text.TextDirectionHeuristic;
+ import android.text.TextDirectionHeuristics;
+ import android.text.TextPaint;
+@@ -99,6 +100,24 @@ public class TextView extends View {
+ 			maxWidth = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxWidth, Integer.MAX_VALUE);
+ 			maxHeight = a.getDimensionPixelSize(com.android.internal.R.styleable.TextView_maxHeight, Integer.MAX_VALUE);
+ 
++			String features = a.getString(com.android.internal.R.styleable.TextView_fontFeatureSettings);
++			evenDigits = features != null && features.contains("tnum");
++			if (a.getInt(com.android.internal.R.styleable.TextView_autoSizeTextType, AUTO_SIZE_TEXT_TYPE_NONE) == AUTO_SIZE_TEXT_TYPE_UNIFORM) {
++				int presets = a.getResourceId(com.android.internal.R.styleable.TextView_autoSizePresetSizes, 0);
++				if (presets != 0) {
++					TypedArray sizes = getResources().obtainTypedArray(presets);
++					int[] px = new int[sizes.length()];
++					for (int i = 0; i < px.length; i++)
++						px[i] = sizes.getDimensionPixelSize(i, -1);
++					sizes.recycle();
++					setAutoSizeTextTypeUniformWithPresetSizes(px, TypedValue.COMPLEX_UNIT_PX);
++				} else {
++					float sp = getResources().getDisplayMetrics().scaledDensity;
++					setAutoSize(a.getDimension(com.android.internal.R.styleable.TextView_autoSizeMinTextSize, 12 * sp), a.getDimension(com.android.internal.R.styleable.TextView_autoSizeMaxTextSize, 112 * sp),
++					            a.getDimension(com.android.internal.R.styleable.TextView_autoSizeStepGranularity, 1));
++				}
++			}
++
+ 			Drawable left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableStart);
+ 			if (left == null)
+ 				left = a.getDrawable(com.android.internal.R.styleable.TextView_drawableLeft);
+@@ -178,7 +197,13 @@ public class TextView extends View {
+ 	public native final void native_setText(String text);
+ 
+ 	public void setTextSize(int unit, float size) {
+-		text_size = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
++		if (autoSizes != null) // the space decides, as on Android
++			return;
++		changeTextSize(TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics()));
++	}
++
++	private void changeTextSize(float size) {
++		text_size = size;
+ 		paint.setTextSize(text_size);
+ 		applyTextSize(text_size);
+ 		if (letterSpacing != 0 || lineSpacingExtra != 0)
+@@ -489,6 +514,7 @@ public class TextView extends View {
+ 	@Override
+ 	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+ 		widthMeasureSpec = atMost(widthMeasureSpec, maxWidth);
++		chooseTextSize(widthMeasureSpec, atMost(heightMeasureSpec, maxHeight));
+ 		super.onMeasure(widthMeasureSpec, atMost(heightMeasureSpec, maxHeight));
+ 		if (letterSpacing > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
+ 			// Pango leaves the space after the last letter out of the width, but wants it when it breaks lines
+@@ -821,11 +847,95 @@ public class TextView extends View {
+ 
+ 	public boolean isAllCaps() { return false; }
+ 
+-	public int getAutoSizeStepGranularity() {
+-		return -1;
++	public static final int AUTO_SIZE_TEXT_TYPE_NONE = 0;
++	public static final int AUTO_SIZE_TEXT_TYPE_UNIFORM = 1;
++
++	private float[] autoSizes; // the sizes to choose from in pixels, smallest first; null when the text keeps its size
++	private int autoSizeStep = -1;
++	private boolean evenDigits;
++
++	private void setAutoSize(float min, float max, float step) {
++		if (min <= 0 || max <= min || step <= 0)
++			throw new IllegalArgumentException("auto-size from " + min + " to " + max + " px in steps of " + step);
++		autoSizes = new float[(int)Math.floor((max - min) / step) + 1];
++		for (int i = 0; i < autoSizes.length; i++)
++			autoSizes[i] = min + i * step;
++		autoSizeStep = Math.round(step);
++		requestLayout();
++	}
++
++	public void setAutoSizeTextTypeWithDefaults(int type) {
++		float sp = getResources().getDisplayMetrics().scaledDensity;
++		if (type == AUTO_SIZE_TEXT_TYPE_UNIFORM)
++			setAutoSize(12 * sp, 112 * sp, 1);
++		else
++			autoSizes = null;
+ 	}
+ 
+-	public void setAutoSizeTextTypeUniformWithPresetSizes(int[] presetSizes, int unit) {}
++	public void setAutoSizeTextTypeUniformWithConfiguration(int min, int max, int step, int unit) {
++		android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
++		setAutoSize(TypedValue.applyDimension(unit, min, metrics), TypedValue.applyDimension(unit, max, metrics), TypedValue.applyDimension(unit, step, metrics));
++	}
++
++	public void setAutoSizeTextTypeUniformWithPresetSizes(int[] presetSizes, int unit) {
++		float[] sizes = new float[presetSizes.length];
++		int count = 0;
++		for (int size : presetSizes) {
++			if (size > 0)
++				sizes[count++] = TypedValue.applyDimension(unit, size, getResources().getDisplayMetrics());
++		}
++		autoSizes = count > 0 ? java.util.Arrays.copyOf(sizes, count) : null;
++		autoSizeStep = -1;
++		if (autoSizes != null)
++			java.util.Arrays.sort(autoSizes);
++		requestLayout();
++	}
++
++	public int getAutoSizeTextType() { return autoSizes != null ? AUTO_SIZE_TEXT_TYPE_UNIFORM : AUTO_SIZE_TEXT_TYPE_NONE; }
++	public int getAutoSizeStepGranularity() { return autoSizeStep; }
++	public int getAutoSizeMinTextSize() { return autoSizes != null ? Math.round(autoSizes[0]) : -1; }
++	public int getAutoSizeMaxTextSize() { return autoSizes != null ? Math.round(autoSizes[autoSizes.length - 1]) : -1; }
++
++	public int[] getAutoSizeTextAvailableSizes() {
++		int[] sizes = new int[autoSizes != null ? autoSizes.length : 0];
++		for (int i = 0; i < sizes.length; i++)
++			sizes[i] = Math.round(autoSizes[i]);
++		return sizes;
++	}
++
++	/** Takes the largest size whose text fits, or the smallest when none does */
++	private void chooseTextSize(int widthMeasureSpec, int heightMeasureSpec) {
++		if (autoSizes == null || text.length() == 0 || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED)
++			return;
++		int width = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
++		int height = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED ? Integer.MAX_VALUE
++		                                                                               : MeasureSpec.getSize(heightMeasureSpec) - getPaddingTop() - getPaddingBottom();
++		if (width <= 0 || height <= 0)
++			return;
++		// With digits of different widths a clock would change its size every second
++		CharSequence sample = evenDigits ? text.toString().replaceAll("[0-9]", "0") : text;
++		TextPaint measuring = new TextPaint(paint);
++		int low = 0, high = autoSizes.length - 1;
++		while (low < high) {
++			int middle = (low + high + 1) / 2;
++			measuring.setTextSize(autoSizes[middle]);
++			if (textFits(sample, measuring, width, height))
++				low = middle;
++			else
++				high = middle - 1;
++		}
++		if (autoSizes[low] != text_size)
++			changeTextSize(autoSizes[low]);
++	}
++
++	private boolean textFits(CharSequence sample, TextPaint measuring, int width, int height) {
++		if (maxLines == 1) {
++			float needed = Layout.getDesiredWidth(sample, measuring) + sample.length() * letterSpacing * measuring.getTextSize();
++			return Math.ceil(needed) <= width && measuring.getFontMetricsInt(null) <= height;
++		}
++		Layout layout = new StaticLayout(sample, measuring, width, Layout.Alignment.ALIGN_NORMAL, lineSpacingMultiplier, lineSpacingExtra, true);
++		return layout.getLineCount() <= maxLines && layout.getHeight() <= height;
++	}
+ 
+ 	public void setCompoundDrawableTintList(ColorStateList tint) {}
+ 

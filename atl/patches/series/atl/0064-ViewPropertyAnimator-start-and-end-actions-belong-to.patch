@@ -1,0 +1,130 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:38:22 -0700
+Subject: [PATCH 064/110] ViewPropertyAnimator: start and end actions belong to
+ one animation; cancel() drops what has not started
+
+---
+ .../android/view/ViewPropertyAnimator.java    | 82 ++++++++++++++-----
+ 1 file changed, 62 insertions(+), 20 deletions(-)
+
+diff --git a/src/api-impl/android/view/ViewPropertyAnimator.java b/src/api-impl/android/view/ViewPropertyAnimator.java
+index 240e8c0..c8bcc56 100644
+--- a/src/api-impl/android/view/ViewPropertyAnimator.java
++++ b/src/api-impl/android/view/ViewPropertyAnimator.java
+@@ -14,6 +14,7 @@ public class ViewPropertyAnimator {
+ 	private Animator.AnimatorListener listener;
+ 	private long startDelay;
+ 	private long duration = 300;
++	private ValueAnimator.AnimatorUpdateListener updateListener;
+ 	private Runnable startAction;
+ 	private Runnable endAction;
+ 	private TimeInterpolator interpolator;
+@@ -42,6 +43,10 @@ public class ViewPropertyAnimator {
+ 		if (animator != null)
+ 			animator.cancel();
+ 		start_pending = false;
++		// and what has not started yet
++		values.clear();
++		startAction = null;
++		endAction = null;
+ 	}
+ 
+ 	public ViewPropertyAnimator setInterpolator(TimeInterpolator interpolator) {
+@@ -124,32 +129,68 @@ public class ViewPropertyAnimator {
+ 		return this;
+ 	}
+ 
++	private class Events implements Animator.AnimatorListener {
++		private final Animator.AnimatorListener listener;
++		private final Runnable startAction;
++		private final Runnable endAction;
++		private boolean canceled;
++
++		Events(Animator.AnimatorListener listener, Runnable startAction, Runnable endAction) {
++			this.listener = listener;
++			this.startAction = startAction;
++			this.endAction = endAction;
++		}
++
++		/** the one from the start, unless it was taken away since */
++		private Animator.AnimatorListener listener(Animator animation) {
++			return animation == animator && ViewPropertyAnimator.this.listener == null ? null : listener;
++		}
++
++		@Override
++		public void onAnimationStart(Animator animation) {
++			if (startAction != null)
++				startAction.run();
++			Animator.AnimatorListener listener = listener(animation);
++			if (listener != null)
++				listener.onAnimationStart(animation);
++		}
++
++		@Override
++		public void onAnimationEnd(Animator animation) {
++			Animator.AnimatorListener listener = listener(animation);
++			if (listener != null)
++				listener.onAnimationEnd(animation);
++			if (endAction != null && !canceled)
++				endAction.run();
++		}
++
++		@Override
++		public void onAnimationCancel(Animator animation) {
++			canceled = true;
++			Animator.AnimatorListener listener = listener(animation);
++			if (listener != null)
++				listener.onAnimationCancel(animation);
++		}
++
++		@Override
++		public void onAnimationRepeat(Animator animation) {
++			Animator.AnimatorListener listener = listener(animation);
++			if (listener != null)
++				listener.onAnimationRepeat(animation);
++		}
++	}
++
+ 	public void start() {
+ 		start_pending = false;
+ 		if (animator != null)
+ 			animator.cancel();
+ 		animator = ObjectAnimator.ofPropertyValuesHolder(view, values.toArray(new PropertyValuesHolder[0]));
+ 		values.clear();
+-		if (listener != null)
+-			animator.addListener(listener);
+-		if (startAction != null || endAction != null) {
+-			animator.addListener(new Animator.AnimatorListener() {
+-				@Override
+-				public void onAnimationStart(Animator animation) {
+-					if (startAction != null)
+-						startAction.run();
+-				}
+-				@Override
+-				public void onAnimationEnd(Animator animation) {
+-					if (endAction != null)
+-						endAction.run();
+-				}
+-				@Override
+-				public void onAnimationCancel(Animator animation) {}
+-				@Override
+-				public void onAnimationRepeat(Animator animation) {}
+-			});
+-		}
++		animator.addListener(new Events(listener, startAction, endAction));
++		startAction = null; // these belong to one animation, the listener to all
++		endAction = null;
++		if (updateListener != null)
++			animator.addUpdateListener(updateListener);
+ 		animator.setDuration(duration);
+ 		animator.setStartDelay(startDelay);
+ 		if (interpolator != null)
+@@ -172,6 +213,7 @@ public class ViewPropertyAnimator {
+ 	}
+ 
+ 	public ViewPropertyAnimator setUpdateListener(ValueAnimator.AnimatorUpdateListener listener) {
++		updateListener = listener;
+ 		return this;
+ 	}
+ }

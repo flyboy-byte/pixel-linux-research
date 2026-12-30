@@ -1,0 +1,2116 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 05:48:13 -0700
+Subject: [PATCH 035/110] WIP: check boxes, radio buttons and switches like
+ Android's, nine-patches in XML, layer gravity, onLayout for GTK views
+
+---
+ meson.build                                   |   2 -
+ .../app/android_app_AlertDialog.c             |  10 +-
+ src/api-impl-jni/app/android_app_Dialog.c     |   7 +
+ .../android_app_AlertDialog.h                 |   8 +
+ ...roid_graphics_drawable_NinePatchDrawable.h |  16 ++
+ .../generated_headers/android_widget_Button.h |   4 +-
+ .../android_widget_CheckBox.h                 | 267 ------------------
+ .../android_widget_CompoundButton.h           |  32 +--
+ .../android_widget_RadioButton.h              | 267 ------------------
+ .../graphics/NinePatchPaintable.c             |  10 +
+ .../graphics/NinePatchPaintable.h             |   1 +
+ ...roid_graphics_drawable_NinePatchDrawable.c |  18 ++
+ src/api-impl-jni/widgets/WrapperWidget.c      |  13 +-
+ .../widgets/android_widget_Button.c           |   2 +-
+ .../widgets/android_widget_CheckBox.c         |  62 ----
+ .../widgets/android_widget_CompoundButton.c   |  59 +---
+ .../widgets/android_widget_RadioButton.c      |  61 ----
+ src/api-impl/android/app/AlertDialog.java     |  10 +
+ .../android/graphics/drawable/Drawable.java   |  13 +-
+ .../graphics/drawable/DrawableContainer.java  |  20 ++
+ .../graphics/drawable/LayerDrawable.java      |  83 +++++-
+ .../graphics/drawable/NinePatchDrawable.java  |  82 +++++-
+ .../graphics/drawable/StateListDrawable.java  |   5 +-
+ src/api-impl/android/widget/Button.java       |  17 +-
+ src/api-impl/android/widget/CheckBox.java     |  33 +--
+ .../android/widget/CompoundButton.java        | 141 +++++++--
+ src/api-impl/android/widget/RadioButton.java  |  32 +--
+ src/api-impl/android/widget/RadioGroup.java   |   4 +-
+ src/api-impl/android/widget/Switch.java       | 163 ++++++++++-
+ .../css/default-stylesheet.css                |  25 ++
+ 30 files changed, 636 insertions(+), 831 deletions(-)
+ delete mode 100644 src/api-impl-jni/generated_headers/android_widget_CheckBox.h
+ delete mode 100644 src/api-impl-jni/generated_headers/android_widget_RadioButton.h
+ delete mode 100644 src/api-impl-jni/widgets/android_widget_CheckBox.c
+ delete mode 100644 src/api-impl-jni/widgets/android_widget_RadioButton.c
+
+diff --git a/meson.build b/meson.build
+index f6d6255..761f3a4 100644
+--- a/meson.build
++++ b/meson.build
+@@ -217,7 +217,6 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/widgets/android_view_SurfaceView.c',
+                                                                   	'src/api-impl-jni/widgets/android_webkit_WebView.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_Button.c',
+-                                                                  	'src/api-impl-jni/widgets/android_widget_CheckBox.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_CompoundButton.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_DatePicker.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_EditText.c',
+@@ -226,7 +225,6 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
+                                                                   	'src/api-impl-jni/widgets/android_widget_PopupMenu.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_PopupWindow.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_Progressbar.c',
+-                                                                  	'src/api-impl-jni/widgets/android_widget_RadioButton.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_ScrollView.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_Spinner.c',
+                                                                   	'src/api-impl-jni/widgets/android_widget_SeekBar.c',
+diff --git a/src/api-impl-jni/app/android_app_AlertDialog.c b/src/api-impl-jni/app/android_app_AlertDialog.c
+index 4c66d1a..a84aff5 100644
+--- a/src/api-impl-jni/app/android_app_AlertDialog.c
++++ b/src/api-impl-jni/app/android_app_AlertDialog.c
+@@ -139,7 +139,7 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems(JNIEnv *env,
+ 		entry->text = _CSTRING((*env)->GetObjectArrayElement(env, items, i));
+ 		g_list_store_append(store, entry);
+ 	}
+-	GtkSelectionModel *model = GTK_SELECTION_MODEL(gtk_single_selection_new(G_LIST_MODEL(store)));
++	GtkSelectionModel *model = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(store)));
+ 	gtk_list_view_set_model(list, model);
+ 	gtk_widget_set_visible(gtk_widget_get_ancestor(GTK_WIDGET(list), GTK_TYPE_SCROLLED_WINDOW), TRUE);
+ 
+@@ -156,3 +156,11 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetView(JNIEnv *env, j
+ 
+ 	gtk_widget_insert_after(widget, content_area, label);
+ }
++
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetLook(JNIEnv *env, jobject this, jlong ptr, jboolean dark)
++{
++	GtkWidget *content_area = g_object_get_data(G_OBJECT(_PTR(ptr)), "content-area");
++	gtk_widget_add_css_class(content_area, "ATL-alert");
++	if (dark)
++		gtk_widget_add_css_class(content_area, "ATL-dark");
++}
+diff --git a/src/api-impl-jni/app/android_app_Dialog.c b/src/api-impl-jni/app/android_app_Dialog.c
+index ea3837c..e9bd3fb 100644
+--- a/src/api-impl-jni/app/android_app_Dialog.c
++++ b/src/api-impl-jni/app/android_app_Dialog.c
+@@ -144,6 +144,13 @@ static void place_frame(struct dialog_layer *layer, int gravity, int x, int y, i
+ 	gtk_widget_set_margin_top(layer->frame, valign == GTK_ALIGN_START ? MAX(y, 0) : 0);
+ 	gtk_widget_set_margin_bottom(layer->frame, valign == GTK_ALIGN_END ? MAX(y, 0) : 0);
+ 	if (g_object_get_data(G_OBJECT(layer->dialog), "title")) { // AlertDialog: not up to the edge of the screen
++		int window_width = gtk_widget_get_width(GTK_WIDGET(window));
++		if (!window_width) // an app may show one before its window is there
++			gtk_window_get_default_size(window, &window_width, NULL);
++		if (window_width > 0 && window_width < 600) // as wide as Android makes them, however short the text is
++			gtk_widget_set_halign(layer->frame, GTK_ALIGN_FILL);
++		else
++			gtk_widget_set_size_request(layer->frame, 480, -1);
+ 		gtk_widget_set_margin_start(layer->frame, 16);
+ 		gtk_widget_set_margin_end(layer->frame, 16);
+ 		gtk_widget_set_margin_top(layer->frame, 16);
+diff --git a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
+index 5aa53eb..3710ff9 100644
+--- a/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
++++ b/src/api-impl-jni/generated_headers/android_app_AlertDialog.h
+@@ -39,6 +39,14 @@ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetMessage
+ JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetItems
+   (JNIEnv *, jobject, jlong, jobjectArray, jobject);
+ 
++/*
++ * Class:     android_app_AlertDialog
++ * Method:    nativeSetLook
++ * Signature: (JZ)V
++ */
++JNIEXPORT void JNICALL Java_android_app_AlertDialog_nativeSetLook
++  (JNIEnv *, jobject, jlong, jboolean);
++
+ /*
+  * Class:     android_app_AlertDialog
+  * Method:    nativeSetView
+diff --git a/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h b/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
+index d82ca88..959e75b 100644
+--- a/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
++++ b/src/api-impl-jni/generated_headers/android_graphics_drawable_NinePatchDrawable.h
+@@ -23,6 +23,22 @@ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeC
+ JNIEXPORT jlong JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeCreate__Ljava_lang_String_2
+   (JNIEnv *, jobject, jstring);
+ 
++/*
++ * Class:     android_graphics_drawable_NinePatchDrawable
++ * Method:    nativeSetScale
++ * Signature: (JF)V
++ */
++JNIEXPORT void JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeSetScale
++  (JNIEnv *, jobject, jlong, jfloat);
++
++/*
++ * Class:     android_graphics_drawable_NinePatchDrawable
++ * Method:    nativeGetMetric
++ * Signature: (JI)I
++ */
++JNIEXPORT jint JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeGetMetric
++  (JNIEnv *, jobject, jlong, jint);
++
+ /*
+  * Class:     android_graphics_drawable_NinePatchDrawable
+  * Method:    nativeSetTint
+diff --git a/src/api-impl-jni/generated_headers/android_widget_Button.h b/src/api-impl-jni/generated_headers/android_widget_Button.h
+index bcbf46a..edd93bb 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_Button.h
++++ b/src/api-impl-jni/generated_headers/android_widget_Button.h
+@@ -255,10 +255,10 @@ JNIEXPORT void JNICALL Java_android_widget_Button_native_1setCompoundDrawables
+ 
+ /*
+  * Class:     android_widget_Button
+- * Method:    getText
++ * Method:    native_getText
+  * Signature: ()Ljava/lang/CharSequence;
+  */
+-JNIEXPORT jobject JNICALL Java_android_widget_Button_getText
++JNIEXPORT jobject JNICALL Java_android_widget_Button_native_1getText
+   (JNIEnv *, jobject);
+ 
+ #ifdef __cplusplus
+diff --git a/src/api-impl-jni/generated_headers/android_widget_CheckBox.h b/src/api-impl-jni/generated_headers/android_widget_CheckBox.h
+deleted file mode 100644
+index 612bc37..0000000
+--- a/src/api-impl-jni/generated_headers/android_widget_CheckBox.h
++++ /dev/null
+@@ -1,267 +0,0 @@
+-/* DO NOT EDIT THIS FILE - it is machine generated */
+-#include <jni.h>
+-/* Header for class android_widget_CheckBox */
+-
+-#ifndef _Included_android_widget_CheckBox
+-#define _Included_android_widget_CheckBox
+-#ifdef __cplusplus
+-extern "C" {
+-#endif
+-#undef android_widget_CheckBox_NO_ID
+-#define android_widget_CheckBox_NO_ID -1L
+-#undef android_widget_CheckBox_NOT_FOCUSABLE
+-#define android_widget_CheckBox_NOT_FOCUSABLE 0L
+-#undef android_widget_CheckBox_FOCUSABLE
+-#define android_widget_CheckBox_FOCUSABLE 1L
+-#undef android_widget_CheckBox_FOCUSABLE_MASK
+-#define android_widget_CheckBox_FOCUSABLE_MASK 1L
+-#undef android_widget_CheckBox_FITS_SYSTEM_WINDOWS
+-#define android_widget_CheckBox_FITS_SYSTEM_WINDOWS 2L
+-#undef android_widget_CheckBox_VISIBLE
+-#define android_widget_CheckBox_VISIBLE 0L
+-#undef android_widget_CheckBox_INVISIBLE
+-#define android_widget_CheckBox_INVISIBLE 4L
+-#undef android_widget_CheckBox_GONE
+-#define android_widget_CheckBox_GONE 8L
+-#undef android_widget_CheckBox_VISIBILITY_MASK
+-#define android_widget_CheckBox_VISIBILITY_MASK 12L
+-#undef android_widget_CheckBox_ENABLED
+-#define android_widget_CheckBox_ENABLED 0L
+-#undef android_widget_CheckBox_DISABLED
+-#define android_widget_CheckBox_DISABLED 32L
+-#undef android_widget_CheckBox_ENABLED_MASK
+-#define android_widget_CheckBox_ENABLED_MASK 32L
+-#undef android_widget_CheckBox_WILL_NOT_DRAW
+-#define android_widget_CheckBox_WILL_NOT_DRAW 128L
+-#undef android_widget_CheckBox_DRAW_MASK
+-#define android_widget_CheckBox_DRAW_MASK 128L
+-#undef android_widget_CheckBox_SCROLLBARS_NONE
+-#define android_widget_CheckBox_SCROLLBARS_NONE 0L
+-#undef android_widget_CheckBox_SCROLLBARS_HORIZONTAL
+-#define android_widget_CheckBox_SCROLLBARS_HORIZONTAL 256L
+-#undef android_widget_CheckBox_SCROLLBARS_VERTICAL
+-#define android_widget_CheckBox_SCROLLBARS_VERTICAL 512L
+-#undef android_widget_CheckBox_SCROLLBARS_MASK
+-#define android_widget_CheckBox_SCROLLBARS_MASK 768L
+-#undef android_widget_CheckBox_FILTER_TOUCHES_WHEN_OBSCURED
+-#define android_widget_CheckBox_FILTER_TOUCHES_WHEN_OBSCURED 1024L
+-#undef android_widget_CheckBox_OPTIONAL_FITS_SYSTEM_WINDOWS
+-#define android_widget_CheckBox_OPTIONAL_FITS_SYSTEM_WINDOWS 2048L
+-#undef android_widget_CheckBox_FADING_EDGE_NONE
+-#define android_widget_CheckBox_FADING_EDGE_NONE 0L
+-#undef android_widget_CheckBox_FADING_EDGE_HORIZONTAL
+-#define android_widget_CheckBox_FADING_EDGE_HORIZONTAL 4096L
+-#undef android_widget_CheckBox_FADING_EDGE_VERTICAL
+-#define android_widget_CheckBox_FADING_EDGE_VERTICAL 8192L
+-#undef android_widget_CheckBox_FADING_EDGE_MASK
+-#define android_widget_CheckBox_FADING_EDGE_MASK 12288L
+-#undef android_widget_CheckBox_CLICKABLE
+-#define android_widget_CheckBox_CLICKABLE 16384L
+-#undef android_widget_CheckBox_DRAWING_CACHE_ENABLED
+-#define android_widget_CheckBox_DRAWING_CACHE_ENABLED 32768L
+-#undef android_widget_CheckBox_SAVE_DISABLED
+-#define android_widget_CheckBox_SAVE_DISABLED 65536L
+-#undef android_widget_CheckBox_SAVE_DISABLED_MASK
+-#define android_widget_CheckBox_SAVE_DISABLED_MASK 65536L
+-#undef android_widget_CheckBox_WILL_NOT_CACHE_DRAWING
+-#define android_widget_CheckBox_WILL_NOT_CACHE_DRAWING 131072L
+-#undef android_widget_CheckBox_FOCUSABLE_IN_TOUCH_MODE
+-#define android_widget_CheckBox_FOCUSABLE_IN_TOUCH_MODE 262144L
+-#undef android_widget_CheckBox_DRAWING_CACHE_QUALITY_LOW
+-#define android_widget_CheckBox_DRAWING_CACHE_QUALITY_LOW 524288L
+-#undef android_widget_CheckBox_DRAWING_CACHE_QUALITY_HIGH
+-#define android_widget_CheckBox_DRAWING_CACHE_QUALITY_HIGH 1048576L
+-#undef android_widget_CheckBox_DRAWING_CACHE_QUALITY_AUTO
+-#define android_widget_CheckBox_DRAWING_CACHE_QUALITY_AUTO 0L
+-#undef android_widget_CheckBox_DRAWING_CACHE_QUALITY_MASK
+-#define android_widget_CheckBox_DRAWING_CACHE_QUALITY_MASK 1572864L
+-#undef android_widget_CheckBox_LONG_CLICKABLE
+-#define android_widget_CheckBox_LONG_CLICKABLE 2097152L
+-#undef android_widget_CheckBox_DUPLICATE_PARENT_STATE
+-#define android_widget_CheckBox_DUPLICATE_PARENT_STATE 4194304L
+-#undef android_widget_CheckBox_SCROLLBARS_INSIDE_OVERLAY
+-#define android_widget_CheckBox_SCROLLBARS_INSIDE_OVERLAY 0L
+-#undef android_widget_CheckBox_SCROLLBARS_INSIDE_INSET
+-#define android_widget_CheckBox_SCROLLBARS_INSIDE_INSET 16777216L
+-#undef android_widget_CheckBox_SCROLLBARS_OUTSIDE_OVERLAY
+-#define android_widget_CheckBox_SCROLLBARS_OUTSIDE_OVERLAY 33554432L
+-#undef android_widget_CheckBox_SCROLLBARS_OUTSIDE_INSET
+-#define android_widget_CheckBox_SCROLLBARS_OUTSIDE_INSET 50331648L
+-#undef android_widget_CheckBox_SCROLLBARS_INSET_MASK
+-#define android_widget_CheckBox_SCROLLBARS_INSET_MASK 16777216L
+-#undef android_widget_CheckBox_SCROLLBARS_OUTSIDE_MASK
+-#define android_widget_CheckBox_SCROLLBARS_OUTSIDE_MASK 33554432L
+-#undef android_widget_CheckBox_SCROLLBARS_STYLE_MASK
+-#define android_widget_CheckBox_SCROLLBARS_STYLE_MASK 50331648L
+-#undef android_widget_CheckBox_KEEP_SCREEN_ON
+-#define android_widget_CheckBox_KEEP_SCREEN_ON 67108864L
+-#undef android_widget_CheckBox_SOUND_EFFECTS_ENABLED
+-#define android_widget_CheckBox_SOUND_EFFECTS_ENABLED 134217728L
+-#undef android_widget_CheckBox_HAPTIC_FEEDBACK_ENABLED
+-#define android_widget_CheckBox_HAPTIC_FEEDBACK_ENABLED 268435456L
+-#undef android_widget_CheckBox_PARENT_SAVE_DISABLED
+-#define android_widget_CheckBox_PARENT_SAVE_DISABLED 536870912L
+-#undef android_widget_CheckBox_PARENT_SAVE_DISABLED_MASK
+-#define android_widget_CheckBox_PARENT_SAVE_DISABLED_MASK 536870912L
+-#undef android_widget_CheckBox_FOCUSABLES_ALL
+-#define android_widget_CheckBox_FOCUSABLES_ALL 0L
+-#undef android_widget_CheckBox_FOCUSABLES_TOUCH_MODE
+-#define android_widget_CheckBox_FOCUSABLES_TOUCH_MODE 1L
+-#undef android_widget_CheckBox_FOCUS_BACKWARD
+-#define android_widget_CheckBox_FOCUS_BACKWARD 1L
+-#undef android_widget_CheckBox_FOCUS_FORWARD
+-#define android_widget_CheckBox_FOCUS_FORWARD 2L
+-#undef android_widget_CheckBox_FOCUS_LEFT
+-#define android_widget_CheckBox_FOCUS_LEFT 17L
+-#undef android_widget_CheckBox_FOCUS_UP
+-#define android_widget_CheckBox_FOCUS_UP 33L
+-#undef android_widget_CheckBox_FOCUS_RIGHT
+-#define android_widget_CheckBox_FOCUS_RIGHT 66L
+-#undef android_widget_CheckBox_FOCUS_DOWN
+-#define android_widget_CheckBox_FOCUS_DOWN 130L
+-#undef android_widget_CheckBox_MEASURED_SIZE_MASK
+-#define android_widget_CheckBox_MEASURED_SIZE_MASK 16777215L
+-#undef android_widget_CheckBox_MEASURED_STATE_MASK
+-#define android_widget_CheckBox_MEASURED_STATE_MASK -16777216L
+-#undef android_widget_CheckBox_MEASURED_HEIGHT_STATE_SHIFT
+-#define android_widget_CheckBox_MEASURED_HEIGHT_STATE_SHIFT 16L
+-#undef android_widget_CheckBox_MEASURED_STATE_TOO_SMALL
+-#define android_widget_CheckBox_MEASURED_STATE_TOO_SMALL 16777216L
+-#undef android_widget_CheckBox_PFLAG2_DRAG_CAN_ACCEPT
+-#define android_widget_CheckBox_PFLAG2_DRAG_CAN_ACCEPT 1L
+-#undef android_widget_CheckBox_PFLAG2_DRAG_HOVERED
+-#define android_widget_CheckBox_PFLAG2_DRAG_HOVERED 2L
+-#undef android_widget_CheckBox_LAYOUT_DIRECTION_LTR
+-#define android_widget_CheckBox_LAYOUT_DIRECTION_LTR 0L
+-#undef android_widget_CheckBox_LAYOUT_DIRECTION_RTL
+-#define android_widget_CheckBox_LAYOUT_DIRECTION_RTL 1L
+-#undef android_widget_CheckBox_LAYOUT_DIRECTION_INHERIT
+-#define android_widget_CheckBox_LAYOUT_DIRECTION_INHERIT 2L
+-#undef android_widget_CheckBox_LAYOUT_DIRECTION_LOCALE
+-#define android_widget_CheckBox_LAYOUT_DIRECTION_LOCALE 3L
+-#undef android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT
+-#define android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT 2L
+-#undef android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_MASK
+-#define android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_MASK 12L
+-#undef android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL
+-#define android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL 16L
+-#undef android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_RESOLVED
+-#define android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_RESOLVED 32L
+-#undef android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK
+-#define android_widget_CheckBox_PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK 48L
+-#undef android_widget_CheckBox_SCROLL_AXIS_NONE
+-#define android_widget_CheckBox_SCROLL_AXIS_NONE 0L
+-#undef android_widget_CheckBox_SCROLL_AXIS_HORIZONTAL
+-#define android_widget_CheckBox_SCROLL_AXIS_HORIZONTAL 1L
+-#undef android_widget_CheckBox_SCROLL_AXIS_VERTICAL
+-#define android_widget_CheckBox_SCROLL_AXIS_VERTICAL 2L
+-#undef android_widget_CheckBox_OVER_SCROLL_ALWAYS
+-#define android_widget_CheckBox_OVER_SCROLL_ALWAYS 0L
+-#undef android_widget_CheckBox_OVER_SCROLL_IF_CONTENT_SCROLLS
+-#define android_widget_CheckBox_OVER_SCROLL_IF_CONTENT_SCROLLS 1L
+-#undef android_widget_CheckBox_OVER_SCROLL_NEVER
+-#define android_widget_CheckBox_OVER_SCROLL_NEVER 2L
+-#undef android_widget_CheckBox_STATUS_BAR_HIDDEN
+-#define android_widget_CheckBox_STATUS_BAR_HIDDEN 1L
+-#undef android_widget_CheckBox_STATUS_BAR_VISIBLE
+-#define android_widget_CheckBox_STATUS_BAR_VISIBLE 0L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_FULLSCREEN
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_FULLSCREEN 4L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_HIDE_NAVIGATION
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_HIDE_NAVIGATION 2L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_IMMERSIVE
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_IMMERSIVE 2048L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_IMMERSIVE_STICKY 4096L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN 1024L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION 512L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_LAYOUT_STABLE
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_LAYOUT_STABLE 256L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_LOW_PROFILE
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_LOW_PROFILE 1L
+-#undef android_widget_CheckBox_SYSTEM_UI_FLAG_VISIBLE
+-#define android_widget_CheckBox_SYSTEM_UI_FLAG_VISIBLE 0L
+-#undef android_widget_CheckBox_SYSTEM_UI_LAYOUT_FLAGS
+-#define android_widget_CheckBox_SYSTEM_UI_LAYOUT_FLAGS 1536L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_CENTER
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_CENTER 4L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_GRAVITY
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_GRAVITY 1L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_INHERIT
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_INHERIT 0L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_TEXT_END
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_TEXT_END 3L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_TEXT_START
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_TEXT_START 2L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_VIEW_END
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_VIEW_END 6L
+-#undef android_widget_CheckBox_TEXT_ALIGNMENT_VIEW_START
+-#define android_widget_CheckBox_TEXT_ALIGNMENT_VIEW_START 5L
+-#undef android_widget_CheckBox_TEXT_DIRECTION_ANY_RTL
+-#define android_widget_CheckBox_TEXT_DIRECTION_ANY_RTL 2L
+-#undef android_widget_CheckBox_TEXT_DIRECTION_FIRST_STRONG
+-#define android_widget_CheckBox_TEXT_DIRECTION_FIRST_STRONG 1L
+-#undef android_widget_CheckBox_TEXT_DIRECTION_INHERIT
+-#define android_widget_CheckBox_TEXT_DIRECTION_INHERIT 0L
+-#undef android_widget_CheckBox_TEXT_DIRECTION_LOCALE
+-#define android_widget_CheckBox_TEXT_DIRECTION_LOCALE 5L
+-#undef android_widget_CheckBox_TEXT_DIRECTION_LTR
+-#define android_widget_CheckBox_TEXT_DIRECTION_LTR 3L
+-#undef android_widget_CheckBox_TEXT_DIRECTION_RTL
+-#define android_widget_CheckBox_TEXT_DIRECTION_RTL 4L
+-#undef android_widget_CheckBox_PFLAG_SELECTED
+-#define android_widget_CheckBox_PFLAG_SELECTED 4L
+-#undef android_widget_CheckBox_PFLAG_DRAWABLE_STATE_DIRTY
+-#define android_widget_CheckBox_PFLAG_DRAWABLE_STATE_DIRTY 1024L
+-#undef android_widget_CheckBox_PFLAG_PRESSED
+-#define android_widget_CheckBox_PFLAG_PRESSED 16384L
+-#undef android_widget_CheckBox_PFLAG_HOVERED
+-#define android_widget_CheckBox_PFLAG_HOVERED 268435456L
+-#undef android_widget_CheckBox_PFLAG_ACTIVATED
+-#define android_widget_CheckBox_PFLAG_ACTIVATED 1073741824L
+-/*
+- * Class:     android_widget_CheckBox
+- * Method:    native_constructor
+- * Signature: (Landroid/content/Context;Landroid/util/AttributeSet;)J
+- */
+-JNIEXPORT jlong JNICALL Java_android_widget_CheckBox_native_1constructor
+-  (JNIEnv *, jobject, jobject, jobject);
+-
+-/*
+- * Class:     android_widget_CheckBox
+- * Method:    setOnCheckedChangeListener
+- * Signature: (Landroid/widget/CompoundButton/OnCheckedChangeListener;)V
+- */
+-JNIEXPORT void JNICALL Java_android_widget_CheckBox_setOnCheckedChangeListener
+-  (JNIEnv *, jobject, jobject);
+-
+-/*
+- * Class:     android_widget_CheckBox
+- * Method:    setChecked
+- * Signature: (Z)V
+- */
+-JNIEXPORT void JNICALL Java_android_widget_CheckBox_setChecked
+-  (JNIEnv *, jobject, jboolean);
+-
+-/*
+- * Class:     android_widget_CheckBox
+- * Method:    isChecked
+- * Signature: ()Z
+- */
+-JNIEXPORT jboolean JNICALL Java_android_widget_CheckBox_isChecked
+-  (JNIEnv *, jobject);
+-
+-/*
+- * Class:     android_widget_CheckBox
+- * Method:    native_setText
+- * Signature: (JLjava/lang/String;)V
+- */
+-JNIEXPORT void JNICALL Java_android_widget_CheckBox_native_1setText
+-  (JNIEnv *, jobject, jlong, jstring);
+-
+-#ifdef __cplusplus
+-}
+-#endif
+-#endif
+diff --git a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
+index 6af8412..e197371 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
++++ b/src/api-impl-jni/generated_headers/android_widget_CompoundButton.h
+@@ -231,35 +231,27 @@ JNIEXPORT jlong JNICALL Java_android_widget_CompoundButton_native_1constructor
+ 
+ /*
+  * Class:     android_widget_CompoundButton
+- * Method:    native_setText
+- * Signature: (JLjava/lang/String;)V
++ * Method:    nativeSetOnClickListener
++ * Signature: (J)V
+  */
+-JNIEXPORT void JNICALL Java_android_widget_CompoundButton_native_1setText
+-  (JNIEnv *, jobject, jlong, jstring);
++JNIEXPORT void JNICALL Java_android_widget_CompoundButton_nativeSetOnClickListener
++  (JNIEnv *, jobject, jlong);
+ 
+ /*
+  * Class:     android_widget_CompoundButton
+- * Method:    setOnCheckedChangeListener
+- * Signature: (Landroid/widget/CompoundButton/OnCheckedChangeListener;)V
++ * Method:    native_setCompoundDrawables
++ * Signature: (JJJJJ)V
+  */
+-JNIEXPORT void JNICALL Java_android_widget_CompoundButton_setOnCheckedChangeListener
+-  (JNIEnv *, jobject, jobject);
++JNIEXPORT void JNICALL Java_android_widget_CompoundButton_native_1setCompoundDrawables
++  (JNIEnv *, jobject, jlong, jlong, jlong, jlong, jlong);
+ 
+ /*
+  * Class:     android_widget_CompoundButton
+- * Method:    setChecked
+- * Signature: (Z)V
++ * Method:    native_set_end_margin
++ * Signature: (JI)V
+  */
+-JNIEXPORT void JNICALL Java_android_widget_CompoundButton_setChecked
+-  (JNIEnv *, jobject, jboolean);
+-
+-/*
+- * Class:     android_widget_CompoundButton
+- * Method:    isChecked
+- * Signature: ()Z
+- */
+-JNIEXPORT jboolean JNICALL Java_android_widget_CompoundButton_isChecked
+-  (JNIEnv *, jobject);
++JNIEXPORT void JNICALL Java_android_widget_CompoundButton_native_1set_1end_1margin
++  (JNIEnv *, jobject, jlong, jint);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/api-impl-jni/generated_headers/android_widget_RadioButton.h b/src/api-impl-jni/generated_headers/android_widget_RadioButton.h
+deleted file mode 100644
+index 9b2c732..0000000
+--- a/src/api-impl-jni/generated_headers/android_widget_RadioButton.h
++++ /dev/null
+@@ -1,267 +0,0 @@
+-/* DO NOT EDIT THIS FILE - it is machine generated */
+-#include <jni.h>
+-/* Header for class android_widget_RadioButton */
+-
+-#ifndef _Included_android_widget_RadioButton
+-#define _Included_android_widget_RadioButton
+-#ifdef __cplusplus
+-extern "C" {
+-#endif
+-#undef android_widget_RadioButton_NO_ID
+-#define android_widget_RadioButton_NO_ID -1L
+-#undef android_widget_RadioButton_NOT_FOCUSABLE
+-#define android_widget_RadioButton_NOT_FOCUSABLE 0L
+-#undef android_widget_RadioButton_FOCUSABLE
+-#define android_widget_RadioButton_FOCUSABLE 1L
+-#undef android_widget_RadioButton_FOCUSABLE_MASK
+-#define android_widget_RadioButton_FOCUSABLE_MASK 1L
+-#undef android_widget_RadioButton_FITS_SYSTEM_WINDOWS
+-#define android_widget_RadioButton_FITS_SYSTEM_WINDOWS 2L
+-#undef android_widget_RadioButton_VISIBLE
+-#define android_widget_RadioButton_VISIBLE 0L
+-#undef android_widget_RadioButton_INVISIBLE
+-#define android_widget_RadioButton_INVISIBLE 4L
+-#undef android_widget_RadioButton_GONE
+-#define android_widget_RadioButton_GONE 8L
+-#undef android_widget_RadioButton_VISIBILITY_MASK
+-#define android_widget_RadioButton_VISIBILITY_MASK 12L
+-#undef android_widget_RadioButton_ENABLED
+-#define android_widget_RadioButton_ENABLED 0L
+-#undef android_widget_RadioButton_DISABLED
+-#define android_widget_RadioButton_DISABLED 32L
+-#undef android_widget_RadioButton_ENABLED_MASK
+-#define android_widget_RadioButton_ENABLED_MASK 32L
+-#undef android_widget_RadioButton_WILL_NOT_DRAW
+-#define android_widget_RadioButton_WILL_NOT_DRAW 128L
+-#undef android_widget_RadioButton_DRAW_MASK
+-#define android_widget_RadioButton_DRAW_MASK 128L
+-#undef android_widget_RadioButton_SCROLLBARS_NONE
+-#define android_widget_RadioButton_SCROLLBARS_NONE 0L
+-#undef android_widget_RadioButton_SCROLLBARS_HORIZONTAL
+-#define android_widget_RadioButton_SCROLLBARS_HORIZONTAL 256L
+-#undef android_widget_RadioButton_SCROLLBARS_VERTICAL
+-#define android_widget_RadioButton_SCROLLBARS_VERTICAL 512L
+-#undef android_widget_RadioButton_SCROLLBARS_MASK
+-#define android_widget_RadioButton_SCROLLBARS_MASK 768L
+-#undef android_widget_RadioButton_FILTER_TOUCHES_WHEN_OBSCURED
+-#define android_widget_RadioButton_FILTER_TOUCHES_WHEN_OBSCURED 1024L
+-#undef android_widget_RadioButton_OPTIONAL_FITS_SYSTEM_WINDOWS
+-#define android_widget_RadioButton_OPTIONAL_FITS_SYSTEM_WINDOWS 2048L
+-#undef android_widget_RadioButton_FADING_EDGE_NONE
+-#define android_widget_RadioButton_FADING_EDGE_NONE 0L
+-#undef android_widget_RadioButton_FADING_EDGE_HORIZONTAL
+-#define android_widget_RadioButton_FADING_EDGE_HORIZONTAL 4096L
+-#undef android_widget_RadioButton_FADING_EDGE_VERTICAL
+-#define android_widget_RadioButton_FADING_EDGE_VERTICAL 8192L
+-#undef android_widget_RadioButton_FADING_EDGE_MASK
+-#define android_widget_RadioButton_FADING_EDGE_MASK 12288L
+-#undef android_widget_RadioButton_CLICKABLE
+-#define android_widget_RadioButton_CLICKABLE 16384L
+-#undef android_widget_RadioButton_DRAWING_CACHE_ENABLED
+-#define android_widget_RadioButton_DRAWING_CACHE_ENABLED 32768L
+-#undef android_widget_RadioButton_SAVE_DISABLED
+-#define android_widget_RadioButton_SAVE_DISABLED 65536L
+-#undef android_widget_RadioButton_SAVE_DISABLED_MASK
+-#define android_widget_RadioButton_SAVE_DISABLED_MASK 65536L
+-#undef android_widget_RadioButton_WILL_NOT_CACHE_DRAWING
+-#define android_widget_RadioButton_WILL_NOT_CACHE_DRAWING 131072L
+-#undef android_widget_RadioButton_FOCUSABLE_IN_TOUCH_MODE
+-#define android_widget_RadioButton_FOCUSABLE_IN_TOUCH_MODE 262144L
+-#undef android_widget_RadioButton_DRAWING_CACHE_QUALITY_LOW
+-#define android_widget_RadioButton_DRAWING_CACHE_QUALITY_LOW 524288L
+-#undef android_widget_RadioButton_DRAWING_CACHE_QUALITY_HIGH
+-#define android_widget_RadioButton_DRAWING_CACHE_QUALITY_HIGH 1048576L
+-#undef android_widget_RadioButton_DRAWING_CACHE_QUALITY_AUTO
+-#define android_widget_RadioButton_DRAWING_CACHE_QUALITY_AUTO 0L
+-#undef android_widget_RadioButton_DRAWING_CACHE_QUALITY_MASK
+-#define android_widget_RadioButton_DRAWING_CACHE_QUALITY_MASK 1572864L
+-#undef android_widget_RadioButton_LONG_CLICKABLE
+-#define android_widget_RadioButton_LONG_CLICKABLE 2097152L
+-#undef android_widget_RadioButton_DUPLICATE_PARENT_STATE
+-#define android_widget_RadioButton_DUPLICATE_PARENT_STATE 4194304L
+-#undef android_widget_RadioButton_SCROLLBARS_INSIDE_OVERLAY
+-#define android_widget_RadioButton_SCROLLBARS_INSIDE_OVERLAY 0L
+-#undef android_widget_RadioButton_SCROLLBARS_INSIDE_INSET
+-#define android_widget_RadioButton_SCROLLBARS_INSIDE_INSET 16777216L
+-#undef android_widget_RadioButton_SCROLLBARS_OUTSIDE_OVERLAY
+-#define android_widget_RadioButton_SCROLLBARS_OUTSIDE_OVERLAY 33554432L
+-#undef android_widget_RadioButton_SCROLLBARS_OUTSIDE_INSET
+-#define android_widget_RadioButton_SCROLLBARS_OUTSIDE_INSET 50331648L
+-#undef android_widget_RadioButton_SCROLLBARS_INSET_MASK
+-#define android_widget_RadioButton_SCROLLBARS_INSET_MASK 16777216L
+-#undef android_widget_RadioButton_SCROLLBARS_OUTSIDE_MASK
+-#define android_widget_RadioButton_SCROLLBARS_OUTSIDE_MASK 33554432L
+-#undef android_widget_RadioButton_SCROLLBARS_STYLE_MASK
+-#define android_widget_RadioButton_SCROLLBARS_STYLE_MASK 50331648L
+-#undef android_widget_RadioButton_KEEP_SCREEN_ON
+-#define android_widget_RadioButton_KEEP_SCREEN_ON 67108864L
+-#undef android_widget_RadioButton_SOUND_EFFECTS_ENABLED
+-#define android_widget_RadioButton_SOUND_EFFECTS_ENABLED 134217728L
+-#undef android_widget_RadioButton_HAPTIC_FEEDBACK_ENABLED
+-#define android_widget_RadioButton_HAPTIC_FEEDBACK_ENABLED 268435456L
+-#undef android_widget_RadioButton_PARENT_SAVE_DISABLED
+-#define android_widget_RadioButton_PARENT_SAVE_DISABLED 536870912L
+-#undef android_widget_RadioButton_PARENT_SAVE_DISABLED_MASK
+-#define android_widget_RadioButton_PARENT_SAVE_DISABLED_MASK 536870912L
+-#undef android_widget_RadioButton_FOCUSABLES_ALL
+-#define android_widget_RadioButton_FOCUSABLES_ALL 0L
+-#undef android_widget_RadioButton_FOCUSABLES_TOUCH_MODE
+-#define android_widget_RadioButton_FOCUSABLES_TOUCH_MODE 1L
+-#undef android_widget_RadioButton_FOCUS_BACKWARD
+-#define android_widget_RadioButton_FOCUS_BACKWARD 1L
+-#undef android_widget_RadioButton_FOCUS_FORWARD
+-#define android_widget_RadioButton_FOCUS_FORWARD 2L
+-#undef android_widget_RadioButton_FOCUS_LEFT
+-#define android_widget_RadioButton_FOCUS_LEFT 17L
+-#undef android_widget_RadioButton_FOCUS_UP
+-#define android_widget_RadioButton_FOCUS_UP 33L
+-#undef android_widget_RadioButton_FOCUS_RIGHT
+-#define android_widget_RadioButton_FOCUS_RIGHT 66L
+-#undef android_widget_RadioButton_FOCUS_DOWN
+-#define android_widget_RadioButton_FOCUS_DOWN 130L
+-#undef android_widget_RadioButton_MEASURED_SIZE_MASK
+-#define android_widget_RadioButton_MEASURED_SIZE_MASK 16777215L
+-#undef android_widget_RadioButton_MEASURED_STATE_MASK
+-#define android_widget_RadioButton_MEASURED_STATE_MASK -16777216L
+-#undef android_widget_RadioButton_MEASURED_HEIGHT_STATE_SHIFT
+-#define android_widget_RadioButton_MEASURED_HEIGHT_STATE_SHIFT 16L
+-#undef android_widget_RadioButton_MEASURED_STATE_TOO_SMALL
+-#define android_widget_RadioButton_MEASURED_STATE_TOO_SMALL 16777216L
+-#undef android_widget_RadioButton_PFLAG2_DRAG_CAN_ACCEPT
+-#define android_widget_RadioButton_PFLAG2_DRAG_CAN_ACCEPT 1L
+-#undef android_widget_RadioButton_PFLAG2_DRAG_HOVERED
+-#define android_widget_RadioButton_PFLAG2_DRAG_HOVERED 2L
+-#undef android_widget_RadioButton_LAYOUT_DIRECTION_LTR
+-#define android_widget_RadioButton_LAYOUT_DIRECTION_LTR 0L
+-#undef android_widget_RadioButton_LAYOUT_DIRECTION_RTL
+-#define android_widget_RadioButton_LAYOUT_DIRECTION_RTL 1L
+-#undef android_widget_RadioButton_LAYOUT_DIRECTION_INHERIT
+-#define android_widget_RadioButton_LAYOUT_DIRECTION_INHERIT 2L
+-#undef android_widget_RadioButton_LAYOUT_DIRECTION_LOCALE
+-#define android_widget_RadioButton_LAYOUT_DIRECTION_LOCALE 3L
+-#undef android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT
+-#define android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_MASK_SHIFT 2L
+-#undef android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_MASK
+-#define android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_MASK 12L
+-#undef android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL
+-#define android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_RESOLVED_RTL 16L
+-#undef android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_RESOLVED
+-#define android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_RESOLVED 32L
+-#undef android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK
+-#define android_widget_RadioButton_PFLAG2_LAYOUT_DIRECTION_RESOLVED_MASK 48L
+-#undef android_widget_RadioButton_SCROLL_AXIS_NONE
+-#define android_widget_RadioButton_SCROLL_AXIS_NONE 0L
+-#undef android_widget_RadioButton_SCROLL_AXIS_HORIZONTAL
+-#define android_widget_RadioButton_SCROLL_AXIS_HORIZONTAL 1L
+-#undef android_widget_RadioButton_SCROLL_AXIS_VERTICAL
+-#define android_widget_RadioButton_SCROLL_AXIS_VERTICAL 2L
+-#undef android_widget_RadioButton_OVER_SCROLL_ALWAYS
+-#define android_widget_RadioButton_OVER_SCROLL_ALWAYS 0L
+-#undef android_widget_RadioButton_OVER_SCROLL_IF_CONTENT_SCROLLS
+-#define android_widget_RadioButton_OVER_SCROLL_IF_CONTENT_SCROLLS 1L
+-#undef android_widget_RadioButton_OVER_SCROLL_NEVER
+-#define android_widget_RadioButton_OVER_SCROLL_NEVER 2L
+-#undef android_widget_RadioButton_STATUS_BAR_HIDDEN
+-#define android_widget_RadioButton_STATUS_BAR_HIDDEN 1L
+-#undef android_widget_RadioButton_STATUS_BAR_VISIBLE
+-#define android_widget_RadioButton_STATUS_BAR_VISIBLE 0L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_FULLSCREEN
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_FULLSCREEN 4L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_HIDE_NAVIGATION
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_HIDE_NAVIGATION 2L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_IMMERSIVE
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_IMMERSIVE 2048L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_IMMERSIVE_STICKY 4096L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN 1024L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION 512L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_LAYOUT_STABLE
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_LAYOUT_STABLE 256L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_LOW_PROFILE
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_LOW_PROFILE 1L
+-#undef android_widget_RadioButton_SYSTEM_UI_FLAG_VISIBLE
+-#define android_widget_RadioButton_SYSTEM_UI_FLAG_VISIBLE 0L
+-#undef android_widget_RadioButton_SYSTEM_UI_LAYOUT_FLAGS
+-#define android_widget_RadioButton_SYSTEM_UI_LAYOUT_FLAGS 1536L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_CENTER
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_CENTER 4L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_GRAVITY
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_GRAVITY 1L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_INHERIT
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_INHERIT 0L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_TEXT_END
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_TEXT_END 3L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_TEXT_START
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_TEXT_START 2L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_VIEW_END
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_VIEW_END 6L
+-#undef android_widget_RadioButton_TEXT_ALIGNMENT_VIEW_START
+-#define android_widget_RadioButton_TEXT_ALIGNMENT_VIEW_START 5L
+-#undef android_widget_RadioButton_TEXT_DIRECTION_ANY_RTL
+-#define android_widget_RadioButton_TEXT_DIRECTION_ANY_RTL 2L
+-#undef android_widget_RadioButton_TEXT_DIRECTION_FIRST_STRONG
+-#define android_widget_RadioButton_TEXT_DIRECTION_FIRST_STRONG 1L
+-#undef android_widget_RadioButton_TEXT_DIRECTION_INHERIT
+-#define android_widget_RadioButton_TEXT_DIRECTION_INHERIT 0L
+-#undef android_widget_RadioButton_TEXT_DIRECTION_LOCALE
+-#define android_widget_RadioButton_TEXT_DIRECTION_LOCALE 5L
+-#undef android_widget_RadioButton_TEXT_DIRECTION_LTR
+-#define android_widget_RadioButton_TEXT_DIRECTION_LTR 3L
+-#undef android_widget_RadioButton_TEXT_DIRECTION_RTL
+-#define android_widget_RadioButton_TEXT_DIRECTION_RTL 4L
+-#undef android_widget_RadioButton_PFLAG_SELECTED
+-#define android_widget_RadioButton_PFLAG_SELECTED 4L
+-#undef android_widget_RadioButton_PFLAG_DRAWABLE_STATE_DIRTY
+-#define android_widget_RadioButton_PFLAG_DRAWABLE_STATE_DIRTY 1024L
+-#undef android_widget_RadioButton_PFLAG_PRESSED
+-#define android_widget_RadioButton_PFLAG_PRESSED 16384L
+-#undef android_widget_RadioButton_PFLAG_HOVERED
+-#define android_widget_RadioButton_PFLAG_HOVERED 268435456L
+-#undef android_widget_RadioButton_PFLAG_ACTIVATED
+-#define android_widget_RadioButton_PFLAG_ACTIVATED 1073741824L
+-/*
+- * Class:     android_widget_RadioButton
+- * Method:    native_constructor
+- * Signature: (Landroid/content/Context;Landroid/util/AttributeSet;)J
+- */
+-JNIEXPORT jlong JNICALL Java_android_widget_RadioButton_native_1constructor
+-  (JNIEnv *, jobject, jobject, jobject);
+-
+-/*
+- * Class:     android_widget_RadioButton
+- * Method:    setOnCheckedChangeListener
+- * Signature: (Landroid/widget/CompoundButton/OnCheckedChangeListener;)V
+- */
+-JNIEXPORT void JNICALL Java_android_widget_RadioButton_setOnCheckedChangeListener
+-  (JNIEnv *, jobject, jobject);
+-
+-/*
+- * Class:     android_widget_RadioButton
+- * Method:    setChecked
+- * Signature: (Z)V
+- */
+-JNIEXPORT void JNICALL Java_android_widget_RadioButton_setChecked
+-  (JNIEnv *, jobject, jboolean);
+-
+-/*
+- * Class:     android_widget_RadioButton
+- * Method:    isChecked
+- * Signature: ()Z
+- */
+-JNIEXPORT jboolean JNICALL Java_android_widget_RadioButton_isChecked
+-  (JNIEnv *, jobject);
+-
+-/*
+- * Class:     android_widget_RadioButton
+- * Method:    setText
+- * Signature: (Ljava/lang/CharSequence;)V
+- */
+-JNIEXPORT void JNICALL Java_android_widget_RadioButton_setText
+-  (JNIEnv *, jobject, jobject);
+-
+-#ifdef __cplusplus
+-}
+-#endif
+-#endif
+diff --git a/src/api-impl-jni/graphics/NinePatchPaintable.c b/src/api-impl-jni/graphics/NinePatchPaintable.c
+index 616d42a..0cca539 100644
+--- a/src/api-impl-jni/graphics/NinePatchPaintable.c
++++ b/src/api-impl-jni/graphics/NinePatchPaintable.c
+@@ -17,6 +17,10 @@ static void ninepatch_paintable_snapshot(GdkPaintable *paintable, GdkSnapshot *s
+ 	NinePatchPaintable *ninepatch = NINEPATCH_PAINTABLE(paintable);
+ 	struct Res_png_9patch *chunk = ninepatch->chunk;
+ 	if (chunk) {
++		gtk_snapshot_save(snapshot);
++		gtk_snapshot_scale(snapshot, ninepatch->scale, ninepatch->scale);
++		width /= ninepatch->scale;
++		height /= ninepatch->scale;
+ 		int32_t *xDivs = (void *)chunk + chunk->xDivsOffset;
+ 		int32_t *yDivs = (void *)chunk + chunk->yDivsOffset;
+ 		int32_t *color = (void *)chunk + chunk->colorsOffset;
+@@ -79,6 +83,7 @@ static void ninepatch_paintable_snapshot(GdkPaintable *paintable, GdkSnapshot *s
+ 		}
+ 		if (ninepatch->tint)
+ 			gtk_snapshot_pop(snapshot);
++		gtk_snapshot_restore(snapshot);
+ 	}
+ }
+ 
+@@ -136,6 +141,10 @@ GdkPaintable *ninepatch_paintable_new(struct Res_png_9patch *chunk, uint32_t chu
+ 			yDivs[i] = ntohl(yDivs[i]);
+ 		for (i = 0; i < chunk->numColors; i++)
+ 			colors[i] = ntohl(colors[i]);
++		chunk->paddingLeft = ntohl(chunk->paddingLeft);
++		chunk->paddingRight = ntohl(chunk->paddingRight);
++		chunk->paddingTop = ntohl(chunk->paddingTop);
++		chunk->paddingBottom = ntohl(chunk->paddingBottom);
+ 	}
+ 
+ 	width = gdk_texture_get_width(texture);
+@@ -153,5 +162,6 @@ GdkPaintable *ninepatch_paintable_new(struct Res_png_9patch *chunk, uint32_t chu
+ 	ninepatch->strechy_width = strechy_width;
+ 	ninepatch->strechy_height = strechy_height;
+ 	ninepatch->texture = texture;
++	ninepatch->scale = 1;
+ 	return GDK_PAINTABLE(ninepatch);
+ }
+diff --git a/src/api-impl-jni/graphics/NinePatchPaintable.h b/src/api-impl-jni/graphics/NinePatchPaintable.h
+index f342182..fe06d5b 100644
+--- a/src/api-impl-jni/graphics/NinePatchPaintable.h
++++ b/src/api-impl-jni/graphics/NinePatchPaintable.h
+@@ -28,6 +28,7 @@ struct _NinePatchPaintable {
+ 	int strechy_width;
+ 	int strechy_height;
+ 	int tint;
++	float scale;
+ };
+ G_DECLARE_FINAL_TYPE(NinePatchPaintable, ninepatch_paintable, NINEPATCH, PAINTABLE, GObject)
+ 
+diff --git a/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c b/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c
+index cd36bc5..6dbe841 100644
+--- a/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c
++++ b/src/api-impl-jni/graphics/android_graphics_drawable_NinePatchDrawable.c
+@@ -80,3 +80,21 @@ JNIEXPORT void JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeSe
+ 	NinePatchPaintable *paintable = NINEPATCH_PAINTABLE(_PTR(paintable_ptr));
+ 	paintable->tint = color;
+ }
++
++JNIEXPORT void JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeSetScale(JNIEnv *env, jobject this, jlong paintable_ptr, jfloat scale)
++{
++	NINEPATCH_PAINTABLE(_PTR(paintable_ptr))->scale = scale > 0 ? scale : 1;
++}
++
++JNIEXPORT jint JNICALL Java_android_graphics_drawable_NinePatchDrawable_nativeGetMetric(JNIEnv *env, jobject this, jlong paintable_ptr, jint which)
++{
++	NinePatchPaintable *paintable = NINEPATCH_PAINTABLE(_PTR(paintable_ptr));
++	switch (which) {
++		case 0: return paintable->width;
++		case 1: return paintable->height;
++		case 2: return paintable->chunk->paddingLeft;
++		case 3: return paintable->chunk->paddingTop;
++		case 4: return paintable->chunk->paddingRight;
++		default: return paintable->chunk->paddingBottom;
++	}
++}
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.c b/src/api-impl-jni/widgets/WrapperWidget.c
+index 81dac20..5268650 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.c
++++ b/src/api-impl-jni/widgets/WrapperWidget.c
+@@ -134,6 +134,9 @@ void wrapper_widget_measure(GtkWidget *widget, GtkOrientation orientation, int f
+ 	}
+ }
+ 
++/* this is used to avoid queing layout changes in the middle of snapshotting */
++int snapshot_in_progress = 0;
++
+ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int baseline)
+ {
+ 	WrapperWidget *wrapper = WRAPPER_WIDGET(widget);
+@@ -176,13 +179,19 @@ void wrapper_widget_allocate(GtkWidget *widget, int width, int height, int basel
+ 			gtk_widget_size_allocate(wrapper->child, &(GtkAllocation){.x = allocation.x, .y = allocation.y}, baseline);
+ 	} else {
+ 		gtk_widget_size_allocate(wrapper->child, &allocation, baseline);
++		/* views made from a GTK widget (text, images, buttons) have no AndroidLayout that would do this */
++		if (wrapper->jobj && !snapshot_in_progress) {
++			JNIEnv *env;
++			(*wrapper->jvm)->GetEnv(wrapper->jvm, (void **)&env, JNI_VERSION_1_6);
++			J__View__layoutInternal(env, wrapper->jobj, width, height);
++			if ((*env)->ExceptionCheck(env))
++				(*env)->ExceptionDescribe(env);
++		}
+ 	}
+ 	if (wrapper->background)
+ 		gtk_widget_size_allocate(wrapper->background, &allocation, baseline);
+ }
+ 
+-/* this is used to avoid queing layout changes in the middle of snapshotting */
+-int snapshot_in_progress = 0;
+ static void wrapper_widget_snapshot(GtkWidget *widget, GdkSnapshot *snapshot)
+ {
+ 	snapshot_in_progress++;
+diff --git a/src/api-impl-jni/widgets/android_widget_Button.c b/src/api-impl-jni/widgets/android_widget_Button.c
+index 84208d2..6a336a7 100644
+--- a/src/api-impl-jni/widgets/android_widget_Button.c
++++ b/src/api-impl-jni/widgets/android_widget_Button.c
+@@ -61,7 +61,7 @@ JNIEXPORT void JNICALL Java_android_widget_Button_nativeSetOnClickListener(JNIEn
+ 	g_signal_connect(button, "clicked", G_CALLBACK(clicked_cb), NULL);
+ }
+ 
+-JNIEXPORT jobject JNICALL Java_android_widget_Button_getText(JNIEnv *env, jobject this)
++JNIEXPORT jobject JNICALL Java_android_widget_Button_native_1getText(JNIEnv *env, jobject this)
+ {
+ 	GtkButton *button = GTK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget")));
+ 	return (*env)->NewStringUTF(env, gtk_label_get_text(box_get_label(env, gtk_button_get_child(button))));
+diff --git a/src/api-impl-jni/widgets/android_widget_CheckBox.c b/src/api-impl-jni/widgets/android_widget_CheckBox.c
+deleted file mode 100644
+index 52cec24..0000000
+--- a/src/api-impl-jni/widgets/android_widget_CheckBox.c
++++ /dev/null
+@@ -1,62 +0,0 @@
+-#include <gtk/gtk.h>
+-
+-#include "../util.h"
+-#include "WrapperWidget.h"
+-
+-#include "../generated_headers/android_widget_CheckBox.h"
+-#include "jni.h"
+-
+-static void on_checked_state_changed(GObject *self, GParamSpec *pspec, WrapperWidget *wrapper)
+-{
+-	J__View__refreshDrawableState(get_jni_env(), wrapper->jobj);
+-}
+-
+-JNIEXPORT jlong JNICALL Java_android_widget_CheckBox_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+-{
+-	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+-	GtkWidget *button = gtk_check_button_new();
+-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), button);
+-	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+-	g_signal_connect(button, "notify::active", G_CALLBACK(on_checked_state_changed), wrapper);
+-	return _INTPTR(button);
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_CheckBox_setChecked(JNIEnv *env, jobject this, jboolean checked)
+-{
+-	gtk_check_button_set_active(GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget"))), checked);
+-}
+-
+-JNIEXPORT jboolean JNICALL Java_android_widget_CheckBox_isChecked(JNIEnv *env, jobject this)
+-{
+-	return gtk_check_button_get_active(GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget"))));
+-}
+-
+-static gboolean on_toggled(GtkCheckButton *self, jobject listener)
+-{
+-	JNIEnv *env = get_jni_env();
+-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(self)));
+-	gboolean state = gtk_check_button_get_active(self);
+-	J__CompoundButton__OnCheckedChangeListener__onCheckedChanged(env, listener, wrapper->jobj, state);
+-	return FALSE;
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_CheckBox_setOnCheckedChangeListener(JNIEnv *env, jobject this, jobject listener)
+-{
+-	GtkCheckButton *button = GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget")));
+-	g_signal_handlers_disconnect_matched(button, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, on_toggled, NULL);
+-	if (listener) {
+-		g_signal_connect(button, "toggled", G_CALLBACK(on_toggled), _REF(listener));
+-	}
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_CheckBox_native_1setText(JNIEnv *env, jobject this, jlong widget_ptr, jstring text)
+-{
+-	GtkCheckButton *button = GTK_CHECK_BUTTON(_PTR(widget_ptr));
+-	if (text == NULL) {
+-		gtk_check_button_set_label(button, NULL);
+-		return;
+-	}
+-	const char *text_str = (*env)->GetStringUTFChars(env, text, NULL);
+-	gtk_check_button_set_label(button, text_str);
+-	(*env)->ReleaseStringUTFChars(env, text, text_str);
+-}
+diff --git a/src/api-impl-jni/widgets/android_widget_CompoundButton.c b/src/api-impl-jni/widgets/android_widget_CompoundButton.c
+index 730db24..e61a223 100644
+--- a/src/api-impl-jni/widgets/android_widget_CompoundButton.c
++++ b/src/api-impl-jni/widgets/android_widget_CompoundButton.c
+@@ -1,65 +1,32 @@
+ #include <gtk/gtk.h>
+ 
++#include "../defines.h"
+ #include "../util.h"
+-#include "WrapperWidget.h"
+ 
++#include "../generated_headers/android_view_View.h"
+ #include "../generated_headers/android_widget_CompoundButton.h"
+-#include "jni.h"
++#include "../generated_headers/android_widget_TextView.h"
+ 
+-static void on_checked_state_changed(GObject *self, GParamSpec *pspec, WrapperWidget *wrapper)
+-{
+-	J__View__refreshDrawableState(get_jni_env(), wrapper->jobj);
+-}
++/* These undo what Button changes: check boxes, radio buttons and switches are made like a TextView, not a GtkButton */
+ 
+ JNIEXPORT jlong JNICALL Java_android_widget_CompoundButton_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+ {
+-	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+-	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+-	GtkWidget *label = gtk_label_new("");
+-	gtk_widget_set_hexpand(label, TRUE);
+-	gtk_widget_set_halign(label, GTK_ALIGN_START);
+-	gtk_box_append(GTK_BOX(box), label);
+-	GtkWidget *switcher = gtk_switch_new();
+-	gtk_box_append(GTK_BOX(box), switcher);
+-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), box);
+-	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+-	g_signal_connect(switcher, "notify::active", G_CALLBACK(on_checked_state_changed), wrapper);
+-	return _INTPTR(box);
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_CompoundButton_setChecked(JNIEnv *env, jobject this, jboolean checked)
+-{
+-	gtk_switch_set_active(GTK_SWITCH(gtk_widget_get_last_child(_PTR(_GET_LONG_FIELD(this, "widget")))), checked);
++	return Java_android_widget_TextView_native_1constructor(env, this, context, attrs);
+ }
+ 
+-JNIEXPORT jboolean JNICALL Java_android_widget_CompoundButton_isChecked(JNIEnv *env, jobject this)
++JNIEXPORT void JNICALL Java_android_widget_CompoundButton_nativeSetOnClickListener(JNIEnv *env, jobject this, jlong widget_ptr)
+ {
+-	return gtk_switch_get_active(GTK_SWITCH(gtk_widget_get_last_child(_PTR(_GET_LONG_FIELD(this, "widget")))));
++	Java_android_view_View_nativeSetOnClickListener(env, this, widget_ptr);
+ }
+ 
+-static gboolean on_state_set(GtkSwitch *self, gboolean state, jobject listener)
++JNIEXPORT void JNICALL Java_android_widget_CompoundButton_native_1setCompoundDrawables(JNIEnv *env, jobject this, jlong widget_ptr, jlong left, jlong top, jlong right, jlong bottom)
+ {
+-	JNIEnv *env = get_jni_env();
+-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(gtk_widget_get_parent(GTK_WIDGET(self))));
+-	J__CompoundButton__OnCheckedChangeListener__onCheckedChanged(env, listener, wrapper->jobj, state);
+-	return FALSE;
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_CompoundButton_setOnCheckedChangeListener(JNIEnv *env, jobject this, jobject listener)
+-{
+-	GtkSwitch *switcher = GTK_SWITCH(gtk_widget_get_last_child(_PTR(_GET_LONG_FIELD(this, "widget"))));
+-
+-	g_signal_handlers_disconnect_matched(switcher, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, on_state_set, NULL);
+-
+-	if (listener) {
+-		g_signal_connect(switcher, "state-set", G_CALLBACK(on_state_set), _REF(listener));
+-	}
++	Java_android_widget_TextView_native_1setCompoundDrawables(env, this, widget_ptr, left, top, right, bottom);
+ }
+ 
+-JNIEXPORT void JNICALL Java_android_widget_CompoundButton_native_1setText(JNIEnv *env, jobject this, jlong widget_ptr, jstring text)
++JNIEXPORT void JNICALL Java_android_widget_CompoundButton_native_1set_1end_1margin(JNIEnv *env, jobject this, jlong widget_ptr, jint margin)
+ {
+-	GtkLabel *label = GTK_LABEL(gtk_widget_get_first_child(_PTR(widget_ptr)));
+-	const char *nativeText = (*env)->GetStringUTFChars(env, text, NULL);
+-	gtk_label_set_text(label, nativeText);
+-	(*env)->ReleaseStringUTFChars(env, text, nativeText);
++	for (GtkWidget *child = gtk_widget_get_first_child(GTK_WIDGET(_PTR(widget_ptr))); child; child = gtk_widget_get_next_sibling(child))
++		if (GTK_IS_LABEL(child) && gtk_widget_get_margin_end(child) != margin)
++			gtk_widget_set_margin_end(child, margin);
+ }
+diff --git a/src/api-impl-jni/widgets/android_widget_RadioButton.c b/src/api-impl-jni/widgets/android_widget_RadioButton.c
+deleted file mode 100644
+index 2641acf..0000000
+--- a/src/api-impl-jni/widgets/android_widget_RadioButton.c
++++ /dev/null
+@@ -1,61 +0,0 @@
+-#include <gtk/gtk.h>
+-
+-#include "../util.h"
+-#include "WrapperWidget.h"
+-
+-#include "../generated_headers/android_widget_RadioButton.h"
+-#include "jni.h"
+-
+-static void on_checked_state_changed(GObject *self, GParamSpec *pspec, WrapperWidget *wrapper)
+-{
+-	J__View__refreshDrawableState(get_jni_env(), wrapper->jobj);
+-}
+-
+-JNIEXPORT jlong JNICALL Java_android_widget_RadioButton_native_1constructor(JNIEnv *env, jobject this, jobject context, jobject attrs)
+-{
+-	GtkWidget *wrapper = g_object_ref(wrapper_widget_new());
+-	GtkWidget *button = gtk_check_button_new();
+-	// set group to make it a radio button
+-	gtk_check_button_set_group(GTK_CHECK_BUTTON(button), GTK_CHECK_BUTTON(gtk_check_button_new()));
+-	wrapper_widget_set_child(WRAPPER_WIDGET(wrapper), button);
+-	wrapper_widget_set_jobject(WRAPPER_WIDGET(wrapper), env, this);
+-	g_signal_connect(button, "notify::active", G_CALLBACK(on_checked_state_changed), wrapper);
+-	return _INTPTR(button);
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_RadioButton_setChecked(JNIEnv *env, jobject this, jboolean checked)
+-{
+-	gtk_check_button_set_active(GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget"))), checked);
+-}
+-
+-JNIEXPORT jboolean JNICALL Java_android_widget_RadioButton_isChecked(JNIEnv *env, jobject this)
+-{
+-	return gtk_check_button_get_active(GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget"))));
+-}
+-
+-static gboolean on_toggled(GtkCheckButton *self, jobject listener)
+-{
+-	JNIEnv *env = get_jni_env();
+-	WrapperWidget *wrapper = WRAPPER_WIDGET(gtk_widget_get_parent(GTK_WIDGET(self)));
+-	gboolean state = gtk_check_button_get_active(self);
+-	J__CompoundButton__OnCheckedChangeListener__onCheckedChanged(env, listener, wrapper->jobj, state);
+-	return FALSE;
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_RadioButton_setOnCheckedChangeListener(JNIEnv *env, jobject this, jobject listener)
+-{
+-	GtkCheckButton *button = GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget")));
+-	g_signal_handlers_disconnect_matched(button, G_SIGNAL_MATCH_FUNC, 0, 0, NULL, on_toggled, NULL);
+-	if (listener) {
+-		g_signal_connect(button, "toggled", G_CALLBACK(on_toggled), _REF(listener));
+-	}
+-}
+-
+-JNIEXPORT void JNICALL Java_android_widget_RadioButton_setText(JNIEnv *env, jobject this, jstring text)
+-{
+-	GtkCheckButton *button = GTK_CHECK_BUTTON(_PTR(_GET_LONG_FIELD(this, "widget")));
+-	const char *text_str = text ? (*env)->GetStringUTFChars(env, text, NULL) : NULL;
+-	gtk_check_button_set_label(button, text_str);
+-	if (text)
+-		(*env)->ReleaseStringUTFChars(env, text, text_str);
+-}
+diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
+index 0d13f9f..44b4e87 100644
+--- a/src/api-impl/android/app/AlertDialog.java
++++ b/src/api-impl/android/app/AlertDialog.java
+@@ -2,6 +2,7 @@ package android.app;
+ 
+ import android.atl.ATLLoadedApp;
+ import android.content.Context;
++import android.util.TypedValue;
+ import android.content.DialogInterface;
+ import android.view.View;
+ import android.widget.Button;
+@@ -15,6 +16,7 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 	private native void nativeSetTitleText(long ptr, String title);
+ 	private native void nativeSetMessage(long ptr, String message);
+ 	private native void nativeSetItems(long ptr, String[] items, DialogInterface.OnClickListener listener);
++	private native void nativeSetLook(long ptr, boolean dark);
+ 	private native void nativeSetView(long ptr, long widget);
+ 
+ 	public AlertDialog(Context context) {
+@@ -35,6 +37,14 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 		nativeConstruct(nativePtr, buttons[0].widget, buttons[1].widget, buttons[2].widget);
+ 	}
+ 
++	@Override
++	public void show() {
++		TypedValue light = new TypedValue();
++		boolean dark = getContext().getTheme().resolveAttribute(com.android.internal.R.attr.isLightTheme, light, true) && light.data == 0;
++		nativeSetLook(nativePtr, dark);
++		super.show();
++	}
++
+ 	@Override
+ 	public void setTitle(CharSequence title) {
+ 		super.setTitle(title);
+diff --git a/src/api-impl/android/graphics/drawable/Drawable.java b/src/api-impl/android/graphics/drawable/Drawable.java
+index 2c1dc1a..6f29b29 100644
+--- a/src/api-impl/android/graphics/drawable/Drawable.java
++++ b/src/api-impl/android/graphics/drawable/Drawable.java
+@@ -322,6 +322,7 @@ public class Drawable {
+ 
+ 	public static Drawable createFromXmlInner(Resources resources, XmlPullParser parser, AttributeSet attrs, Theme theme) throws XmlPullParserException, IOException {
+ 		switch (parser.getName()) {
++			case "animated-selector": // TODO: animate; its <transition>s are skipped
+ 			case "selector": {
+ 				StateListDrawable drawable = new StateListDrawable();
+ 				drawable.inflate(resources, parser, attrs, theme);
+@@ -356,7 +357,9 @@ public class Drawable {
+ 				return drawable;
+ 			}
+ 			case "nine-patch": {
+-				return new NinePatchDrawable(resources, null, null, null, null);
++				NinePatchDrawable drawable = new NinePatchDrawable(null);
++				drawable.inflate(resources, parser, attrs, theme);
++				return drawable;
+ 			}
+ 			case "animation-list": {
+ 				return new AnimationDrawable();
+@@ -398,7 +401,13 @@ public class Drawable {
+ 				e.printStackTrace();
+ 			}
+ 		}
+-		return new NinePatchDrawable(path.toString());
++		NinePatchDrawable drawable = new NinePatchDrawable(path.toString());
++		int density = value != null ? value.density : 0;
++		if (density == TypedValue.DENSITY_DEFAULT)
++			density = DisplayMetrics.DENSITY_DEFAULT;
++		if (density != TypedValue.DENSITY_NONE)
++			drawable.setScale((float)resources.getDisplayMetrics().densityDpi / density);
++		return drawable;
+ 	}
+ 
+ 	public static Drawable createFromPath(String path) {
+diff --git a/src/api-impl/android/graphics/drawable/DrawableContainer.java b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+index eb8e743..d6b5267 100644
+--- a/src/api-impl/android/graphics/drawable/DrawableContainer.java
++++ b/src/api-impl/android/graphics/drawable/DrawableContainer.java
+@@ -19,6 +19,7 @@ public class DrawableContainer extends Drawable {
+ 		if (idx >= 0 && idx < state.childCount && idx != curIndex && state.drawables[idx] != null) {
+ 			curIndex = idx;
+ 			state.drawables[idx].setState(getState());
++			state.drawables[idx].setBounds(getBounds());
+ 			native_selectChild(paintable, state.drawables[idx].paintable);
+ 			invalidateSelf();
+ 			return true;
+@@ -46,6 +47,13 @@ public class DrawableContainer extends Drawable {
+ 			if (orig != null) {
+ 				drawables = orig.drawables.clone();
+ 				childCount = orig.childCount;
++				// each container has its own children: they hold the state and the bounds
++				for (int i = 0; i < childCount; i++) {
++					ConstantState child = drawables[i] != null ? drawables[i].getConstantState() : null;
++					Drawable copy = child != null ? child.newDrawable(res) : null;
++					if (copy != null)
++						drawables[i] = copy;
++				}
+ 			}
+ 		}
+ 
+@@ -113,6 +121,7 @@ public class DrawableContainer extends Drawable {
+ 
+ 	@Override
+ 	public void setBounds(int left, int top, int right, int bottom) {
++		super.setBounds(left, top, right, bottom);
+ 		if (curIndex != -1)
+ 			state.drawables[curIndex].setBounds(left, top, right, bottom);
+ 	}
+@@ -128,6 +137,17 @@ public class DrawableContainer extends Drawable {
+ 		return curIndex != -1 ? state.drawables[curIndex].getPadding(padding) : super.getPadding(padding);
+ 	}
+ 
++	@Override
++	public Drawable mutate() {
++		for (int i = 0; i < state.childCount; i++) {
++			if (state.drawables[i] != null)
++				state.drawables[i] = state.drawables[i].mutate();
++		}
++		if (curIndex != -1)
++			native_selectChild(paintable, state.drawables[curIndex].paintable);
++		return this;
++	}
++
+ 	@Override
+ 	public void setTintList(android.content.res.ColorStateList tint) {
+ 		for (int i = 0; i < state.childCount; i++) {
+diff --git a/src/api-impl/android/graphics/drawable/LayerDrawable.java b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+index edd003d..81dccbb 100644
+--- a/src/api-impl/android/graphics/drawable/LayerDrawable.java
++++ b/src/api-impl/android/graphics/drawable/LayerDrawable.java
+@@ -25,6 +25,7 @@ import android.graphics.PixelFormat;
+ //import android.graphics.PixelFormat;
+ import android.graphics.Rect;
+ import android.util.AttributeSet;
++import android.view.Gravity;
+ import android.view.View;
+ import java.io.IOException;
+ import org.xmlpull.v1.XmlPullParser;
+@@ -142,10 +143,15 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 
+ 			int left = a.getDimensionPixelOffset(
+ 			    com.android.internal.R.styleable.LayerDrawableItem_left, 0);
++			left = a.getDimensionPixelOffset(com.android.internal.R.styleable.LayerDrawableItem_start, left);
++			int width = a.getDimensionPixelSize(com.android.internal.R.styleable.LayerDrawableItem_width, -1);
++			int height = a.getDimensionPixelSize(com.android.internal.R.styleable.LayerDrawableItem_height, -1);
++			int gravity = a.getInteger(com.android.internal.R.styleable.LayerDrawableItem_gravity, Gravity.NO_GRAVITY);
+ 			int top = a.getDimensionPixelOffset(
+ 			    com.android.internal.R.styleable.LayerDrawableItem_top, 0);
+ 			int right = a.getDimensionPixelOffset(
+ 			    com.android.internal.R.styleable.LayerDrawableItem_right, 0);
++			right = a.getDimensionPixelOffset(com.android.internal.R.styleable.LayerDrawableItem_end, right);
+ 			int bottom = a.getDimensionPixelOffset(
+ 			    com.android.internal.R.styleable.LayerDrawableItem_bottom, 0);
+ 			int drawableRes = a.getResourceId(
+@@ -168,8 +174,13 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 				dr = Drawable.createFromXmlInner(r, parser, attrs, theme);
+ 			}
+ 
+-			if (dr != null)
++			if (dr != null) {
+ 				addLayer(dr, id, left, top, right, bottom);
++				ChildDrawable child = mLayerState.mChildren[mLayerState.mNum - 1];
++				child.mWidth = width;
++				child.mHeight = height;
++				child.mGravity = gravity;
++			}
+ 		}
+ 
+ 		ensurePadding();
+@@ -535,10 +546,17 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int padL = 0, padT = 0, padR = 0, padB = 0;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
+-			r.mDrawable.setBounds(bounds.left + r.mInsetL + padL,
+-			                      bounds.top + r.mInsetT + padT,
+-			                      bounds.right - r.mInsetR - padR,
+-			                      bounds.bottom - r.mInsetB - padB);
++			final Rect container = new Rect(bounds.left + r.mInsetL + padL,
++			                                bounds.top + r.mInsetT + padT,
++			                                bounds.right - r.mInsetR - padR,
++			                                bounds.bottom - r.mInsetB - padB);
++			if (r.mGravity == Gravity.NO_GRAVITY && r.mWidth < 0 && r.mHeight < 0) {
++				r.mDrawable.setBounds(container);
++			} else {
++				final Rect out = new Rect();
++				Gravity.apply(r.resolveGravity(), r.getWidth(), r.getHeight(), container, out);
++				r.mDrawable.setBounds(out);
++			}
+ 			padL += mPaddingL[i];
+ 			padR += mPaddingR[i];
+ 			padT += mPaddingT[i];
+@@ -572,7 +590,7 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int padL = 0, padR = 0;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
+-			int w = r.mDrawable.getIntrinsicWidth() + r.mInsetL + r.mInsetR + padL + padR;
++			int w = r.getWidth() + r.mInsetL + r.mInsetR + padL + padR;
+ 			if (w > width) {
+ 				width = w;
+ 			}
+@@ -590,7 +608,7 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		int padT = 0, padB = 0;
+ 		for (int i = 0; i < N; i++) {
+ 			final ChildDrawable r = array[i];
+-			int h = r.mDrawable.getIntrinsicHeight() + r.mInsetT + r.mInsetB + +padT + padB;
++			int h = r.getHeight() + r.mInsetT + r.mInsetB + +padT + padB;
+ 			if (h > height) {
+ 				height = h;
+ 			}
+@@ -661,18 +679,51 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 		super.setLayoutDirection(layoutDirection);
+ 	}*/
+ 
+-	public void setLayerWidth(int index, int width) {}
++	public void setLayerWidth(int index, int width) {
++		mLayerState.mChildren[index].mWidth = width;
++		onBoundsChange(getBounds());
++	}
+ 
+-	public void setLayerHeight(int index, int height) {}
++	public void setLayerHeight(int index, int height) {
++		mLayerState.mChildren[index].mHeight = height;
++		onBoundsChange(getBounds());
++	}
+ 
+-	public void setLayerGravity(int index, int gravity) {}
++	public void setLayerGravity(int index, int gravity) {
++		mLayerState.mChildren[index].mGravity = gravity;
++		onBoundsChange(getBounds());
++	}
+ 
+ 	public void setPaddingMode(int paddingMode) {}
+ 
+ 	static class ChildDrawable {
+ 		public Drawable mDrawable;
+ 		public int mInsetL, mInsetT, mInsetR, mInsetB;
++		public int mWidth = -1, mHeight = -1; // -1: as the drawable says
++		public int mGravity = Gravity.NO_GRAVITY;
+ 		public int mId;
++
++		int getWidth() {
++			return mWidth < 0 ? mDrawable.getIntrinsicWidth() : mWidth;
++		}
++
++		int getHeight() {
++			return mHeight < 0 ? mDrawable.getIntrinsicHeight() : mHeight;
++		}
++
++		/** a side without gravity or size fills the space */
++		int resolveGravity() {
++			int gravity = mGravity;
++			if (!Gravity.isHorizontal(gravity))
++				gravity |= mWidth < 0 ? Gravity.FILL_HORIZONTAL : Gravity.START;
++			if (!Gravity.isVertical(gravity))
++				gravity |= mHeight < 0 ? Gravity.FILL_VERTICAL : Gravity.TOP;
++			if (getWidth() < 0)
++				gravity |= Gravity.FILL_HORIZONTAL;
++			if (getHeight() < 0)
++				gravity |= Gravity.FILL_VERTICAL;
++			return gravity;
++		}
+ 	}
+ 
+ 	static class LayerState extends ConstantState {
+@@ -707,10 +758,13 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 				for (int i = 0; i < N; i++) {
+ 					final ChildDrawable r = mChildren[i] = new ChildDrawable();
+ 					final ChildDrawable or = origChildDrawable[i];
+-					if (res != null) {
+-						r.mDrawable = or.mDrawable.getConstantState().newDrawable(res);
++					final ConstantState child = or.mDrawable.getConstantState();
++					if (child == null) {
++						r.mDrawable = or.mDrawable;
++					} else if (res != null) {
++						r.mDrawable = child.newDrawable(res);
+ 					} else {
+-						r.mDrawable = or.mDrawable.getConstantState().newDrawable();
++						r.mDrawable = child.newDrawable();
+ 					}
+ 					r.mDrawable.setCallback(owner);
+ 					//r.mDrawable.setLayoutDirection(or.mDrawable.getLayoutDirection());
+@@ -718,6 +772,9 @@ public class LayerDrawable extends Drawable implements Drawable.Callback {
+ 					r.mInsetT = or.mInsetT;
+ 					r.mInsetR = or.mInsetR;
+ 					r.mInsetB = or.mInsetB;
++					r.mWidth = or.mWidth;
++					r.mHeight = or.mHeight;
++					r.mGravity = or.mGravity;
+ 					r.mId = or.mId;
+ 				}
+ 
+diff --git a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+index b087b5c..bc7b191 100644
+--- a/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
++++ b/src/api-impl/android/graphics/drawable/NinePatchDrawable.java
+@@ -1,8 +1,14 @@
+ package android.graphics.drawable;
+ 
+ import android.content.res.Resources;
++import android.content.res.Resources.Theme;
++import android.content.res.TypedArray;
+ import android.graphics.Bitmap;
+ import android.graphics.Rect;
++import android.util.AttributeSet;
++import com.android.internal.R;
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
+ 
+ public class NinePatchDrawable extends Drawable {
+ 
+@@ -12,7 +18,79 @@ public class NinePatchDrawable extends Drawable {
+ 	}
+ 
+ 	NinePatchDrawable(String path) {
+-		setPaintable(nativeCreate(path));
++		this.path = path;
++		if (path != null)
++			setPaintable(nativeCreate(path));
++	}
++
++	private String path;
++
++	@Override
++	public ConstantState getConstantState() {
++		if (path == null)
++			return null;
++		return new ConstantState() {
++			@Override
++			public Drawable newDrawable(Resources res) {
++				NinePatchDrawable copy = new NinePatchDrawable(path);
++				copy.setScale(scale);
++				copy.setTintList(tint);
++				return copy;
++			}
++
++			@Override
++			public Drawable newDrawable() {
++				return newDrawable(null);
++			}
++
++			@Override
++			public int getChangingConfigurations() {
++				return 0;
++			}
++		};
++	}
++
++	private float scale = 1;
++
++	/** from the density of the picture to the one of the screen */
++	void setScale(float scale) {
++		this.scale = scale;
++		if (paintable != 0)
++			nativeSetScale(paintable, scale);
++	}
++
++	void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme) throws XmlPullParserException {
++		TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.NinePatchDrawable);
++		Drawable src = a.getDrawable(R.styleable.NinePatchDrawable_src);
++		android.content.res.ColorStateList tint = a.getColorStateList(R.styleable.NinePatchDrawable_tint);
++		a.recycle();
++		if (!(src instanceof NinePatchDrawable))
++			throw new XmlPullParserException(parser.getPositionDescription() + ": <nine-patch> requires a valid 9-patch source image");
++		this.src = src; // it owns the paintable
++		scale = ((NinePatchDrawable)src).scale;
++		path = ((NinePatchDrawable)src).path;
++		setPaintable(src.paintable);
++		if (tint != null)
++			setTintList(tint);
++	}
++
++	private Drawable src;
++
++	/** width, height, padding left, top, right, bottom; in pixels of the screen */
++	private int getMetric(int which) {
++		return paintable != 0 ? Math.round(nativeGetMetric(paintable, which) * scale) : which < 2 ? -1 : 0;
++	}
++
++	@Override
++	public int getIntrinsicWidth() { return getMetric(0); }
++
++	@Override
++	public int getIntrinsicHeight() { return getMetric(1); }
++
++	@Override
++	public boolean getPadding(Rect padding) {
++		padding.set(getMetric(2), getMetric(3), getMetric(4), getMetric(5));
++		return (padding.left | padding.top | padding.right | padding.bottom) != 0;
+ 	}
+ 
+ 	private android.content.res.ColorStateList tint;
+@@ -39,5 +117,7 @@ public class NinePatchDrawable extends Drawable {
+ 
+ 	private native long nativeCreate(byte[] data, long texture);
+ 	private native long nativeCreate(String path);
++	private native void nativeSetScale(long paintable, float scale);
++	private native int nativeGetMetric(long paintable, int which);
+ 	private native void nativeSetTint(long paintable, int tint);
+ }
+diff --git a/src/api-impl/android/graphics/drawable/StateListDrawable.java b/src/api-impl/android/graphics/drawable/StateListDrawable.java
+index 57c7cd6..f8e3bc0 100644
+--- a/src/api-impl/android/graphics/drawable/StateListDrawable.java
++++ b/src/api-impl/android/graphics/drawable/StateListDrawable.java
+@@ -104,7 +104,7 @@ public class StateListDrawable extends DrawableContainer {
+ 
+ 	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme)
+ 	    throws XmlPullParserException, IOException {
+-		final TypedArray a = r.obtainAttributes(attrs, R.styleable.StateListDrawable);
++		final TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.StateListDrawable);
+ 		a.recycle();
+ 
+ 		inflateChildElements(r, parser, attrs, theme);
+@@ -134,8 +134,7 @@ public class StateListDrawable extends DrawableContainer {
+ 
+ 			// This allows state list drawable item elements to be themed at
+ 			// inflation time but does NOT make them work for Zygote preload.
+-			final TypedArray a = r.obtainAttributes(attrs,
+-			                                        R.styleable.StateListDrawableItem);
++			final TypedArray a = obtainAttributes(r, theme, attrs, R.styleable.StateListDrawableItem);
+ 			Drawable dr = a.getDrawable(R.styleable.StateListDrawableItem_drawable);
+ 			a.recycle();
+ 
+diff --git a/src/api-impl/android/widget/Button.java b/src/api-impl/android/widget/Button.java
+index cc2820f..40c45b6 100644
+--- a/src/api-impl/android/widget/Button.java
++++ b/src/api-impl/android/widget/Button.java
+@@ -42,6 +42,8 @@ public class Button extends TextView {
+ 
+ 	@Override
+ 	public boolean onTouchEvent(MotionEvent event) {
++		if (this instanceof CompoundButton)
++			return super.onTouchEvent(event);
+ 		if (isClickable())
+ 			return native_gtkEventPropagation();
+ 		else
+@@ -50,14 +52,25 @@ public class Button extends TextView {
+ 
+ 	@Override
+ 	public void setText(CharSequence text) {
+-		native_setText(widget, String.valueOf(text));
++		if (this instanceof CompoundButton)
++			super.setText(text); // looks like text with a mark, not like a button
++		else
++			native_setText(widget, String.valueOf(text));
+ 	}
+ 
++	private native CharSequence native_getText();
++
+ 	@Override
+-	public native CharSequence getText();
++	public CharSequence getText() {
++		return this instanceof CompoundButton ? super.getText() : native_getText();
++	}
+ 
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {
++		if (this instanceof CompoundButton) {
++			super.setCompoundDrawables(left, top, right, bottom);
++			return;
++		}
+ 		compoundDrawableLeft = left;
+ 		native_setCompoundDrawables(widget, left != null ? left.paintable : 0);
+ 	}
+diff --git a/src/api-impl/android/widget/CheckBox.java b/src/api-impl/android/widget/CheckBox.java
+index 7b382f7..5fcdf5f 100644
+--- a/src/api-impl/android/widget/CheckBox.java
++++ b/src/api-impl/android/widget/CheckBox.java
+@@ -6,37 +6,18 @@ import android.util.AttributeSet;
+ public class CheckBox extends CompoundButton {
+ 
+ 	public CheckBox(Context context) {
+-		super(context);
++		this(context, null);
+ 	}
+ 
+ 	public CheckBox(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++		this(context, attributeSet, com.android.internal.R.attr.checkboxStyle);
+ 	}
+ 
+-	public void setLines(int lines) {}
+-
+-	@Override
+-	protected native long native_constructor(Context context, AttributeSet attrs);
+-
+-	@Override
+-	public native void setOnCheckedChangeListener(OnCheckedChangeListener listener);
+-
+-	@Override
+-	public native void setChecked(boolean checked);
+-
+-	@Override
+-	public native boolean isChecked();
+-
+-	@Override
+-	public void setText(CharSequence text) {
+-		native_setText(widget, text == null ? "" : text.toString());
++	public CheckBox(Context context, AttributeSet attributeSet, int defStyleAttr) {
++		this(context, attributeSet, defStyleAttr, 0);
+ 	}
+ 
+-	// following methods are overridden to prevent calling incompatible methods from superclasses
+-	@Override
+-	public void setOnClickListener(final OnClickListener l) {}
+-	@Override
+-	public void setTextColor(int color) {}
+-	@Override
+-	public native void native_setText(long widget, String text);
++	public CheckBox(Context context, AttributeSet attributeSet, int defStyleAttr, int defStyleRes) {
++		super(context, attributeSet, defStyleAttr, defStyleRes);
++	}
+ }
+diff --git a/src/api-impl/android/widget/CompoundButton.java b/src/api-impl/android/widget/CompoundButton.java
+index 5d60e4a..9e7f2e4 100644
+--- a/src/api-impl/android/widget/CompoundButton.java
++++ b/src/api-impl/android/widget/CompoundButton.java
+@@ -9,9 +9,16 @@ import android.graphics.drawable.Drawable;
+ import android.util.AttributeSet;
+ import com.android.internal.R;
+ 
++/** Text with a mark before it, drawn with the android:button drawable. {@link Switch} draws its own. */
+ public abstract class CompoundButton extends Button implements Checkable {
+-	Drawable button_drawable = null;
++	// no initializers: the constructors of the parents call into here
++	private boolean checked;
++	private boolean broadcasting;
+ 	public Drawable mButtonDrawable; // directly accessed by androidx
++	private ColorStateList buttonTintList;
++	private PorterDuff.Mode buttonTintMode;
++	private OnCheckedChangeListener onCheckedChangeListener;
++	private OnCheckedChangeListener onCheckedChangeWidgetListener;
+ 
+ 	private static final int[] CHECKED_STATE_SET = {R.attr.state_checked};
+ 
+@@ -29,31 +36,72 @@ public abstract class CompoundButton extends Button implements Checkable {
+ 
+ 	public CompoundButton(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
+ 		super(context, attrs, defStyleAttr, defStyleRes);
+-		TypedArray typedArray = context.obtainStyledAttributes(
+-		    attrs, R.styleable.CompoundButton, defStyleAttr, defStyleRes);
+-		if (typedArray.hasValue(R.styleable.CompoundButton_checked)) {
+-			this.setChecked(typedArray.getBoolean(R.styleable.CompoundButton_checked, false));
+-		}
+-		typedArray.recycle();
++		TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.CompoundButton, defStyleAttr, defStyleRes);
++		if (a.hasValue(R.styleable.CompoundButton_buttonTint))
++			setButtonTintList(a.getColorStateList(R.styleable.CompoundButton_buttonTint));
++		if (a.hasValue(R.styleable.CompoundButton_buttonTintMode))
++			setButtonTintMode(Drawable.parseTintMode(a.getInt(R.styleable.CompoundButton_buttonTintMode, -1), null));
++		Drawable drawable = a.getDrawable(R.styleable.CompoundButton_button);
++		if (drawable != null)
++			setButtonDrawable(drawable);
++		setChecked(a.getBoolean(R.styleable.CompoundButton_checked, false));
++		a.recycle();
++		setClickable(true);
+ 	}
+ 
+ 	@Override
+ 	protected native long native_constructor(Context context, AttributeSet attrs);
+ 	@Override
+-	public native void native_setText(long widget, String text);
++	protected native void nativeSetOnClickListener(long widget);
++	@Override
++	protected native void native_setCompoundDrawables(long widget, long left, long top, long right, long bottom);
++	private native void native_set_end_margin(long widget, int margin);
+ 
+ 	public static interface OnCheckedChangeListener {
+ 		@Export
+ 		public void onCheckedChanged(CompoundButton buttonView, boolean isChecked);
+ 	}
+ 
+-	public native void setOnCheckedChangeListener(OnCheckedChangeListener listener);
++	public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
++		onCheckedChangeListener = listener;
++	}
++
++	/** for RadioGroup, next to the app's own listener */
++	void setOnCheckedChangeWidgetListener(OnCheckedChangeListener listener) {
++		onCheckedChangeWidgetListener = listener;
++	}
+ 
+ 	@Override
+-	public native void setChecked(boolean checked);
++	public void setChecked(boolean checked) {
++		if (this.checked == checked)
++			return;
++		this.checked = checked;
++		refreshDrawableState();
++		if (broadcasting) // a listener changed it again
++			return;
++		broadcasting = true;
++		if (onCheckedChangeListener != null)
++			onCheckedChangeListener.onCheckedChanged(this, this.checked);
++		if (onCheckedChangeWidgetListener != null)
++			onCheckedChangeWidgetListener.onCheckedChanged(this, this.checked);
++		broadcasting = false;
++	}
+ 
+ 	@Override
+-	public native boolean isChecked();
++	public boolean isChecked() {
++		return checked;
++	}
++
++	public void toggle() {
++		setChecked(!checked);
++	}
++
++	@Override
++	public boolean performClick() {
++		toggle();
++		super.performClick();
++		return true;
++	}
+ 
+ 	@Override
+ 	/* Copyright (C) 2007 The Android Open Source Project */
+@@ -70,46 +118,83 @@ public abstract class CompoundButton extends Button implements Checkable {
+ 	protected void drawableStateChanged() {
+ 		super.drawableStateChanged();
+ 
+-		final Drawable buttonDrawable = button_drawable;
++		final Drawable buttonDrawable = mButtonDrawable;
+ 		if (buttonDrawable != null && buttonDrawable.isStateful()
+ 		    && buttonDrawable.setState(getDrawableState())) {
+ 			invalidateDrawable(buttonDrawable);
++			invalidate();
+ 		}
+ 	}
+ 
+-	public void toggle() {
+-		setChecked(!isChecked());
++	@Override
++	public void jumpDrawablesToCurrentState() {
++		super.jumpDrawablesToCurrentState();
++		if (mButtonDrawable != null)
++			mButtonDrawable.jumpToCurrentState();
+ 	}
+ 
+-	// following methods are overridden to prevent calling incompatible methods from superclasses
+-	@Override
+-	public void setOnClickListener(final OnClickListener l) {}
+-	@Override
+-	public void setTextColor(int color) {}
+ 	@Override
+-	public CharSequence getText() {
+-		return "FIXME CompoundButton.getText()";
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		// switches, androidx's among them, take the room at the end of the text this way
++		native_set_end_margin(widget, Math.max(getCompoundPaddingRight(), 0));
++		super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+ 	}
+ 
+-	public void setButtonTintList(ColorStateList list) {
++	public void setButtonDrawable(int resId) {
++		setButtonDrawable(resId != 0 ? getContext().getDrawable(resId) : null);
+ 	}
+ 
+ 	public void setButtonDrawable(Drawable drawable) {
+-		button_drawable = drawable;
++		if (mButtonDrawable == drawable)
++			return;
++		if (mButtonDrawable != null)
++			mButtonDrawable.setCallback(null);
++		mButtonDrawable = drawable;
++		if (drawable != null) {
++			drawable.setCallback(this);
++			drawable.setBounds(0, 0, drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight());
++			applyButtonTint();
++			if (drawable.isStateful())
++				drawable.setState(getDrawableState());
++		}
++		Drawable[] others = getCompoundDrawables();
++		setCompoundDrawables(drawable, others[1], others[2], others[3]);
++		requestLayout();
++	}
++
++	private void applyButtonTint() {
++		if (mButtonDrawable == null || (buttonTintList == null && buttonTintMode == null))
++			return;
++		mButtonDrawable = mButtonDrawable.mutate();
++		if (buttonTintList != null)
++			mButtonDrawable.setTintList(buttonTintList);
++		if (buttonTintMode != null)
++			mButtonDrawable.setTintMode(buttonTintMode);
++		if (mButtonDrawable.isStateful())
++			mButtonDrawable.setState(getDrawableState());
+ 	}
+ 
+ 	public Drawable getButtonDrawable() {
+-		return button_drawable;
++		return mButtonDrawable;
++	}
++
++	public void setButtonTintList(ColorStateList list) {
++		buttonTintList = list;
++		applyButtonTint();
++		invalidate();
+ 	}
+ 
+ 	public ColorStateList getButtonTintList() {
+-		return null;
++		return buttonTintList;
+ 	}
+ 
+-	@Override
+-	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
++	public void setButtonTintMode(PorterDuff.Mode mode) {
++		buttonTintMode = mode;
++		applyButtonTint();
++		invalidate();
++	}
+ 
+ 	public PorterDuff.Mode getButtonTintMode() {
+-		return null;
++		return buttonTintMode;
+ 	}
+ }
+diff --git a/src/api-impl/android/widget/RadioButton.java b/src/api-impl/android/widget/RadioButton.java
+index c34a0cd..c665db9 100644
+--- a/src/api-impl/android/widget/RadioButton.java
++++ b/src/api-impl/android/widget/RadioButton.java
+@@ -6,31 +6,25 @@ import android.util.AttributeSet;
+ public class RadioButton extends CompoundButton {
+ 
+ 	public RadioButton(Context context) {
+-		super(context);
++		this(context, null);
+ 	}
+ 
+ 	public RadioButton(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++		this(context, attributeSet, com.android.internal.R.attr.radioButtonStyle);
+ 	}
+ 
+-	@Override
+-	protected native long native_constructor(Context context, AttributeSet attrs);
+-
+-	@Override
+-	public native void setOnCheckedChangeListener(OnCheckedChangeListener listener);
+-
+-	@Override
+-	public native void setChecked(boolean checked);
+-
+-	@Override
+-	public native boolean isChecked();
++	public RadioButton(Context context, AttributeSet attributeSet, int defStyleAttr) {
++		this(context, attributeSet, defStyleAttr, 0);
++	}
+ 
+-	@Override
+-	public native void setText(CharSequence text);
++	public RadioButton(Context context, AttributeSet attributeSet, int defStyleAttr, int defStyleRes) {
++		super(context, attributeSet, defStyleAttr, defStyleRes);
++	}
+ 
+-	// following methods are overridden to prevent calling incompatible methods from superclasses
+-	@Override
+-	public void setOnClickListener(final OnClickListener l) {}
++	/** the user can't switch it off, only choose another one */
+ 	@Override
+-	public void setTextColor(int color) {}
++	public void toggle() {
++		if (!isChecked())
++			super.toggle();
++	}
+ }
+diff --git a/src/api-impl/android/widget/RadioGroup.java b/src/api-impl/android/widget/RadioGroup.java
+index b772fd7..c056b62 100644
+--- a/src/api-impl/android/widget/RadioGroup.java
++++ b/src/api-impl/android/widget/RadioGroup.java
+@@ -370,7 +370,7 @@ public class RadioGroup extends LinearLayout {
+ 					id = View.generateViewId();
+ 					child.setId(id);
+ 				}
+-				((RadioButton)child).setOnCheckedChangeListener(mChildOnCheckedChangeListener);
++				((RadioButton)child).setOnCheckedChangeWidgetListener(mChildOnCheckedChangeListener);
+ 			}
+ 
+ 			if (mOnHierarchyChangeListener != null) {
+@@ -384,7 +384,7 @@ public class RadioGroup extends LinearLayout {
+ 		@Override
+ 		public void onChildViewRemoved(View parent, View child) {
+ 			if (parent == RadioGroup.this && child instanceof RadioButton) {
+-				((RadioButton)child).setOnCheckedChangeListener(null);
++				((RadioButton)child).setOnCheckedChangeWidgetListener(null);
+ 			}
+ 
+ 			if (mOnHierarchyChangeListener != null) {
+diff --git a/src/api-impl/android/widget/Switch.java b/src/api-impl/android/widget/Switch.java
+index 11492b8..9807d7f 100644
+--- a/src/api-impl/android/widget/Switch.java
++++ b/src/api-impl/android/widget/Switch.java
+@@ -1,18 +1,173 @@
+ package android.widget;
+ 
+ import android.content.Context;
++import android.content.res.ColorStateList;
++import android.content.res.TypedArray;
++import android.graphics.Canvas;
++import android.graphics.PorterDuff;
++import android.graphics.Rect;
++import android.graphics.drawable.Drawable;
+ import android.util.AttributeSet;
++import com.android.internal.R;
+ 
++/** The track and the thumb come from the theme. TODO: dragging, the slide from one side to the other, text on the thumb */
+ public class Switch extends CompoundButton {
++	private Drawable thumb;
++	private Drawable track;
++	private int switchMinWidth;
++	private int switchPadding;
++	private int switchWidth;
++	private int switchHeight;
++	private CharSequence textOn;
++	private CharSequence textOff;
+ 
+ 	public Switch(Context context) {
+-		super(context);
++		this(context, null);
+ 	}
+ 
+ 	public Switch(Context context, AttributeSet attributeSet) {
+-		super(context, attributeSet);
++		this(context, attributeSet, R.attr.switchStyle);
+ 	}
+ 
+-	public void setTextOn(CharSequence text) {}
+-	public void setTextOff(CharSequence text) {}
++	public Switch(Context context, AttributeSet attributeSet, int defStyleAttr) {
++		this(context, attributeSet, defStyleAttr, 0);
++	}
++
++	public Switch(Context context, AttributeSet attributeSet, int defStyleAttr, int defStyleRes) {
++		super(context, attributeSet, defStyleAttr, defStyleRes);
++		TypedArray a = context.obtainStyledAttributes(attributeSet, R.styleable.Switch, defStyleAttr, defStyleRes);
++		switchMinWidth = a.getDimensionPixelSize(R.styleable.Switch_switchMinWidth, 0);
++		switchPadding = a.getDimensionPixelSize(R.styleable.Switch_switchPadding, 0);
++		textOn = a.getText(R.styleable.Switch_textOn);
++		textOff = a.getText(R.styleable.Switch_textOff);
++		setThumbDrawable(a.getDrawable(R.styleable.Switch_thumb));
++		setTrackDrawable(a.getDrawable(R.styleable.Switch_track));
++		if (a.hasValue(R.styleable.Switch_thumbTint))
++			setThumbTintList(a.getColorStateList(R.styleable.Switch_thumbTint));
++		if (a.hasValue(R.styleable.Switch_trackTint))
++			setTrackTintList(a.getColorStateList(R.styleable.Switch_trackTint));
++		a.recycle();
++	}
++
++	private Drawable replace(Drawable old, Drawable drawable) {
++		if (old != null)
++			old.setCallback(null);
++		if (drawable != null) {
++			drawable.setCallback(this);
++			if (drawable.isStateful())
++				drawable.setState(getDrawableState());
++		}
++		requestLayout();
++		invalidate();
++		return drawable;
++	}
++
++	public void setThumbDrawable(Drawable drawable) {
++		thumb = replace(thumb, drawable);
++	}
++
++	public void setTrackDrawable(Drawable drawable) {
++		track = replace(track, drawable);
++	}
++
++	public void setThumbResource(int resId) { setThumbDrawable(getContext().getDrawable(resId)); }
++	public void setTrackResource(int resId) { setTrackDrawable(getContext().getDrawable(resId)); }
++	public Drawable getThumbDrawable() { return thumb; }
++	public Drawable getTrackDrawable() { return track; }
++
++	public void setThumbTintList(ColorStateList tint) {
++		if (thumb != null) {
++			thumb = thumb.mutate();
++			thumb.setTintList(tint);
++			replace(null, thumb);
++		}
++	}
++
++	public void setTrackTintList(ColorStateList tint) {
++		if (track != null) {
++			track = track.mutate();
++			track.setTintList(tint);
++			replace(null, track);
++		}
++	}
++
++	public void setThumbTintMode(PorterDuff.Mode mode) {
++		if (thumb != null)
++			thumb.setTintMode(mode);
++	}
++
++	public void setTrackTintMode(PorterDuff.Mode mode) {
++		if (track != null)
++			track.setTintMode(mode);
++	}
++
++	public void setSwitchMinWidth(int pixels) {
++		switchMinWidth = pixels;
++		requestLayout();
++	}
++
++	public void setSwitchPadding(int pixels) {
++		switchPadding = pixels;
++		requestLayout();
++	}
++
++	public int getSwitchMinWidth() { return switchMinWidth; }
++	public int getSwitchPadding() { return switchPadding; }
++	public void setTextOn(CharSequence text) { textOn = text; }
++	public void setTextOff(CharSequence text) { textOff = text; }
++	public CharSequence getTextOn() { return textOn; }
++	public CharSequence getTextOff() { return textOff; }
++
++	@Override
++	public int getCompoundPaddingRight() {
++		CharSequence text = getText();
++		return super.getCompoundPaddingRight() + switchWidth + (text != null && text.length() > 0 ? switchPadding : 0);
++	}
++
++	private int thumbWidth() {
++		return thumb != null ? Math.max(thumb.getIntrinsicWidth(), 0) : 0;
++	}
++
++	@Override
++	protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
++		switchWidth = Math.max(switchMinWidth, Math.max(2 * thumbWidth(), track != null ? track.getIntrinsicWidth() : 0));
++		switchHeight = Math.max(track != null ? track.getIntrinsicHeight() : 0, thumb != null ? thumb.getIntrinsicHeight() : 0);
++		super.onMeasure(widthMeasureSpec, heightMeasureSpec);
++		if (getMeasuredHeight() < switchHeight)
++			setMeasuredDimension(getMeasuredWidth(), resolveSize(switchHeight, heightMeasureSpec));
++	}
++
++	@Override
++	public void onDraw(Canvas canvas) {
++		super.onDraw(canvas); // the text
++		int right = getWidth() - getPaddingRight();
++		int left = right - switchWidth;
++		int top = (getPaddingTop() + getHeight() - getPaddingBottom() - switchHeight) / 2;
++		Rect padding = new Rect();
++		if (track != null) {
++			track.getPadding(padding);
++			track.setBounds(left, top, right, top + switchHeight);
++			track.draw(canvas);
++		}
++		if (thumb != null) {
++			int thumbLeft = isChecked() ? right - padding.right - thumbWidth() : left + padding.left;
++			thumb.setBounds(thumbLeft, top, thumbLeft + thumbWidth(), top + switchHeight);
++			thumb.draw(canvas);
++		}
++	}
++
++	@Override
++	protected void drawableStateChanged() {
++		super.drawableStateChanged();
++		boolean changed = thumb != null && thumb.isStateful() && thumb.setState(getDrawableState());
++		changed |= track != null && track.isStateful() && track.setState(getDrawableState());
++		if (changed)
++			invalidate();
++	}
++
++	@Override
++	public void setChecked(boolean checked) {
++		super.setChecked(checked);
++		invalidate();
++	}
+ }
+diff --git a/src/main-executable/css/default-stylesheet.css b/src/main-executable/css/default-stylesheet.css
+index 663f303..e1ace48 100644
+--- a/src/main-executable/css/default-stylesheet.css
++++ b/src/main-executable/css/default-stylesheet.css
+@@ -44,3 +44,28 @@
+ .ATL-dialog-scrim {
+ 	background-color: black;
+ }
++
++.ATL-alert {
++	border-radius: 12px;
++}
++
++.ATL-alert listview {
++	background: transparent;
++	color: inherit;
++}
++
++.ATL-alert.ATL-dark {
++	background-color: #2b2d33;
++	color: white;
++}
++
++.ATL-alert.ATL-dark button {
++	background: transparent;
++	border-color: transparent;
++	box-shadow: none;
++	color: #a8c7fa;
++}
++
++.ATL-alert.ATL-dark button:hover {
++	background: rgba(255, 255, 255, 0.1);
++}

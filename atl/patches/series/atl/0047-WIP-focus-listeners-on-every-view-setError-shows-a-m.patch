@@ -1,0 +1,269 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 09:21:12 -0700
+Subject: [PATCH 047/110] WIP: focus listeners on every view; setError shows a
+ mark and a bubble on text fields
+
+---
+ .../generated_headers/android_view_View.h     |  8 +++
+ .../android_widget_EditText.h                 |  8 +++
+ src/api-impl-jni/views/android_view_View.c    | 25 ++++++++++
+ .../widgets/android_widget_EditText.c         | 50 +++++++++++++++++++
+ src/api-impl/android/view/View.java           | 18 ++++++-
+ src/api-impl/android/widget/EditText.java     |  7 +++
+ src/api-impl/android/widget/TextView.java     |  7 +--
+ .../css/default-stylesheet.css                | 10 ++++
+ 8 files changed, 129 insertions(+), 4 deletions(-)
+
+diff --git a/src/api-impl-jni/generated_headers/android_view_View.h b/src/api-impl-jni/generated_headers/android_view_View.h
+index b36097f..99ece71 100644
+--- a/src/api-impl-jni/generated_headers/android_view_View.h
++++ b/src/api-impl-jni/generated_headers/android_view_View.h
+@@ -453,6 +453,14 @@ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeIsFocused
+ JNIEXPORT jboolean JNICALL Java_android_view_View_native_1getMatrix
+   (JNIEnv *, jobject, jlong, jlong);
+ 
++/*
++ * Class:     android_view_View
++ * Method:    nativeWatchFocus
++ * Signature: (JZ)V
++ */
++JNIEXPORT void JNICALL Java_android_view_View_nativeWatchFocus
++  (JNIEnv *, jobject, jlong, jboolean);
++
+ /*
+  * Class:     android_view_View
+  * Method:    nativeIsAttachedToWindow
+diff --git a/src/api-impl-jni/generated_headers/android_widget_EditText.h b/src/api-impl-jni/generated_headers/android_widget_EditText.h
+index 658838e..a7a0625 100644
+--- a/src/api-impl-jni/generated_headers/android_widget_EditText.h
++++ b/src/api-impl-jni/generated_headers/android_widget_EditText.h
+@@ -321,6 +321,14 @@ JNIEXPORT jlong JNICALL Java_android_widget_EditText_native_1getSelection
+ JNIEXPORT jboolean JNICALL Java_android_widget_EditText_native_1focus
+   (JNIEnv *, jobject, jlong, jboolean);
+ 
++/*
++ * Class:     android_widget_EditText
++ * Method:    native_setError
++ * Signature: (JLjava/lang/String;)V
++ */
++JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setError
++  (JNIEnv *, jobject, jlong, jstring);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 7f44522..0b14fc6 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -986,6 +986,31 @@ JNIEXPORT void JNICALL Java_android_view_View_nativeRequestFocus(JNIEnv *env, jo
+ 		gtk_widget_grab_focus(wrapper);
+ }
+ 
++static void view_focus_cb(GtkEventController *controller, GParamSpec *pspec, GtkWidget *widget)
++{
++	GtkWidget *wrapper = gtk_event_controller_get_widget(controller);
++	bool focused = gtk_event_controller_focus_contains_focus(GTK_EVENT_CONTROLLER_FOCUS(controller));
++	if (focused && g_object_get_data(G_OBJECT(controller), "is_group")) // a view inside doesn't count
++		focused = gtk_widget_is_focus(widget) || gtk_widget_is_focus(wrapper);
++	if (focused == GPOINTER_TO_INT(g_object_get_data(G_OBJECT(controller), "focused")))
++		return;
++	g_object_set_data(G_OBJECT(controller), "focused", GINT_TO_POINTER(focused));
++	JNIEnv *env = get_jni_env();
++	J__View__onWidgetFocusChanged(env, WRAPPER_WIDGET(wrapper)->jobj, focused);
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
++}
++
++JNIEXPORT void JNICALL Java_android_view_View_nativeWatchFocus(JNIEnv *env, jobject this, jlong widget_ptr, jboolean is_group)
++{
++	GtkWidget *widget = GTK_WIDGET(_PTR(widget_ptr));
++	GtkEventController *focus = gtk_event_controller_focus_new();
++	g_object_set_data(G_OBJECT(focus), "is_group", GINT_TO_POINTER(is_group));
++	g_signal_connect(focus, "notify::contains-focus", G_CALLBACK(view_focus_cb), widget);
++	g_signal_connect(focus, "notify::is-focus", G_CALLBACK(view_focus_cb), widget);
++	gtk_widget_add_controller(gtk_widget_get_parent(widget), focus);
++}
++
+ JNIEXPORT jboolean JNICALL Java_android_view_View_nativeHasFocus(JNIEnv *env, jclass class, jlong widget_ptr)
+ {
+ 	GtkWidget *wrapper = gtk_widget_get_parent(GTK_WIDGET(_PTR(widget_ptr)));
+diff --git a/src/api-impl-jni/widgets/android_widget_EditText.c b/src/api-impl-jni/widgets/android_widget_EditText.c
+index 5f504d5..85fe040 100644
+--- a/src/api-impl-jni/widgets/android_widget_EditText.c
++++ b/src/api-impl-jni/widgets/android_widget_EditText.c
+@@ -19,6 +19,8 @@ struct edit {
+ 	int max_height;
+ 	bool focused;
+ 	bool focus_when_mapped;
++	GtkWidget *error_mark;   // at the end of the field while there is an error
++	GtkWidget *error_bubble; // says what it is while the field has the focus
+ };
+ 
+ static struct edit *get_edit(jlong widget_ptr)
+@@ -85,12 +87,24 @@ static void activate_cb(GtkText *line, struct edit *edit)
+ 		(*env)->ExceptionDescribe(env);
+ }
+ 
++static void show_error(struct edit *edit)
++{
++	if (!edit->error_mark)
++		return;
++	const char *text = gtk_label_get_text(GTK_LABEL(gtk_popover_get_child(GTK_POPOVER(edit->error_bubble))));
++	if (gtk_widget_get_visible(edit->error_mark) && edit->focused && *text && gtk_widget_get_mapped(edit->overlay))
++		gtk_popover_popup(GTK_POPOVER(edit->error_bubble));
++	else
++		gtk_popover_popdown(GTK_POPOVER(edit->error_bubble));
++}
++
+ static void focus_cb(GtkEventControllerFocus *controller, GParamSpec *pspec, struct edit *edit)
+ {
+ 	bool focused = gtk_event_controller_focus_contains_focus(controller);
+ 	if (focused == edit->focused)
+ 		return;
+ 	edit->focused = focused;
++	show_error(edit);
+ 	JNIEnv *env = get_jni_env();
+ 	J__EditText__onWidgetFocus(env, get_jobj(edit), focused);
+ 	if ((*env)->ExceptionCheck(env))
+@@ -369,3 +383,39 @@ JNIEXPORT jboolean JNICALL Java_android_widget_EditText_native_1focus(JNIEnv *en
+ 		gtk_root_set_focus(root, NULL);
+ 	return JNI_TRUE;
+ }
++
++static void unparent_bubble(GtkWidget *overlay, GtkWidget *bubble)
++{
++	gtk_widget_unparent(bubble);
++}
++
++JNIEXPORT void JNICALL Java_android_widget_EditText_native_1setError(JNIEnv *env, jobject this, jlong widget_ptr, jstring text_jstr)
++{
++	struct edit *edit = get_edit(widget_ptr);
++	if (!edit->error_mark) {
++		if (!text_jstr)
++			return;
++		edit->error_mark = gtk_label_new("!");
++		gtk_widget_add_css_class(edit->error_mark, "ATL-error-mark");
++		gtk_widget_set_halign(edit->error_mark, GTK_ALIGN_END);
++		gtk_widget_set_valign(edit->error_mark, GTK_ALIGN_CENTER);
++		gtk_widget_set_can_target(edit->error_mark, FALSE);
++		gtk_overlay_add_overlay(GTK_OVERLAY(edit->overlay), edit->error_mark);
++		GtkWidget *label = gtk_label_new(NULL);
++		gtk_label_set_wrap(GTK_LABEL(label), TRUE);
++		gtk_label_set_max_width_chars(GTK_LABEL(label), 30);
++		edit->error_bubble = gtk_popover_new();
++		gtk_popover_set_autohide(GTK_POPOVER(edit->error_bubble), FALSE); // typing goes on
++		gtk_widget_set_can_focus(edit->error_bubble, FALSE);
++		gtk_widget_set_can_target(edit->error_bubble, FALSE);
++		gtk_popover_set_child(GTK_POPOVER(edit->error_bubble), label);
++		gtk_widget_set_parent(edit->error_bubble, edit->overlay);
++		g_signal_connect(edit->overlay, "destroy", G_CALLBACK(unparent_bubble), edit->error_bubble);
++	}
++	const char *text = text_jstr ? (*env)->GetStringUTFChars(env, text_jstr, NULL) : NULL;
++	gtk_label_set_text(GTK_LABEL(gtk_popover_get_child(GTK_POPOVER(edit->error_bubble))), text ?: "");
++	gtk_widget_set_visible(edit->error_mark, text != NULL);
++	if (text)
++		(*env)->ReleaseStringUTFChars(env, text_jstr, text);
++	show_error(edit);
++}
+diff --git a/src/api-impl/android/view/View.java b/src/api-impl/android/view/View.java
+index 9a47b06..69be1bd 100644
+--- a/src/api-impl/android/view/View.java
++++ b/src/api-impl/android/view/View.java
+@@ -44,6 +44,7 @@ import android.view.autofill.AutofillId;
+ import android.view.inputmethod.EditorInfo;
+ import android.view.inputmethod.InputConnection;
+ import android.view.translation.ViewTranslationCallback;
++import android.widget.EditText;
+ import java.lang.CharSequence;
+ import java.lang.ref.WeakReference;
+ import java.lang.reflect.Field;
+@@ -2341,7 +2342,22 @@ public class View implements Drawable.Callback {
+ 	protected void onFocusChanged(boolean gainFocus, int direction, Rect previouslyFocusedRect) {}
+ 
+ 	private OnFocusChangeListener onFocusChangeListener;
+-	public void setOnFocusChangeListener(View.OnFocusChangeListener l) { onFocusChangeListener = l; } // TODO: only EditText calls it
++	private boolean watchesFocus;
++	public void setOnFocusChangeListener(View.OnFocusChangeListener l) {
++		onFocusChangeListener = l;
++		if (l != null && !watchesFocus && !(this instanceof EditText)) { // EditText always knows
++			watchesFocus = true;
++			nativeWatchFocus(widget, this instanceof ViewGroup);
++		}
++	}
++	private native void nativeWatchFocus(long widget, boolean is_group);
++
++	@Export
++	private void onWidgetFocusChanged(boolean focused) {
++		onFocusChanged(focused, FOCUS_DOWN, null);
++		if (onFocusChangeListener != null)
++			onFocusChangeListener.onFocusChange(this, focused);
++	}
+ 
+ 	public boolean hasWindowFocus() { return true; }
+ 
+diff --git a/src/api-impl/android/widget/EditText.java b/src/api-impl/android/widget/EditText.java
+index 003b2f6..0e35058 100644
+--- a/src/api-impl/android/widget/EditText.java
++++ b/src/api-impl/android/widget/EditText.java
+@@ -78,6 +78,7 @@ public class EditText extends TextView {
+ 	/** start in the upper half, end in the lower one */
+ 	private native long native_getSelection(long widget);
+ 	private native boolean native_focus(long widget, boolean focus);
++	private native void native_setError(long widget, String error);
+ 
+ 	private Content content() {
+ 		if (content == null)
+@@ -293,6 +294,12 @@ public class EditText extends TextView {
+ 	@Override
+ 	public void setCompoundDrawables(Drawable left, Drawable top, Drawable right, Drawable bottom) {}
+ 
++	@Override
++	public void setError(CharSequence error) {
++		super.setError(error);
++		native_setError(widget, error != null ? error.toString() : null);
++	}
++
+ 	@Override
+ 	public void setHint(CharSequence hint) {
+ 		this.hint = hint;
+diff --git a/src/api-impl/android/widget/TextView.java b/src/api-impl/android/widget/TextView.java
+index cae38e3..5985dea 100644
+--- a/src/api-impl/android/widget/TextView.java
++++ b/src/api-impl/android/widget/TextView.java
+@@ -842,9 +842,10 @@ public class TextView extends View {
+ 		return new Bundle();
+ 	}
+ 
+-	public void setError(CharSequence error) {
+-		System.out.println("ERROR: " + error);
+-	}
++	private CharSequence error;
++	public void setError(CharSequence error) { this.error = error; } // TODO: only EditText shows it
++	public void setError(CharSequence error, Drawable icon) { setError(error); }
++	public CharSequence getError() { return error; }
+ 
+ 	public int getTotalPaddingLeft() { return 0; }
+ 
+diff --git a/src/main-executable/css/default-stylesheet.css b/src/main-executable/css/default-stylesheet.css
+index 718ecc1..6d442f8 100644
+--- a/src/main-executable/css/default-stylesheet.css
++++ b/src/main-executable/css/default-stylesheet.css
+@@ -94,6 +94,16 @@
+ 	opacity: 1;
+ }
+ 
++.ATL-edit-text .ATL-error-mark {
++	background-color: #d32f2f;
++	color: white;
++	font-weight: bold;
++	border-radius: 9px;
++	min-width: 18px;
++	min-height: 18px;
++	margin-right: 4px;
++}
++
+ .ATL-toast {
+ 	background-color: #3b3d43;
+ 	color: white;

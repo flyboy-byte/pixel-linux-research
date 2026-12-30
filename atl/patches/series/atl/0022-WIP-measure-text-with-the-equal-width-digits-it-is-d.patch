@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 01:40:35 -0700
+Subject: [PATCH 022/110] WIP: measure text with the equal-width digits it is
+ drawn with
+
+---
+ .../graphics/android_atl_GskCanvas.c            |  2 +-
+ .../graphics/android_graphics_Paint.c           |  2 +-
+ src/api-impl-jni/text/android_text_Layout.c     | 17 ++++++++++++++++-
+ src/api-impl-jni/text/text_lock.h               |  1 +
+ .../widgets/android_widget_TextView.c           |  8 ++++++--
+ 5 files changed, 25 insertions(+), 5 deletions(-)
+
+diff --git a/src/api-impl-jni/graphics/android_atl_GskCanvas.c b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+index 4ca7eb1..3c2a6fb 100644
+--- a/src/api-impl-jni/graphics/android_atl_GskCanvas.c
++++ b/src/api-impl-jni/graphics/android_atl_GskCanvas.c
+@@ -129,7 +129,7 @@ JNIEXPORT void JNICALL Java_android_atl_GskCanvas_native_1drawText(JNIEnv *env,
+ 	ATL_TEXT_LOCK();
+ 	GdkSnapshot *snapshot = GTK_SNAPSHOT(_PTR(snapshot_ptr));
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	PangoLayout *layout = atl_text_layout_new();
+ 	pango_layout_set_font_description(layout, paint->font);
+ 	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+diff --git a/src/api-impl-jni/graphics/android_graphics_Paint.c b/src/api-impl-jni/graphics/android_graphics_Paint.c
+index 912c12e..e9986c9 100644
+--- a/src/api-impl-jni/graphics/android_graphics_Paint.c
++++ b/src/api-impl-jni/graphics/android_graphics_Paint.c
+@@ -168,7 +168,7 @@ JNIEXPORT void JNICALL Java_android_graphics_Paint_native_1get_1text_1bounds(JNI
+ {
+ 	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *paint = _PTR(paint_ptr);
+-	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	PangoLayout *layout = atl_text_layout_new();
+ 	pango_layout_set_font_description(layout, paint->font);
+ 	const char *str = (*env)->GetStringUTFChars(env, text_ptr, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+diff --git a/src/api-impl-jni/text/android_text_Layout.c b/src/api-impl-jni/text/android_text_Layout.c
+index 5327fcc..38cfafe 100644
+--- a/src/api-impl-jni/text/android_text_Layout.c
++++ b/src/api-impl-jni/text/android_text_Layout.c
+@@ -56,11 +56,26 @@ PangoContext *atl_text_get_context(void)
+ 	return background_context;
+ }
+ 
++/* Digits of equal width, like Android's own font and like our TextView: text must be measured the way it is drawn.
++ * Call with the text lock held. */
++PangoLayout *atl_text_layout_new(void)
++{
++	static PangoAttrList *attrs;
++
++	if (!attrs) {
++		attrs = pango_attr_list_new();
++		pango_attr_list_insert(attrs, pango_attr_font_features_new("tnum"));
++	}
++	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	pango_layout_set_attributes(layout, attrs);
++	return layout;
++}
++
+ JNIEXPORT jlong JNICALL Java_android_text_Layout_native_1constructor(JNIEnv *env, jobject object, jstring text, jlong paint, jint width)
+ {
+ 	ATL_TEXT_LOCK();
+ 	struct AndroidPaint *android_paint = _PTR(paint);
+-	PangoLayout *layout = pango_layout_new(atl_text_get_context());
++	PangoLayout *layout = atl_text_layout_new();
+ 	pango_layout_set_font_description(layout, android_paint->font);
+ 	const char *str = (*env)->GetStringUTFChars(env, text, NULL);
+ 	pango_layout_set_text(layout, str, -1);
+diff --git a/src/api-impl-jni/text/text_lock.h b/src/api-impl-jni/text/text_lock.h
+index 0d64923..e7998e4 100644
+--- a/src/api-impl-jni/text/text_lock.h
++++ b/src/api-impl-jni/text/text_lock.h
+@@ -11,5 +11,6 @@ GRecMutex *atl_text_lock(void);
+ void atl_text_unlock(GRecMutex **mutex);
+ /* call with the lock held; the context stays owned by ATL */
+ PangoContext *atl_text_get_context(void);
++PangoLayout *atl_text_layout_new(void);
+ 
+ #define ATL_TEXT_LOCK() __attribute__((cleanup(atl_text_unlock), unused)) GRecMutex *atl_text_lock_ = atl_text_lock()
+diff --git a/src/api-impl-jni/widgets/android_widget_TextView.c b/src/api-impl-jni/widgets/android_widget_TextView.c
+index c83ee51..6b10922 100644
+--- a/src/api-impl-jni/widgets/android_widget_TextView.c
++++ b/src/api-impl-jni/widgets/android_widget_TextView.c
+@@ -115,8 +115,12 @@ JNIEXPORT void JNICALL Java_android_widget_TextView_native_1set_1styles(JNIEnv *
+ 	PangoAttrList *styles = layout ? pango_layout_get_attributes(_PTR(layout)) : NULL;
+ 	if (styles) {
+ 		GSList *list = pango_attr_list_get_attributes(styles);
+-		for (GSList *l = list; l; l = l->next)
+-			pango_attr_list_insert(attrs, l->data);
++		for (GSList *l = list; l; l = l->next) {
++			if (attr_is_for_run(l->data, NULL))
++				pango_attr_list_insert(attrs, l->data);
++			else
++				pango_attribute_destroy(l->data);
++		}
+ 		g_slist_free(list);
+ 	}
+ 	gtk_label_set_attributes(label, attrs);

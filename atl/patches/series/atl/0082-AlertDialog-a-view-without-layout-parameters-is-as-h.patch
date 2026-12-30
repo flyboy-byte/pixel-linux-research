@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 00:32:56 -0700
+Subject: [PATCH 082/110] AlertDialog: a view without layout parameters is as
+ high as it needs
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl/android/app/AlertDialog.java | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/api-impl/android/app/AlertDialog.java b/src/api-impl/android/app/AlertDialog.java
+index 853292a..d460a76 100644
+--- a/src/api-impl/android/app/AlertDialog.java
++++ b/src/api-impl/android/app/AlertDialog.java
+@@ -133,6 +133,8 @@ public class AlertDialog extends Dialog implements DialogInterface {
+ 
+ 	public void setView(View view) {
+ 		this.view = view;
++		if (view.getLayoutParams() == null) // as wide as the dialog, as high as it needs
++			view.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+ 		nativeSetView(nativePtr, view.widget);
+ 	}
+ 

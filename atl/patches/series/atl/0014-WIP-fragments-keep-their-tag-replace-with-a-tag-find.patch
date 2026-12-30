@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:12:57 -0700
+Subject: [PATCH 014/110] WIP: fragments keep their tag; replace with a tag;
+ find a fragment by its tag
+
+Found and written in the Codex/Grok validation session (atl/validation), 2026-12-23.
+---
+ src/api-impl/android/app/Fragment.java            |  5 +++++
+ src/api-impl/android/app/FragmentManager.java     |  7 +++++++
+ src/api-impl/android/app/FragmentTransaction.java | 14 +++++++++++---
+ 3 files changed, 23 insertions(+), 3 deletions(-)
+
+diff --git a/src/api-impl/android/app/Fragment.java b/src/api-impl/android/app/Fragment.java
+index 05b1e0b..d56f5f6 100644
+--- a/src/api-impl/android/app/Fragment.java
++++ b/src/api-impl/android/app/Fragment.java
+@@ -11,6 +11,7 @@ public class Fragment {
+ 	Activity activity;
+ 	View view;
+ 	int containerViewId;
++	String tag;
+ 
+ 	public static Fragment instantiate(Context context, String fname, Bundle args) {
+ 		try {
+@@ -64,4 +65,8 @@ public class Fragment {
+ 	public Activity getActivity() {
+ 		return activity;
+ 	}
++
++	public String getTag() {
++		return tag;
++	}
+ }
+diff --git a/src/api-impl/android/app/FragmentManager.java b/src/api-impl/android/app/FragmentManager.java
+index 0a14d3c..ba88bfa 100644
+--- a/src/api-impl/android/app/FragmentManager.java
++++ b/src/api-impl/android/app/FragmentManager.java
+@@ -9,6 +9,13 @@ public class FragmentManager {
+ 	}
+ 
+ 	public Fragment findFragmentByTag(String tag) {
++		if (tag == null)
++			return null;
++		for (int i = activity.fragments.size() - 1; i >= 0; i--) {
++			Fragment fragment = activity.fragments.get(i);
++			if (tag.equals(fragment.tag))
++				return fragment;
++		}
+ 		return null;
+ 	}
+ 
+diff --git a/src/api-impl/android/app/FragmentTransaction.java b/src/api-impl/android/app/FragmentTransaction.java
+index 25ab408..def4276 100644
+--- a/src/api-impl/android/app/FragmentTransaction.java
++++ b/src/api-impl/android/app/FragmentTransaction.java
+@@ -13,6 +13,7 @@ public class FragmentTransaction {
+ 		int cmd;
+ 		int containerViewId;
+ 		Fragment fragment;
++		String tag;
+ 	}
+ 
+ 	private final Activity activity;
+@@ -26,15 +27,21 @@ public class FragmentTransaction {
+ 		Op op = new Op();
+ 		op.cmd = OP_ADD;
+ 		op.fragment = fragment;
++		op.tag = tag;
+ 		ops.add(op);
+ 		return this;
+ 	}
+ 
+ 	public FragmentTransaction replace(int containerViewId, Fragment fragment) {
++		return replace(containerViewId, fragment, null);
++	}
++
++	public FragmentTransaction replace(int containerViewId, Fragment fragment, String tag) {
+ 		Op op = new Op();
+ 		op.cmd = OP_REPLACE;
+ 		op.containerViewId = containerViewId;
+ 		op.fragment = fragment;
++		op.tag = tag;
+ 		ops.add(op);
+ 		return this;
+ 	}
+@@ -43,9 +50,9 @@ public class FragmentTransaction {
+ 		for (Op op : ops) {
+ 			if (op.cmd == OP_REPLACE) {
+ 				removeFragmentsInContainer(op.containerViewId);
+-				addFragment(op.containerViewId, op.fragment);
++				addFragment(op.containerViewId, op.fragment, op.tag);
+ 			} else if (op.cmd == OP_ADD) {
+-				addFragment(op.containerViewId, op.fragment);
++				addFragment(op.containerViewId, op.fragment, op.tag);
+ 			}
+ 		}
+ 		ops.clear();
+@@ -66,9 +73,10 @@ public class FragmentTransaction {
+ 		}
+ 	}
+ 
+-	private void addFragment(int containerViewId, Fragment fragment) {
++	private void addFragment(int containerViewId, Fragment fragment, String tag) {
+ 		fragment.activity = activity;
+ 		fragment.containerViewId = containerViewId;
++		fragment.tag = tag;
+ 		if (!activity.fragments.contains(fragment))
+ 			activity.fragments.add(fragment);
+ 		fragment.onAttach(activity);

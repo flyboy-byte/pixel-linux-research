@@ -1,0 +1,120 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 19:51:41 -0700
+Subject: [PATCH 076/110] Activity: pause and stop when the window is hidden,
+ resume when it is shown
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/api-impl-jni/app/android_app_Activity.c | 22 +++++++++++++++++++--
+ src/api-impl-jni/app/android_app_Activity.h |  1 +
+ src/main-executable/main.c                  | 20 +++++++++++++++++++
+ 3 files changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index aeb9cfd..4bf8641 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -14,6 +14,7 @@ extern GtkWindow *window;
+ 
+ static GList *activity_backlog = NULL;
+ static jobject activity_current = NULL;
++static bool current_stopped = false; // onPause() and onStop() have run because the window is hidden
+ 
+ static GtkWidget *get_decor_view(JNIEnv *env, jobject activity)
+ {
+@@ -118,9 +119,10 @@ static void activity_update_current(JNIEnv *env)
+ 	jobject activity_new = activity_backlog ? g_list_first(activity_backlog)->data : NULL;
+ 
+ 	if (activity_current != activity_new) {
+-		if (activity_current)
++		if (activity_current && !current_stopped)
+ 			activity_unfocus(env, activity_current);
+ 		activity_current = NULL;
++		current_stopped = false;
+ 
+ 		if (activity_new)
+ 			activity_focus(env, activity_new);
+@@ -155,6 +157,21 @@ void activity_window_ready(void)
+ 	}
+ }
+ 
++/* The user went to another window or to the home screen, or came back. Apps save their state in onPause(),
++ * and stop their animations, cameras and sensors. */
++void activity_window_visible(bool visible)
++{
++	JNIEnv *env = get_jni_env();
++
++	if (!activity_current || current_stopped != visible)
++		return;
++	current_stopped = !visible; // first: the activity may call finish() from here
++	if (visible)
++		activity_focus(env, activity_current);
++	else
++		activity_unfocus(env, activity_current);
++}
++
+ bool atl_dialog_back_pressed(void); // android_app_Dialog.c
+ 
+ void current_activity_back_pressed(void)
+@@ -205,9 +222,10 @@ static gboolean delayed_close_window(gpointer window)
+ 
+ void activity_start(JNIEnv *env, jobject activity_object)
+ {
+-	if (activity_current)
++	if (activity_current && !current_stopped)
+ 		activity_unfocus(env, activity_current);
+ 	activity_current = NULL;
++	current_stopped = false;
+ 	/* -- run the activity's onCreate -- */
+ 	J__Activity__dispatchActivityPreCreated(env, activity_object);
+ 	if ((*env)->ExceptionCheck(env))
+diff --git a/src/api-impl-jni/app/android_app_Activity.h b/src/api-impl-jni/app/android_app_Activity.h
+index fc12333..97616df 100644
+--- a/src/api-impl-jni/app/android_app_Activity.h
++++ b/src/api-impl-jni/app/android_app_Activity.h
+@@ -2,5 +2,6 @@
+ 
+ void activity_start(JNIEnv *env, jobject activity_object);
+ void activity_window_ready(void);
++void activity_window_visible(bool visible);
+ void activity_close_all(void);
+ void current_activity_back_pressed(void);
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index 21a6088..2c0a053 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -64,6 +64,25 @@ gboolean app_exit(GtkWindow *self, JNIEnv *env) // TODO: do more cleanup?
+ 	return true;
+ }
+ 
++static guint hide_timeout = 0;
++
++static gboolean window_hidden(gpointer data)
++{
++	hide_timeout = 0;
++	activity_window_visible(false);
++	return G_SOURCE_REMOVE;
++}
++
++/* The compositor says when nothing of the window can be seen. A short look at another window is no reason to stop. */
++static void suspended_changed(GtkWindow *self, GParamSpec *pspec, gpointer data)
++{
++	g_clear_handle_id(&hide_timeout, g_source_remove);
++	if (gtk_window_is_suspended(self))
++		hide_timeout = g_timeout_add(500, window_hidden, NULL);
++	else
++		activity_window_visible(true);
++}
++
+ // this is the equivalent of /data/data/com.example.app/
+ char *app_data_dir = NULL;
+ char *get_app_data_dir()
+@@ -727,6 +746,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 		gtk_window_set_title(GTK_WINDOW(window), package_name);
+ 	gtk_window_set_default_size(GTK_WINDOW(window), window_width, window_height);
+ 	g_signal_connect(window, "close-request", G_CALLBACK(app_exit), env);
++	g_signal_connect(window, "notify::suspended", G_CALLBACK(suspended_changed), NULL);
+ 
+ 	GtkWidget *header_bar = gtk_header_bar_new();
+ 	GtkWidget *back_button = back_button_new();

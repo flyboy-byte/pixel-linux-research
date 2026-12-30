@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 17:11:05 -0700
+Subject: [PATCH 060/110] Activity: start a screen for a result from the main
+ loop, not inside onResume()
+
+---
+ src/api-impl/android/app/Activity.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 7f1263f..b336395 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -340,7 +340,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 				final Activity activity = internalCreateActivity(intent.getComponent().getClassName(), getWindow().native_window, intent);
+ 				activity.resultRequestCode = requestCode;
+ 				activity.resultActivity = this;
+-				runOnUiThread(new Runnable() {
++				// Later, as on Android: this one may still be on its way to the front, in its onResume()
++				new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 					@Override
+ 					public void run() {
+ 						nativeStartActivity(activity);

@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 14:46:52 -0700
+Subject: [PATCH 055/110] A view that did not take the start of a touch hears
+ no more of it
+
+---
+ src/api-impl-jni/views/android_view_View.c | 11 +++++++++++
+ src/api-impl-jni/widgets/WrapperWidget.h   |  1 +
+ 2 files changed, 12 insertions(+)
+
+diff --git a/src/api-impl-jni/views/android_view_View.c b/src/api-impl-jni/views/android_view_View.c
+index 9a0583e..486556e 100644
+--- a/src/api-impl-jni/views/android_view_View.c
++++ b/src/api-impl-jni/views/android_view_View.c
+@@ -80,6 +80,8 @@ static void java_widget_class_init(JavaWidgetClass *class)
+ }
+ G_DEFINE_TYPE(JavaWidget, java_widget, GTK_TYPE_WIDGET)
+ 
++static guint current_gesture; // counts every ACTION_DOWN that reaches the window
++
+ bool view_dispatch_motionevent(JNIEnv *env, WrapperWidget *wrapper, GtkPropagationPhase phase, jobject motion_event, gpointer event, int action)
+ {
+ 	int ret;
+@@ -116,8 +118,15 @@ bool view_dispatch_motionevent(JNIEnv *env, WrapperWidget *wrapper, GtkPropagati
+ 			cancel_triggerer = wrapper;
+ 		}
+ 		ret = false;
++	} else if (action != ACTION_DOWN && wrapper->taken_gesture != current_gesture && !wrapper->intercepting_touch) {
++		// As on Android, a view that did not take the start of a gesture hears no more of it. The start may also
++		// have gone through ViewGroup.dispatchTouchEvent(), which then passes on the rest too.
++		ret = false;
+ 	} else {
+ 		ret = J__View__onTouchEventInternal(env, this, motion_event);
++		// GTK's own buttons and text fields take their clicks without telling Java
++		if (action == ACTION_DOWN)
++			wrapper->taken_gesture = (ret || GTK_IS_BUTTON(wrapper->child) || GTK_IS_EDITABLE(wrapper->child) || gtk_widget_has_css_class(wrapper->child, "ATL-edit-text")) ? current_gesture : 0;
+ 	}
+ 
+ 	if ((*env)->ExceptionCheck(env))
+@@ -224,6 +233,8 @@ static gboolean on_pointer_event(GtkEventControllerLegacy *event_controller, Gdk
+ 	if (gdk_event_get_event_type(event) == GDK_BUTTON_PRESS || gdk_event_get_event_type(event) == GDK_TOUCH_BEGIN) {
+ 		if (pointers[id].id && down_times[id] != gdk_event_get_time(event))
+ 			remove_pointer_fast(pointer_indices, &pointers[id]);
++		if (pointer_indices->len == 0)
++			current_gesture++;
+ 		down_times[id] = gdk_event_get_time(event);
+ 	}
+ 
+diff --git a/src/api-impl-jni/widgets/WrapperWidget.h b/src/api-impl-jni/widgets/WrapperWidget.h
+index 479c406..d3b5007 100644
+--- a/src/api-impl-jni/widgets/WrapperWidget.h
++++ b/src/api-impl-jni/widgets/WrapperWidget.h
+@@ -20,6 +20,7 @@ struct _WrapperWidget {
+ 	int real_height;
+ 	gboolean needs_allocation;
+ 	gboolean intercepting_touch;
++	guint taken_gesture; // the last gesture whose ACTION_DOWN this view took from GTK
+ 	gboolean custom_dispatch_touch;
+ 	gboolean hover_exit_pending;
+ 	int hover_x;

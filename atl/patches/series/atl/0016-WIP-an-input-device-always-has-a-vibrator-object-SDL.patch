@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 00:29:06 -0700
+Subject: [PATCH 016/110] WIP: an input device always has a vibrator object
+ (SDL on Android 10)
+
+---
+ src/api-impl/android/view/InputDevice.java | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/src/api-impl/android/view/InputDevice.java b/src/api-impl/android/view/InputDevice.java
+index 535d3b1..cbcec8b 100644
+--- a/src/api-impl/android/view/InputDevice.java
++++ b/src/api-impl/android/view/InputDevice.java
+@@ -1,5 +1,7 @@
+ package android.view;
+ 
++import android.os.Vibrator;
++
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+@@ -44,6 +46,19 @@ public class InputDevice {
+ 		return false;
+ 	}
+ 
++	/* never null: a device that can't vibrate gives a vibrator that says so */
++	public Vibrator getVibrator() {
++		return new Vibrator() {
++			@Override
++			public boolean hasVibrator() {
++				return false;
++			}
++
++			@Override
++			public void vibrate(long millis) {}
++		};
++	}
++
+ 	public int getSources() {
+ 		return 2 | 4098 /* SOURCE_CLASS_POINTER | SOURCE_TOUCHSCREEN */; // FIXME
+ 	}
