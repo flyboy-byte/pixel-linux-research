@@ -470,7 +470,11 @@ def install(path, net):
             and 'android.permission.INTERNET' in Apk(target).permissions and f'"{target}" net\n' not in entry(apk.package).read_text():
         was_offline = True
     net = not was_offline if net is None else net
-    os.replace(part, target)
+    try:
+        os.replace(part, target)
+    except OSError:
+        part.unlink(missing_ok=True)
+        raise
     # written down only now that the new file is in place: a failed update leaves the old setting
     if net:
         offline.unlink(missing_ok=True)

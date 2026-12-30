@@ -3,7 +3,7 @@
 #   atl-open NAME file.apk [net]       GMS=microg.apk: installs that as its Play Services; ATL_MIC=1: may use the microphone
 # No title bar: swipe in from the left or right edge to go back. ATL_NO_BAR=0 brings the bar back.
 set -eu
-name=$1; apk=$(realpath "$2"); root=${ATL_ROOT:-/home/atl-app-root}; data=$HOME/.local/share/atl-apps/$name; mkdir -p "$data/data" "$data/cache"
+name=$1; apk=$(realpath "$2"); root=${ATL_ROOT:-/home/atl-app-root}; data=${XDG_DATA_HOME:-$HOME/.local/share}/atl-apps/$name; mkdir -p "$data/data" "$data/cache"
 # For its alarms (atl-alarm): how to open it again, a lock that says it is open, and a timer for the next one when it ends
 exec 8>>"$data/lock"; if flock -n 8; then
   [[ ${ATL_ARGS:-} == *--background* ]] || printf '%s\n' "$apk" "${3:-}" "${GMS:-}" "${ATL_ARGS---sdk-int=29}" > "$data/launch"
