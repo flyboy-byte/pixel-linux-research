@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Android apps for this user, through ATL.
-  atl-app install FILE.apk [--no-net]   puts it in the launcher; an older version keeps its data
+  atl-app install FILE.apk [--no-net|--net]   puts it in the launcher; an older version keeps its data and internet setting
   atl-app remove PACKAGE [--keep-data]  takes it out again, with everything it saved
   atl-app list
   atl-app show FILE.apk                 only says what is in the file
 --tell: say how it went in a notification too (for opening a file from the file manager).
-Who signed the file is not checked: install files from places you trust."""
-import base64, os, re, shutil, struct, subprocess, sys, xml.sax.saxutils as sax, zipfile
+The file's signature (APK Signature Scheme v2 or v3) has to hold, and an app with data here is only updated by a file
+signed with the same key. The first install trusts whoever signed: install files from places you trust."""
+import base64, hashlib, os, re, shutil, struct, subprocess, sys, tempfile, xml.sax.saxutils as sax, zipfile
 from pathlib import Path
 
 SHARE = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
@@ -34,6 +35,113 @@ def say(text):
 
 class Problem(Exception):
     pass
+
+
+# APK Signature Scheme: algorithm: (hash, RSA-PSS salt length or None)
+ALGORITHMS = {0x0101: ('sha256', 32), 0x0102: ('sha512', 64), 0x0103: ('sha256', None), 0x0104: ('sha512', None),
+              0x0201: ('sha256', None), 0x0202: ('sha512', None), 0x0301: ('sha256', None)}
+V2, V3, V31 = 0x7109871a, 0xf05368c0, 0x1b93ad61
+
+
+def parts(b):
+    """a run of length-prefixed pieces"""
+    at, out = 0, []
+    while at < len(b):
+        n, = struct.unpack_from('<I', b, at)
+        if n > len(b) - at - 4:
+            raise ValueError('a piece is longer than what holds it')
+        out.append(b[at + 4:at + 4 + n]); at += 4 + n
+    return out
+
+
+def holds(key, signature, data, algorithm):
+    """openssl says the signature over data is the key's"""
+    name, salt = ALGORITHMS[algorithm]
+    with tempfile.TemporaryDirectory() as tmp:
+        files = [os.path.join(tmp, n) for n in ('key', 'signature', 'data')]
+        for path, content in zip(files, (key, signature, data)):
+            Path(path).write_bytes(content)
+        pss = ['-sigopt', 'rsa_padding_mode:pss', '-sigopt', f'rsa_pss_saltlen:{salt}'] if salt else []
+        return subprocess.run(['openssl', 'dgst', f'-{name}', '-keyform', 'DER', '-verify', files[0], *pss,
+                               '-signature', files[1], files[2]], capture_output=True, timeout=60).returncode == 0
+
+
+def content_digest(f, sections, name):
+    """the file without its signing block, hashed in pieces of 1 MiB"""
+    pieces = []
+    for start, end, data in sections:
+        for at in range(start, end, 1 << 20):
+            if data is None:
+                f.seek(at); chunk = f.read(min(1 << 20, end - at))
+            else:
+                chunk = data[at - start:at - start + (1 << 20)]
+            pieces.append(hashlib.new(name, b'\xa5' + struct.pack('<I', len(chunk)) + chunk).digest())
+    return hashlib.new(name, b'\x5a' + struct.pack('<I', len(pieces)) + b''.join(pieces)).digest()
+
+
+def signer(path):
+    """SHA-256 of the certificate that signed the APK, after checking that the signature covers the file"""
+    unsigned = 'the file has no signature this can check (APK Signature Scheme v2 or v3)'
+    try:
+        with open(path, 'rb') as f:
+            size = f.seek(0, 2)
+            f.seek(max(0, size - 65557)); tail = f.read()
+            at = tail.rfind(b'PK\x05\x06')
+            if at < 0:
+                raise ValueError('not a zip file')
+            eocd, end = size - len(tail) + at, bytearray(tail[at:])
+            directory, = struct.unpack_from('<I', end, 16)
+            if not 32 <= directory <= eocd:
+                raise ValueError('a broken zip file')
+            f.seek(directory - 24); footer = f.read(24)
+            length, = struct.unpack_from('<Q', footer)
+            if footer[8:] != b'APK Sig Block 42' or not 24 <= length <= min(directory - 8, 1 << 25):
+                raise Problem(unsigned)
+            start = directory - length - 8
+            f.seek(start); block = f.read(length + 8)
+            found, at = {}, 8
+            while at < len(block) - 24:
+                n, = struct.unpack_from('<Q', block, at)
+                if not 4 <= n <= len(block) - 24 - at - 8:
+                    raise ValueError('a broken signing block')
+                kind, = struct.unpack_from('<I', block, at + 8)
+                if kind in found and kind in (V2, V3, V31):
+                    raise ValueError('two signatures of one kind')
+                found[kind] = block[at + 12:at + 8 + n]; at += 8 + n
+            if V31 in found:
+                raise Problem('the file is signed with a changed key (scheme v3.1), which this cannot check yet')
+            scheme = V3 if V3 in found else V2
+            if scheme not in found:
+                raise Problem(unsigned)
+            signers = parts(parts(found[scheme])[0])
+            if len(signers) != 1:
+                raise Problem('the file has more than one signer, which this cannot check')
+            n, = struct.unpack_from('<I', signers[0]); signed, rest = signers[0][4:4 + n], signers[0][4 + n:]
+            skip = 8 if scheme == V3 else 0  # the Android versions a v3 signature is for
+            signatures, key = parts(rest[skip:])[:2]
+            a, = struct.unpack_from('<I', signed)
+            b, = struct.unpack_from('<I', signed, 4 + a)
+            digests, certificates, more = signed[4:4 + a], signed[8 + a:8 + a + b], signed[8 + a + b + skip:]
+            if scheme == V2 and more and any(x[:4] == struct.pack('<I', 0xbeeff00d) for x in parts(parts(more)[0])):
+                raise ValueError('a newer signature was taken out of the file')
+            certificate = parts(certificates)[0]
+            usable = {struct.unpack_from('<I', s)[0]: parts(s[4:])[0] for s in parts(signatures)}
+            algorithm = next((x for x in sorted(usable, reverse=True) if x in ALGORITHMS), None)
+            if algorithm is None:
+                raise Problem('the file is signed in a way this cannot check')
+            if not holds(key, usable[algorithm], signed, algorithm):
+                raise ValueError('the signature is wrong')
+            public = subprocess.run(['openssl', 'x509', '-inform', 'DER', '-pubkey', '-noout'], input=certificate, capture_output=True, timeout=30)
+            if public.returncode or base64.b64decode(b''.join(l for l in public.stdout.split() if not l.startswith(b'-') and l not in (b'PUBLIC', b'KEY-----'))) != key:
+                raise ValueError('the certificate is for another key')
+            said = next((parts(d[4:])[0] for d in parts(digests) if struct.unpack_from('<I', d)[0] == algorithm), None)
+            end[16:20] = struct.pack('<I', start)
+            sections = [(0, start, None), (directory, eocd, None), (eocd, size, bytes(end))]
+            if said != content_digest(f, sections, ALGORITHMS[algorithm][0]):
+                raise ValueError('the file was changed after it was signed')
+            return hashlib.sha256(certificate).hexdigest()
+    except (ValueError, struct.error, IndexError, OSError, subprocess.SubprocessError) as e:
+        raise Problem(f'the signature does not hold: {e}') from e
 
 
 def strings(b, at):
@@ -315,6 +423,7 @@ def ours(package):
 
 
 def install(path, net):
+    """net: False for --no-net, True for --net, None to keep what was chosen before"""
     apk = Apk(path)
     if not apk.launchable:
         raise Problem(f'{apk.label} has no screen of its own to open')
@@ -328,7 +437,33 @@ def install(path, net):
     new = not (home / f'{apk.package}.apk').exists()
     home.mkdir(parents=True, exist_ok=True)
     target, part = home / f'{apk.package}.apk', home / 'new.part'
-    shutil.copyfile(path, part); os.replace(part, target)
+    shutil.copyfile(path, part)
+    # the copy is checked, so that what was checked is what gets installed
+    record, offline = home / 'signer', home / 'no-net'
+    try:
+        who = signer(part)
+        before = record.read_text().strip() if record.exists() else signer(target) if target.exists() else None
+        if before and before != who:
+            raise Problem(f'{apk.label} is signed with another key than the one installed; to start over without its data: atl-app remove {apk.package}')
+    except Problem:
+        part.unlink()
+        if new and not record.exists():
+            try:
+                home.rmdir()
+            except OSError:
+                pass
+        raise
+    # installed before this was recorded: an app that asks for internet and has none in the launcher was installed with --no-net
+    if net is None and not record.exists() and target.exists() and ours(apk.package) \
+            and 'android.permission.INTERNET' in Apk(target).permissions and f'"{target}" net\n' not in entry(apk.package).read_text():
+        offline.touch()
+    if net is False:
+        offline.touch()
+    elif net:
+        offline.unlink(missing_ok=True)
+    net = not offline.exists()
+    os.replace(part, target)
+    record.write_text(who + '\n')
     try:
         svg = apk.svg()
     except (struct.error, IndexError, KeyError, ValueError, OSError, subprocess.SubprocessError, RecursionError):
@@ -403,8 +538,8 @@ def main(args):
     tell = '--tell' in flags; flags.discard('--tell')
     args = [a for a in args if not a.startswith('--')]
     match args:
-        case ['install', path] if flags <= {'--no-net'}:
-            install(path, '--no-net' not in flags)
+        case ['install', path] if flags <= {'--no-net', '--net'} and len(flags) < 2:
+            install(path, False if '--no-net' in flags else True if '--net' in flags else None)
         case ['remove', package] if flags <= {'--keep-data'}:
             remove(package, '--keep-data' in flags)
         case ['list'] if not flags:

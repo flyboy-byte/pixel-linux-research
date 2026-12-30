@@ -8,6 +8,12 @@ ok "installed: file, entry, icon" '[ -s $d/$p.apk ] && [ -s $e ] && [ -s $t/icon
 ok "the entry is valid" 'desktop-file-validate $e'
 ok "internet when the app asks for it" 'grep -q "^Exec=.* net$" $e'
 "$me" install "$apk" --no-net >/dev/null; ok "installed again: data stays, internet off" '[ -s $d/data/file ] && ! grep -q " net$" $e'
+"$me" install "$apk" >/dev/null; ok "an update keeps internet off" '! grep -q " net$" $e'
+"$me" install "$apk" --net >/dev/null; ok "until --net says otherwise" 'grep -q " net$" $e'; "$me" install "$apk" --no-net >/dev/null
+cp "$apk" "$t/changed.apk"; printf 'xxxx' | dd of="$t/changed.apk" bs=1 seek=5000 conv=notrunc status=none
+ok "a changed file is refused" '"$me" install $t/changed.apk 2>&1 | grep -q "signature does not hold" && cmp -s $d/$p.apk $apk'
+rm "$t/changed.apk"
+printf '%064d\n' 0 > "$d/signer"; ok "another signer is refused" '"$me" install $apk 2>&1 | grep -q "another key" && [ -s $d/data/file ]'; rm "$d/signer"
 ok "listed" '"$me" list | grep -q "^$p"'
 exec 7>>"$d/lock"; flock -n 7; "$me" remove "$p" 2>/dev/null; ok "not removed while open" '[ -s $e ]'
 "$me" install "$apk" 2>/dev/null >&2; ok "nor updated" '! grep -q " net$" $e'; exec 7>&-
