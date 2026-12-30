@@ -28,14 +28,15 @@ We've shown it can work. Now the work has to leave this branch in pieces others 
 - **Rebuildable:** `atl/from-source/build.sh OUT` builds every package from pinned sources in a clean container (x86_64, 19 min); `test.sh` runs the
   app baseline on them. Not done: the same on ARM (the script has the vixl step, never run), and the phone's runtime is still the old hand-gathered one.
 - **Screen lifecycle:** order between screens, `onRestart`, results and saved state match Android 35 (`atl/reference`); `onSaveInstanceState` was never called before. Laptop only.
-- **Data:** the cache is with the app's data (it was wiped at every start); signer record written whole; `atl/durability` 15 of 15.
+- **Rotation:** a new window width is a configuration change (patch 113): 11 of 13 reference cases match; fragments and dialogs differ. **Not for the phone yet:** the YouTube video page stops loading once ATL reports the smallest width (it said 0 before).
+- **Data:** the cache is with the app's data (it was wiped at every start); signer record written whole; `atl/durability` 18 on the host and 15 in the app. Every report starts with `atl/stamp.sh`.
 - **Signature check:** agrees with Google's `apksigner` on made fixtures (`atl/phone/test/signing.py`). Kept our own: `apksigner` is not packaged for the phone. It refuses v3.1 rotated keys.
 - **Upkeep:** [`patches/series`](../atl/patches/series): `check.sh` (same tree), `try-newer.sh REV` (what stops applying), `INDEX.tsv` (queues). 462 files; most collision risk is `View.java`, `TextView.java`, then `meson.build`.
 - **Screens compared:** `atl/visual/compare_runs.py BEFORE AFTER`.
 
 ## Next
 1. The lifecycle and cache fixes onto the 7a (build ARM in a fresh root; keep the installed runtime package to go back to).
-2. Configuration changes: ATL sends none when the window's size or orientation changes (`atl/reference`, config cases). On a phone that is every rotation.
+2. Rotation: find why YouTube minds the smallest width, then fragments and dialogs across the change.
 3. Judge the 14 untested panel apps by hand-like scripts before picking more framework work: the start-up logs show no large shared gap.
 
 ## What "works" means
