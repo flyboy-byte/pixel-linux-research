@@ -1,0 +1,958 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 11:49:21 -0700
+Subject: [PATCH] api-impl: add API 29 classes and methods blocking 9 panel
+ apps
+
+Adds the 9 missing API 29 items from atl/apps/FINDINGS.md plus 4 tiny follow-up blockers uncovered while re-running the apps:
+- AudioTrack implements AudioRouting (listener storage, returns false/null when no per-device routing exists)
+- BiometricManager (reports BIOMETRIC_ERROR_NO_HARDWARE to match BiometricPrompt) and Context.BIOMETRIC_SERVICE
+- UriPermission (Parcelable), Intent.FLAG_GRANT_*_URI_PERMISSION, ContentResolver.getPersistedUriPermissions/getOutgoingPersistedUriPermissions
+- WallpaperService (onBind returns null; no live wallpaper host) and Context.WALLPAPER_SERVICE
+- RestrictionsManager.getApplicationRestrictions (empty Bundle), hasRestrictionsProvider (false), Context.RESTRICTIONS_SERVICE, standard constants
+- PopupMenu.getDragToOpenListener (returns non-consuming OnTouchListener)
+- Toolbar.setContentInsetStartWithNavigation / getContentInsetStartWithNavigation (wired to existing insetWithNavigation field)
+- SQLiteQueryBuilder.update (delegates to SQLiteDatabase.update with mWhereClause and mStrict validation)
+- Window.setColorMode / getColorMode (reports ActivityInfo.COLOR_MODE_DEFAULT) and ActivityInfo.COLOR_MODE_* constants
+- Follow-ups uncovered on re-run: AnimatedStateListDrawable (Aegis), ViewGroup.setLayoutAnimation/getLayoutAnimation (Aegis), Bitmap.getColorSpace and ColorSpace.isWideGamut (Fossify Gallery), LocationProvider and LocationManager.getProvider (OpenTracks), LogPrinter (OpenTracks).
+---
+ src/api-impl/android/app/ContextImpl.java     |   8 ++
+ .../android/content/ContentResolver.java      |   6 +-
+ src/api-impl/android/content/Context.java     |   3 +
+ src/api-impl/android/content/Intent.java      |   4 +
+ .../android/content/RestrictionsManager.java  |  27 ++++
+ .../android/content/UriPermission.java        |  87 +++++++++++++
+ .../android/content/pm/ActivityInfo.java      |   4 +
+ .../database/sqlite/SQLiteQueryBuilder.java   |  55 ++++++++
+ src/api-impl/android/graphics/Bitmap.java     |   6 +
+ src/api-impl/android/graphics/ColorSpace.java |   4 +
+ .../drawable/AnimatedStateListDrawable.java   |  62 ++++++++++
+ .../hardware/biometrics/BiometricManager.java |  39 ++++++
+ .../android/location/LocationManager.java     |   6 +
+ .../android/location/LocationProvider.java    |  73 +++++++++++
+ src/api-impl/android/media/AudioTrack.java    |  35 +++++-
+ .../service/wallpaper/WallpaperService.java   | 117 ++++++++++++++++++
+ src/api-impl/android/util/LogPrinter.java     |  32 +++++
+ src/api-impl/android/view/ViewGroup.java      |  10 ++
+ src/api-impl/android/view/Window.java         |   7 ++
+ src/api-impl/android/widget/PopupMenu.java    |   9 ++
+ src/api-impl/android/widget/Toolbar.java      |  14 +++
+ src/api-impl/meson.build                      |   6 +
+ 22 files changed, 612 insertions(+), 2 deletions(-)
+ create mode 100644 src/api-impl/android/content/UriPermission.java
+ create mode 100644 src/api-impl/android/graphics/drawable/AnimatedStateListDrawable.java
+ create mode 100644 src/api-impl/android/hardware/biometrics/BiometricManager.java
+ create mode 100644 src/api-impl/android/location/LocationProvider.java
+ create mode 100644 src/api-impl/android/service/wallpaper/WallpaperService.java
+ create mode 100644 src/api-impl/android/util/LogPrinter.java
+
+diff --git a/src/api-impl/android/app/ContextImpl.java b/src/api-impl/android/app/ContextImpl.java
+index e59a751..387f49e 100644
+--- a/src/api-impl/android/app/ContextImpl.java
++++ b/src/api-impl/android/app/ContextImpl.java
+@@ -216,6 +216,10 @@ public final class ContextImpl extends Context {
+ 				return new DownloadManager();
+ 			case "netstats":
+ 				return new android.app.usage.NetworkStatsManager();
++			case "biometric":
++				return new android.hardware.biometrics.BiometricManager();
++			case "restrictions":
++				return new RestrictionsManager();
+ 			default:
+ 				Slog.e(TAG, "!!!!!!! getSystemService: case >" + name + "< is not implemented yet");
+ 				return null;
+@@ -232,6 +236,10 @@ public final class ContextImpl extends Context {
+ 			return new WindowManagerImpl();
+ 		if (serviceClass == AppOpsManager.class)
+ 			return new AppOpsManager(this);
++		if (serviceClass == android.hardware.biometrics.BiometricManager.class)
++			return new android.hardware.biometrics.BiometricManager();
++		if (serviceClass == RestrictionsManager.class)
++			return new RestrictionsManager();
+ 		Constructor<?>[] constructors = serviceClass.getConstructors();
+ 		if (constructors.length == 0) // a service we don't have
+ 			return null;
+diff --git a/src/api-impl/android/content/ContentResolver.java b/src/api-impl/android/content/ContentResolver.java
+index 0566996..77a1825 100644
+--- a/src/api-impl/android/content/ContentResolver.java
++++ b/src/api-impl/android/content/ContentResolver.java
+@@ -260,7 +260,11 @@ public class ContentResolver {
+ 		return provider.applyBatch(authority, operations);
+ 	}
+ 
+-	public List getPersistedUriPermissions() {
++	public List<UriPermission> getPersistedUriPermissions() {
++		return Collections.emptyList();
++	}
++
++	public List<UriPermission> getOutgoingPersistedUriPermissions() {
+ 		return Collections.emptyList();
+ 	}
+ 
+diff --git a/src/api-impl/android/content/Context.java b/src/api-impl/android/content/Context.java
+index 3072733..f60c00e 100644
+--- a/src/api-impl/android/content/Context.java
++++ b/src/api-impl/android/content/Context.java
+@@ -99,13 +99,16 @@ public abstract class Context {
+ 	public static final String ACCOUNT_SERVICE = "account";
+ 	public static final String ACTIVITY_SERVICE = "activity";
+ 	public static final String AUDIO_SERVICE = "audio";
++	public static final String BIOMETRIC_SERVICE = "biometric";
+ 	public static final String CLIPBOARD_SERVICE = "clipboard";
+ 	public static final String DISPLAY_SERVICE = "display";
+ 	public static final String INPUT_METHOD_SERVICE = "input";
+ 	public static final String LOCATION_SERVICE = "location";
+ 	public static final String MEDIA_ROUTER_SERVICE = "media_router";
+ 	public static final String POWER_SERVICE = "power";
++	public static final String RESTRICTIONS_SERVICE = "restrictions";
+ 	public static final String VIBRATOR_SERVICE = "vibrator";
++	public static final String WALLPAPER_SERVICE = "wallpaper";
+ 	public static final String WINDOW_SERVICE = "window";
+ 
+ 	public static Vibrator vibrator;
+diff --git a/src/api-impl/android/content/Intent.java b/src/api-impl/android/content/Intent.java
+index bc185e7..4c379f9 100644
+--- a/src/api-impl/android/content/Intent.java
++++ b/src/api-impl/android/content/Intent.java
+@@ -75,6 +75,10 @@ public class Intent implements Parcelable {
+ 		return intent;
+ 	}
+ 
++	public static final int FLAG_GRANT_READ_URI_PERMISSION = 0x00000001;
++	public static final int FLAG_GRANT_WRITE_URI_PERMISSION = 0x00000002;
++	public static final int FLAG_GRANT_PERSISTABLE_URI_PERMISSION = 0x00000040;
++	public static final int FLAG_GRANT_PREFIX_URI_PERMISSION = 0x00000080;
+ 	public static final int FLAG_ACTIVITY_CLEAR_TOP = 1 << 26;
+ 	public static final int FLAG_ACTIVITY_NEW_TASK = 1 << 28;
+ 
+diff --git a/src/api-impl/android/content/RestrictionsManager.java b/src/api-impl/android/content/RestrictionsManager.java
+index bdbdb82..c861de5 100644
+--- a/src/api-impl/android/content/RestrictionsManager.java
++++ b/src/api-impl/android/content/RestrictionsManager.java
+@@ -1,4 +1,31 @@
+ package android.content;
+ 
++import android.os.Bundle;
++
+ public class RestrictionsManager {
++	public static final String ACTION_PERMISSION_RESPONSE_RECEIVED = "android.content.action.PERMISSION_RESPONSE_RECEIVED";
++	public static final String ACTION_REQUEST_LOCAL_APPROVAL = "android.content.action.REQUEST_LOCAL_APPROVAL";
++	public static final String ACTION_REQUEST_PERMISSION = "android.content.action.REQUEST_PERMISSION";
++	public static final String EXTRA_PACKAGE_NAME = "android.content.extra.PACKAGE_NAME";
++	public static final String EXTRA_REQUEST_BUNDLE = "android.content.extra.REQUEST_BUNDLE";
++	public static final String EXTRA_REQUEST_ID = "android.content.extra.REQUEST_ID";
++	public static final String EXTRA_REQUEST_TYPE = "android.content.extra.REQUEST_TYPE";
++	public static final String EXTRA_RESPONSE_BUNDLE = "android.content.extra.RESPONSE_BUNDLE";
++	public static final String META_DATA_APP_RESTRICTIONS = "android.content.APP_RESTRICTIONS";
++	public static final int RESULT_APPROVED = 1;
++	public static final int RESULT_DENIED = 2;
++	public static final int RESULT_NO_RESPONSE = 3;
++	public static final int RESULT_UNKNOWN_REQUEST = 4;
++	public static final int RESULT_ERROR = 5;
++	public static final int RESULT_ERROR_BAD_REQUEST = 1;
++	public static final int RESULT_ERROR_NETWORK = 2;
++	public static final int RESULT_ERROR_INTERNAL = 3;
++
++	public boolean hasRestrictionsProvider() {
++		return false;
++	}
++
++	public Bundle getApplicationRestrictions() {
++		return new Bundle();
++	}
+ }
+diff --git a/src/api-impl/android/content/UriPermission.java b/src/api-impl/android/content/UriPermission.java
+new file mode 100644
+index 0000000..9541ff3
+--- /dev/null
++++ b/src/api-impl/android/content/UriPermission.java
+@@ -0,0 +1,87 @@
++/*
++ * Copyright (C) 2013 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.content;
++
++import android.net.Uri;
++import android.os.Parcel;
++import android.os.Parcelable;
++
++public final class UriPermission implements Parcelable {
++	public static final long INVALID_TIME = Long.MIN_VALUE;
++
++	private final Uri mUri;
++	private final int mModeFlags;
++	private final long mPersistedTime;
++
++	public UriPermission(Uri uri, int modeFlags, long persistedTime) {
++		mUri = uri;
++		mModeFlags = modeFlags;
++		mPersistedTime = persistedTime;
++	}
++
++	public UriPermission(Parcel in) {
++		mUri = (Uri)in.readParcelable(null);
++		mModeFlags = in.readInt();
++		mPersistedTime = in.readLong();
++	}
++
++	public Uri getUri() {
++		return mUri;
++	}
++
++	public boolean isReadPermission() {
++		return (mModeFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0;
++	}
++
++	public boolean isWritePermission() {
++		return (mModeFlags & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0;
++	}
++
++	public long getPersistedTime() {
++		return mPersistedTime;
++	}
++
++	@Override
++	public String toString() {
++		return "UriPermission {uri=" + mUri + ", modeFlags=" + mModeFlags
++		     + ", persistedTime=" + mPersistedTime + "}";
++	}
++
++	@Override
++	public int describeContents() {
++		return 0;
++	}
++
++	@Override
++	public void writeToParcel(Parcel dest, int flags) {
++		dest.writeParcelable(mUri, flags);
++		dest.writeInt(mModeFlags);
++		dest.writeLong(mPersistedTime);
++	}
++
++	public static final Parcelable.Creator<UriPermission> CREATOR = new Parcelable.Creator<UriPermission>() {
++		@Override
++		public UriPermission createFromParcel(Parcel source) {
++			return new UriPermission(source);
++		}
++
++		@Override
++		public UriPermission[] newArray(int size) {
++			return new UriPermission[size];
++		}
++	};
++}
+diff --git a/src/api-impl/android/content/pm/ActivityInfo.java b/src/api-impl/android/content/pm/ActivityInfo.java
+index 6a7bfb5..0ad1340 100644
+--- a/src/api-impl/android/content/pm/ActivityInfo.java
++++ b/src/api-impl/android/content/pm/ActivityInfo.java
+@@ -425,6 +425,10 @@ public class ActivityInfo extends ComponentInfo {
+ 	 * can itself handle the change to the display color gamut or dynamic
+ 	 * range. Set from the {@link android.R.attr#configChanges} attribute.
+ 	 */
++	public static final int COLOR_MODE_DEFAULT = 0;
++	public static final int COLOR_MODE_WIDE_COLOR_GAMUT = 1;
++	public static final int COLOR_MODE_HDR = 2;
++
+ 	public static final int CONFIG_COLOR_MODE = 0x4000;
+ 	/**
+ 	 * Bit in {@link #configChanges} that indicates that the activity
+diff --git a/src/api-impl/android/database/sqlite/SQLiteQueryBuilder.java b/src/api-impl/android/database/sqlite/SQLiteQueryBuilder.java
+index ea1041c..ad159b1 100644
+--- a/src/api-impl/android/database/sqlite/SQLiteQueryBuilder.java
++++ b/src/api-impl/android/database/sqlite/SQLiteQueryBuilder.java
+@@ -20,6 +20,7 @@
+ 
+ package android.database.sqlite;
+ 
++import android.content.ContentValues;
+ import android.database.Cursor;
+ import android.database.DatabaseUtils;
+ import android.os.CancellationSignal;
+@@ -29,6 +30,7 @@ import android.util.Log;
+ import java.util.Iterator;
+ import java.util.Map;
+ import java.util.Map.Entry;
++import java.util.Objects;
+ import java.util.Set;
+ import java.util.regex.Pattern;
+ 
+@@ -403,6 +405,59 @@ public class SQLiteQueryBuilder {
+ 		    cancellationSignal); // will throw if query is invalid
+ 	}
+ 
++	/**
++	 * Perform an update by combining all current settings and the
++	 * information passed into this method.
++	 *
++	 * @param db the database to update on
++	 * @param values the map from column names to new column values
++	 * @param selection a filter declaring which rows to update, formatted as an SQL
++	 *   WHERE clause (excluding the WHERE itself)
++	 * @param selectionArgs optional values bound to ? placeholders in selection
++	 * @return the number of rows updated
++	 */
++	public int update(SQLiteDatabase db, ContentValues values,
++	                  String selection, String[] selectionArgs) {
++		Objects.requireNonNull(mTables, "No tables defined");
++		Objects.requireNonNull(db, "No database defined");
++		Objects.requireNonNull(values, "No values defined");
++
++		StringBuilder where = new StringBuilder();
++		boolean hasBaseWhereClause = mWhereClause != null && mWhereClause.length() > 0;
++		if (hasBaseWhereClause) {
++			where.append(mWhereClause.toString());
++			where.append(')');
++		}
++		if (selection != null && selection.length() > 0) {
++			if (hasBaseWhereClause) {
++				where.append(" AND ");
++			}
++			where.append('(');
++			where.append(selection);
++			where.append(')');
++		}
++
++		String table = SQLiteDatabase.findEditTable(mTables);
++		if (mStrict && selection != null && selection.length() > 0) {
++			StringBuilder sql = new StringBuilder(120);
++			sql.append("UPDATE ").append(table).append(" SET ");
++			int i = 0;
++			for (String colName : values.keySet()) {
++				if (i++ > 0) {
++					sql.append(',');
++				}
++				sql.append(colName).append("=?");
++			}
++			sql.append(" WHERE ");
++			if (hasBaseWhereClause) {
++				sql.append(mWhereClause.toString()).append(") AND ");
++			}
++			sql.append('(').append(selection).append(')');
++			db.validateSql(sql.toString(), null);
++		}
++		return db.update(table, values, where.length() > 0 ? where.toString() : null, selectionArgs);
++	}
++
+ 	/**
+ 	 * Construct a SELECT statement suitable for use in a group of
+ 	 * SELECT statements that will be joined through UNION operators
+diff --git a/src/api-impl/android/graphics/Bitmap.java b/src/api-impl/android/graphics/Bitmap.java
+index c163e69..b2232b4 100644
+--- a/src/api-impl/android/graphics/Bitmap.java
++++ b/src/api-impl/android/graphics/Bitmap.java
+@@ -72,6 +72,7 @@ public final class Bitmap implements Parcelable {
+ 	private long texture;
+ 	private long snapshot;
+ 	private Config config = Config.ARGB_8888;
++	private ColorSpace colorSpace;
+ 	private boolean hasAlpha = true;
+ 	long bytes = 0; // used by native function AndroidBitmap_lockPixels()
+ 	private boolean recycled = false;
+@@ -104,9 +105,14 @@ public final class Bitmap implements Parcelable {
+ 	public static Bitmap createBitmap(DisplayMetrics metrics, int width, int height, Config config, boolean hasAlpha, ColorSpace colorSpace) {
+ 		Bitmap bitmap = new Bitmap(width, height, config);
+ 		bitmap.hasAlpha = hasAlpha;
++		bitmap.colorSpace = colorSpace;
+ 		return bitmap;
+ 	}
+ 
++	public ColorSpace getColorSpace() {
++		return colorSpace != null ? colorSpace : ColorSpace.get(ColorSpace.Named.SRGB);
++	}
++
+ 	public static Bitmap createBitmap(Bitmap src, int x, int y, int width, int height) {
+ 		Bitmap dest = new Bitmap(width, height, src.getConfig());
+ 		new Canvas(dest).drawBitmap(src, new Rect(x, y, x + width, y + height), new Rect(0, 0, width, height), null);
+diff --git a/src/api-impl/android/graphics/ColorSpace.java b/src/api-impl/android/graphics/ColorSpace.java
+index 6cf7ee0..4ec0186 100644
+--- a/src/api-impl/android/graphics/ColorSpace.java
++++ b/src/api-impl/android/graphics/ColorSpace.java
+@@ -9,4 +9,8 @@ public class ColorSpace {
+ 	public static ColorSpace get(Named named) {
+ 		return new ColorSpace();
+ 	}
++
++	public boolean isWideGamut() {
++		return false;
++	}
+ }
+diff --git a/src/api-impl/android/graphics/drawable/AnimatedStateListDrawable.java b/src/api-impl/android/graphics/drawable/AnimatedStateListDrawable.java
+new file mode 100644
+index 0000000..756b72a
+--- /dev/null
++++ b/src/api-impl/android/graphics/drawable/AnimatedStateListDrawable.java
+@@ -0,0 +1,62 @@
++/*
++ * Copyright (C) 2014 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.graphics.drawable;
++
++import android.content.res.Resources;
++import android.content.res.Resources.Theme;
++import android.util.AttributeSet;
++import java.io.IOException;
++import org.xmlpull.v1.XmlPullParser;
++import org.xmlpull.v1.XmlPullParserException;
++
++/**
++ * Displays state drawables without intermediate transition animations.
++ */
++public class AnimatedStateListDrawable extends StateListDrawable {
++	public AnimatedStateListDrawable() {
++		super();
++	}
++
++	public void addState(int[] stateSet, Drawable drawable, int id) {
++		super.addState(stateSet, drawable);
++	}
++
++	public <T extends Drawable & Animatable> void addTransition(int fromId, int toId, T transition, boolean reversible) {
++		// Transition animations are not played; target state drawable is shown directly.
++	}
++
++	@Override
++	public void inflate(Resources r, XmlPullParser parser, AttributeSet attrs, Theme theme)
++	    throws XmlPullParserException, IOException {
++		super.inflate(r, parser, attrs, theme);
++	}
++
++	@Override
++	public boolean isStateful() {
++		return true;
++	}
++
++	@Override
++	public void jumpToCurrentState() {
++		super.jumpToCurrentState();
++	}
++
++	@Override
++	public Drawable mutate() {
++		return super.mutate();
++	}
++}
+diff --git a/src/api-impl/android/hardware/biometrics/BiometricManager.java b/src/api-impl/android/hardware/biometrics/BiometricManager.java
+new file mode 100644
+index 0000000..ce62ec3
+--- /dev/null
++++ b/src/api-impl/android/hardware/biometrics/BiometricManager.java
+@@ -0,0 +1,39 @@
++/*
++ * Copyright (C) 2018 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.hardware.biometrics;
++
++/**
++ * No biometric hardware is exposed yet; reports BIOMETRIC_ERROR_NO_HARDWARE
++ * to match BiometricPrompt.
++ */
++public class BiometricManager {
++	public static final int BIOMETRIC_SUCCESS = 0;
++	public static final int BIOMETRIC_ERROR_HW_UNAVAILABLE = 1;
++	public static final int BIOMETRIC_ERROR_NONE_ENROLLED = 11;
++	public static final int BIOMETRIC_ERROR_NO_HARDWARE = 12;
++	public static final int BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED = 15;
++
++	public BiometricManager() {}
++
++	public int canAuthenticate() {
++		return BIOMETRIC_ERROR_NO_HARDWARE;
++	}
++
++	public int canAuthenticate(int authenticators) {
++		return BIOMETRIC_ERROR_NO_HARDWARE;
++	}
++}
+diff --git a/src/api-impl/android/location/LocationManager.java b/src/api-impl/android/location/LocationManager.java
+index fe82fb0..25fa53a 100644
+--- a/src/api-impl/android/location/LocationManager.java
++++ b/src/api-impl/android/location/LocationManager.java
+@@ -71,6 +71,12 @@ public class LocationManager {
+ 		return getAllProviders();
+ 	}
+ 
++	public LocationProvider getProvider(String name) {
++		if (name == null)
++			throw new IllegalArgumentException("name==null");
++		return getAllProviders().contains(name) ? new LocationProvider(name) : null;
++	}
++
+ 	public boolean registerGnssStatusCallback(GnssStatus.Callback callback, Handler handler) {
+ 		new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 			@Override
+diff --git a/src/api-impl/android/location/LocationProvider.java b/src/api-impl/android/location/LocationProvider.java
+new file mode 100644
+index 0000000..25b3ffe
+--- /dev/null
++++ b/src/api-impl/android/location/LocationProvider.java
+@@ -0,0 +1,73 @@
++/*
++ * Copyright (C) 2007 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.location;
++
++public class LocationProvider {
++	public static final int OUT_OF_SERVICE = 0;
++	public static final int TEMPORARILY_UNAVAILABLE = 1;
++	public static final int AVAILABLE = 2;
++
++	private final String mName;
++
++	LocationProvider(String name) {
++		mName = name;
++	}
++
++	public String getName() {
++		return mName;
++	}
++
++	public boolean meetsCriteria(Criteria criteria) {
++		return false;
++	}
++
++	public boolean requiresNetwork() {
++		return false;
++	}
++
++	public boolean requiresSatellite() {
++		return false;
++	}
++
++	public boolean requiresCell() {
++		return false;
++	}
++
++	public boolean hasMonetaryCost() {
++		return false;
++	}
++
++	public boolean supportsAltitude() {
++		return false;
++	}
++
++	public boolean supportsSpeed() {
++		return false;
++	}
++
++	public boolean supportsBearing() {
++		return false;
++	}
++
++	public int getPowerRequirement() {
++		return Criteria.NO_REQUIREMENT;
++	}
++
++	public int getAccuracy() {
++		return Criteria.NO_REQUIREMENT;
++	}
++}
+diff --git a/src/api-impl/android/media/AudioTrack.java b/src/api-impl/android/media/AudioTrack.java
+index dc75b41..6c7f276 100644
+--- a/src/api-impl/android/media/AudioTrack.java
++++ b/src/api-impl/android/media/AudioTrack.java
+@@ -2,8 +2,9 @@ package android.media;
+ 
+ import android.atl.annotation.Export;
+ import java.nio.ByteBuffer;
++import java.util.HashMap;
+ 
+-public class AudioTrack {
++public class AudioTrack implements AudioRouting {
+ 	public abstract static class StreamEventCallback {
+ 		public void onDataRequest(AudioTrack track, int sizeInFrames) {}
+ 
+@@ -44,6 +45,7 @@ public class AudioTrack {
+ 	// mostly
+ 	static int frames;
+ 	OnPlaybackPositionUpdateListener periodic_update_listener;
++	private final HashMap<OnRoutingChangedListener, android.os.Handler> routingListeners = new HashMap<>();
+ 
+ 	// Without a sound card the track keeps time as if it played, because players take their clock from it
+ 	private long silentStart;
+@@ -96,6 +98,37 @@ public class AudioTrack {
+ 		this.periodic_update_listener = listener;
+ 	}
+ 
++	@Override
++	public boolean setPreferredDevice(AudioDeviceInfo deviceInfo) {
++		return false;
++	}
++
++	@Override
++	public AudioDeviceInfo getPreferredDevice() {
++		return null;
++	}
++
++	@Override
++	public AudioDeviceInfo getRoutedDevice() {
++		return null;
++	}
++
++	@Override
++	public void addOnRoutingChangedListener(OnRoutingChangedListener listener, android.os.Handler handler) {
++		if (listener == null)
++			throw new IllegalArgumentException("listener must not be null");
++		synchronized (routingListeners) {
++			routingListeners.put(listener, handler);
++		}
++	}
++
++	@Override
++	public void removeOnRoutingChangedListener(OnRoutingChangedListener listener) {
++		synchronized (routingListeners) {
++			routingListeners.remove(listener);
++		}
++	}
++
+ 	public int setPositionNotificationPeriod(int periodInFrames) {
+ 		System.out.println("\n\nAudioTrack.nsetPositionNotificationPeriod(" + periodInFrames + "); called\n\n\n\n");
+ 		return 0; // SUCCESS
+diff --git a/src/api-impl/android/service/wallpaper/WallpaperService.java b/src/api-impl/android/service/wallpaper/WallpaperService.java
+new file mode 100644
+index 0000000..f15b433
+--- /dev/null
++++ b/src/api-impl/android/service/wallpaper/WallpaperService.java
+@@ -0,0 +1,117 @@
++/*
++ * Copyright (C) 2009 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.service.wallpaper;
++
++import android.app.Service;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Bundle;
++import android.os.IBinder;
++import android.view.MotionEvent;
++import android.view.SurfaceHolder;
++import android.view.WindowInsets;
++import java.io.FileDescriptor;
++import java.io.PrintWriter;
++
++/**
++ * Live wallpaper services are not hosted by this runtime, so onBind returns null.
++ */
++public abstract class WallpaperService extends Service {
++	public static final String SERVICE_INTERFACE = "android.service.wallpaper.WallpaperService";
++	public static final String SERVICE_META_DATA = "android.service.wallpaper";
++
++	public class Engine {
++		public Engine() {}
++
++		public SurfaceHolder getSurfaceHolder() {
++			return null;
++		}
++
++		public int getDesiredMinimumWidth() {
++			return 0;
++		}
++
++		public int getDesiredMinimumHeight() {
++			return 0;
++		}
++
++		public boolean isVisible() {
++			return false;
++		}
++
++		public boolean isPreview() {
++			return false;
++		}
++
++		public void setTouchEventsEnabled(boolean enabled) {}
++
++		public void setOffsetNotificationsEnabled(boolean enabled) {}
++
++		public void onCreate(SurfaceHolder surfaceHolder) {}
++
++		public void onDestroy() {}
++
++		public void onVisibilityChanged(boolean visible) {}
++
++		public void onApplyWindowInsets(WindowInsets insets) {}
++
++		public void onTouchEvent(MotionEvent event) {}
++
++		public void onOffsetsChanged(float xOffset, float yOffset, float xOffsetStep, float yOffsetStep, int xPixelOffset, int yPixelOffset) {}
++
++		public Bundle onCommand(String action, int x, int y, int z, Bundle extras, boolean resultRequested) {
++			return null;
++		}
++
++		public void onDesiredSizeChanged(int desiredWidth, int desiredHeight) {}
++
++		public void onSurfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
++
++		public void onSurfaceRedrawNeeded(SurfaceHolder holder) {}
++
++		public void onSurfaceCreated(SurfaceHolder holder) {}
++
++		public void onSurfaceDestroyed(SurfaceHolder holder) {}
++
++		public void notifyColorsChanged() {}
++
++		public Context getDisplayContext() {
++			return WallpaperService.this;
++		}
++
++		protected void dump(String prefix, FileDescriptor fd, PrintWriter out, String[] args) {}
++	}
++
++	@Override
++	public void onCreate() {
++		super.onCreate();
++	}
++
++	@Override
++	public void onDestroy() {
++		super.onDestroy();
++	}
++
++	@Override
++	public final IBinder onBind(Intent intent) {
++		return null;
++	}
++
++	public abstract Engine onCreateEngine();
++
++	protected void dump(FileDescriptor fd, PrintWriter out, String[] args) {}
++}
+diff --git a/src/api-impl/android/util/LogPrinter.java b/src/api-impl/android/util/LogPrinter.java
+new file mode 100644
+index 0000000..55d580f
+--- /dev/null
++++ b/src/api-impl/android/util/LogPrinter.java
+@@ -0,0 +1,32 @@
++/*
++ * Copyright (C) 2006 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package android.util;
++
++public class LogPrinter implements Printer {
++	private final int mPriority;
++	private final String mTag;
++
++	public LogPrinter(int priority, String tag) {
++		mPriority = priority;
++		mTag = tag;
++	}
++
++	@Override
++	public void println(String x) {
++		Log.println(mPriority, mTag, x);
++	}
++}
+diff --git a/src/api-impl/android/view/ViewGroup.java b/src/api-impl/android/view/ViewGroup.java
+index c9df32c..a222cb3 100644
+--- a/src/api-impl/android/view/ViewGroup.java
++++ b/src/api-impl/android/view/ViewGroup.java
+@@ -967,6 +967,16 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
+ 		return viewGroupOverlay;
+ 	}
+ 
++	private android.view.animation.LayoutAnimationController mLayoutAnimationController;
++
++	public void setLayoutAnimation(android.view.animation.LayoutAnimationController controller) {
++		mLayoutAnimationController = controller;
++	}
++
++	public android.view.animation.LayoutAnimationController getLayoutAnimation() {
++		return mLayoutAnimationController;
++	}
++
+ 	public void scheduleLayoutAnimation() {}
+ 
+ 	public boolean addStatesFromChildren() { return false; }
+diff --git a/src/api-impl/android/view/Window.java b/src/api-impl/android/view/Window.java
+index c71a148..9dfe6b0 100644
+--- a/src/api-impl/android/view/Window.java
++++ b/src/api-impl/android/view/Window.java
+@@ -224,6 +224,13 @@ public class Window {
+ 
+ 	public void setNavigationBarColor(int color) {}
+ 
++	/** Wide gamut and HDR are not exposed by the display backend; always report default. */
++	public void setColorMode(int colorMode) {}
++
++	public int getColorMode() {
++		return android.content.pm.ActivityInfo.COLOR_MODE_DEFAULT;
++	}
++
+ 	public void setFormat(int format) {}
+ 
+ 	public void setLayout(int width, int height) {
+diff --git a/src/api-impl/android/widget/PopupMenu.java b/src/api-impl/android/widget/PopupMenu.java
+index baded71..1701e33 100644
+--- a/src/api-impl/android/widget/PopupMenu.java
++++ b/src/api-impl/android/widget/PopupMenu.java
+@@ -73,6 +73,15 @@ public class PopupMenu {
+ 
+ 	public void setForceShowIcon(boolean forceShowIcon) { showIcons = forceShowIcon; }
+ 
++	public View.OnTouchListener getDragToOpenListener() {
++		return new View.OnTouchListener() {
++			@Override
++			public boolean onTouch(View v, android.view.MotionEvent event) {
++				return false;
++			}
++		};
++	}
++
+ 	public void show() {
+ 		onlyOverflow = false;
+ 		show(menu);
+diff --git a/src/api-impl/android/widget/Toolbar.java b/src/api-impl/android/widget/Toolbar.java
+index 4a5ccc0..56cd602 100644
+--- a/src/api-impl/android/widget/Toolbar.java
++++ b/src/api-impl/android/widget/Toolbar.java
+@@ -331,6 +331,20 @@ public class Toolbar extends ViewGroup {
+ 	public int getContentInsetLeft() { return insetStart; }
+ 	public int getContentInsetRight() { return insetEnd; }
+ 
++	public void setContentInsetStartWithNavigation(int insetStartWithNavigation) {
++		if (insetStartWithNavigation < 0)
++			insetStartWithNavigation = Integer.MIN_VALUE;
++		if (insetStartWithNavigation != insetWithNavigation) {
++			insetWithNavigation = insetStartWithNavigation;
++			if (getNavigationIcon() != null)
++				requestLayout();
++		}
++	}
++
++	public int getContentInsetStartWithNavigation() {
++		return insetWithNavigation;
++	}
++
+ 	private boolean own(View child) {
+ 		return child == navigation || child == logo || child == title || child == subtitle || child == actions;
+ 	}
+diff --git a/src/api-impl/meson.build b/src/api-impl/meson.build
+index 90016d9..6d274da 100644
+--- a/src/api-impl/meson.build
++++ b/src/api-impl/meson.build
+@@ -167,6 +167,7 @@ srcs = [
+ 	'android/content/SyncStats.java',
+ 	'android/content/SyncStatusObserver.java',
+ 	'android/content/UriMatcher.java',
++	'android/content/UriPermission.java',
+ 	'android/content/pm/ActivityInfo.java',
+ 	'android/content/pm/ApplicationInfo.java',
+ 	'android/content/pm/ComponentInfo.java',
+@@ -320,6 +321,7 @@ srcs = [
+ 	'android/graphics/drawable/AdaptiveIconDrawable.java',
+ 	'android/graphics/drawable/Animatable.java',
+ 	'android/graphics/drawable/Animatable2.java',
++	'android/graphics/drawable/AnimatedStateListDrawable.java',
+ 	'android/graphics/drawable/AnimatedVectorDrawable.java',
+ 	'android/graphics/drawable/AnimationDrawable.java',
+ 	'android/graphics/drawable/BitmapDrawable.java',
+@@ -362,6 +364,7 @@ srcs = [
+ 	'android/hardware/SensorManager.java',
+ 	'android/hardware/TriggerEvent.java',
+ 	'android/hardware/TriggerEventListener.java',
++	'android/hardware/biometrics/BiometricManager.java',
+ 	'android/hardware/biometrics/BiometricPrompt.java',
+ 	'android/hardware/camera2/CameraAccessException.java',
+ 	'android/hardware/camera2/CameraManager.java',
+@@ -381,6 +384,7 @@ srcs = [
+ 	'android/location/Location.java',
+ 	'android/location/LocationListener.java',
+ 	'android/location/LocationManager.java',
++	'android/location/LocationProvider.java',
+ 	'android/media/AudioAttributes.java',
+ 	'android/media/AudioDeviceCallback.java',
+ 	'android/media/AudioDeviceInfo.java',
+@@ -554,6 +558,7 @@ srcs = [
+ 	'android/security/keystore/KeyGenParameterSpec.java',
+ 	'android/service/media/MediaBrowserService.java',
+ 	'android/service/notification/StatusBarNotification.java',
++	'android/service/wallpaper/WallpaperService.java',
+ 	'android/speech/RecognitionListener.java',
+ 	'android/speech/tts/TextToSpeech.java',
+ 	'android/speech/tts/UtteranceProgressListener.java',
+@@ -665,6 +670,7 @@ srcs = [
+ 	'android/util/JsonWriter.java',
+ 	'android/util/LayoutDirection.java',
+ 	'android/util/Log.java',
++	'android/util/LogPrinter.java',
+ 	'android/util/LongArray.java',
+ 	'android/util/LongSparseArray.java',
+ 	'android/util/LruCache.java',

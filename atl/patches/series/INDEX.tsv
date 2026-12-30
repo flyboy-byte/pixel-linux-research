@@ -113,3 +113,4 @@ patch	queue	applies_alone	added_lines	name
 112	next	yes	4	Cache folder with the app data
 113	next	no	100	Window width change is a configuration change; YouTube takes its phone layout with it (reference/youtube-sw540.md)
 114	next	no	283	Fragments and dialogs across a configuration change
+115	next	no	509	API 29 classes and methods nine panel apps stopped on
