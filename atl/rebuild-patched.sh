@@ -22,13 +22,17 @@ else
 fi
 "$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/d8" --min-api 29 --lib "$p/android.jar" --output "$jar" "$classes" 2>"$w/d8.log" || { tail -5 "$w/d8.log"; exit 1; }
 cp "$jar" "$src/build/inst/usr/lib/java/dex/android_translation_layer/api-impl.jar"
+# TEST_BASE=atl-test-repro: on the runtime built from source, which is what the phone runs and already has our patches;
+# the three overlays below are for the older atl-test, whose art is the packaged one
+if [ "${TEST_BASE:=atl-test}" = atl-test ]; then
 # our wolfSSL fix, when rebuild-wolfssl.sh has built it
 if [ -d "$src/wolf-out/usr" ]; then cp -R "$src/wolf-out/usr" "$src/build/inst/"; fi
 # our C library bridge, when rebuild-bionic.sh has built it
 if [ -d "$src/bionic-out/usr" ]; then cp -a "$src/bionic-out/usr" "$src/build/inst/"; fi
 # our Java library classes, when rebuild-coreoj.sh has built them
 if [ -d "$src/coreoj-out/usr" ]; then cp -R "$src/coreoj-out/usr" "$src/build/inst/"; fi
+fi
 old=$(docker images -q $image:latest)
-printf 'FROM atl-test\nCOPY usr /usr\n' | docker build -q -t "$image" -f - "$src/build/inst"
+printf 'FROM %s\nCOPY usr /usr\n' "$TEST_BASE" | docker build -q -t "$image" -f - "$src/build/inst"
 # the image this one replaces (7 GB listed, little of it its own)
 [ -z "$old" ] || [ "$old" = "$(docker images -q $image:latest)" ] || docker rmi "$old" >/dev/null 2>&1 || echo "the old image $old is still in use: docker rmi $old later" >&2

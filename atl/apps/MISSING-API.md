@@ -56,3 +56,5 @@ All app runs used `IMAGE=atl-test-gem-api`, `JOBS=1`, `SCREEN=540x1100` (KeePass
 - Restart persistence was not tested for any of the 9 apps.
 - Fossify Gallery pinch-zoom and Aegis manual code entry were not tested.
 - `repro-audio-routing` was run on the first `atl-test-gem-api` build (`29a4d579453f`), not re-run after the 3rd rebuild (`1e583b3ac1e6`, which only added `AnimatedStateListDrawable`, `ViewGroup.setLayoutAnimation`, `Bitmap.getColorSpace`, `ColorSpace.isWideGamut`, `LocationProvider`/`LocationManager.getProvider`, and `LogPrinter`).
+
+**2026-12-30, later:** the Mastodon TLS blocker is from the test image's older art. On the from-source runtime (`TEST_BASE=atl-test-repro PATCHED_IMAGE=atl-test-phone ./rebuild-patched.sh`), which the 7a runs, the server list loads online. Test there.
