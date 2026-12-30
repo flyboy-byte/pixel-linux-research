@@ -1,0 +1,11 @@
+[Unit]
+Description=Stop AHL when no Android app is in use
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/ahl-idle
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Stops AHL (Android apps) when nothing of it is in use, and gives its memory back.
+
+With no app open AHL still holds about 690 MB (7a, 2026-12-30); stopped, nothing, and the next app takes 11 s instead of
+1.3 s. So it is stopped after AHL_IDLE_MINUTES (10) with no window of an app and nothing playing. The price: an app left
+in the background gets no notifications until AHL is started again (its alarm clocks still wake it). Off: systemctl
+--user disable --now ahl-idle. A user service."""
+import json, os, subprocess, time
+
+AHL = os.path.expanduser('~/Applications/ahl-aarch64.AppImage')
+MINUTES = float(os.environ.get('AHL_IDLE_MINUTES', 10))
+COMPOSER = 'composer3-service.ranchu'   # AHL's process behind every one of its windows
+
+
+def out(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+
+
+def in_use(composers):
+    """True when a window of AHL is open or any sound plays; True as well when the desktop can't be asked."""
+    try:
+        instance = sorted(os.listdir(os.path.join(os.environ['XDG_RUNTIME_DIR'], 'hypr')))[-1]
+        windows = json.loads(out('hyprctl', '-i', instance, '-j', 'clients'))
+        streams = json.loads(out('pactl', '-f', 'json', 'list', 'sink-inputs') or '[]')
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        return True
+    return any(w['pid'] in composers for w in windows) or any(not s.get('corked') for s in streams)
+
+
+since = None
+while True:
+    composers = {int(p) for p in out('pgrep', '-u', str(os.getuid()), '-f', COMPOSER).split()}
+    if not composers or in_use(composers):
+        since = None
+    else:
+        since = since or time.monotonic()
+        if time.monotonic() - since >= MINUTES * 60:
+            print(f'no window and no sound for {MINUTES:g} min: stopping AHL', flush=True)
+            subprocess.run([AHL, 'stop'], timeout=60)
+            since = None
+    time.sleep(15)
