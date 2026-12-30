@@ -32,6 +32,9 @@ if [ -d "$src/bionic-out/usr" ]; then cp -a "$src/bionic-out/usr" "$src/build/in
 # our Java library classes, when rebuild-coreoj.sh has built them
 if [ -d "$src/coreoj-out/usr" ]; then cp -R "$src/coreoj-out/usr" "$src/build/inst/"; fi
 fi
+# what this image was built from, inside it, so that a test result can't be put down to other code (stamp.sh)
+s=$src/android_translation_layer; mkdir -p "$src/build/inst/usr/share"
+echo "atl=$(git -C "$s" rev-parse --short HEAD)$([ -z "$(git -C "$s" status --porcelain -- src)" ] || echo +changes) tree=$(git -C "$s" rev-parse --short 'HEAD^{tree}') runtime=$TEST_BASE built=$(date +%F)" > "$src/build/inst/usr/share/atl-build"
 old=$(docker images -q $image:latest)
 printf 'FROM %s\nCOPY usr /usr\n' "$TEST_BASE" | docker build -q -t "$image" -f - "$src/build/inst"
 # the image this one replaces (7 GB listed, little of it its own)

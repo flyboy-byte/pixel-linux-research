@@ -1,5 +1,7 @@
 # Is ATL ready to show to Omamobile?
 
+**This table is from 2026-12-25 and has not been re-run since.** Where the work stands: [ATL-DIRECTION](ATL-DIRECTION.md).
+
 **Today (2026-12-25): no. 3 of 8 pass.** Logan asked for this list on 2026-12-24: when every line says PASS, that is the
 time to talk to the Omamobile maintainer about how ATL could fit next to Waydroid. Not before.
 

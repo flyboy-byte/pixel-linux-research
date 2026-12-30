@@ -62,7 +62,8 @@ one() {
     db=$(ffmpeg -hide_banner -i "$d/sound.wav" -af volumedetect -f null - 2>&1 | grep -oP 'max_volume: -?\K[0-9]+'); ((${db:-99} < 25)) || why="${why:+$why; }no sound (peak -${db:-none} dB)"
   fi
   cp "$shot" "$out/$name.png" 2>/dev/null
-  echo "$([[ -z $why ]] && echo PASS || echo FAIL)  $name${why:+ ($why)}"
+  local x=; ! cases | grep "^$name|" | grep -q Xverify:none || x=" [experimental: verify off]"
+  echo "$([[ -z $why ]] && echo PASS || echo FAIL)  $name${why:+ ($why)}$x"
 }
 export -f one; export out gms
 cases | grep -E "^(${ONLY:-.*})\|" | tr '\n' '\0' | xargs -0 -P "${JOBS:-3}" -I{} bash -c 'one "$1"' _ {} | sort -k2 | tee "$out/baseline.txt"
