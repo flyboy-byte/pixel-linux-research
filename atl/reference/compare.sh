@@ -493,18 +493,13 @@ export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1)
 {
   echo "--- initial ---"
   swaymsg -t get_outputs | grep -E "current_mode|width|height|power" || true
-  swaymsg output HEADLESS-1 resolution 1100x540
-  sleep 2
-  echo "--- 1100x540 ---"
-  swaymsg -t get_tree | grep -E "rect|width|height|app_id" | head -n 12 || true
-  swaymsg output HEADLESS-1 resolution 800x450
-  sleep 2
-  echo "--- 800x450 ---"
-  swaymsg -t get_tree | grep -E "rect|width|height|app_id" | head -n 12 || true
-  swaymsg output HEADLESS-1 resolution 540x1100
-  sleep 2
-  echo "--- 540x1100 ---"
-  swaymsg -t get_tree | grep -E "rect|width|height|app_id" | head -n 12 || true
+  # as on the Android side: turned, then small while turned, back, turned back
+  for size in 1100x540 580x340 1100x540 540x1100; do
+    swaymsg output HEADLESS-1 resolution $size
+    sleep 2
+    echo "--- $size ---"
+    swaymsg -t get_tree | grep -E "rect|width|height|app_id" | head -n 12 || true
+  done
   swaymsg kill || true
   sleep 1
 } >/out/sway-cmds.log 2>&1 || true

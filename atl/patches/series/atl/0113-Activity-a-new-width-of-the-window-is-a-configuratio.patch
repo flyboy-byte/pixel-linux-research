@@ -1,0 +1,264 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 10:24:10 -0700
+Subject: [PATCH] Activity: a new width of the window is a configuration
+ change, as turning the device is
+
+The configuration and every app's resources follow; the screen gets onConfigurationChanged() if its manifest
+asks for that, and is started anew with its saved and kept state if not. A change in height alone, as when a
+keyboard comes up, is not one.
+---
+ src/api-impl-jni/app/android_app_Activity.c   | 12 +++++
+ src/api-impl-jni/app/android_app_Activity.h   |  1 +
+ .../content/android_content_Context.c         | 31 ++++++++++-
+ src/api-impl/android/app/Activity.java        | 51 +++++++++++++++++++
+ .../android/content/res/Resources.java        | 15 ++++++
+ src/api-impl/android/view/Display.java        |  2 +
+ src/main-executable/main.c                    |  1 +
+ 7 files changed, 111 insertions(+), 2 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index ba58100..b865fc0 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -141,6 +141,18 @@ static void activity_focus(JNIEnv *env, jobject activity)
+ 		(*env)->ExceptionDescribe(env);
+ }
+ 
++void activity_window_resized(JNIEnv *env, int width, int height, int smallest)
++{
++	J__Activity__atl_resized(env, width, height, smallest);
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
++	if (!activity_current)
++		return;
++	J__Activity__atl_checkConfig(env, activity_current);
++	if ((*env)->ExceptionCheck(env))
++		(*env)->ExceptionDescribe(env);
++}
++
+ static void activity_update_current(JNIEnv *env)
+ {
+ 	jobject activity_new = activity_backlog ? g_list_first(activity_backlog)->data : NULL;
+diff --git a/src/api-impl-jni/app/android_app_Activity.h b/src/api-impl-jni/app/android_app_Activity.h
+index 97616df..56b02f1 100644
+--- a/src/api-impl-jni/app/android_app_Activity.h
++++ b/src/api-impl-jni/app/android_app_Activity.h
+@@ -5,3 +5,4 @@ void activity_window_ready(void);
+ void activity_window_visible(bool visible);
+ void activity_close_all(void);
+ void current_activity_back_pressed(void);
++void activity_window_resized(JNIEnv *env, int width, int height, int smallest);
+diff --git a/src/api-impl-jni/content/android_content_Context.c b/src/api-impl-jni/content/android_content_Context.c
+index a601413..d74fc24 100644
+--- a/src/api-impl-jni/content/android_content_Context.c
++++ b/src/api-impl-jni/content/android_content_Context.c
+@@ -18,6 +18,7 @@
+ #include "../generated_headers/android_content_Context.h"
+ 
+ #include "android_content_Context.h"
++#include "../app/android_app_Activity.h"
+ 
+ static void monitor_changed_cb(GdkSurface *surface, GdkMonitor *monitor, jobject configuration)
+ {
+@@ -27,8 +28,6 @@ static void monitor_changed_cb(GdkSurface *surface, GdkMonitor *monitor, jobject
+ 	if (!configuration)
+ 		configuration = _GET_STATIC_OBJ_FIELD(_CACHED_CLASS(Context), "sys_config", "Landroid/content/res/Configuration;");
+ 
+-	_SET_INT_FIELD(configuration, "screenWidthDp", geometry.width);
+-	_SET_INT_FIELD(configuration, "screenHeightDp", geometry.height);
+ 	// by the window, as in Android's split screen: a phone-shaped window on a wide screen is portrait
+ 	int width = _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_width");
+ 	int height = _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_height");
+@@ -36,6 +35,11 @@ static void monitor_changed_cb(GdkSurface *surface, GdkMonitor *monitor, jobject
+ 		width = geometry.width;
+ 		height = geometry.height;
+ 	}
++	// the sizes are the window's, not the monitor's: it is what the app has to lay itself out in
++	_SET_INT_FIELD(configuration, "screenWidthDp", width);
++	_SET_INT_FIELD(configuration, "screenHeightDp", height);
++	_SET_INT_FIELD(configuration, "smallestScreenWidthDp", _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_smallest"));
++	_SET_INT_FIELD(configuration, "densityDpi", /*DENSITY_DEFAULT*/ 160); // a GTK pixel is a dp
+ 	_SET_INT_FIELD(configuration, "orientation", width > height ? /*ORIENTATION_LANDSCAPE*/ 2 : /*ORIENTATION_PORTRAIT*/ 1);
+ 	if (geometry.width >= 800 && geometry.height >= 800)
+ 		_SET_INT_FIELD(configuration, "screenLayout", /*SCREENLAYOUT_SIZE_LARGE*/ 0x03);
+@@ -93,11 +97,34 @@ JNIEXPORT void JNICALL Java_android_content_Context_native_1updateConfig(JNIEnv
+ #endif
+ }
+ 
++static guint resize_check = 0;
++
++static gboolean check_window_size(gpointer window)
++{
++	resize_check = 0;
++	GtkWidget *content = gtk_window_get_child(GTK_WINDOW(window));
++	if (!content)
++		return G_SOURCE_REMOVE;
++	int width = gtk_widget_get_width(content), height = gtk_widget_get_height(content);
++	JNIEnv *env = get_jni_env();
++	// by the width only: a keyboard on the screen takes height, and on Android that restarts nothing
++	if (width > 0 && height > 0 && width != _GET_STATIC_INT_FIELD(_CACHED_CLASS(Display), "window_width"))
++		activity_window_resized(env, width, height, MIN(width, gtk_widget_get_height(GTK_WIDGET(window))));
++	return G_SOURCE_REMOVE;
++}
++
++static void surface_layout_cb(GdkSurface *surface, int width, int height, GtkWindow *window)
++{
++	if (!resize_check)
++		resize_check = g_idle_add(check_window_size, window); // after the widgets have their new sizes
++}
++
+ void update_config_for_window(GtkWindow *window)
+ {
+ 	GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+ 	monitor_changed_cb(surface, gdk_display_get_monitor_at_surface(gdk_display_get_default(), surface), NULL);
+ 	g_signal_connect(surface, "enter-monitor", G_CALLBACK(monitor_changed_cb), NULL);
++	g_signal_connect(surface, "layout", G_CALLBACK(surface_layout_cb), window);
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_content_Context_nativeOpenFile(JNIEnv *env, jclass class, jint fd)
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 485a0d6..b398a4c 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -152,6 +152,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	public static Activity internalCreateActivity(String className, long native_window, Intent intent) throws ReflectiveOperationException {
+ 		Activity activity = ATLLoadedApp.getPrimaryApplication().createActivity(className, intent);
+ 		activity.window.set_native_window(native_window);
++		activity.seen = new Configuration(Context.sys_config);
+ 		return activity;
+ 	}
+ 
+@@ -548,10 +549,51 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		});
+ 	}
+ 
++	private Object nonConfig; // what the screen before a recreate() kept back for this one
++
+ 	public Object getLastNonConfigurationInstance() {
++		return nonConfig;
++	}
++
++	public Object onRetainNonConfigurationInstance() {
+ 		return null;
+ 	}
+ 
++	private Configuration seen; // the configuration this screen was last told about
++
++	/** The window changed width: the device turned, or it was given another part of the screen. */
++	@Export
++	private static void atl_resized(int width, int height, int smallest) {
++		Display.window_smallest = smallest;
++		Display.window_width = width;
++		Display.window_height = height;
++		Configuration config = Context.sys_config;
++		config.screenWidthDp = width;
++		config.screenHeightDp = height;
++		config.smallestScreenWidthDp = smallest;
++		config.orientation = width > height ? Configuration.ORIENTATION_LANDSCAPE : Configuration.ORIENTATION_PORTRAIT;
++		Resources.atl_updateAll(config);
++		ATLLoadedApp.getPrimaryApplication().getApplication().onConfigurationChanged(new Configuration(config));
++	}
++
++	/** Tells this screen of a new configuration: by the call it asked for in its manifest, or else by starting it anew. */
++	@Export
++	private void atl_checkConfig() {
++		int changed = seen == null ? 0 : seen.diff(Context.sys_config);
++		if (changed == 0 || finishing || changing)
++			return;
++		seen = new Configuration(Context.sys_config);
++		int handled = 0;
++		for (PackageParser.Activity a : ATLLoadedApp.getPrimaryApplication().pkg.activities) {
++			if (a.className.equals(getClass().getName()))
++				handled = a.info.getRealConfigChanged();
++		}
++		if ((changed & ~handled) == 0)
++			onConfigurationChanged(new Configuration(Context.sys_config));
++		else
++			recreate();
++	}
++
+ 	public FragmentManager getFragmentManager() {
+ 		return fragments;
+ 	}
+@@ -682,6 +724,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 				public void run() {
+ 					// this one pauses, stops and saves its state, goes, and the next one starts in its place
+ 					nativeStop(Activity.this);
++					next.nonConfig = onRetainNonConfigurationInstance();
+ 					next.savedState = lastState;
+ 					next.restorePending = lastState != null;
+ 					next.resultActivity = resultActivity;
+@@ -797,6 +840,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 
+ 	@Export
+ 	private void dispatchActivityPreResumed() {
++		if (seen != null && seen.diff(Context.sys_config) != 0) { // changed while another screen was in front
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
++				@Override
++				public void run() {
++					atl_checkConfig();
++				}
++			});
++		}
+ 		while (!pendingResults.isEmpty()) {
+ 			Object[] r = pendingResults.remove(0);
+ 			deliverActivityResult((Integer)r[0], (Integer)r[1], (Intent)r[2]);
+diff --git a/src/api-impl/android/content/res/Resources.java b/src/api-impl/android/content/res/Resources.java
+index ea8cc88..6d2effb 100644
+--- a/src/api-impl/android/content/res/Resources.java
++++ b/src/api-impl/android/content/res/Resources.java
+@@ -137,6 +137,18 @@ public class Resources {
+ 
+ 	/*package*/ final AssetManager mAssets;
+ 	private final Configuration mConfiguration = new Configuration();
++
++	// every one that is in use, so that all of them follow the window when it changes
++	private static final java.util.WeakHashMap<Resources, Boolean> sAll = new java.util.WeakHashMap<>();
++
++	public static void atl_updateAll(Configuration config) {
++		java.util.ArrayList<Resources> all;
++		synchronized (sAll) {
++			all = new java.util.ArrayList<>(sAll.keySet());
++		}
++		for (Resources r : all)
++			r.updateConfiguration(config, new DisplayMetrics());
++	}
+ 	/*package*/ final DisplayMetrics mMetrics = new DisplayMetrics();
+ 	private PluralRules mPluralRule;
+ 
+@@ -223,6 +235,9 @@ public class Resources {
+ 			mCompatibilityInfo = compatInfo;
+ 		}
+ 		mToken = new WeakReference<IBinder>(token);
++		synchronized (sAll) {
++			sAll.put(this, true);
++		}
+ 		updateConfiguration(config, metrics);
+ 		//        assets.ensureStringBlocks();
+ 	}
+diff --git a/src/api-impl/android/view/Display.java b/src/api-impl/android/view/Display.java
+index b078b21..a71ef9b 100644
+--- a/src/api-impl/android/view/Display.java
++++ b/src/api-impl/android/view/Display.java
+@@ -42,6 +42,8 @@ public final class Display {
+ 
+ 	public static int window_width = 960;
+ 	public static int window_height = 540;
++	// the shorter side of the whole window, title bar and all: it stays the same when the device turns
++	public static int window_smallest = 540;
+ 
+ 	// FIXME: what do we return here?
+ 	// we don't want to hardcode this stuff, but at the same time the apps can cache it
+diff --git a/src/main-executable/main.c b/src/main-executable/main.c
+index 0caa5a1..87f85f5 100644
+--- a/src/main-executable/main.c
++++ b/src/main-executable/main.c
+@@ -555,6 +555,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
+ 	int window_height = d->window_height;
+ 	choose_window_size(&window_width, &window_height);
+ 	_SET_STATIC_INT_FIELD(display_class, "window_width", window_width);
++	_SET_STATIC_INT_FIELD(display_class, "window_smallest", MIN(window_width, window_height));
+ 	// what the app gets is the window without its title bar; a page as tall as the screen would not fit
+ 	GtkWidget *sample_bar = g_object_ref_sink(gtk_header_bar_new());
+ 	gtk_header_bar_pack_start(GTK_HEADER_BAR(sample_bar), gtk_button_new_from_icon_name("go-previous-symbolic"));
