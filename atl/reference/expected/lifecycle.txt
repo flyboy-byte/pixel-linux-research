@@ -6,8 +6,12 @@ lifecycle A:onPause changing=false finishing=false
 lifecycle B:onCreate saved=false
 lifecycle B:onStart
 lifecycle B:onResume
+lifecycle A:onStop changing=false finishing=false
+lifecycle A:onSaveInstanceState changing=false finishing=false
 lifecycle B:finish()
 lifecycle B:onPause changing=false finishing=true
+lifecycle A:onRestart
+lifecycle A:onStart
 lifecycle A:onResume
 lifecycle B:onStop changing=false finishing=true
 lifecycle B:onDestroy changing=false finishing=true

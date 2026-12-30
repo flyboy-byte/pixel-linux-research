@@ -1,0 +1,17 @@
+lifecycle-immediate A:onCreate saved=false
+lifecycle-immediate A:onStart
+lifecycle-immediate A:onResume
+lifecycle-immediate A:startActivity(B)
+lifecycle-immediate A:onPause changing=false finishing=false
+lifecycle-immediate B:onCreate saved=false
+lifecycle-immediate B:onStart
+lifecycle-immediate B:onResume
+lifecycle-immediate B:finish()
+lifecycle-immediate B:onPause changing=false finishing=true
+lifecycle-immediate A:onResume
+lifecycle-immediate B:onStop changing=false finishing=true
+lifecycle-immediate B:onDestroy changing=false finishing=true
+lifecycle-immediate A:finish()
+lifecycle-immediate A:onPause changing=false finishing=true
+lifecycle-immediate A:onStop changing=false finishing=true
+lifecycle-immediate A:onDestroy changing=false finishing=true

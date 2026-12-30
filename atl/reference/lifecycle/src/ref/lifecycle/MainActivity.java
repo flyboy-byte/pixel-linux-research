@@ -10,27 +10,32 @@ import android.widget.TextView;
 
 /**
  * Activity A in the two-activity lifecycle order probe.
- * Mode "flow" (default): A launches B, B finishes back to A, then A finishes.
+ * Mode "flow" (default): A launches B, B waits 3000 ms then finishes back to A, then A finishes.
+ * Mode "immediate": A launches B, B calls finish() immediately in onResume().
  * Mode "manual": only logs callbacks; does not auto-launch or finish.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "REFPROBE";
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private String mode = "flow";
+    private String scenario = "lifecycle";
     private boolean launchedB;
     private boolean finishingFlow;
     private boolean autoFlow;
 
-    private static void ev(String s) {
-        Log.i(TAG, "lifecycle " + s);
+    private void ev(String s) {
+        Log.i(TAG, scenario + " " + s);
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        String mode = getIntent().getStringExtra("mode");
-        autoFlow = (mode == null || "flow".equals(mode));
+        String m = getIntent().getStringExtra("mode");
+        if (m != null && !m.isEmpty()) mode = m;
+        scenario = "immediate".equals(mode) ? "lifecycle-immediate" : "lifecycle";
+        autoFlow = ("flow".equals(mode) || "immediate".equals(mode));
         TextView tv = new TextView(this);
-        tv.setText("Lifecycle A");
+        tv.setText("Lifecycle A (" + mode + ")");
         setContentView(tv);
         ev("A:onCreate saved=" + (savedInstanceState != null));
     }
@@ -56,7 +61,9 @@ public class MainActivity extends Activity {
             launchedB = true;
             handler.postDelayed(() -> {
                 ev("A:startActivity(B)");
-                startActivity(new Intent(this, SecondActivity.class));
+                Intent i = new Intent(this, SecondActivity.class);
+                i.putExtra("mode", mode);
+                startActivity(i);
             }, 600);
         } else if (!finishingFlow) {
             finishingFlow = true;

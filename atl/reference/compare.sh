@@ -29,7 +29,7 @@ EMU_PORT=${EMU_PORT:-5556}
 EMU_SERIAL="emulator-$EMU_PORT"
 EMU_MEM=${EMU_MEM:-2560}
 
-ALL_SCENARIOS=(lifecycle results savedstate config-default config-handled bgfg-home bgfg-screenoff)
+ALL_SCENARIOS=(lifecycle lifecycle-immediate results savedstate config-default config-handled bgfg-home bgfg-screenoff)
 
 MODE=compare
 REQ=()
@@ -55,7 +55,7 @@ fi
 
 for s in "${SCENARIOS[@]}"; do
   case "$s" in
-    lifecycle|results|savedstate|config-default|config-handled|bgfg-home|bgfg-screenoff) ;;
+    lifecycle|lifecycle-immediate|results|savedstate|config-default|config-handled|bgfg-home|bgfg-screenoff) ;;
     *) echo "Unknown scenario: $s (valid: ${ALL_SCENARIOS[*]} all)" >&2; exit 2 ;;
   esac
 done
@@ -64,7 +64,7 @@ done
 need_build=()
 for s in "${SCENARIOS[@]}"; do
   case "$s" in
-    lifecycle) apk="$HERE/lifecycle/out/lifecycle.apk" ; p=lifecycle ;;
+    lifecycle|lifecycle-immediate) apk="$HERE/lifecycle/out/lifecycle.apk" ; p=lifecycle ;;
     results) apk="$HERE/results/out/results.apk" ; p=results ;;
     savedstate) apk="$HERE/savedstate/out/savedstate.apk" ; p=savedstate ;;
     config-*) apk="$HERE/config/out/config.apk" ; p=config ;;
@@ -239,7 +239,7 @@ run_android_scenario() {
   sleep 1.0
 
   case "$s" in
-    lifecycle)      apk="$HERE/lifecycle/out/lifecycle.apk"; pkg=ref.lifecycle; act=.MainActivity ;;
+    lifecycle|lifecycle-immediate) apk="$HERE/lifecycle/out/lifecycle.apk"; pkg=ref.lifecycle; act=.MainActivity ;;
     results)        apk="$HERE/results/out/results.apk"; pkg=ref.results; act=.MainActivity ;;
     savedstate)     apk="$HERE/savedstate/out/savedstate.apk"; pkg=ref.savedstate; act=.MainActivity ;;
     config-default) apk="$HERE/config/out/config.apk"; pkg=ref.config; act=.DefaultActivity ;;
@@ -254,7 +254,12 @@ run_android_scenario() {
   case "$s" in
     lifecycle)
       e_adb shell am start -W -n "$pkg/$act" >/dev/null
-      wait_android_line "lifecycle A:onDestroy" 15 || true
+      wait_android_line "lifecycle A:onDestroy" 20 || true
+      sleep 0.5
+      ;;
+    lifecycle-immediate)
+      e_adb shell am start -W -n "$pkg/$act" --es mode immediate >/dev/null
+      wait_android_line "lifecycle-immediate A:onDestroy" 15 || true
       sleep 0.5
       ;;
     results)
@@ -328,6 +333,7 @@ run_atl_scenario() {
 
   case "$s" in
     lifecycle)      apk="$HERE/lifecycle/out/lifecycle.apk" ;;
+    lifecycle-immediate) apk="$HERE/lifecycle/out/lifecycle.apk"; extra_args="-e mode=immediate" ;;
     results)        apk="$HERE/results/out/results.apk" ;;
     savedstate)     apk="$HERE/savedstate/out/savedstate.apk" ;;
     config-default) apk="$HERE/config/out/config.apk"; act="-l ref.config.DefaultActivity" ;;
@@ -337,7 +343,7 @@ run_atl_scenario() {
   esac
 
   case "$s" in
-    lifecycle|results|savedstate)
+    lifecycle|lifecycle-immediate|results|savedstate)
       script='
 for i in $(seq 1 20); do kill -0 $p 2>/dev/null || break; sleep 1; done
 kill -0 $p 2>/dev/null && { kill $p 2>/dev/null; sleep 1; }
