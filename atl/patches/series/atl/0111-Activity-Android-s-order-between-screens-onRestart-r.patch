@@ -1,0 +1,416 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 09:32:35 -0700
+Subject: [PATCH 111/112] Activity: Android's order between screens, onRestart,
+ results on close, saved state
+
+Pause and stop apart: the new screen is there before the old one stops, and one that closes at once never stops it.
+onRestart() before a stopped one starts again. A result goes back when the screen closes, before the caller resumes.
+onSaveInstanceState() is called when a screen stops, and recreate() hands that state, with what was typed, to the next.
+---
+ src/api-impl-jni/app/android_app_Activity.c | 130 +++++++++++++++-----
+ src/api-impl/android/app/Activity.java      |  79 ++++++++++--
+ 2 files changed, 164 insertions(+), 45 deletions(-)
+
+diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
+index 386cfb5..ba58100 100644
+--- a/src/api-impl-jni/app/android_app_Activity.c
++++ b/src/api-impl-jni/app/android_app_Activity.c
+@@ -24,6 +24,9 @@ static GtkWidget *get_decor_view(JNIEnv *env, jobject activity)
+ 	return gtk_widget_get_parent(decor_view);
+ }
+ 
++static void activity_stop(JNIEnv *env, jobject activity);
++void activity_start(JNIEnv *env, jobject activity_object);
++
+ static void activity_close(JNIEnv *env, jobject activity)
+ {
+ 	// in case some exception was left unhandled in native code, print it here so we don't confuse it with an exception thrown by onDestroy
+@@ -36,6 +39,8 @@ static void activity_close(JNIEnv *env, jobject activity)
+ 	GtkStack *stack = atl_get_activity_stack();
+ 	gtk_stack_remove(stack, decor_view);
+ 
++	activity_stop(env, activity); // still started when it closes before its turn to stop came
++
+ 	J__Activity__dispatchActivityPreDestroyed(env, activity);
+ 	if ((*env)->ExceptionCheck(env))
+ 		(*env)->ExceptionDescribe(env);
+@@ -46,28 +51,43 @@ static void activity_close(JNIEnv *env, jobject activity)
+ 		(*env)->ExceptionDescribe(env);
+ }
+ 
+-static void activity_unfocus(JNIEnv *env, jobject activity)
++#define CHECK_EXCEPTION() do { if ((*env)->ExceptionCheck(env)) (*env)->ExceptionDescribe(env); } while (0)
++
++/* Pausing and stopping are apart, as on Android: the screen that comes to the front is there before the old one stops */
++static void activity_pause(JNIEnv *env, jobject activity)
+ {
+-	if (!_GET_BOOL_FIELD(activity, "paused")) {
+-		J__Activity__dispatchActivityPrePaused(env, activity);
+-		if ((*env)->ExceptionCheck(env))
+-			(*env)->ExceptionDescribe(env);
+-		J__Activity__onPause(env, activity);
+-		if ((*env)->ExceptionCheck(env))
+-			(*env)->ExceptionDescribe(env);
+-	}
++	if (_GET_BOOL_FIELD(activity, "paused"))
++		return;
++	J__Activity__dispatchActivityPrePaused(env, activity);
++	CHECK_EXCEPTION();
++	J__Activity__onPause(env, activity);
++	CHECK_EXCEPTION();
++	J__Activity__onWindowFocusChanged(env, activity, false);
++	CHECK_EXCEPTION();
++}
+ 
++static void activity_stop(JNIEnv *env, jobject activity)
++{
++	if (!_GET_BOOL_FIELD(activity, "started"))
++		return;
++	_SET_BOOL_FIELD(activity, "started", false);
++	_SET_BOOL_FIELD(activity, "stopped", true);
+ 	J__Activity__dispatchActivityPreStopped(env, activity);
+-	if ((*env)->ExceptionCheck(env))
+-		(*env)->ExceptionDescribe(env);
+-
++	CHECK_EXCEPTION();
+ 	J__Activity__onStop(env, activity);
+-	if ((*env)->ExceptionCheck(env))
+-		(*env)->ExceptionDescribe(env);
++	CHECK_EXCEPTION();
++	J__Activity__atl_stopped(env, activity);
++	CHECK_EXCEPTION();
++}
+ 
+-	J__Activity__onWindowFocusChanged(env, activity, false);
+-	if ((*env)->ExceptionCheck(env))
+-		(*env)->ExceptionDescribe(env);
++static gboolean stop_later(gpointer data)
++{
++	JNIEnv *env = get_jni_env();
++	jobject activity = data;
++	if (!activity_current || !(*env)->IsSameObject(env, activity, activity_current))
++		activity_stop(env, activity);
++	_UNREF(activity);
++	return G_SOURCE_REMOVE;
+ }
+ 
+ static void activity_focus(JNIEnv *env, jobject activity)
+@@ -75,15 +95,22 @@ static void activity_focus(JNIEnv *env, jobject activity)
+ 	if (_GET_BOOL_FIELD(activity, "finishing"))
+ 		return;
+ 
+-	J__Activity__dispatchActivityPreStarted(env, activity);
+-	if ((*env)->ExceptionCheck(env))
+-		(*env)->ExceptionDescribe(env);
+-	J__Activity__onStart(env, activity);
+-	if ((*env)->ExceptionCheck(env))
+-		(*env)->ExceptionDescribe(env);
+-	J__Activity__dispatchActivityPostStarted(env, activity);
+-	if ((*env)->ExceptionCheck(env))
+-		(*env)->ExceptionDescribe(env);
++	if (!_GET_BOOL_FIELD(activity, "started")) {
++		if (_GET_BOOL_FIELD(activity, "stopped")) {
++			J__Activity__onRestart(env, activity);
++			CHECK_EXCEPTION();
++		}
++		_SET_BOOL_FIELD(activity, "started", true);
++		J__Activity__dispatchActivityPreStarted(env, activity);
++		if ((*env)->ExceptionCheck(env))
++			(*env)->ExceptionDescribe(env);
++		J__Activity__onStart(env, activity);
++		if ((*env)->ExceptionCheck(env))
++			(*env)->ExceptionDescribe(env);
++		J__Activity__dispatchActivityPostStarted(env, activity);
++		if ((*env)->ExceptionCheck(env))
++			(*env)->ExceptionDescribe(env);
++	}
+ 	if (_GET_BOOL_FIELD(activity, "finishing"))
+ 		return;
+ 
+@@ -119,15 +146,22 @@ static void activity_update_current(JNIEnv *env)
+ 	jobject activity_new = activity_backlog ? g_list_first(activity_backlog)->data : NULL;
+ 
+ 	if (activity_current != activity_new) {
+-		if (activity_current && !current_stopped)
+-			activity_unfocus(env, activity_current);
++		jobject old = activity_current && !current_stopped ? _REF(activity_current) : NULL;
+ 		activity_current = NULL;
+ 		current_stopped = false;
++		if (old)
++			activity_pause(env, old);
+ 
+ 		if (activity_new)
+ 			activity_focus(env, activity_new);
+-		if (activity_new && _GET_BOOL_FIELD(activity_new, "finishing"))
++		if (old)
++			g_idle_add(stop_later, old); // takes the reference
++		if (activity_new && _GET_BOOL_FIELD(activity_new, "finishing")) {
++			// closed in its own onResume(): it is in front until it goes, and is paused first as any other
++			if (!_GET_BOOL_FIELD(activity_new, "paused"))
++				activity_current = activity_new;
+ 			return;
++		}
+ 
+ 		activity_current = activity_new;
+ 	}
+@@ -169,7 +203,8 @@ void activity_window_visible(bool visible)
+ 	if (visible)
+ 		activity_focus(env, activity_current);
+ 	else {
+-		activity_unfocus(env, activity_current);
++		activity_pause(env, activity_current);
++		activity_stop(env, activity_current);
+ 		for (GList *l = activity_backlog; l != NULL; l = l->next) {
+ 			J__Activity__onTrimMemory(env, l->data, 20); // TRIM_MEMORY_UI_HIDDEN
+ 			if ((*env)->ExceptionCheck(env))
+@@ -231,15 +266,16 @@ static gboolean delayed_close_window(gpointer window)
+ 
+ void activity_start(JNIEnv *env, jobject activity_object)
+ {
+-	if (activity_current && !current_stopped)
+-		activity_unfocus(env, activity_current);
++	jobject old = activity_current && !current_stopped ? _REF(activity_current) : NULL;
+ 	activity_current = NULL;
+ 	current_stopped = false;
++	if (old)
++		activity_pause(env, old);
+ 	/* -- run the activity's onCreate -- */
+ 	J__Activity__dispatchActivityPreCreated(env, activity_object);
+ 	if ((*env)->ExceptionCheck(env))
+ 		(*env)->ExceptionDescribe(env);
+-	J__Activity__onCreate(env, activity_object, NULL);
++	J__Activity__onCreate(env, activity_object, _GET_OBJ_FIELD(activity_object, "savedState", "Landroid/os/Bundle;"));
+ 	if ((*env)->ExceptionCheck(env))
+ 		(*env)->ExceptionDescribe(env);
+ 	J__Activity__dispatchActivityPostCreated(env, activity_object);
+@@ -247,10 +283,12 @@ void activity_start(JNIEnv *env, jobject activity_object)
+ 		(*env)->ExceptionDescribe(env);
+ 
+ 	if (_GET_BOOL_FIELD(activity_object, "finishing")) { // finish() was called before the activity was created
++		if (old)
++			_UNREF(old); // still started: the next update only resumes it
+ 		return;
+ 	}
+ 
+-	J__Activity__onPostCreate(env, activity_object, NULL);
++	J__Activity__onPostCreate(env, activity_object, _GET_OBJ_FIELD(activity_object, "savedState", "Landroid/os/Bundle;"));
+ 	if ((*env)->ExceptionCheck(env))
+ 		(*env)->ExceptionDescribe(env);
+ 
+@@ -264,6 +302,8 @@ void activity_start(JNIEnv *env, jobject activity_object)
+ 		gtk_window_present(GTK_WINDOW(toplevel));
+ 
+ 	activity_update_current(env);
++	if (old)
++		g_idle_add(stop_later, old); // takes the reference
+ }
+ 
+ JNIEXPORT void JNICALL Java_android_app_Activity_nativeFinish(JNIEnv *env, jobject this, jlong window)
+@@ -286,6 +326,28 @@ JNIEXPORT void JNICALL Java_android_app_Activity_nativeFinish(JNIEnv *env, jobje
+ 		g_idle_add(delayed_close_window, _PTR(window));
+ }
+ 
++JNIEXPORT void JNICALL Java_android_app_Activity_nativeStop(JNIEnv *env, jclass class, jobject activity)
++{
++	activity_pause(env, activity);
++	activity_stop(env, activity);
++}
++
++JNIEXPORT void JNICALL Java_android_app_Activity_nativeReplace(JNIEnv *env, jclass class, jobject old, jobject next)
++{
++	for (GList *l = activity_backlog; l != NULL; l = l->next) {
++		if (!(*env)->IsSameObject(env, old, l->data))
++			continue;
++		jobject removed = l->data;
++		activity_backlog = g_list_delete_link(activity_backlog, l);
++		if (activity_current && (*env)->IsSameObject(env, activity_current, removed))
++			activity_current = NULL;
++		activity_close(env, removed);
++		_UNREF(removed);
++		activity_start(env, next);
++		return;
++	}
++}
++
+ JNIEXPORT void JNICALL Java_android_app_Activity_nativeStartActivity(JNIEnv *env, jclass class, jobject activity)
+ {
+ 	activity_start(env, activity);
+diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
+index 3c64665..485a0d6 100644
+--- a/src/api-impl/android/app/Activity.java
++++ b/src/api-impl/android/app/Activity.java
+@@ -35,6 +35,8 @@ import android.view.WindowManagerImpl;
+ import java.io.IOException;
+ import java.lang.reflect.Constructor;
+ import java.lang.reflect.InvocationTargetException;
++import android.util.SparseArray;
++import android.os.Parcelable;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.HashMap;
+@@ -89,7 +91,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 
+ 	public boolean dispatchKeyShortcutEvent(KeyEvent event) { return false; }
+ 
+-	protected void onRestoreInstanceState(Bundle savedInstanceState) {}
++	protected void onRestoreInstanceState(Bundle savedInstanceState) {
++		SparseArray<Parcelable> views = savedInstanceState.getSparseParcelableArray(VIEWS_STATE);
++		if (views != null && window != null)
++			window.getDecorView().restoreHierarchyState(views);
++	}
+ 
+ 	public boolean shouldUpRecreateTask(Intent targetIntent) { return false; }
+ 
+@@ -121,7 +127,20 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	public Intent intent;
+ 	private Activity resultActivity;
+ 	private int resultRequestCode;
+-	private boolean paused = false;
++	private int result = 0; // RESULT_CANCELED
++	private Intent resultData;
++	/** results of screens this one opened, to hand over before it is in front again */
++	private final ArrayList<Object[]> pendingResults = new ArrayList<>();
++	/** what onSaveInstanceState() wrote, for the screen that takes this one's place (recreate) */
++	Bundle savedState;
++	private boolean restorePending = false;
++	private static final String VIEWS_STATE = "android:viewHierarchyState";
++	private Bundle lastState;
++	private boolean changing = false;
++	/** where the native side has it: between onStart() and onStop(), and whether it has been stopped before */
++	boolean started = false;
++	boolean stopped = false;
++	private boolean paused = true; // until its first onResume()
+ 	private CharSequence title = null;
+ 	private final FragmentManager fragments = new FragmentManager(this, null);
+ 	private final Map<Integer, Object[]> fragmentRequests = new HashMap<>(); // the fragment and its own request code
+@@ -254,6 +273,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		return;
+ 	}
+ 
++	@Export
+ 	protected void onRestart() {
+ 		Slog.i(TAG, "- onRestart - yay!");
+ 
+@@ -322,6 +342,12 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	}
+ 
+ 	protected void onSaveInstanceState(Bundle outState) {
++		// what was typed, ticked and scrolled, by view number
++		if (window != null) {
++			SparseArray<Parcelable> views = new SparseArray<>();
++			window.getDecorView().saveHierarchyState(views);
++			outState.putSparseParcelableArray(VIEWS_STATE, views);
++		}
+ 	}
+ 
+ 	public void onConfigurationChanged(Configuration newConfig) {
+@@ -462,9 +488,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	}
+ 
+ 	public void setResult(int resultCode, Intent data) {
+-		if (resultActivity != null) {
+-			resultActivity.deliverActivityResult(resultRequestCode, resultCode, data);
+-		}
++		result = resultCode;
++		resultData = data;
+ 	}
+ 
+ 	public void setResult(int resultCode) {
+@@ -510,6 +535,11 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 			@Override
+ 			public void run() {
++				// as on Android, the result goes back when this screen closes, not when it is set
++				if (resultActivity != null && resultRequestCode >= 0) {
++					resultActivity.pendingResults.add(new Object[] {resultRequestCode, result, resultData});
++					resultActivity = null;
++				}
+ 				if (window != null && window.native_window != 0) {
+ 					nativeFinish(getWindow().native_window);
+ 					window.native_window = 0;
+@@ -530,7 +560,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 		return (LayoutInflater)getSystemService("layout_inflater");
+ 	}
+ 
+-	public boolean isChangingConfigurations() { return false; }
++	public boolean isChangingConfigurations() { return changing; }
+ 
+ 	@Override
+ 	public void onContentChanged() {
+@@ -641,22 +671,33 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 	}
+ 
+ 	public void recreate() {
+-		finishing = true;
++		if (changing || finishing)
++			return;
++		changing = true;
+ 		try {
+ 			/* TODO: check if this is a toplevel activity */
+-			Activity activity = internalCreateActivity(this.getClass().getName(), getWindow().native_window, intent);
+-			new Handler().post(new Runnable() {
++			final Activity next = internalCreateActivity(this.getClass().getName(), getWindow().native_window, intent);
++			new Handler(Looper.getMainLooper()).post(new Runnable() {
+ 				@Override
+ 				public void run() {
+-					nativeFinish(0);
+-					nativeStartActivity(activity);
++					// this one pauses, stops and saves its state, goes, and the next one starts in its place
++					nativeStop(Activity.this);
++					next.savedState = lastState;
++					next.restorePending = lastState != null;
++					next.resultActivity = resultActivity;
++					next.resultRequestCode = resultRequestCode;
++					resultActivity = null;
++					nativeReplace(Activity.this, next);
+ 				}
+ 			});
+ 		} catch (ReflectiveOperationException e) {
++			changing = false;
+ 			Slog.i(TAG, "exception in Activity.recreate, this is kinda sus");
+ 			e.printStackTrace();
+ 		}
+ 	}
++	private static native void nativeStop(Activity activity);
++	private static native void nativeReplace(Activity old, Activity next);
+ 
+ 	public String getLocalClassName() {
+ 		final String pkg = getPackageName();
+@@ -756,6 +797,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 
+ 	@Export
+ 	private void dispatchActivityPreResumed() {
++		while (!pendingResults.isEmpty()) {
++			Object[] r = pendingResults.remove(0);
++			deliverActivityResult((Integer)r[0], (Integer)r[1], (Intent)r[2]);
++		}
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityPreResumed(this);
+ 	}
+@@ -770,6 +815,10 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 
+ 	@Export
+ 	private void dispatchActivityPostStarted() {
++		if (restorePending) {
++			restorePending = false;
++			onRestoreInstanceState(savedState);
++		}
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
+ 			callback.onActivityPostStarted(this);
+ 	}
+@@ -786,6 +835,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
+ 			callback.onActivityPrePaused(this);
+ 	}
+ 
++	@Export
++	private void atl_stopped() {
++		if (!finishing) {
++			lastState = new Bundle();
++			onSaveInstanceState(lastState);
++		}
++	}
++
+ 	@Export
+ 	private void dispatchActivityPreStopped() {
+ 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
