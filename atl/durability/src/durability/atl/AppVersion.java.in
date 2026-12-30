@@ -1,0 +1,5 @@
+package durability.atl;
+
+final class AppVersion {
+    static final int CODE = @APP_VERSION@;
+}
