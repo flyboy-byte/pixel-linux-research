@@ -43,3 +43,4 @@ phone-lockhint	/usr/local/bin/phone-lockhint	755
 phone-lockhint.service	/etc/systemd/user/phone-lockhint.service	644
 ahl-idle	/usr/local/bin/ahl-idle	755
 ahl-idle.service	/etc/systemd/user/ahl-idle.service	644
+android-app	/usr/local/bin/android-app	755
