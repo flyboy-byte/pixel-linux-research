@@ -10,7 +10,10 @@ if pgrep -f 'tools/build-packages|bin/omamobile (kernel|modules|initramfs|images
 drop() { local p; for p; do [[ -e $p ]] || continue; du -sh "$p" 2>/dev/null | cut -f1,2; [[ $dry == -n ]] || rm -rf -- "$p" || echo "  could not remove all of $p"; done; }
 
 # Ready-to-flash kernels: 0-undo and the newest 4 stay, each with its own driver archive
-keep=(0-undo); mapfile -t -O 1 keep < <(cd "$sets" 2>/dev/null && ls -td -- */ | tr -d / | grep -vx 0-undo | head -4)
+# newest by the kernel image's date: a folder's own date changes when something is copied into it
+keep=(0-undo); mapfile -t -O 1 keep < <(cd "$sets" 2>/dev/null && ls -t -- */boot.img | cut -d/ -f1 | grep -vx 0-undo | head -4)
+# and the everyday set that "phone flash" calls home, however old
+keep+=("$(sed -n 's/^HOME_SET=\([^ ]*\).*/\1/p' "$repo"/scripts/devices/lynx.sh)")
 for s in "${keep[@]}"; do
   [[ -r $sets/$s/RELEASE ]] || continue
   a=modules-$(< "$sets/$s/RELEASE").tar.zst
