@@ -15,6 +15,8 @@ As of 2026-12-30. State: **investigating [AHL](https://github.com/Jimbambuli/ahl
 3. Use it: sound, rotation, back, sleep, battery, memory.
 4. If it holds: ask linux-omamobile for the kernel option, and tell AHL's author what we saw on this graphics chip (a first post there: Logan's word).
 
+The checklist before anything goes to Omamobile: [AHL-READY](AHL-READY.md).
+
 ## Where it lives
 Branch `atl/probe` of this repository: `docs/ATL.md` (how it works), `docs/ATL-APPS.md` (which apps), `docs/ATL-READY.md` (the 8 checks).
 Read them without another checkout: `git show atl/probe:docs/ATL-READY.md`.
