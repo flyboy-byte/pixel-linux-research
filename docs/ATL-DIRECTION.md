@@ -24,10 +24,19 @@ We've shown it can work. Now the work has to leave this branch in pieces others 
    each gap hits. Work on the biggest one. Cheap agents collect and sort; the hard fixes get the strong one.
 5. **Keep the advantage.** Watch memory, start time and battery, and that apps don't spoil the phone's sleep.
 
-## Done so far (2026-12-30)
-- Trust: updates must be signed by the same key and keep their internet setting (`atl-apps` 0.1.0-5, on the 7a); test runs fail when they fail.
-- Maintainable: our changes are a series in [`atl/patches/series`](../atl/patches/series) with pinned sources; `check.sh` rebuilds the same tree (110 + 2 patches).
-- Next: each patch gets a plain name and its queue (half are titled "WIP"); then a build from those files alone, without the old image.
+## Where it stands (2026-12-30)
+- **Rebuildable:** `atl/from-source/build.sh OUT` builds every package from pinned sources in a clean container (x86_64, 19 min); `test.sh` runs the
+  app baseline on them. Not done: the same on ARM (the script has the vixl step, never run), and the phone's runtime is still the old hand-gathered one.
+- **Screen lifecycle:** order between screens, `onRestart`, results and saved state match Android 35 (`atl/reference`); `onSaveInstanceState` was never called before. Laptop only.
+- **Data:** the cache is with the app's data (it was wiped at every start); signer record written whole; `atl/durability` 15 of 15.
+- **Signature check:** agrees with Google's `apksigner` on made fixtures (`atl/phone/test/signing.py`). Kept our own: `apksigner` is not packaged for the phone. It refuses v3.1 rotated keys.
+- **Upkeep:** [`patches/series`](../atl/patches/series): `check.sh` (same tree), `try-newer.sh REV` (what stops applying), `INDEX.tsv` (queues). 462 files; most collision risk is `View.java`, `TextView.java`, then `meson.build`.
+- **Screens compared:** `atl/visual/compare_runs.py BEFORE AFTER`.
+
+## Next
+1. The lifecycle and cache fixes onto the 7a (build ARM in a fresh root; keep the installed runtime package to go back to).
+2. Configuration changes: ATL sends none when the window's size or orientation changes (`atl/reference`, config cases). On a phone that is every rotation.
+3. Judge the 14 untested panel apps by hand-like scripts before picking more framework work: the start-up logs show no large shared gap.
 
 ## What "works" means
 0 doesn't start · 1 draws · 2 takes input · 3 does its main job · 4 keeps data over a restart and sleep ·
