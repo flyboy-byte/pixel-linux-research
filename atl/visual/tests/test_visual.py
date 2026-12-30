@@ -581,3 +581,55 @@ def test_real_demo_erased_white_band_fails_and_names_region(tmp_path: Path) -> N
     assert "(0,300)-(540,421)" in msgs or "(0,300)-(540,420)" in msgs, msgs
     assert "11.0%" in msgs, msgs
 
+
+def test_fail_partial_initial_screen_before_tap(tmp_path: Path) -> None:
+    """Static multi-step run with half-drawn shot.png that recovers after tap1 must FAIL."""
+    full = _draw_phone_ui()
+    half = _draw_phone_ui(top_blank_half=True)
+    b = _write_run(tmp_path / "b", shot=full, taps=[full], labels=_base_labels())
+    a = _write_run(tmp_path / "a", shot=half, taps=[full], labels=_base_labels())
+    res = _cmp(b, a, name="static_app")
+    assert _has_fail(res, CAT_MISSING), res.findings
+    assert "initial_screen_diff" in res.metrics
+
+
+def test_pass_dynamic_warmup_blank_shot_recovers(tmp_path: Path) -> None:
+    """Dynamic/video warmup blank shot.png that recovers cleanly should WARN, not FAIL."""
+    blank = Image.new("RGB", (W, H), (0, 0, 0))
+    drawn = _draw_phone_ui()
+    v_labels = [(95, 45, "Player"), (78, 1035, "Home")]
+    b = _write_run(tmp_path / "b", shot=drawn, taps=[drawn, _draw_phone_ui(card_colors=[(220, 80, 120), (40, 180, 210), (190, 175, 45), (90, 90, 230)])], labels=v_labels, wav_amp=8000)
+    a = _write_run(tmp_path / "a", shot=blank, taps=[drawn, _draw_phone_ui(card_colors=[(80, 210, 130), (210, 120, 60), (70, 130, 220), (180, 80, 190)])], labels=v_labels, wav_amp=8000)
+    res = _cmp(b, a, name="youtube-video")
+    assert res.status != FAIL, res.findings
+    assert "warmup_shot_blank" in res.metrics
+
+
+def test_pass_dynamic_partial_labels_dump_unchanged_pixels(tmp_path: Path) -> None:
+    """Missing chrome labels in dynamic mode are ignored when local pixels are unchanged."""
+    img = _draw_phone_ui()
+    b_labels = [(95, 45, "Header"), (78, 1035, "Home"), (204, 1035, "Explore"), (330, 1035, "Subscriptions")]
+    a_labels = [(95, 45, "Header")]
+    b = _write_run(tmp_path / "b", shot=img, labels=b_labels)
+    a = _write_run(tmp_path / "a", shot=img, labels=a_labels)
+    res = _cmp(b, a, name="youtube-home")
+    assert res.status == PASS, res.findings
+    assert res.metrics.get("stale_label_dumps") == 3
+
+
+def test_pass_dynamic_filter_chip_and_early_settle(tmp_path: Path) -> None:
+    """Dynamic filter chip below top bar (y=0.11*h) and early-settled tail wait should PASS."""
+    s0 = Image.new("RGB", (W, H), (0, 0, 0))
+    s1 = _draw_phone_ui(show_body_cards=False)
+    s2 = _draw_phone_ui(card_colors=[(70, 120, 190), (190, 110, 70), (80, 165, 115), (150, 95, 175)])
+    # Small tail diff (~4.6% of screen: two card thumbnails finish loading)
+    s3 = _draw_phone_ui(card_colors=[(220, 120, 70), (60, 210, 180), (80, 165, 115), (150, 95, 175)])
+    b_labels = [(95, 45, "Search"), (120, 120, "Shopping"), (78, 1035, "Home")]
+    a_labels = [(95, 45, "Search"), (78, 1035, "Home")]
+    b = _write_run(tmp_path / "b", shot=s0, taps=[s1, s2, s3], labels=b_labels, clicks=["1 Search: 200 45"])
+    a = _write_run(tmp_path / "a", shot=s0, taps=[s1, s3, s3], labels=a_labels, clicks=["1 Search: 200 45"])
+    res = _cmp(b, a, name="youtube-search")
+    assert res.status == PASS, res.findings
+    assert res.metrics.get("early_settled_step") == 3
+
+

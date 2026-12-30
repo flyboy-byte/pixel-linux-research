@@ -375,6 +375,19 @@ def _check_interactions(
                 continue
             bc, ac = frame_motion_pct(b_seq[i], b_seq[i + 1]), frame_motion_pct(a_seq[i], a_seq[i + 1])
             if bc >= 2.5 and ac < 0.25:
+                # In dynamic multi-step runs, a small tail delta on the final wait/settle step
+                # often finishes during the previous navigation step (e.g. async feed/ad load).
+                if (
+                    mode == "dynamic"
+                    and i == n - 2
+                    and i >= 1
+                    and bc < 10.0
+                    and a_ok
+                    and not (before.clicks and len(after.clicks) < len(before.clicks))
+                    and frame_motion_pct(a_seq[i - 1], a_seq[i]) >= 10.0
+                ):
+                    metrics["early_settled_step"] = i + 1
+                    continue
                 findings.append(
                     Finding(FAIL, CAT_INTERACTION, f"Tap step {i + 1} had no visible effect ({ac:.2f}% px changed vs {bc:.2f}% before)",
                             {"step": i + 1, "before_pct": round(bc, 2), "after_pct": round(ac, 2)})
@@ -398,8 +411,34 @@ def _check_interactions(
         metrics["new_exceptions"] = len(new_exc)
 
 
+def _local_region_unchanged(
+    b_rgb: np.ndarray, a_rgb: np.ndarray, x: int, y: int, pad_y: int = 28
+) -> bool:
+    """Return True when pixels in the horizontal band around a label are virtually identical."""
+    if b_rgb.shape != a_rgb.shape:
+        return False
+    h = b_rgb.shape[0]
+    y1, y2 = max(0, y - pad_y), min(h, y + pad_y)
+    if y2 <= y1:
+        return False
+    bs, as_ = b_rgb[y1:y2], a_rgb[y1:y2]
+    px_diff = float((np.abs(as_.astype(np.int16) - bs.astype(np.int16)).max(axis=2) > 15).mean() * 100.0)
+    if px_diff >= 0.5:
+        return False
+    return global_ssim(to_gray(bs), to_gray(as_)) >= 0.985
+
+
 def _check_labels_and_geometry(
-    before: CaseArtifacts, after: CaseArtifacts, w: int, h: int, mode: str, cfg: CaseConfig, findings: list[Finding], metrics: dict[str, object]
+    before: CaseArtifacts,
+    after: CaseArtifacts,
+    w: int,
+    h: int,
+    mode: str,
+    cfg: CaseConfig,
+    findings: list[Finding],
+    metrics: dict[str, object],
+    b_rgb: Optional[np.ndarray] = None,
+    a_rgb: Optional[np.ndarray] = None,
 ) -> None:
     shadow = cfg.shadow_offset
     keep_lb = lambda lb: not any(re.search(pat, lb.text) for pat in cfg.ignore_labels)
@@ -429,6 +468,7 @@ def _check_labels_and_geometry(
     b_norm, a_norm = group(b_labels), group(a_labels)
     clipped, shifted, truncated, missing = [], [], [], []
     dynamic_churn = 0
+    stale_label_dumps = 0
     for key, b_list in b_norm.items():
         if key in a_norm:
             if len(b_list) == 1 and len(a_norm[key]) == 1:
@@ -437,7 +477,7 @@ def _check_labels_and_geometry(
                 ax, ay = al.adjusted(shadow)
                 b_in = (0 <= bx <= w) and (0 <= by <= h)
                 a_out = (ax < -2) or (ax > w + 2) or (ay < -2) or (ay > h + 2)
-                is_chrome = (by < h * 0.14) or bool(ACTION_LABEL_RE.match(bl.text))
+                is_chrome = (by < h * 0.10) or bool(ACTION_LABEL_RE.match(bl.text))
                 if b_in and a_out and (mode == "static" or is_chrome):
                     clipped.append(f"{al.text!r} ({bx},{by} -> {ax},{ay})")
                 elif b_in and mode != "dynamic":
@@ -460,13 +500,24 @@ def _check_labels_and_geometry(
             continue
         bx, by = bl.adjusted(shadow)
         if 0 <= bx <= w and 0 <= by <= h:
-            if mode in ("dynamic", "video") and not ((by < h * 0.14 and len(bl.text) <= 28) or ACTION_LABEL_RE.match(bl.text)):
+            is_top_chrome = (by < h * 0.10 and len(bl.text) <= 28)
+            if mode in ("dynamic", "video") and not (is_top_chrome or ACTION_LABEL_RE.match(bl.text)):
                 dynamic_churn += 1
+            elif (
+                mode in ("dynamic", "video")
+                and b_rgb is not None
+                and a_rgb is not None
+                and _local_region_unchanged(b_rgb, a_rgb, bx, by)
+            ):
+                # Partial/async labels dump omitted text whose pixels are still visibly identical.
+                stale_label_dumps += 1
             else:
                 missing.append(bl.text)
 
     if dynamic_churn:
         metrics["dynamic_label_churn"] = dynamic_churn
+    if stale_label_dumps:
+        metrics["stale_label_dumps"] = stale_label_dumps
     if clipped:
         findings.append(Finding(FAIL, CAT_CLIPPING, f"Label(s) pushed outside viewport ({w}x{h}): {', '.join(clipped[:4])}", {"clipped": clipped}))
     if truncated:
@@ -522,24 +573,76 @@ def _check_keyboard_overlap(
     return kbd_h
 
 
-def _check_initial_redraw(before: CaseArtifacts, after: CaseArtifacts, findings: list[Finding], metrics: dict[str, object]) -> None:
+def _check_initial_redraw(
+    before: CaseArtifacts, after: CaseArtifacts, mode: str, findings: list[Finding], metrics: dict[str, object]
+) -> None:
     if not after.shot_path or not after.tap_paths:
         return
     s0, s1 = load_rgb(after.shot_path), load_rgb(after.tap_paths[0])
     if s0.shape != s1.shape:
         return
-    if before.shot_path and before.tap_paths:
-        bs0 = load_rgb(before.shot_path)
-        if quant_color_count(bs0) <= 4 or float((edge_map(to_gray(bs0)) > 12.0).mean()) < 0.005:
-            return
+    bs0 = load_rgb(before.shot_path) if (before.shot_path and before.tap_paths) else None
+    before_blank = False
+    if bs0 is not None:
+        before_blank = quant_color_count(bs0) <= 4 or float((edge_map(to_gray(bs0)) > 12.0).mean()) < 0.005
     c0, c1 = quant_color_count(s0), quant_color_count(s1)
     e0, e1 = float((edge_map(to_gray(s0)) > 12.0).mean()), float((edge_map(to_gray(s1)) > 12.0).mean())
     if c0 <= 4 and c1 >= 25:
+        if before_blank:
+            return
+        if mode in ("dynamic", "video"):
+            # Heavy network/video apps often take longer than initial SECS to draw shot.png;
+            # flag as WARN (timing race) unless the final screen also fails.
+            metrics["warmup_shot_blank"] = f"blank({c0})->drawn({c1})"
+            findings.append(Finding(WARN, CAT_DYNAMIC, f"Warmup shot.png still blank ({c0} colors) before first tap ({c1} colors)"))
+            return
         metrics["initial_redraw"] = f"blank({c0})->drawn({c1})"
         findings.append(Finding(FAIL, CAT_MISSING, f"First screen blank ({c0} colors) until first tap ({c1} colors): lost redraw"))
-    elif e0 < 0.005 and e1 > 0.03:
+        return
+    if e0 < 0.005 and e1 > 0.03:
+        if before_blank:
+            return
+        if mode in ("dynamic", "video"):
+            metrics["warmup_shot_blank"] = f"empty({e0:.3f})->drawn({e1:.3f})"
+            findings.append(Finding(WARN, CAT_DYNAMIC, f"Warmup shot.png nearly empty ({e0:.3f}) before first tap ({e1:.3f})"))
+            return
         metrics["initial_redraw"] = f"empty({e0:.3f})->drawn({e1:.3f})"
         findings.append(Finding(FAIL, CAT_MISSING, f"First screen nearly empty (edge density {e0:.3f}) until first tap ({e1:.3f}): lost redraw"))
+        return
+    # Static multi-step runs can have a half-drawn initial screen (clip leak / lost redraw)
+    # that looks fine after the first tap forces a redraw.
+    if mode == "static" and bs0 is not None and not before_blank and bs0.shape == s0.shape:
+        b_edges = edge_map(to_gray(bs0))
+        a_edges = edge_map(to_gray(s0))
+        cos, missing_ratio, missing_cells = grid_content_correlation(b_edges, a_edges)
+        regs = find_changed_regions(bs0, s0, min_pct=0.8)
+        if (missing_cells >= 2 and missing_ratio >= 0.10 and cos < 0.94) or regs:
+            metrics["initial_screen_diff"] = {
+                "edge_grid_cos": round(cos, 3),
+                "missing_cells": missing_cells,
+                "missing_ratio": round(missing_ratio, 2),
+                "regions": len(regs),
+            }
+            if missing_cells >= 2 and missing_ratio >= 0.10 and cos < 0.94:
+                findings.append(
+                    Finding(
+                        FAIL,
+                        CAT_MISSING,
+                        f"Initial screen incomplete before first tap ({missing_cells} grid region(s), {missing_ratio * 100:.0f}% missing, cos {cos:.2f})",
+                        metrics["initial_screen_diff"],
+                    )
+                )
+            else:
+                x1, y1, x2, y2 = regs[0]["box"]
+                pct = float(regs[0]["area_pct"])
+                findings.append(
+                    Finding(
+                        FAIL,
+                        CAT_MISSING,
+                        f"Initial screen differs before first tap at ({x1},{y1})-({x2},{y2}) ({pct:.1f}% of screen)",
+                        regs[0],
+                    )
+                )
 
 
 def _status(findings: list[Finding]) -> str:
@@ -581,7 +684,7 @@ def compare_cases(name: str, before: CaseArtifacts, after: CaseArtifacts, cfg: O
     metrics["resolution"] = f"{bw}x{bh}" if (bw, bh) == (aw, ah) else f"{bw}x{bh}->{aw}x{ah}"
 
     if cfg.check_initial_redraw:
-        _check_initial_redraw(before, after, findings, metrics)
+        _check_initial_redraw(before, after, mode, findings, metrics)
 
     bc, ac = exact_color_count(b_rgb), exact_color_count(a_rgb)
     metrics["colors"] = f"{bc}->{ac}"
@@ -623,7 +726,7 @@ def compare_cases(name: str, before: CaseArtifacts, after: CaseArtifacts, cfg: O
         findings.append(Finding(FAIL, CAT_SCALING, f"Vertical layout profile appears scaled ~{prof_scale:.2f}x (corr {corr_1x:.2f} at 1x -> {corr_best:.2f} at {prof_scale:.2f}x)",
                                 {"scale": prof_scale, "corr_1x": round(corr_1x, 2), "corr_best": round(corr_best, 2)}))
 
-    _check_labels_and_geometry(before, after, w, h, mode, cfg, findings, metrics)
+    _check_labels_and_geometry(before, after, w, h, mode, cfg, findings, metrics, b_rgb=b_rgb, a_rgb=a_cmp_rgb)
     kbd_h = _check_keyboard_overlap(before, after, a_rgb, h, cfg, findings, metrics)
 
     if ac > 2:
@@ -693,7 +796,10 @@ def compare_cases(name: str, before: CaseArtifacts, after: CaseArtifacts, cfg: O
     if before.shot_path and after.shot_path and before.shot_path != b_shot and after.shot_path != a_shot:
         b0, a0 = load_rgb(before.shot_path), load_rgb(after.shot_path)
         if b0.shape == a0.shape and exact_color_count(b0) > 8 and exact_color_count(a0) <= 2:
-            findings.append(Finding(FAIL, CAT_MISSING, f"Initial shot.png blank ({exact_color_count(a0)} colors vs {exact_color_count(b0)} before)"))
+            if mode not in ("dynamic", "video"):
+                findings.append(Finding(FAIL, CAT_MISSING, f"Initial shot.png blank ({exact_color_count(a0)} colors vs {exact_color_count(b0)} before)"))
+            elif not any(f.category == CAT_DYNAMIC and "Warmup shot.png" in f.message for f in findings):
+                findings.append(Finding(WARN, CAT_DYNAMIC, f"Warmup shot.png still blank ({exact_color_count(a0)} colors vs {exact_color_count(b0)} before)"))
 
     return CaseComparison(name, mode, _status(findings), findings, metrics, b_shot, a_shot, before.state, after.state,
                           apk_changed, new_fills, (bw, bh), (aw, ah))

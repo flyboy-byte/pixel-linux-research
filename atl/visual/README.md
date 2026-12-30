@@ -58,3 +58,12 @@ pytest -v atl/visual/tests/test_visual.py
 All tests generate synthetic images and logs in `tmp_path`. They cover both
 must-fail regressions across all six categories and must-pass false-alarm
 rejections.
+
+## Historical evaluation
+
+Re-run the labelled historical evaluation (85 pairs from past `baseline.sh` and
+`panel` runs; no third-party screenshots are committed):
+
+```sh
+python3 atl/visual/evaluate.py --manifest atl/visual/eval_manifest.json
+```
