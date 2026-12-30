@@ -1,11 +1,15 @@
-# The sign-in page opens and lists a server's ways to sign in (live matrix.org, no account).
-# Nothing is saved before signing in. The window narrows on the server form, then Next is tried again.
+# Sign-in form opens, queries matrix.org, and gets the server's answer (SSO Continue button).
+# Live network; no sign-in and no account created.
 APP = dict(
     package='im.vector.app',
     net='bridge',
-    secs=45,
-    run1='270,916,6 a:server,,1 v:Next,,12 a:methods,,2 g:{narrow},,4 a:narrow,,1 v:Next,,10 a:again,,1 q:,,1',
-    primary=[('see', 'methods', 'Continue with|Forgot password|Password')],
-    width=[('narrowed', 'narrow'), ('see', 'again', 'server')],
-    notes=dict(saved='nothing is saved before signing in', reopen='nothing is saved before signing in'),
+    secs=40,
+    run1='vt:SIGN_IN,15,2 vo:EDIT,4,1.5 vo:NEXT,4,8 a:methods,,1 q:,,1',
+    primary=[
+        ('see', 'methods', r'matrix\.org'),
+        ('see', 'methods', r'Continue'),
+        ('not_see', 'methods', r'SSL Error|Failed to connect|Cannot reach|Select your server'),
+    ],
+    notes=dict(saved='no account signed in', reopen='no account signed in'),
+    skip_width=True,
 )

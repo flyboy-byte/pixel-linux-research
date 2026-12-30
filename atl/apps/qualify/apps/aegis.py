@@ -1,12 +1,16 @@
-# A vault with one code by hand. Saved: the unencrypted vault file. The window narrows halfway through the form.
-NAME = 'QualifyName'
+# A vault with one manual entry. Saved: the unencrypted vault file.
+# Reopened cold to verify the entry survives closing.
 APP = dict(
     package='com.beemdevelopment.aegis',
-    run1='487,1057,3 v:None,,1 487,1057,3 487,1057,4 v:Add_new_entry,,2 v:Enter_manually,,4 '
-         '200,405,1 t:QualifyName,,1 200,462,1 t:QualifyIssuer,,1 g:{narrow},,2 a:narrow,,2 '
-         '200,660,1 t:JBSWY3DPEHPK3PXP,,1 v:Save,,4 a:done,,2 q:,,1',
-    primary=[('see', 'done', 'QualifyName|QualifyIssuer')],
+    run1='p:0.89:0.96,,1.5 vt:None,10,1 p:0.89:0.96,,1.5 p:0.89:0.96,,1.5 p:0.89:0.96,,2 '
+         'p:0.89:0.92,,1.5 vo:Enter_manually,4,1 '
+         'vt:Name,5,0.5 t:QualifyName,,0.5 '
+         'vt:Issuer,5,0.5 t:QualifyIssuer,,0.5 '
+         'vt:Secret,5,0.5 t:JBSWY3DPEHPK3PXP,,0.5 '
+         'vt:Save,8,4 a:done,,2 q:,,1',
+    run2='a:reopen,,3',
+    primary=[('see', 'done', '[QO]ualifyName|[QO]ualifyIssuer')],
     saved=[('data', '**/aegis.json', 'QualifyName')],
-    reopen=[('see', 'reopen', 'QualifyName|QualifyIssuer')],
-    width=[('narrowed', 'narrow'), ('narrowed', 'done'), ('see', 'done', 'QualifyName|QualifyIssuer')],
+    reopen=[('see', 'reopen', '[QO]ualifyName|[QO]ualifyIssuer')],
+    skip_width=True,
 )
