@@ -1,6 +1,6 @@
 # Is AHL ready to show to Omamobile?
 
-**Today (2026-12-30): no. 0 of 9 pass.** When every line says PASS and Logan says so, that is the time to talk to the
+**Today (2026-12-30): no. 1 of 9 pass (line 4).** When every line says PASS and Logan says so, that is the time to talk to the
 Omamobile maintainer about AHL next to Waydroid. Not before. AHL is being investigated, not yet chosen; ATL is kept
 either way ([ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md)).
 
@@ -12,7 +12,7 @@ A line passes only with a date, the build and where the evidence is, **measured 
 | 1 | Do ordinary apps work? | 20 of 25 open-source apps (the list used for ATL) do their main job and keep their data over a restart | First screens only: 10 of 10 tried on the 7a, 2026-12-30, Beta 1 |
 | 2 | Can a person use it? | Five apps by hand: touch, keyboard, Back, scrolling, sound, rotation, sleep and wake. Logan says yes | Rotation works (Clock, turned and back, 2026-12-30). The rest not tried |
 | 3 | Does it belong to the phone? | A notification shows and opens its app, a link opens, a file can be picked, a call takes the sound over from an app | Not tried |
-| 4 | Does it stay up? | One hour of switching between apps; a crash closes that app and nothing else | Not tried |
+| 4 | Does it stay up? | One hour of switching between apps; a crash closes that app and nothing else | **PASS 2026-12-30**, Beta 1 on kernel `45-ahl`: 812 switches between ten apps, no failed start, no crash |
 | 5 | What does it cost? | Apps left in the background use under 5 % of one core together; sleep draws the same as without AHL; memory written down | **Partly, 2026-12-30.** Cores busy, whole phone: nothing open 0.13 to 0.16; locked with 2 apps 0.25 (was 1.6, fixed by `phone-lockhint`); unlocked with an animating app hidden behind, **1.6 to 1.9**. Ten apps: 2.0 GB. Sleep draw not measured |
 | 6 | Is it better than Waydroid? | Same phone, same apps: start time, memory and idle processor use written down; AHL wins two | Starts 1.1 to 1.6 s; not compared |
 | 7 | Is it safe to hand out? | An app sees only its own files and what it was allowed; checked with a test app | Not checked here |

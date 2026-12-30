@@ -9,6 +9,8 @@ As of 2026-12-30. State: **investigating [AHL](https://github.com/Jimbambuli/ahl
 | **Worst problem** | Unlocked, an animating app keeps drawing while hidden: up to 1.9 cores |
 | **ATL** | Paused, still installed on the 7a. [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) waits there; what is left is in [ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md) |
 
+**Stopped here 2026-12-30** for an outside review: [the page for it](ANDROID-AUDIT-2026-12-30.md).
+
 ## Next
 1. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
 2. Stop hidden apps drawing (Hyprland never tells AHL they are away).

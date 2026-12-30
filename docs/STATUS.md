@@ -14,7 +14,7 @@ As of 2026-12-30, 14:00. **The phone is connected and runs today's updates.** An
 
 **Upstream:** 21 of our requests merged, 9 open. Merged isn't released: the newest image is from 2026-11-24.
 
-**2026-12-30:** packages updated; #1744, #1745 tested and posted. Android apps: ATL now builds from pinned sources on the phone, and that build is installed (rotation, app screens, caches, nine apps' crashes). Next and detail: branch `atl/probe`, `docs/ATL-DIRECTION.md`. Since: ATL paused ([why](ANDROID-APPS.md)). #1727 and omatel #22 are merged; #1737 has the checks Derek asked for. Not done yet: the Gestures settings page on the phone.
+**2026-12-30:** packages updated; #1744, #1745 tested and posted. Android apps: ATL now builds from pinned sources on the phone, and that build is installed (rotation, app screens, caches, nine apps' crashes). Next and detail: branch `atl/probe`, `docs/ATL-DIRECTION.md`. Since: #1636 and #1682 are merged too; owed to #1682: ignore pick-ups for 2 to 3 s after the screen goes dark. Android apps are stopped for [an outside review](ANDROID-AUDIT-2026-12-30.md). Since: ATL paused ([why](ANDROID-APPS.md)). #1727 and omatel #22 are merged; #1737 has the checks Derek asked for. Not done yet: the Gestures settings page on the phone.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:
