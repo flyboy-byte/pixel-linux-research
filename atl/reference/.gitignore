@@ -1,0 +1,7 @@
+*/out/
+out/
+*/debug.keystore
+debug.keystore
+*.apk
+results/
+tmp/

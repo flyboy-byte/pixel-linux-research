@@ -1,0 +1,21 @@
+config-default C:onCreate gen=1 saved=false orient=port aspect=tall sizeChanged=false
+config-default C:onStart gen=1
+config-default C:onResume gen=1
+config-default C:onPause gen=1 changing=true finishing=false
+config-default C:onStop gen=1 changing=true finishing=false
+config-default C:onSaveInstanceState gen=1 changing=true finishing=false
+config-default C:onDestroy gen=1 changing=true finishing=false
+config-default C:onCreate gen=2 saved=true orient=land aspect=wide sizeChanged=true
+config-default C:onStart gen=2
+config-default C:onRestoreInstanceState gen=2 prevGen=1
+config-default C:onResume gen=2
+config-default C:onConfigurationChanged gen=2 orient=land aspect=wide sizeChanged=true
+config-default C:onConfigurationChanged gen=2 orient=land aspect=wide sizeChanged=true
+config-default C:onPause gen=2 changing=true finishing=false
+config-default C:onStop gen=2 changing=true finishing=false
+config-default C:onSaveInstanceState gen=2 changing=true finishing=false
+config-default C:onDestroy gen=2 changing=true finishing=false
+config-default C:onCreate gen=3 saved=true orient=port aspect=tall sizeChanged=true
+config-default C:onStart gen=3
+config-default C:onRestoreInstanceState gen=3 prevGen=2
+config-default C:onResume gen=3

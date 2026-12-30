@@ -1,0 +1,17 @@
+lifecycle A:onCreate saved=false
+lifecycle A:onStart
+lifecycle A:onResume
+lifecycle A:startActivity(B)
+lifecycle A:onPause changing=false finishing=false
+lifecycle B:onCreate saved=false
+lifecycle B:onStart
+lifecycle B:onResume
+lifecycle B:finish()
+lifecycle B:onPause changing=false finishing=true
+lifecycle A:onResume
+lifecycle B:onStop changing=false finishing=true
+lifecycle B:onDestroy changing=false finishing=true
+lifecycle A:finish()
+lifecycle A:onPause changing=false finishing=true
+lifecycle A:onStop changing=false finishing=true
+lifecycle A:onDestroy changing=false finishing=true

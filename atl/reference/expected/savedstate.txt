@@ -1,0 +1,16 @@
+savedstate S:onCreate saved=false
+savedstate S:onStart recreated=false
+savedstate S:onResume recreated=false
+savedstate S:recreate()
+savedstate S:onPause changing=true finishing=false
+savedstate S:onStop changing=true finishing=false
+savedstate S:onSaveInstanceState changing=true finishing=false
+savedstate S:onDestroy changing=true finishing=false
+savedstate S:onCreate saved=true count=1 note=saved-note flag=true nested=v list=[a, b]
+savedstate S:onStart recreated=true
+savedstate S:onRestoreInstanceState count=1 note=saved-note flag=true nested=v list=[a, b] edit=typed-1
+savedstate S:onResume recreated=true
+savedstate S:finish()
+savedstate S:onPause changing=false finishing=true
+savedstate S:onStop changing=false finishing=true
+savedstate S:onDestroy changing=false finishing=true

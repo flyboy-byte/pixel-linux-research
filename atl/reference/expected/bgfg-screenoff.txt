@@ -1,0 +1,11 @@
+bgfg-screenoff B:onCreate saved=false interactive=true
+bgfg-screenoff B:onStart interactive=true
+bgfg-screenoff B:onResume interactive=true
+bgfg-screenoff B:onPause interactive=false finishing=false
+bgfg-screenoff B:onStop interactive=false finishing=false
+bgfg-screenoff B:onSaveInstanceState interactive=false finishing=false
+bgfg-screenoff B:broadcast SCREEN_OFF interactive=false
+bgfg-screenoff B:onRestart interactive=true
+bgfg-screenoff B:onStart interactive=true
+bgfg-screenoff B:onResume interactive=true
+bgfg-screenoff B:broadcast SCREEN_ON interactive=true

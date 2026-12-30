@@ -1,0 +1,7 @@
+config-handled H:onCreate gen=1 saved=false orient=port aspect=tall sizeChanged=false
+config-handled H:onStart gen=1
+config-handled H:onResume gen=1
+config-handled H:onConfigurationChanged gen=1 orient=land aspect=wide sizeChanged=true
+config-handled H:onConfigurationChanged gen=1 orient=land aspect=wide sizeChanged=true
+config-handled H:onConfigurationChanged gen=1 orient=land aspect=wide sizeChanged=true
+config-handled H:onConfigurationChanged gen=1 orient=port aspect=tall sizeChanged=true
