@@ -38,3 +38,6 @@ connections/plugin/Readable.js	/usr/local/share/phone-connections/plugin/Readabl
 boot/phone-boot-ok	/usr/local/bin/phone-boot-ok	755
 boot/phone-boot-ok.service	/etc/systemd/system/phone-boot-ok.service	644
 fingerprint/phone-fingerprint-light.conf	/etc/modprobe.d/phone-fingerprint-light.conf	644
+70-udmabuf.rules	/etc/udev/rules.d/70-udmabuf.rules	644
+phone-lockhint	/usr/local/bin/phone-lockhint	755
+phone-lockhint.service	/etc/systemd/user/phone-lockhint.service	644

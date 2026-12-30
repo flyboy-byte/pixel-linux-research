@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Tells logind when the screen is locked (LockedHint), which nothing on this phone did.
+
+AHL, which runs Android apps, turns Android's screen off on that flag; without it, apps kept animating behind the lock
+(1.5 cores busy with the screen dark, 2026-12-30). Hyprland has no event for its session lock, so this asks its request
+socket (`j/locked`) once a second. A user service."""
+import glob, json, os, socket, subprocess, time
+
+
+def locked():
+    """True if a compositor answers that it is locked. No answer is not a reason to stop anyone's apps."""
+    for path in glob.glob(os.path.join(os.environ['XDG_RUNTIME_DIR'], 'hypr', '*', '.socket.sock')):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                s.settimeout(1)
+                s.connect(path)
+                s.sendall(b'j/locked')
+                if json.loads(s.recv(4096))['locked']:
+                    return True
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    return False
+
+
+def tell(value):
+    return subprocess.run(['busctl', '--system', 'call', 'org.freedesktop.login1', '/org/freedesktop/login1/session/auto',
+                           'org.freedesktop.login1.Session', 'SetLockedHint', 'b', 'true' if value else 'false']).returncode == 0
+
+
+said = None
+while True:
+    now = locked()
+    if now != said and tell(now):
+        said = now
+    time.sleep(1)

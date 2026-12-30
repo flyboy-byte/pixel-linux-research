@@ -1,0 +1,2 @@
+# AHL (Android apps) shows no window without /dev/udmabuf: let whoever sits at the screen open it
+KERNEL=="udmabuf", TAG+="uaccess"

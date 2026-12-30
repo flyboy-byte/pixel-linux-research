@@ -1,0 +1,11 @@
+[Unit]
+Description=Tell logind when the screen is locked
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/phone-lockhint
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

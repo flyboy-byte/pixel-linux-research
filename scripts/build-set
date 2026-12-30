@@ -19,7 +19,11 @@ conf=$BUILD_ROOT/device/$PRODUCT/device.conf
 git -C "$BUILD_ROOT" diff --quiet -- "$conf" || { echo "$conf is already edited; put it back first"; exit 1; }
 log=$WORK/build-$name.log; mkdir -p "$TMPDIR"; cd "$BUILD_ROOT"
 # the builder reads the overlay list only from device.conf, so it is changed for the length of this build
-trap 'git -C "$BUILD_ROOT" checkout -q -- "$conf"' EXIT
+# our own kernel options (recipes/kernel.config) go in as the device's fragment, which the builder merges if it is there
+frag=$BUILD_ROOT/device/$PRODUCT/kernel.config
+[[ ! -e $frag ]] || { echo "$frag exists; put our options and these together by hand"; exit 1; }
+trap 'git -C "$BUILD_ROOT" checkout -q -- "$conf"; rm -f "$frag"' EXIT
+[[ ! -s $repo/recipes/kernel.config ]] || cp "$repo/recipes/kernel.config" "$frag"
 sed -i "s/^DTB_OVERLAYS=.*/DTB_OVERLAYS=\"$over\"/" "$conf"
 grep -qxF "DTB_OVERLAYS=\"$over\"" "$conf" || { echo "couldn't set the overlays in device.conf"; exit 1; }
 for line in "${BUILD_CONF_EXTRA[@]:-}"; do [[ -z $line ]] || echo "$line" >> "$conf"; done
