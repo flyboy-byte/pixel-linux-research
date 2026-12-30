@@ -34,8 +34,8 @@ We've shown it can work. Now the work has to leave this branch in pieces others 
 - **Upkeep:** [`patches/series`](../atl/patches/series): `check.sh` (same tree), `try-newer.sh REV` (what stops applying), `INDEX.tsv` (queues). 462 files; most collision risk is `View.java`, `TextView.java`, then `meson.build`.
 - **Screens compared:** `atl/visual/compare_runs.py BEFORE AFTER`.
 
-## Next: paused (2026-12-30)
-[AHL](https://github.com/Jimbambuli/ahl) runs Android's own framework without a VM or root. On the 7a, 10 of 10 test apps showed their first screen in 1.1 to 1.6 s with no patches of ours, several of which ATL does not get through. Logan's word the same day: get ATL to a decent spot and move to AHL.
+## Next: paused while AHL is investigated (2026-12-30), not decided
+[AHL](https://github.com/Jimbambuli/ahl) runs Android's own framework without a VM or root. On the 7a, 10 of 10 test apps showed their first screen in 1.1 to 1.6 s with no patches of ours, several of which ATL does not get through. Logan the same day: get ATL to a decent spot, and look at AHL seriously; switching is not decided.
 
 - **No new ATL patches.** The 7a keeps the build above; the branch, `atl/from-source` and the tests stay usable.
 - **Still open if ATL comes back:** the tab-pager position after a turn; Element (TLS), KeePassDX, Fennec, VLC and Organic Maps stopping; battery, suspend and memory.
