@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-29, 22:00. **Waiting for the phone** (off USB since 2026-12-28, 21:45). Steps 1 and 2 are done, step 3 nearly: sleep drain is down from 334 to 192 mA.
+As of 2026-12-30, 13:20. **The phone is connected and runs today's updates.** Android apps (ATL) got the day: see below.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -13,6 +13,8 @@ As of 2026-12-29, 22:00. **Waiting for the phone** (off USB since 2026-12-28, 21
 | **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Good enough to show: 5 of 8 checks |
 
 **Upstream:** 21 of our requests merged, 9 open. Merged isn't released: the newest image is from 2026-11-24.
+
+**2026-12-30:** packages updated; #1744, #1745 tested and posted. Android apps: ATL now builds from pinned sources on the phone, and that build is installed (rotation, app screens, caches, nine apps' crashes). Next and detail: branch `atl/probe`, `docs/ATL-DIRECTION.md`. Waiting on Logan: an outside audit. Not done yet: the Gestures settings page on the phone.
 
 ## What Logan wants
 Said by Logan, 2026-12-25 and 26:
