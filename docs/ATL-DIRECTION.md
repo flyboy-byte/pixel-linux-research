@@ -34,10 +34,13 @@ We've shown it can work. Now the work has to leave this branch in pieces others 
 - **Upkeep:** [`patches/series`](../atl/patches/series): `check.sh` (same tree), `try-newer.sh REV` (what stops applying), `INDEX.tsv` (queues). 462 files; most collision risk is `View.java`, `TextView.java`, then `meson.build`.
 - **Screens compared:** `atl/visual/compare_runs.py BEFORE AFTER`.
 
-## Next
-1. The tab-pager position after a turn.
-2. The panel apps that still stop: Mastodon online (`SSLParameters.setApplicationProtocols`), Element (TLS), KeePassDX (spinner), Fennec, VLC, Organic Maps.
-3. Battery, suspend and memory again.
+## Next: paused (2026-12-30)
+[AHL](https://github.com/Jimbambuli/ahl) runs Android's own framework without a VM or root. On the 7a, 10 of 10 test apps showed their first screen in 1.1 to 1.6 s with no patches of ours, several of which ATL does not get through. Logan's word the same day: get ATL to a decent spot and move to AHL.
+
+- **No new ATL patches.** The 7a keeps the build above; the branch, `atl/from-source` and the tests stay usable.
+- **Still open if ATL comes back:** the tab-pager position after a turn; Element (TLS), KeePassDX, Fennec, VLC and Organic Maps stopping; battery, suspend and memory.
+- **!411 stays open upstream.** If its maintainers answer, answer them.
+- **AHL is young** (twelve days old on this date) and we have only seen first screens. If it fails in daily use, this is where to resume.
 
 ## What "works" means
 0 doesn't start · 1 draws · 2 takes input · 3 does its main job · 4 keeps data over a restart and sleep ·
