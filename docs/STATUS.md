@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-28, 14:40. **Running**: the plan. Steps 1 and 2 are done, step 3 nearly: sleep drain is down from 334 to 192 mA.
+As of 2026-12-29, 22:00. **Waiting for the phone** (off USB since 2026-12-28, 21:45). Steps 1 and 2 are done, step 3 nearly: sleep drain is down from 334 to 192 mA.
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -26,7 +26,7 @@ The order of the steps below is Claude's proposal from that. One word from Logan
 
 ## Before you start
 1. `date`, then `herdr-usage claude`: is there room for a long run? The weekly limit resets on 2026-12-28 at 00:00.
-2. `df -h /home`: 12 GB free on 2026-12-26. A package build needs several, so below 11 make room in our own scratch (`private/tmp`) first.
+2. `df -h /home`: below 11 GB free, run `scripts/tidy` first. Builds run it by themselves when they finish.
 3. `scripts/phone wake`, then `scripts/phone test`: every line ok. If the phone can't be reached, it's asleep: press its power key.
 4. The loop, once.
 
@@ -97,7 +97,7 @@ At most three new requests at once, and only after what is open has moved.
 | When | Do |
 |---|---|
 | Our phone runs a build with the merged **sensors** ([#1672](https://github.com/omamobile/omamobile/pull/1672)) | Tell Derek whether the screen turns with the phone, and add auto-rotation to the 7a's row in `docs/DEVICES.md` |
-| [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1682](https://github.com/omamobile/omamobile/pull/1682), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Rebased and pushed 2026-12-28, after #1657. Theirs |
+| [#1636](https://github.com/omamobile/omamobile/pull/1636), [#1682](https://github.com/omamobile/omamobile/pull/1682), [#1643](https://github.com/omamobile/omamobile/pull/1643) | Rebased 2026-12-28, after #1657; #1636 told ready and #1643's review notes pushed 2026-12-29. Theirs |
 | **[#1682](https://github.com/omamobile/omamobile/pull/1682)** (pick up to wake) is merged | Send the twist, then steps |
 | **[Kernel #254](https://github.com/omamobile/linux-omamobile/pull/254)** gets its author's fix | Test it on the 7a the same day, update [#473](https://github.com/omamobile/linux-omamobile/pull/473), drop our own patch from `kernel.list` |
 | #473 is in a **published kernel** | [#1643](https://github.com/omamobile/omamobile/pull/1643) leaves draft, if step 2 is done |
