@@ -465,15 +465,17 @@ def install(path, net):
                 pass
         raise
     # installed before this was recorded: an app that asks for internet and has none in the launcher was installed with --no-net
+    was_offline = offline.exists()
     if net is None and not record.exists() and target.exists() and ours(apk.package) \
             and 'android.permission.INTERNET' in Apk(target).permissions and f'"{target}" net\n' not in entry(apk.package).read_text():
-        offline.touch()
-    if net is False:
-        offline.touch()
-    elif net:
-        offline.unlink(missing_ok=True)
-    net = not offline.exists()
+        was_offline = True
+    net = not was_offline if net is None else net
     os.replace(part, target)
+    # written down only now that the new file is in place: a failed update leaves the old setting
+    if net:
+        offline.unlink(missing_ok=True)
+    else:
+        offline.touch()
     replace(record, who + '\n')
     try:
         svg = apk.svg()

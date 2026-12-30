@@ -51,5 +51,11 @@ if [ "$arch" = aarch64 ]; then   # ART needs vixl on ARM only, and it has no AUR
   sudo -u b -H env SRCDEST="$cache/src" PKGDEST="$out" bash -c 'cd /home/b/w/vixl && makepkg -si --noconfirm --needed'
 fi
 while read -r pkg recipe src; do [ -z "$pkg" ] || build_one "$pkg" "$recipe" "$src"; done <<<"$RECIPES"
+if [ "$arch" = aarch64 ]; then   # the one package the phone installs
+  echo "== $(date +%T) atl-runtime-local"; rm -rf /home/b/files /home/b/pkg
+  "$atl/package/collect-runtime.sh" /home/b/files / "" >/dev/null
+  cp -r "$atl/package/runtime" /home/b/pkg; chown -R b /home/b/pkg /home/b/files
+  sudo -u b -H env ATL_FILES=/home/b/files PKGDEST="$out" bash -c 'cd /home/b/pkg && makepkg -df --noconfirm' > "$out/atl-runtime-local.log" 2>&1 || { tail -20 "$out/atl-runtime-local.log"; exit 1; }
+fi
 pacman -Q | awk '{print $1, $2}' > "$out/BUILD-ENVIRONMENT"
 echo ALL-BUILT
