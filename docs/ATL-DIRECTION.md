@@ -3,6 +3,8 @@
 Set 2026-12-30, from an audit of this branch (Codex Astra) that Logan wants followed. The 8 checks in
 [ATL-READY](ATL-READY.md) stay as the bar for offering it.
 
+> **Frozen, 2026-12-30 (Logan).** Hard stop on ATL development: no compatibility fixes, framework work, patch upkeep or runtime work unless Logan reopens it. Keep everything; answering upstream is fine. Not abandoned: a mix with AHL stays possible if evidence shows it is worth it.
+
 ## The goal
 **A compatibility layer for mobile Linux that we can keep alive**, deployed on Omamobile first and not tied to it.
 We already maintain a downstream ATL (about 34,000 added lines); we treat it as one instead of as a small patch.
