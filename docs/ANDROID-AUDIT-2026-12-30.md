@@ -19,6 +19,11 @@
 
 The memory figures are one run each, from the phone's "available" figure: read them as rough. Once AHL is running, ATL saves little or nothing.
 
+**Real tasks, on the laptop** (run by a helper agent, its screenshots not yet checked by Claude; `atl/apps/qualify` on branch `atl/probe`):
+AHL passed 6 of 7 (Aegis, KeePassDX and Markor keep their data over a reopen; Element, Mastodon and Organic Maps reach their first real step).
+ATL passed less: Element "SSL Error", KeePassDX fails at saving, Markor saves an empty note, Organic Maps stays on its splash.
+Fennec failed on both: only an ARM build was at hand.
+
 ## What we fixed or built today
 - Kernel option `CONFIG_UDMABUF` (Beta 1 needs it; AHL's newest code no longer asks).
 - AHL goes quiet behind the lock screen: Omarchy never set logind's `LockedHint`; a small service does. 1.6 cores busy to 0.25.
