@@ -7,7 +7,7 @@
 --tell: say how it went in a notification too (for opening a file from the file manager).
 The file's signature (APK Signature Scheme v2 or v3) has to hold, and an app with data here is only updated by a file
 signed with the same key. The first install trusts whoever signed: install files from places you trust."""
-import base64, hashlib, os, re, shutil, struct, subprocess, sys, tempfile, xml.sax.saxutils as sax, zipfile
+import base64, hashlib, os, re, shutil, struct, subprocess, sys, tempfile, xml.sax.saxutils as sax, zipfile, zlib
 from pathlib import Path
 
 SHARE = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
@@ -290,7 +290,7 @@ class Apk:
                 raise Problem('this is a bundle of several files; get the single .apk of the app' if split else 'this is no Android app')
             manifest = tree(self.zip.read('AndroidManifest.xml'))
             self.res = Resources(self.zip.read('resources.arsc') if 'resources.arsc' in self.files else b'')
-        except (zipfile.BadZipFile, struct.error, IndexError, OSError, NotImplementedError, RuntimeError) as e:
+        except (zipfile.BadZipFile, struct.error, IndexError, OSError, NotImplementedError, RuntimeError, zlib.error) as e:
             raise Problem(f"can't read the file: {e}") from e
         self.package = manifest[1].get('package', (3, ''))[1]
         if not isinstance(self.package, str) or not PACKAGE.fullmatch(self.package) or len(self.package) > 200:

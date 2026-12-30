@@ -11,7 +11,7 @@ docker run --rm --init --cpuset-cpus 4-9 --memory 4g -v "$src/android_translatio
 # FILL=0 (default): only what is written by hand. FILL=29 adds logging placeholders for everything of that Android version that ATL lacks,
 # to see what a new app reaches (why.sh); they copy parts of Google's SDK, so that build is an image of its own, atl-test-filled, and stays here
 here=$(cd "$(dirname "$0")" && pwd); w=$src/build/fill; sdk=${ANDROID_HOME:-$HOME/Android/Sdk}; p=$(ls -d "$sdk"/platforms/android-3[0-9] | sort -V | tail -1)
-classes=$src/build/src/api-impl/hax.jar image=atl-test-patched; mkdir -p "$w"
+classes=$src/build/src/api-impl/hax.jar image=${PATCHED_IMAGE:-atl-test-patched}; mkdir -p "$w"
 if [ "${FILL:=0}" != 0 ]; then
   # $w/lib needs asm and asm-tree 9.x (any Gradle has them in its lib folder)
   docker run --rm --init --network none --cpuset-cpus 4-9 --memory 3g -v "$here/fill:/fill:ro" -v "$w:/w" -v "$p:/p:ro" -v "$src/build:/build:ro" atl-dev \
