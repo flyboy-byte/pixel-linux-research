@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""In-container durability tests for ATL (atl-test-patched).
+"""In-container durability tests for ATL (default image: atl-test-lc).
 
 Runs one container at a time (--memory 2g, --network none) with disposable data/cache dirs
 mounted to /mnt and /home/b/.cache, matching atl/phone/atl-open.
@@ -19,7 +19,7 @@ OUT = HERE / 'out'
 V1 = OUT / 'v1.apk'
 V2 = OUT / 'v2.apk'
 PKG = 'durability.atl'
-IMAGE = os.environ.get('IMAGE', 'atl-test-patched')
+IMAGE = os.environ.get('IMAGE', 'atl-test-lc')
 
 results = []
 
@@ -64,7 +64,7 @@ def render_gid():
 
 def run_atl(apk, data_dir, cache_dir, extras, apk_mount_name=None,
             kill_on=None, kill_delay=0.0, timeout_s=60):
-    """Launch apk inside atl-test-patched with disposable data & cache dirs.
+    """Launch apk inside IMAGE with disposable data & cache dirs.
 
     If kill_on is given, polls the log for that substring inside the container,
     waits kill_delay seconds, then sends SIGKILL directly to android-translation-layer.
@@ -482,6 +482,9 @@ def main():
             f'kept_ok={kept_ok} clean_ok={clean_ok}',
         )
 
+    if not results:
+        print('\nSUMMARY container: 0 passed, 0 failed (0 total)')
+        return 1
     passed = sum(1 for _, ok, _ in results if ok)
     failed = sum(1 for _, ok, _ in results if not ok)
     print(f'\nSUMMARY container: {passed} passed, {failed} failed ({len(results)} total)')
