@@ -4,7 +4,7 @@
 # holds parts of Google's SDK; the default of ../../rebuild-patched.sh is without), the package is not to be handed out.
 pkgname=atl-runtime-local
 pkgver=0.1.0
-pkgrel=17
+pkgrel=18
 pkgdesc="ATL with our changes, built on this phone; private, not for distribution"
 arch=(aarch64)
 license=(GPL-3.0-only Apache-2.0 MIT BSD-3-Clause "GPL-2.0-only WITH Classpath-exception-2.0")
