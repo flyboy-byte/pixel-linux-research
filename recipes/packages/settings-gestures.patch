@@ -1,0 +1,312 @@
+From 32c5d092a060c84f54009220f47b4345975bd8a9 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 08:09:03 -0700
+Subject: [PATCH] omamobile-settings: a Gestures page
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../omamobile-settings/app/GesturesPage.qml   | 54 +++++++++++++++++++
+ packages/omamobile-settings/app/Main.qml      |  2 +-
+ .../omamobile-settings/app/actionrunner.cpp   |  1 +
+ packages/omamobile-settings/app/backend.cpp   | 15 +++---
+ packages/omamobile-settings/app/backend.h     |  3 +-
+ packages/omamobile-settings/app/catalog.json  | 12 +++++
+ packages/omamobile-settings/app/resources.qrc |  1 +
+ .../omamobile-settings/backends/gestures.sh   | 47 ++++++++++++++++
+ packages/omamobile-settings/install           |  1 +
+ packages/omamobile-settings/test/all          |  1 +
+ .../test/gestures-backend.sh                  | 20 +++++++
+ 11 files changed, 148 insertions(+), 9 deletions(-)
+ create mode 100644 packages/omamobile-settings/app/GesturesPage.qml
+ create mode 100755 packages/omamobile-settings/backends/gestures.sh
+ create mode 100755 packages/omamobile-settings/test/gestures-backend.sh
+
+diff --git a/packages/omamobile-settings/app/GesturesPage.qml b/packages/omamobile-settings/app/GesturesPage.qml
+new file mode 100644
+index 00000000..5d4c4614
+--- /dev/null
++++ b/packages/omamobile-settings/app/GesturesPage.qml
+@@ -0,0 +1,54 @@
++// SPDX-License-Identifier: MIT
++import QtQuick
++import QtQuick.Layouts
++import "."
++// One switch per gesture the system has (backends/gestures.sh).
++ColumnLayout {
++    id: page
++    spacing: 14
++    property var state: ({})
++    property string status: qsTr("Reading the gestures...")
++    property bool busy: true
++    property int reqId: -1
++    readonly property var gestures: [
++        { name: "pickup", title: qsTr("Pick up to wake"), detail: qsTr("Lifting the phone wakes it") },
++        { name: "twist", title: qsTr("Twist for the light"), detail: qsTr("Twisting the phone twice switches the torch") },
++        { name: "steps", title: qsTr("Count steps"), detail: qsTr("The day's steps, kept on the phone and sent nowhere") }]
++    function apply(r) {
++        busy = false
++        if (r.error) { status = r.error; state = Object.assign({}, state); return }
++        state = r
++        status = r.available === true ? "" : qsTr("This phone has no gestures to set.")
++    }
++    function set(name, on) {
++        if (busy) return false
++        busy = true
++        reqId = actions.run("gestures", ["set", name, on ? "on" : "off"])
++        return true
++    }
++    Connections { target: actions; function onFinished(tool, r, id) { if (tool === "gestures" && id === page.reqId) page.apply(r) } }
++    Component.onCompleted: reqId = actions.run("gestures", ["get"])
++    Repeater {
++        model: page.gestures
++        RowLayout {
++            required property var modelData
++            visible: page.state[modelData.name] !== undefined
++            Layout.fillWidth: true; spacing: 12
++            ColumnLayout {
++                Layout.fillWidth: true; spacing: 4
++                SettingsLabel { text: modelData.title; font.weight: Font.DemiBold; color: backend.foreground; wrapMode: Text.Wrap; Layout.fillWidth: true }
++                SettingsLabel { text: modelData.detail; color: backend.muted; font.pixelSize: SettingsStyle.fontPx(13); wrapMode: Text.Wrap; Layout.fillWidth: true }
++            }
++            SettingsSwitch {
++                objectName: "gestureSwitch-" + modelData.name
++                Accessible.name: modelData.title
++                // bound again after every answer (state is replaced), so it shows what is on disk
++                checked: page.state[modelData.name] === true
++                enabled: !page.busy
++                onToggled: { if (!page.set(modelData.name, checked)) checked = !checked }
++            }
++        }
++    }
++    SettingsLabel { visible: text !== ""; text: page.status; color: backend.muted; font.pixelSize: SettingsStyle.fontPx(13); wrapMode: Text.Wrap; Layout.fillWidth: true }
++    Item { Layout.fillHeight: true }
++}
+diff --git a/packages/omamobile-settings/app/Main.qml b/packages/omamobile-settings/app/Main.qml
+index 442f63a3..ad60f289 100644
+--- a/packages/omamobile-settings/app/Main.qml
++++ b/packages/omamobile-settings/app/Main.qml
+@@ -26,7 +26,7 @@ ApplicationWindow {
+         else if (pageLoader.item && pageLoader.item.canGoBack === true) { pageLoader.item.goBack(); return }
+         backend.back()
+     }
+-    readonly property var customPages: ({ display: "DisplayPage.qml", battery: "BatteryPage.qml", accessibility: "AccessibilityPage.qml", apps: "AppsPage.qml", services: "ServicesPage.qml", credits: "CreditsPage.qml", disclaimer: "DisclaimerPage.qml" })
++    readonly property var customPages: ({ display: "DisplayPage.qml", battery: "BatteryPage.qml", accessibility: "AccessibilityPage.qml", apps: "AppsPage.qml", services: "ServicesPage.qml", gestures: "GesturesPage.qml", credits: "CreditsPage.qml", disclaimer: "DisclaimerPage.qml" })
+     readonly property string customSource: backend.searching ? "" : (customPages[backend.page] || "")
+     readonly property bool showingAbout: backend.page === "about" && !backend.searching
+     Connections {
+diff --git a/packages/omamobile-settings/app/actionrunner.cpp b/packages/omamobile-settings/app/actionrunner.cpp
+index 4b504f1e..686c49a5 100644
+--- a/packages/omamobile-settings/app/actionrunner.cpp
++++ b/packages/omamobile-settings/app/actionrunner.cpp
+@@ -24,6 +24,7 @@ const QHash<QString, ToolLimits> &toolLimits() {
+     static const QHash<QString, ToolLimits> table = {
+         {"display", {}},
+         {"charge", {}},
++        {"gestures", {3, 4096, 20000, {}}},
+         {"accessibility", {}},
+         // the Apps list can be up to 64 KiB (backends/apps.sh cuts it below that)
+         {"apps", {2, 65536, 20000, {}}},
+diff --git a/packages/omamobile-settings/app/backend.cpp b/packages/omamobile-settings/app/backend.cpp
+index 09b5967f..72f2e24b 100644
+--- a/packages/omamobile-settings/app/backend.cpp
++++ b/packages/omamobile-settings/app/backend.cpp
+@@ -31,11 +31,10 @@ Backend::Backend(QObject *parent) : QObject(parent) {
+     });
+     reloadTheme();
+     rebuild();
+-    QTimer::singleShot(0, this, [this] { probe("charge"); });
++    QTimer::singleShot(0, this, [this] { probe(&m_chargeProbe, "charge"); probe(&m_gesturesProbe, "gestures"); });
+ }
+-void Backend::probe(const QString &tool) {
++void Backend::probe(QProcess *p, const QString &tool) {
+     // The same fixed-argument call the page makes (actionrunner.cpp): bash, no startup file, one `get`.
+-    auto *p = &m_chargeProbe;
+     connect(p, &QProcess::finished, this, [this, p, tool](int code, QProcess::ExitStatus status) {
+         const auto raw = p->readAllStandardOutput().left(4096);
+         p->readAllStandardError();
+@@ -60,10 +59,12 @@ bool Backend::shown(const QJsonObject &row) const {
+     return tool.isEmpty() || m_availableTools.contains(tool);
+ }
+ Backend::~Backend() {
+-    m_chargeProbe.disconnect(this);
+-    if (m_chargeProbe.state() != QProcess::NotRunning) {
+-        m_chargeProbe.kill();
+-        m_chargeProbe.waitForFinished(1000);
++    for (auto *p : {&m_chargeProbe, &m_gesturesProbe}) {
++        p->disconnect(this);
++        if (p->state() != QProcess::NotRunning) {
++            p->kill();
++            p->waitForFinished(1000);
++        }
+     }
+     m_roundingQuery.disconnect(this);
+     if (m_roundingQuery.state() != QProcess::NotRunning) {
+diff --git a/packages/omamobile-settings/app/backend.h b/packages/omamobile-settings/app/backend.h
+index f4fe7614..9febbb1c 100644
+--- a/packages/omamobile-settings/app/backend.h
++++ b/packages/omamobile-settings/app/backend.h
+@@ -67,7 +67,7 @@ signals:
+ private:
+     void rebuild();
+     bool shown(const QJsonObject &row) const;
+-    void probe(const QString &tool);
++    void probe(QProcess *process, const QString &tool);
+     void reloadTheme();
+     QJsonObject m_catalog;
+     QVariantList m_rows;
+@@ -77,6 +77,7 @@ private:
+     QFileSystemWatcher m_watcher;
+     QProcess m_roundingQuery;
+     QProcess m_chargeProbe;
++    QProcess m_gesturesProbe;
+     QSet<QString> m_availableTools;
+     QString m_backendDir = QStringLiteral("/usr/lib/omamobile-settings/backends");
+     quint64 m_roundingGeneration = 0;
+diff --git a/packages/omamobile-settings/app/catalog.json b/packages/omamobile-settings/app/catalog.json
+index ad57eaf5..d086ee38 100644
+--- a/packages/omamobile-settings/app/catalog.json
++++ b/packages/omamobile-settings/app/catalog.json
+@@ -17,6 +17,14 @@
+         "page": "battery",
+         "requires": "charge"
+       },
++      {
++        "id": "gestures",
++        "title": "Gestures",
++        "detail": "Pick up to wake, twist for the light, steps",
++        "icon": "system",
++        "page": "gestures",
++        "requires": "gestures"
++      },
+       {
+         "id": "accessibility",
+         "title": "Accessibility",
+@@ -47,6 +55,10 @@
+       }
+     ]
+   },
++  "gestures": {
++    "title": "Gestures",
++    "rows": []
++  },
+   "about": {
+     "title": "About this device",
+     "rows": [
+diff --git a/packages/omamobile-settings/app/resources.qrc b/packages/omamobile-settings/app/resources.qrc
+index fb1d1ff4..0b37a342 100644
+--- a/packages/omamobile-settings/app/resources.qrc
++++ b/packages/omamobile-settings/app/resources.qrc
+@@ -5,6 +5,7 @@
+     <file>AboutPage.qml</file>
+     <file>DisplayPage.qml</file>
+     <file>BatteryPage.qml</file>
++    <file>GesturesPage.qml</file>
+     <file>AccessibilityPage.qml</file>
+     <file>AppsPage.qml</file>
+     <file>ServicesPage.qml</file>
+diff --git a/packages/omamobile-settings/backends/gestures.sh b/packages/omamobile-settings/backends/gestures.sh
+new file mode 100755
+index 00000000..eb5dcc4e
+--- /dev/null
++++ b/packages/omamobile-settings/backends/gestures.sh
+@@ -0,0 +1,47 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# Gesture switches for the Settings app's Gestures page. Prints one line of JSON.
++#   gestures.sh get                  {"available":true,"pickup":false,"twist":false,"steps":true}: a key per gesture this
++#                                    system has, true while its switch is on; {"available":false} with none
++#   gestures.sh set NAME on|off      NAME is pickup, twist or steps; prints what get prints
++# A switch is a file in ~/.config/omamobile (what the services read); the service is restarted so it applies at once.
++# The test runs a copy of this script with `fake` set to a scratch root.
++set -euo pipefail
++set +x
++verb=${1:-}; name=${2:-}; value=${3:-}
++fail() { printf '{"error":"%s"}\n' "$1"; exit 2; }
++fake=''
++[[ -z $fake || -d $fake ]] || fail "cannot read the test root"
++config=${XDG_CONFIG_HOME:-$HOME/.config}/omamobile
++
++declare -A switch=([pickup]=pickup-wake [twist]=twist-torch [steps]=steps) service=([pickup]=omamobile-doubletap [twist]=omamobile-doubletap [steps]=omamobile-steps)
++# A gesture is offered when the installed program knows it
++has() {
++  case $1 in
++    pickup|twist) grep -qs -- "${switch[$1]}" "$fake/usr/bin/omamobile-doubletap" ;;
++    steps) [[ -x $fake/usr/bin/omamobile-steps ]] ;;
++  esac
++}
++get() {
++  local n on out=''
++  for n in pickup twist steps; do
++    has "$n" || continue
++    on=false; [[ -e $config/${switch[$n]} ]] && on=true
++    out+=",\"$n\":$on"
++  done
++  if [[ -n $out ]]; then printf '{"available":true%s}\n' "$out"; else printf '{"available":false}\n'; fi
++}
++
++case $verb in
++get) get ;;
++set)
++  [[ $name == pickup || $name == twist || $name == steps ]] || fail "unknown gesture"
++  [[ $value == on || $value == off ]] || fail "bad value"
++  has "$name" || fail "this phone has no such gesture"
++  mkdir -p "$config"
++  if [[ $value == on ]]; then : > "$config/${switch[$name]}"; else rm -f -- "$config/${switch[$name]}"; fi
++  # steps runs only while its switch is on (ConditionPathExists): a restart while off stops it
++  [[ -n $fake ]] || systemctl --user restart "${service[$name]}.service" >/dev/null 2>&1 || fail "could not restart the gesture service"
++  get ;;
++*) fail "usage: get|set" ;;
++esac
+diff --git a/packages/omamobile-settings/install b/packages/omamobile-settings/install
+index ff6a0d85..9717a2e2 100755
+--- a/packages/omamobile-settings/install
++++ b/packages/omamobile-settings/install
+@@ -11,6 +11,7 @@ install -Dm644 "$source_dir/org.omamobile.Settings.desktop" "$dest/usr/share/app
+ install -Dm644 "$source_dir/org.omamobile.Settings.svg" "$dest/usr/share/icons/hicolor/scalable/apps/org.omamobile.Settings.svg"
+ install -Dm644 "$source_dir/LICENSE" "$dest/usr/share/licenses/omamobile-settings/LICENSE"
+ install -Dm755 "$source_dir/backends/display.sh" "$dest/usr/lib/omamobile-settings/backends/display.sh"
++install -Dm755 "$source_dir/backends/gestures.sh" "$dest/usr/lib/omamobile-settings/backends/gestures.sh"
+ install -Dm755 "$source_dir/backends/charge.sh" "$dest/usr/lib/omamobile-settings/backends/charge.sh"
+ install -Dm755 "$source_dir/backends/apps.sh" "$dest/usr/lib/omamobile-settings/backends/apps.sh"
+ install -Dm755 "$source_dir/backends/accessibility.sh" "$dest/usr/lib/omamobile-settings/backends/accessibility.sh"
+diff --git a/packages/omamobile-settings/test/all b/packages/omamobile-settings/test/all
+index 8c1aa333..05fd5a9f 100755
+--- a/packages/omamobile-settings/test/all
++++ b/packages/omamobile-settings/test/all
+@@ -6,6 +6,7 @@ build_dir=${OMAMOBILE_SETTINGS_TEST_BUILD_DIR:-"$source_dir/build/tests"}
+ "$source_dir/bin/build"
+ "$source_dir/test/display-backend.sh"
+ "$source_dir/test/charge-backend.sh"
++"$source_dir/test/gestures-backend.sh"
+ "$source_dir/test/apps-backend.sh"
+ "$source_dir/test/accessibility-backend.sh"
+ "$source_dir/test/services-backend.sh"
+diff --git a/packages/omamobile-settings/test/gestures-backend.sh b/packages/omamobile-settings/test/gestures-backend.sh
+new file mode 100755
+index 00000000..71296660
+--- /dev/null
++++ b/packages/omamobile-settings/test/gestures-backend.sh
+@@ -0,0 +1,20 @@
++#!/bin/bash
++# SPDX-License-Identifier: MIT
++# gestures.sh against a scratch system: what it offers, what a switch writes, what it refuses.
++set -euo pipefail
++here=$(cd -- "$(dirname -- "$0")/.." && pwd)
++t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
++mkdir -p "$t/root/usr/bin" "$t/home"
++sed "s|^fake=''\$|fake='$t/root'|" "$here/backends/gestures.sh" > "$t/g.sh"
++g() { HOME=$t/home XDG_CONFIG_HOME=$t/home/.config bash "$t/g.sh" "$@"; }
++is() { [[ $1 == "$2" ]] || { echo "not ok - $3: got $1, want $2"; exit 1; }; }
++is "$(g get)" '{"available":false}' "nothing installed"
++echo '# pickup-wake' > "$t/root/usr/bin/omamobile-doubletap"
++is "$(g get)" '{"available":true,"pickup":false}' "a double tap service that only knows the pick-up"
++echo '# pickup-wake twist-torch' > "$t/root/usr/bin/omamobile-doubletap"; : > "$t/root/usr/bin/omamobile-steps"; chmod +x "$t/root/usr/bin/omamobile-steps"
++is "$(g set twist on)" '{"available":true,"pickup":false,"twist":true,"steps":false}' "a switch goes on"
++[[ -e $t/home/.config/omamobile/twist-torch ]] || { echo "not ok - the switch file"; exit 1; }
++is "$(g set twist off)" '{"available":true,"pickup":false,"twist":false,"steps":false}' "and off"
++is "$(g set ../x on || true)" '{"error":"unknown gesture"}' "another name is refused"
++is "$(g set pickup yes || true)" '{"error":"bad value"}' "another value is refused"
++echo "ok - gestures backend"
+-- 
+2.98.0
+
