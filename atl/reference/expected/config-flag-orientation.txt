@@ -1,0 +1,44 @@
+config-flag-orientation O:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-orientation O:onStart gen=1
+config-flag-orientation O:onResume gen=1
+config-flag-orientation O:onPause gen=1 changing=true finishing=false
+config-flag-orientation O:onStop gen=1 changing=true finishing=false
+config-flag-orientation O:onSaveInstanceState gen=1 changing=true finishing=false
+config-flag-orientation O:onRetainNonConfigurationInstance gen=1
+config-flag-orientation O:onDestroy gen=1 changing=true finishing=false
+config-flag-orientation O:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-flag-orientation O:onStart gen=2
+config-flag-orientation O:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
+config-flag-orientation O:onResume gen=2
+config-flag-orientation O:onPause gen=2 changing=true finishing=false
+config-flag-orientation O:onStop gen=2 changing=true finishing=false
+config-flag-orientation O:onSaveInstanceState gen=2 changing=true finishing=false
+config-flag-orientation O:onRetainNonConfigurationInstance gen=2
+config-flag-orientation O:onDestroy gen=2 changing=true finishing=false
+config-flag-orientation O:onCreate gen=3 saved=true retained=true prevGen=2 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w<600,h<600,sw<360
+config-flag-orientation O:onStart gen=3
+config-flag-orientation O:onRestoreInstanceState gen=3 prevGen=2 count=1 note=init edit=typed-1
+config-flag-orientation O:onResume gen=3
+config-flag-orientation O:onPause gen=3 changing=true finishing=false
+config-flag-orientation O:onStop gen=3 changing=true finishing=false
+config-flag-orientation O:onSaveInstanceState gen=3 changing=true finishing=false
+config-flag-orientation O:onRetainNonConfigurationInstance gen=3
+config-flag-orientation O:onDestroy gen=3 changing=true finishing=false
+config-flag-orientation O:onCreate gen=4 saved=true retained=true prevGen=3 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-flag-orientation O:onStart gen=4
+config-flag-orientation O:onRestoreInstanceState gen=4 prevGen=3 count=1 note=init edit=typed-1
+config-flag-orientation O:onResume gen=4
+config-flag-orientation O:onPause gen=4 changing=true finishing=false
+config-flag-orientation O:onStop gen=4 changing=true finishing=false
+config-flag-orientation O:onSaveInstanceState gen=4 changing=true finishing=false
+config-flag-orientation O:onRetainNonConfigurationInstance gen=4
+config-flag-orientation O:onDestroy gen=4 changing=true finishing=false
+config-flag-orientation O:onCreate gen=5 saved=true retained=true prevGen=4 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-orientation O:onStart gen=5
+config-flag-orientation O:onRestoreInstanceState gen=5 prevGen=4 count=1 note=init edit=typed-1
+config-flag-orientation O:onResume gen=5
+config-flag-orientation O:finish()
+config-flag-orientation O:onPause gen=5 changing=false finishing=true
+config-flag-orientation O:onStop gen=5 changing=false finishing=true
+config-flag-orientation O:onDestroy gen=5 changing=false finishing=true
+config-flag-orientation O:END

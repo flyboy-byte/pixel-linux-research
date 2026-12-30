@@ -1,7 +1,12 @@
-config-handled H:onCreate gen=1 saved=false orient=port aspect=tall sizeChanged=false
+config-handled H:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
 config-handled H:onStart gen=1
 config-handled H:onResume gen=1
-config-handled H:onConfigurationChanged gen=1 orient=land aspect=wide sizeChanged=true
-config-handled H:onConfigurationChanged gen=1 orient=land aspect=wide sizeChanged=true
-config-handled H:onConfigurationChanged gen=1 orient=land aspect=wide sizeChanged=true
-config-handled H:onConfigurationChanged gen=1 orient=port aspect=tall sizeChanged=true
+config-handled H:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w>=600,h<600,sw>=400
+config-handled H:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w<600,h<600,sw<360
+config-handled H:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w>=600,h<600,sw>=400
+config-handled H:onConfigurationChanged gen=1 cfgSynced=true orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-handled H:finish()
+config-handled H:onPause gen=1 changing=false finishing=true
+config-handled H:onStop gen=1 changing=false finishing=true
+config-handled H:onDestroy gen=1 changing=false finishing=true
+config-handled H:END

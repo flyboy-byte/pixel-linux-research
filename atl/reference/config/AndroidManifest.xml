@@ -8,9 +8,25 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
-    <activity
-        android:name=".HandledActivity"
-        android:exported="true"
+    <activity android:name=".FlagOrientationActivity" android:exported="true"
+        android:configChanges="orientation"/>
+    <activity android:name=".FlagScreenSizeActivity" android:exported="true"
+        android:configChanges="screenSize"/>
+    <activity android:name=".FlagSmallestActivity" android:exported="true"
+        android:configChanges="smallestScreenSize"/>
+    <activity android:name=".FlagOrientSizeActivity" android:exported="true"
+        android:configChanges="orientation|screenSize"/>
+    <activity android:name=".FlagOrientSizeSmallestActivity" android:exported="true"
+        android:configChanges="orientation|screenSize|smallestScreenSize"/>
+    <activity android:name=".FlagScreenLayoutActivity" android:exported="true"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
+    <activity android:name=".HandledActivity" android:exported="true"
         android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"/>
+    <activity android:name=".DensityDefaultActivity" android:exported="true"/>
+    <activity android:name=".DensityHandledActivity" android:exported="true"
+        android:configChanges="density"/>
+    <activity android:name=".FragmentsActivity" android:exported="true"/>
+    <activity android:name=".DialogsActivity" android:exported="true"/>
+    <activity android:name=".AlertDialogActivity" android:exported="true"/>
   </application>
 </manifest>

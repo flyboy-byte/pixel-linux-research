@@ -1,0 +1,44 @@
+config-flag-screensize S:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-screensize S:onStart gen=1
+config-flag-screensize S:onResume gen=1
+config-flag-screensize S:onPause gen=1 changing=true finishing=false
+config-flag-screensize S:onStop gen=1 changing=true finishing=false
+config-flag-screensize S:onSaveInstanceState gen=1 changing=true finishing=false
+config-flag-screensize S:onRetainNonConfigurationInstance gen=1
+config-flag-screensize S:onDestroy gen=1 changing=true finishing=false
+config-flag-screensize S:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-flag-screensize S:onStart gen=2
+config-flag-screensize S:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
+config-flag-screensize S:onResume gen=2
+config-flag-screensize S:onPause gen=2 changing=true finishing=false
+config-flag-screensize S:onStop gen=2 changing=true finishing=false
+config-flag-screensize S:onSaveInstanceState gen=2 changing=true finishing=false
+config-flag-screensize S:onRetainNonConfigurationInstance gen=2
+config-flag-screensize S:onDestroy gen=2 changing=true finishing=false
+config-flag-screensize S:onCreate gen=3 saved=true retained=true prevGen=2 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w<600,h<600,sw<360
+config-flag-screensize S:onStart gen=3
+config-flag-screensize S:onRestoreInstanceState gen=3 prevGen=2 count=1 note=init edit=typed-1
+config-flag-screensize S:onResume gen=3
+config-flag-screensize S:onPause gen=3 changing=true finishing=false
+config-flag-screensize S:onStop gen=3 changing=true finishing=false
+config-flag-screensize S:onSaveInstanceState gen=3 changing=true finishing=false
+config-flag-screensize S:onRetainNonConfigurationInstance gen=3
+config-flag-screensize S:onDestroy gen=3 changing=true finishing=false
+config-flag-screensize S:onCreate gen=4 saved=true retained=true prevGen=3 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-flag-screensize S:onStart gen=4
+config-flag-screensize S:onRestoreInstanceState gen=4 prevGen=3 count=1 note=init edit=typed-1
+config-flag-screensize S:onResume gen=4
+config-flag-screensize S:onPause gen=4 changing=true finishing=false
+config-flag-screensize S:onStop gen=4 changing=true finishing=false
+config-flag-screensize S:onSaveInstanceState gen=4 changing=true finishing=false
+config-flag-screensize S:onRetainNonConfigurationInstance gen=4
+config-flag-screensize S:onDestroy gen=4 changing=true finishing=false
+config-flag-screensize S:onCreate gen=5 saved=true retained=true prevGen=4 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-screensize S:onStart gen=5
+config-flag-screensize S:onRestoreInstanceState gen=5 prevGen=4 count=1 note=init edit=typed-1
+config-flag-screensize S:onResume gen=5
+config-flag-screensize S:finish()
+config-flag-screensize S:onPause gen=5 changing=false finishing=true
+config-flag-screensize S:onStop gen=5 changing=false finishing=true
+config-flag-screensize S:onDestroy gen=5 changing=false finishing=true
+config-flag-screensize S:END

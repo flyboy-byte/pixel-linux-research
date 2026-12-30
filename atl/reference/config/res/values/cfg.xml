@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cfg_orient">default</string>
+    <string name="cfg_w">w&lt;600</string>
+    <string name="cfg_h">h&lt;600</string>
+    <string name="cfg_sw">sw&lt;360</string>
+</resources>

@@ -1,0 +1,18 @@
+config-density-handled DH:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-density-handled DH:onStart gen=1
+config-density-handled DH:onResume gen=1
+config-density-handled DH:onConfigurationChanged gen=1 cfgSynced=true orient=port aspect=tall sizeChanged=true dpiChanged=true dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-density-handled DH:onPause gen=1 changing=true finishing=false
+config-density-handled DH:onStop gen=1 changing=true finishing=false
+config-density-handled DH:onSaveInstanceState gen=1 changing=true finishing=false
+config-density-handled DH:onRetainNonConfigurationInstance gen=1
+config-density-handled DH:onDestroy gen=1 changing=true finishing=false
+config-density-handled DH:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=true dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-density-handled DH:onStart gen=2
+config-density-handled DH:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
+config-density-handled DH:onResume gen=2
+config-density-handled DH:finish()
+config-density-handled DH:onPause gen=2 changing=false finishing=true
+config-density-handled DH:onStop gen=2 changing=false finishing=true
+config-density-handled DH:onDestroy gen=2 changing=false finishing=true
+config-density-handled DH:END

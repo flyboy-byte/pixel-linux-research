@@ -1,0 +1,12 @@
+config-flag-orient-size-smallest OSS:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-orient-size-smallest OSS:onStart gen=1
+config-flag-orient-size-smallest OSS:onResume gen=1
+config-flag-orient-size-smallest OSS:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w>=600,h<600,sw>=400
+config-flag-orient-size-smallest OSS:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w<600,h<600,sw<360
+config-flag-orient-size-smallest OSS:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w>=600,h<600,sw>=400
+config-flag-orient-size-smallest OSS:onConfigurationChanged gen=1 cfgSynced=true orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-orient-size-smallest OSS:finish()
+config-flag-orient-size-smallest OSS:onPause gen=1 changing=false finishing=true
+config-flag-orient-size-smallest OSS:onStop gen=1 changing=false finishing=true
+config-flag-orient-size-smallest OSS:onDestroy gen=1 changing=false finishing=true
+config-flag-orient-size-smallest OSS:END

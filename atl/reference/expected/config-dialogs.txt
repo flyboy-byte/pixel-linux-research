@@ -1,0 +1,64 @@
+config-dialogs A:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-dialogs A:dialogShown
+config-dialogs DF:onAttach inst=1
+config-dialogs DF:onCreate inst=1 saved=false
+config-dialogs DF:onCreateDialog inst=1 saved=false
+config-dialogs A:onStart gen=1
+config-dialogs DF:onStart inst=1 showing=true
+config-dialogs A:onResume gen=1
+config-dialogs A:dialogState showing=true
+config-dialogs DF:onResume inst=1
+config-dialogs DF:onPause inst=1
+config-dialogs A:onPause gen=1 changing=true finishing=false
+config-dialogs DF:onStop inst=1
+config-dialogs A:onStop gen=1 changing=true finishing=false
+config-dialogs DF:onSaveInstanceState inst=1
+config-dialogs A:onSaveInstanceState gen=1 changing=true finishing=false
+config-dialogs A:onRetainNonConfigurationInstance gen=1
+config-dialogs DF:onDestroyView inst=1
+config-dialogs DF:onDestroy inst=1
+config-dialogs DF:onDetach inst=1
+config-dialogs A:onDestroy gen=1 changing=true finishing=false
+config-dialogs DF:onAttach inst=2
+config-dialogs DF:onCreate inst=2 saved=true prevInst=1 msg=dlg-state-1
+config-dialogs A:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-dialogs A:dialogAfterRecreate found=true
+config-dialogs DF:onCreateDialog inst=2 saved=true
+config-dialogs A:onStart gen=2
+config-dialogs DF:onStart inst=2 showing=true
+config-dialogs A:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
+config-dialogs A:onResume gen=2
+config-dialogs A:dialogState showing=true
+config-dialogs DF:onResume inst=2
+config-dialogs DF:onPause inst=2
+config-dialogs A:onPause gen=2 changing=true finishing=false
+config-dialogs DF:onStop inst=2
+config-dialogs A:onStop gen=2 changing=true finishing=false
+config-dialogs DF:onSaveInstanceState inst=2
+config-dialogs A:onSaveInstanceState gen=2 changing=true finishing=false
+config-dialogs A:onRetainNonConfigurationInstance gen=2
+config-dialogs DF:onDestroyView inst=2
+config-dialogs DF:onDestroy inst=2
+config-dialogs DF:onDetach inst=2
+config-dialogs A:onDestroy gen=2 changing=true finishing=false
+config-dialogs DF:onAttach inst=3
+config-dialogs DF:onCreate inst=3 saved=true prevInst=2 msg=dlg-state-1
+config-dialogs A:onCreate gen=3 saved=true retained=true prevGen=2 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-dialogs A:dialogAfterRecreate found=true
+config-dialogs DF:onCreateDialog inst=3 saved=true
+config-dialogs A:onStart gen=3
+config-dialogs DF:onStart inst=3 showing=true
+config-dialogs A:onRestoreInstanceState gen=3 prevGen=2 count=1 note=init edit=typed-1
+config-dialogs A:onResume gen=3
+config-dialogs A:dialogState showing=true
+config-dialogs DF:onResume inst=3
+config-dialogs A:finish()
+config-dialogs DF:onPause inst=3
+config-dialogs A:onPause gen=3 changing=false finishing=true
+config-dialogs DF:onStop inst=3
+config-dialogs A:onStop gen=3 changing=false finishing=true
+config-dialogs DF:onDestroyView inst=3
+config-dialogs DF:onDestroy inst=3
+config-dialogs DF:onDetach inst=3
+config-dialogs A:onDestroy gen=3 changing=false finishing=true
+config-dialogs A:END

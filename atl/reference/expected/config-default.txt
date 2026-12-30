@@ -1,21 +1,44 @@
-config-default C:onCreate gen=1 saved=false orient=port aspect=tall sizeChanged=false
+config-default C:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
 config-default C:onStart gen=1
 config-default C:onResume gen=1
 config-default C:onPause gen=1 changing=true finishing=false
 config-default C:onStop gen=1 changing=true finishing=false
 config-default C:onSaveInstanceState gen=1 changing=true finishing=false
+config-default C:onRetainNonConfigurationInstance gen=1
 config-default C:onDestroy gen=1 changing=true finishing=false
-config-default C:onCreate gen=2 saved=true orient=land aspect=wide sizeChanged=true
+config-default C:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
 config-default C:onStart gen=2
-config-default C:onRestoreInstanceState gen=2 prevGen=1
+config-default C:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
 config-default C:onResume gen=2
-config-default C:onConfigurationChanged gen=2 orient=land aspect=wide sizeChanged=true
-config-default C:onConfigurationChanged gen=2 orient=land aspect=wide sizeChanged=true
 config-default C:onPause gen=2 changing=true finishing=false
 config-default C:onStop gen=2 changing=true finishing=false
 config-default C:onSaveInstanceState gen=2 changing=true finishing=false
+config-default C:onRetainNonConfigurationInstance gen=2
 config-default C:onDestroy gen=2 changing=true finishing=false
-config-default C:onCreate gen=3 saved=true orient=port aspect=tall sizeChanged=true
+config-default C:onCreate gen=3 saved=true retained=true prevGen=2 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w<600,h<600,sw<360
 config-default C:onStart gen=3
-config-default C:onRestoreInstanceState gen=3 prevGen=2
+config-default C:onRestoreInstanceState gen=3 prevGen=2 count=1 note=init edit=typed-1
 config-default C:onResume gen=3
+config-default C:onPause gen=3 changing=true finishing=false
+config-default C:onStop gen=3 changing=true finishing=false
+config-default C:onSaveInstanceState gen=3 changing=true finishing=false
+config-default C:onRetainNonConfigurationInstance gen=3
+config-default C:onDestroy gen=3 changing=true finishing=false
+config-default C:onCreate gen=4 saved=true retained=true prevGen=3 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-default C:onStart gen=4
+config-default C:onRestoreInstanceState gen=4 prevGen=3 count=1 note=init edit=typed-1
+config-default C:onResume gen=4
+config-default C:onPause gen=4 changing=true finishing=false
+config-default C:onStop gen=4 changing=true finishing=false
+config-default C:onSaveInstanceState gen=4 changing=true finishing=false
+config-default C:onRetainNonConfigurationInstance gen=4
+config-default C:onDestroy gen=4 changing=true finishing=false
+config-default C:onCreate gen=5 saved=true retained=true prevGen=4 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-default C:onStart gen=5
+config-default C:onRestoreInstanceState gen=5 prevGen=4 count=1 note=init edit=typed-1
+config-default C:onResume gen=5
+config-default C:finish()
+config-default C:onPause gen=5 changing=false finishing=true
+config-default C:onStop gen=5 changing=false finishing=true
+config-default C:onDestroy gen=5 changing=false finishing=true
+config-default C:END

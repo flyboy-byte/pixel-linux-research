@@ -1,0 +1,28 @@
+config-flag-orient-size OS:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-flag-orient-size OS:onStart gen=1
+config-flag-orient-size OS:onResume gen=1
+config-flag-orient-size OS:onConfigurationChanged gen=1 cfgSynced=true orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=default res=land,w>=600,h<600,sw>=400
+config-flag-orient-size OS:onPause gen=1 changing=true finishing=false
+config-flag-orient-size OS:onStop gen=1 changing=true finishing=false
+config-flag-orient-size OS:onSaveInstanceState gen=1 changing=true finishing=false
+config-flag-orient-size OS:onRetainNonConfigurationInstance gen=1
+config-flag-orient-size OS:onDestroy gen=1 changing=true finishing=false
+config-flag-orient-size OS:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w<600,h<600,sw<360
+config-flag-orient-size OS:onStart gen=2
+config-flag-orient-size OS:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
+config-flag-orient-size OS:onResume gen=2
+config-flag-orient-size OS:onPause gen=2 changing=true finishing=false
+config-flag-orient-size OS:onStop gen=2 changing=true finishing=false
+config-flag-orient-size OS:onSaveInstanceState gen=2 changing=true finishing=false
+config-flag-orient-size OS:onRetainNonConfigurationInstance gen=2
+config-flag-orient-size OS:onDestroy gen=2 changing=true finishing=false
+config-flag-orient-size OS:onCreate gen=3 saved=true retained=true prevGen=2 count=1 note=init orient=land aspect=wide sizeChanged=true dpiChanged=false dmMatch=true layout=land res=land,w>=600,h<600,sw>=400
+config-flag-orient-size OS:onStart gen=3
+config-flag-orient-size OS:onRestoreInstanceState gen=3 prevGen=2 count=1 note=init edit=typed-1
+config-flag-orient-size OS:onResume gen=3
+config-flag-orient-size OS:onConfigurationChanged gen=3 cfgSynced=true orient=port aspect=tall sizeChanged=true dpiChanged=false dmMatch=true layout=land res=port,w<600,h>=600,sw>=400
+config-flag-orient-size OS:finish()
+config-flag-orient-size OS:onPause gen=3 changing=false finishing=true
+config-flag-orient-size OS:onStop gen=3 changing=false finishing=true
+config-flag-orient-size OS:onDestroy gen=3 changing=false finishing=true
+config-flag-orient-size OS:END

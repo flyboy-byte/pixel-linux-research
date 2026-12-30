@@ -3,62 +3,141 @@
 # and prints normalized event-stream diffs.
 #
 # Usage:
-#   ./compare.sh [scenario|all]              # run emulator, stop it, run ATL, print diff
-#   ./compare.sh --record [scenario|all]     # run emulator, save expected/<scenario>.txt
-#   ./compare.sh --vs-expected [scenario|all]# run ATL, diff against expected/<scenario>.txt
+#   ./compare.sh [scenario|all|config-all]         # run emulator, stop it, run ATL, print diff
+#   ./compare.sh --record [scenario|all]           # run emulator, save expected/<scenario>.txt
+#   ./compare.sh --vs-expected [scenario|all]      # run ATL, diff against expected/<scenario>.txt
 #   ./compare.sh --android-only [scenario|all]
 #   ./compare.sh --atl-only [scenario|all]
+#   ./compare.sh --repeat N --android-only ...     # repeat runs and verify order stability
 #
 # Env:
-#   IMAGE=atl-test-patched     Docker image for ATL (read-only)
+#   IMAGE=atl-test-lc          Docker image for ATL (read-only)
 #   ATL_ARGS="--sdk-int=29"    Extra flags for android-translation-layer
 #   EMU_PORT=5556              Fixed emulator console port (never touches physical devices)
-#   EMU_MEM=2048               Emulator RAM cap in MB (shared laptop budget <= 3 GB)
+#   EMU_MEM=2560               Emulator RAM cap in MB (shared laptop budget <= 3 GB)
 #   OUT_DIR=/path              Keep extracted outputs here (default: temp dir, deleted on exit)
 #   KEEP_AVD=1                 Keep temporary AVD directory between runs
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
+ATL_DIR=$(cd "$HERE/.." && pwd)
 SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
 EMU_BIN="$SDK/emulator/emulator"
 AVD_MGR="$SDK/cmdline-tools/latest/bin/avdmanager"
 SYS_IMG="system-images;android-35;default;x86_64"
-IMAGE=${IMAGE:-atl-test-patched}
+IMAGE=${IMAGE:-atl-test-lc}
 ATL_ARGS=${ATL_ARGS:---sdk-int=29}
 EMU_PORT=${EMU_PORT:-5556}
 EMU_SERIAL="emulator-$EMU_PORT"
 EMU_MEM=${EMU_MEM:-2560}
+REPEAT=1
 
-ALL_SCENARIOS=(lifecycle lifecycle-immediate results savedstate config-default config-handled bgfg-home bgfg-screenoff)
+CONFIG_SCENARIOS=(
+  config-default
+  config-flag-orientation
+  config-flag-screensize
+  config-flag-smallest
+  config-flag-orient-size
+  config-flag-orient-size-smallest
+  config-flag-screenlayout
+  config-handled
+  config-density
+  config-density-handled
+  config-fragments
+  config-dialogs
+  config-alertdialog
+)
+
+ALL_SCENARIOS=(
+  lifecycle
+  lifecycle-immediate
+  results
+  savedstate
+  "${CONFIG_SCENARIOS[@]}"
+  bgfg-home
+  bgfg-screenoff
+)
 
 MODE=compare
 REQ=()
-for arg in "$@"; do
-  case "$arg" in
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --record) MODE=record ;;
     --vs-expected) MODE=vs-expected ;;
     --android-only) MODE=android-only ;;
     --atl-only) MODE=atl-only ;;
+    --repeat)
+      shift
+      REPEAT=${1:-1}
+      ;;
     -h|--help)
       sed -n '2,20p' "$0"
       exit 0
       ;;
-    *) REQ+=("$arg") ;;
+    *) REQ+=("$1") ;;
   esac
+  shift
 done
 
 if [[ ${#REQ[@]} -eq 0 || "${REQ[0]}" == "all" ]]; then
   SCENARIOS=("${ALL_SCENARIOS[@]}")
+elif [[ "${REQ[0]}" == "config-all" ]]; then
+  SCENARIOS=("${CONFIG_SCENARIOS[@]}")
 else
   SCENARIOS=("${REQ[@]}")
 fi
 
+is_valid_scenario() {
+  local want=$1 x
+  for x in "${ALL_SCENARIOS[@]}"; do
+    [[ "$x" == "$want" ]] && return 0
+  done
+  return 1
+}
+
 for s in "${SCENARIOS[@]}"; do
-  case "$s" in
-    lifecycle|lifecycle-immediate|results|savedstate|config-default|config-handled|bgfg-home|bgfg-screenoff) ;;
-    *) echo "Unknown scenario: $s (valid: ${ALL_SCENARIOS[*]} all)" >&2; exit 2 ;;
-  esac
+  is_valid_scenario "$s" || { echo "Unknown scenario: $s (valid: ${ALL_SCENARIOS[*]} config-all all)" >&2; exit 2; }
 done
+
+# Print build stamp whenever ATL is involved.
+if [[ "$MODE" == "compare" || "$MODE" == "vs-expected" || "$MODE" == "atl-only" ]]; then
+  if [[ -x "$ATL_DIR/stamp.sh" ]]; then
+    ATL_ARGS="$ATL_ARGS" "$ATL_DIR/stamp.sh" "$IMAGE"
+  fi
+fi
+
+# Per-scenario validation rules (min meaningful events and required end marker).
+scenario_meta() {
+  local s=$1
+  case "$s" in
+    lifecycle)           echo "15|A:onDestroy changing=false finishing=true" ;;
+    lifecycle-immediate) echo "12|A:onDestroy changing=false finishing=true" ;;
+    results)             echo "40|A:onDestroy" ;;
+    savedstate)          echo "12|S:onDestroy changing=false finishing=true" ;;
+    config-*)            echo "5|:END" ;;
+    bgfg-home)           echo "8|B:onResume interactive=true" ;;
+    bgfg-screenoff)      echo "8|B:broadcast SCREEN_ON interactive=true" ;;
+  esac
+}
+
+config_activity() {
+  local s=$1
+  case "$s" in
+    config-default)                   echo ".DefaultActivity" ;;
+    config-flag-orientation)          echo ".FlagOrientationActivity" ;;
+    config-flag-screensize)           echo ".FlagScreenSizeActivity" ;;
+    config-flag-smallest)             echo ".FlagSmallestActivity" ;;
+    config-flag-orient-size)          echo ".FlagOrientSizeActivity" ;;
+    config-flag-orient-size-smallest) echo ".FlagOrientSizeSmallestActivity" ;;
+    config-flag-screenlayout)         echo ".FlagScreenLayoutActivity" ;;
+    config-handled)                   echo ".HandledActivity" ;;
+    config-density)                   echo ".DensityDefaultActivity" ;;
+    config-density-handled)           echo ".DensityHandledActivity" ;;
+    config-fragments)                 echo ".FragmentsActivity" ;;
+    config-dialogs)                   echo ".DialogsActivity" ;;
+    config-alertdialog)               echo ".AlertDialogActivity" ;;
+  esac
+}
 
 # Ensure APKs are built.
 need_build=()
@@ -122,7 +201,6 @@ start_emulator() {
     exit 1
   fi
 
-  # Guard: never leave a stale process on our port.
   if adb devices | awk '{print $1}' | grep -qx "$EMU_SERIAL"; then
     echo "Emulator $EMU_SERIAL is already running; reusing it."
     return 0
@@ -137,7 +215,6 @@ start_emulator() {
       -n atl-ref-35 -k "$SYS_IMG" --device "pixel_6" >/dev/null <<'EOF'
 no
 EOF
-    # Cap RAM/heap and keep disk footprint minimal in config.ini.
     cat >> "$AVD_DIR/atl-ref-35.avd/config.ini" <<EOF
 hw.ramSize=${EMU_MEM}
 hw.cpu.ncore=2
@@ -179,7 +256,6 @@ EOF
     tail -n 30 "$WORK/emulator.log" >&2 || true
     exit 1
   fi
-  # Disable lock screen / stay awake for deterministic scenarios.
   e_adb shell settings put global window_animation_scale 0 >/dev/null 2>&1 || true
   e_adb shell settings put global transition_animation_scale 0 >/dev/null 2>&1 || true
   e_adb shell settings put global animator_duration_scale 0 >/dev/null 2>&1 || true
@@ -190,7 +266,7 @@ EOF
   e_adb shell settings put system accelerometer_rotation 0 >/dev/null 2>&1 || true
   e_adb shell settings put system user_rotation 0 >/dev/null 2>&1 || true
   e_adb shell wm size reset >/dev/null 2>&1 || true
-  # Let first-boot display/configuration changes settle before running probes.
+  e_adb shell wm density reset >/dev/null 2>&1 || true
   sleep 6
   echo "==> Emulator booted ($EMU_SERIAL)"
 }
@@ -224,13 +300,17 @@ wait_android_line() {
 }
 
 run_android_scenario() {
-  local s=$1 raw="$WORK/android/$s.raw" out="$WORK/android/$s.txt"
+  local s=$1 run_idx=${2:-1}
+  local suffix=""
+  [[ "$REPEAT" -gt 1 ]] && suffix=".r$run_idx"
+  local raw="$WORK/android/$s$suffix.raw" out="$WORK/android/$s$suffix.txt"
   local apk pkg act
-  echo "==> [Android] $s"
+  echo "==> [Android] $s (run $run_idx/$REPEAT)"
   if [[ "$s" == config-* ]]; then
     e_adb shell settings put system accelerometer_rotation 0 >/dev/null 2>&1 || true
     e_adb shell settings put system user_rotation 0 >/dev/null 2>&1 || true
     e_adb shell wm size reset >/dev/null 2>&1 || true
+    e_adb shell wm density reset >/dev/null 2>&1 || true
     sleep 1.5
   fi
   e_adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
@@ -242,8 +322,7 @@ run_android_scenario() {
     lifecycle|lifecycle-immediate) apk="$HERE/lifecycle/out/lifecycle.apk"; pkg=ref.lifecycle; act=.MainActivity ;;
     results)        apk="$HERE/results/out/results.apk"; pkg=ref.results; act=.MainActivity ;;
     savedstate)     apk="$HERE/savedstate/out/savedstate.apk"; pkg=ref.savedstate; act=.MainActivity ;;
-    config-default) apk="$HERE/config/out/config.apk"; pkg=ref.config; act=.DefaultActivity ;;
-    config-handled) apk="$HERE/config/out/config.apk"; pkg=ref.config; act=.HandledActivity ;;
+    config-*)       apk="$HERE/config/out/config.apk"; pkg=ref.config; act=$(config_activity "$s") ;;
     bgfg-*)         apk="$HERE/bgfg/out/bgfg.apk"; pkg=ref.bgfg; act=.MainActivity ;;
   esac
 
@@ -272,13 +351,36 @@ run_android_scenario() {
       wait_android_line "savedstate S:onDestroy changing=false finishing=true" 15 || true
       sleep 0.5
       ;;
-    config-default|config-handled)
+    config-density|config-density-handled)
+      e_adb shell am start -W -n "$pkg/$act" >/dev/null
+      sleep 1.2
+      e_adb shell wm density 320 >/dev/null
+      sleep 1.5
+      e_adb shell wm density reset >/dev/null
+      sleep 1.5
+      e_adb shell am broadcast -a ref.config.ACTION_FINISH >/dev/null
+      wait_android_line "$s " 5 || true
+      wait_android_line ":END" 10 || true
+      sleep 0.5
+      ;;
+    config-fragments|config-dialogs|config-alertdialog)
+      e_adb shell am start -W -n "$pkg/$act" >/dev/null
+      sleep 1.2
+      e_adb shell settings put system user_rotation 1 >/dev/null
+      sleep 1.5
+      e_adb shell settings put system user_rotation 0 >/dev/null
+      sleep 1.5
+      e_adb shell am broadcast -a ref.config.ACTION_FINISH >/dev/null
+      wait_android_line ":END" 10 || true
+      sleep 0.5
+      ;;
+    config-*)
       e_adb shell am start -W -n "$pkg/$act" >/dev/null
       sleep 1.2
       # Rotate to landscape
       e_adb shell settings put system user_rotation 1 >/dev/null
       sleep 1.5
-      # Resize display while in landscape (width/height change)
+      # Resize display while in landscape (width/height/smallestScreenWidthDp change)
       e_adb shell wm size 900x1600 >/dev/null
       sleep 1.5
       # Restore display size and rotate back to portrait
@@ -286,6 +388,9 @@ run_android_scenario() {
       sleep 1.5
       e_adb shell settings put system user_rotation 0 >/dev/null
       sleep 1.5
+      e_adb shell am broadcast -a ref.config.ACTION_FINISH >/dev/null
+      wait_android_line ":END" 10 || true
+      sleep 0.5
       ;;
     bgfg-home)
       e_adb shell am start -W -n "$pkg/$act" --es scenario bgfg-home >/dev/null
@@ -306,7 +411,7 @@ run_android_scenario() {
       ;;
   esac
 
-  e_adb logcat -d -v brief -s REFPROBE:I REFINFO:I > "$raw" 2>/dev/null || true
+  e_adb logcat -d -v brief -s REFPROBE:I REFINFO:I AndroidRuntime:E > "$raw" 2>/dev/null || true
   python3 "$HERE/diff_logs.py" extract-android "$raw" --scenario "$s" > "$out"
   if [[ "$s" == config-* ]]; then
     grep -E "REFINFO" "$raw" | sed 's/^/    info: /' || true
@@ -315,6 +420,7 @@ run_android_scenario() {
   if [[ "$s" == config-* ]]; then
     e_adb shell settings put system user_rotation 0 >/dev/null 2>&1 || true
     e_adb shell wm size reset >/dev/null 2>&1 || true
+    e_adb shell wm density reset >/dev/null 2>&1 || true
     sleep 1.5
   fi
   if [[ "$s" == bgfg-screenoff ]]; then
@@ -336,8 +442,7 @@ run_atl_scenario() {
     lifecycle-immediate) apk="$HERE/lifecycle/out/lifecycle.apk"; extra_args="-e mode=immediate" ;;
     results)        apk="$HERE/results/out/results.apk" ;;
     savedstate)     apk="$HERE/savedstate/out/savedstate.apk" ;;
-    config-default) apk="$HERE/config/out/config.apk"; act="-l ref.config.DefaultActivity" ;;
-    config-handled) apk="$HERE/config/out/config.apk"; act="-l ref.config.HandledActivity" ;;
+    config-*)       apk="$HERE/config/out/config.apk"; act="-l ref.config$(config_activity "$s")" ;;
     bgfg-home)      apk="$HERE/bgfg/out/bgfg.apk"; extra_args="-e scenario=bgfg-home" ;;
     bgfg-screenoff) apk="$HERE/bgfg/out/bgfg.apk"; extra_args="-e scenario=bgfg-screenoff" ;;
   esac
@@ -349,7 +454,39 @@ for i in $(seq 1 20); do kill -0 $p 2>/dev/null || break; sleep 1; done
 kill -0 $p 2>/dev/null && { kill $p 2>/dev/null; sleep 1; }
 '
       ;;
-    config-default|config-handled)
+    config-density|config-density-handled)
+      script='
+sleep 2
+export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1)
+{
+  swaymsg output HEADLESS-1 scale 1.5
+  sleep 2
+  swaymsg output HEADLESS-1 scale 1
+  sleep 2
+  swaymsg kill || true
+  sleep 1
+} >/out/sway-cmds.log 2>&1 || true
+kill $p 2>/dev/null || true
+sleep 1
+'
+      ;;
+    config-fragments|config-dialogs|config-alertdialog)
+      script='
+sleep 2
+export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1)
+{
+  swaymsg output HEADLESS-1 resolution 1100x540
+  sleep 2
+  swaymsg output HEADLESS-1 resolution 540x1100
+  sleep 2
+  swaymsg kill || true
+  sleep 1
+} >/out/sway-cmds.log 2>&1 || true
+kill $p 2>/dev/null || true
+sleep 1
+'
+      ;;
+    config-*)
       script='
 sleep 2
 export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1)
@@ -368,6 +505,8 @@ export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc* | head -1)
   sleep 2
   echo "--- 540x1100 ---"
   swaymsg -t get_tree | grep -E "rect|width|height|app_id" | head -n 12 || true
+  swaymsg kill || true
+  sleep 1
 } >/out/sway-cmds.log 2>&1 || true
 kill $p 2>/dev/null || true
 sleep 1
@@ -459,11 +598,17 @@ wait $p 2>/dev/null || true
 if [[ "$MODE" == "compare" || "$MODE" == "record" || "$MODE" == "android-only" ]]; then
   start_emulator
   for s in "${SCENARIOS[@]}"; do
-    run_android_scenario "$s"
-    if [[ "$MODE" == "record" ]]; then
-      cp "$WORK/android/$s.txt" "$HERE/expected/$s.txt"
-      echo "    saved expected/$s.txt"
-    fi
+    for r in $(seq 1 "$REPEAT"); do
+      run_android_scenario "$s" "$r"
+      if [[ "$MODE" == "record" && "$r" == "1" ]]; then
+        if [[ "$REPEAT" -gt 1 ]]; then
+          cp "$WORK/android/$s.r1.txt" "$HERE/expected/$s.txt"
+        else
+          cp "$WORK/android/$s.txt" "$HERE/expected/$s.txt"
+        fi
+        echo "    saved expected/$s.txt"
+      fi
+    done
   done
   stop_emulator
 fi
@@ -478,18 +623,36 @@ fi
 # Phase 3: Print results / diffs
 exit_code=0
 for s in "${SCENARIOS[@]}"; do
+  meta=$(scenario_meta "$s")
+  min_ev=${meta%%|*}
+  end_mk=${meta#*|}
   case "$MODE" in
     android-only|record)
-      echo "--- $s (android) ---"
-      cat "$WORK/android/$s.txt"
+      if [[ "$REPEAT" -gt 1 ]]; then
+        for r in $(seq 2 "$REPEAT"); do
+          python3 "$HERE/diff_logs.py" diff \
+            "$WORK/android/$s.r1.txt" "$WORK/android/$s.r$r.txt" \
+            --label-a "android-r1" --label-b "android-r$r" --title "$s-stability" \
+            --min-events "$min_ev" --end-marker "$end_mk" \
+            --raw-a "$WORK/android/$s.r1.raw" --raw-b "$WORK/android/$s.r$r.raw" || exit_code=1
+        done
+      else
+        echo "--- $s (android) ---"
+        cat "$WORK/android/$s.txt"
+      fi
       ;;
     atl-only)
       echo "--- $s (atl) ---"
       cat "$WORK/atl/$s.txt"
       ;;
     compare)
-      python3 "$HERE/diff_logs.py" diff "$WORK/android/$s.txt" "$WORK/atl/$s.txt" \
-        --label-a android-35 --label-b atl --title "$s" || exit_code=1
+      a_txt="$WORK/android/$s.txt"
+      a_raw="$WORK/android/$s.raw"
+      [[ "$REPEAT" -gt 1 ]] && { a_txt="$WORK/android/$s.r1.txt"; a_raw="$WORK/android/$s.r1.raw"; }
+      python3 "$HERE/diff_logs.py" diff "$a_txt" "$WORK/atl/$s.txt" \
+        --label-a android-35 --label-b atl --title "$s" \
+        --min-events "$min_ev" --end-marker "$end_mk" \
+        --raw-a "$a_raw" --raw-b "$WORK/atl/$s/log" || exit_code=1
       ;;
     vs-expected)
       if [[ ! -f "$HERE/expected/$s.txt" ]]; then
@@ -497,7 +660,9 @@ for s in "${SCENARIOS[@]}"; do
         exit_code=1
       else
         python3 "$HERE/diff_logs.py" diff "$HERE/expected/$s.txt" "$WORK/atl/$s.txt" \
-          --label-a expected --label-b atl --title "$s" || exit_code=1
+          --label-a expected --label-b atl --title "$s" \
+          --min-events "$min_ev" --end-marker "$end_mk" \
+          --raw-b "$WORK/atl/$s/log" || exit_code=1
       fi
       ;;
   esac

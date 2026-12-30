@@ -1,0 +1,26 @@
+config-density D:onCreate gen=1 saved=false retained=false orient=port aspect=tall sizeChanged=false dpiChanged=false dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-density D:onStart gen=1
+config-density D:onResume gen=1
+config-density D:onPause gen=1 changing=true finishing=false
+config-density D:onStop gen=1 changing=true finishing=false
+config-density D:onSaveInstanceState gen=1 changing=true finishing=false
+config-density D:onRetainNonConfigurationInstance gen=1
+config-density D:onDestroy gen=1 changing=true finishing=false
+config-density D:onCreate gen=2 saved=true retained=true prevGen=1 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=true dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-density D:onStart gen=2
+config-density D:onRestoreInstanceState gen=2 prevGen=1 count=1 note=init edit=typed-1
+config-density D:onResume gen=2
+config-density D:onPause gen=2 changing=true finishing=false
+config-density D:onStop gen=2 changing=true finishing=false
+config-density D:onSaveInstanceState gen=2 changing=true finishing=false
+config-density D:onRetainNonConfigurationInstance gen=2
+config-density D:onDestroy gen=2 changing=true finishing=false
+config-density D:onCreate gen=3 saved=true retained=true prevGen=2 count=1 note=init orient=port aspect=tall sizeChanged=true dpiChanged=true dmMatch=true layout=default res=port,w<600,h>=600,sw>=400
+config-density D:onStart gen=3
+config-density D:onRestoreInstanceState gen=3 prevGen=2 count=1 note=init edit=typed-1
+config-density D:onResume gen=3
+config-density D:finish()
+config-density D:onPause gen=3 changing=false finishing=true
+config-density D:onStop gen=3 changing=false finishing=true
+config-density D:onDestroy gen=3 changing=false finishing=true
+config-density D:END
