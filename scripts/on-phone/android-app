@@ -1,0 +1,1331 @@
+#!/usr/bin/env python3
+"""One command for Android apps, whichever runtime runs them (AHL or ATL).
+
+Usage:
+  android-app install APK [--runtime ahl|atl] [--allow-old-target] [--net|--no-net]
+  android-app list [--json]
+  android-app launch PKG [--runtime ahl|atl]
+  android-app remove PKG [--keep-data]
+  android-app info PKG [--json]
+  android-app doctor PKG [--json]
+
+State file: $ANDROID_APP_STATE or $XDG_DATA_HOME/android-app/apps.json.
+Never moves app data between runtimes. Never touches installations it did not make.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import io
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import zipfile
+import zlib
+from pathlib import Path
+
+PACKAGE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$")
+HOST_ABI = {"aarch64": "arm64-v8a", "x86_64": "x86_64"}.get(os.uname().machine)
+AHL_DESKTOP_PREFIX = "io.github.Jimbambuli.AHL."
+
+# Android binary XML attribute resource IDs
+ATTR_LABEL = 0x01010001
+ATTR_NAME = 0x01010003
+ATTR_MIN_SDK = 0x0101020C
+ATTR_VERSION_CODE = 0x0101021B
+ATTR_VERSION_NAME = 0x0101021C
+ATTR_TARGET_SDK = 0x01010270
+
+CRASH_RE = re.compile(
+    r"(FATAL EXCEPTION|AndroidRuntime|UnsatisfiedLinkError|ClassNotFoundException|"
+    r"NoClassDefFoundError|SecurityException|VerifyError|SIGSEGV|SIGABRT|SIGBUS|"
+    r"Fatal signal|ANR in|has died|Process .* exited|Failure \[|Error:|Exception:)"
+)
+
+# Stricter filter for AHL runtime log files, avoiding benign W-level caught exceptions
+# and the stock AconfigStorageReadException for android.xr.
+AHL_LOG_CRASH_RE = re.compile(
+    r"(FATAL EXCEPTION|Fatal signal|SIGSEGV|SIGABRT|SIGBUS|ANR in|has died|"
+    r"\sE\s+AndroidRuntime:|\sE\s+.*(UnsatisfiedLinkError|ClassNotFoundException|"
+    r"NoClassDefFoundError|VerifyError|SecurityException))"
+)
+
+STATE_VERSION = 1
+MAX_FAILURE_LINES = 8
+MAX_LINE_LEN = 180
+RUNTIME_TIMEOUT = int(os.environ.get("ANDROID_APP_TIMEOUT", "180"))
+LIST_TIMEOUT = int(os.environ.get("ANDROID_APP_LIST_TIMEOUT", "25"))
+
+
+class Problem(Exception):
+    def __init__(self, message: str, exit_code: int = 1):
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+# ---------------------------------------------------------------------------
+# Paths & environment
+# ---------------------------------------------------------------------------
+
+
+def xdg_data_home() -> Path:
+    val = os.environ.get("XDG_DATA_HOME")
+    return Path(val) if val else Path.home() / ".local" / "share"
+
+
+def state_path() -> Path:
+    val = os.environ.get("ANDROID_APP_STATE")
+    return Path(val) if val else xdg_data_home() / "android-app" / "apps.json"
+
+
+def applications_dir() -> Path:
+    val = os.environ.get("ANDROID_APP_APPLICATIONS_DIR")
+    return Path(val) if val else xdg_data_home() / "applications"
+
+
+def ahl_data_dir() -> Path:
+    val = os.environ.get("AHL_HOME") or os.environ.get("ANDROID_APP_AHL_DATA")
+    return Path(val) if val else xdg_data_home() / "ahl"
+
+
+def atl_data_dir() -> Path:
+    val = os.environ.get("ANDROID_APP_ATL_DATA")
+    return Path(val) if val else xdg_data_home() / "atl-apps"
+
+
+def find_ahl() -> str | None:
+    if "AHL_CMD" in os.environ:
+        cmd = os.environ["AHL_CMD"]
+        return cmd if cmd and _is_executable(cmd) else None
+    found = shutil.which("ahl")
+    if found:
+        return found
+    apps_dir = Path.home() / "Applications"
+    if apps_dir.is_dir():
+        for name in (f"ahl-{os.uname().machine}.AppImage", "ahl.AppImage"):
+            cand = apps_dir / name
+            if _is_executable(str(cand)):
+                return str(cand)
+    return None
+
+
+def find_atl_app() -> str | None:
+    if "ATL_APP_CMD" in os.environ:
+        cmd = os.environ["ATL_APP_CMD"]
+        return cmd if cmd and _is_executable(cmd) else None
+    return shutil.which("atl-app")
+
+
+def find_atl_open() -> str | None:
+    if "ATL_OPEN_CMD" in os.environ:
+        cmd = os.environ["ATL_OPEN_CMD"]
+        return cmd if cmd and _is_executable(cmd) else None
+    return shutil.which("atl-open")
+
+
+def _is_executable(cmd: str) -> bool:
+    p = Path(cmd)
+    if p.parent != Path(".") or os.sep in cmd:
+        return p.is_file() and os.access(p, os.X_OK)
+    return shutil.which(cmd) is not None
+
+
+def runtime_cmd(runtime: str) -> str | None:
+    return find_ahl() if runtime == "ahl" else find_atl_app()
+
+
+def valid_package(pkg: str) -> bool:
+    return bool(PACKAGE_RE.fullmatch(pkg)) and len(pkg) <= 200
+
+
+# ---------------------------------------------------------------------------
+# Minimal APK / bundle metadata parser (stdlib only)
+# ---------------------------------------------------------------------------
+
+
+def _pool_strings(b: bytes, at: int) -> list[str]:
+    head, _, count, _, flags, start = struct.unpack_from("<HIIIII", b, at + 2)
+    out: list[str] = []
+    for (off,) in struct.iter_unpack("<I", b[at + head : at + head + 4 * count]):
+        p = at + start + off
+        if flags & 0x100:  # UTF-8
+            p += 2 if b[p] & 0x80 else 1
+            n = b[p]
+            p += 1
+            if n & 0x80:
+                n = (n & 0x7F) << 8 | b[p]
+                p += 1
+            out.append(b[p : p + n].decode("utf-8", "replace"))
+        else:  # UTF-16LE
+            (n,) = struct.unpack_from("<H", b, p)
+            p += 2
+            if n & 0x8000:
+                n = (n & 0x7FFF) << 16 | struct.unpack_from("<H", b, p)[0]
+                p += 2
+            out.append(b[p : p + 2 * n].decode("utf-16le", "replace"))
+    return out
+
+
+def _axml_tree(b: bytes) -> list:
+    root: list = ["", {}, []]
+    stack = [root]
+    pool: list[str] = []
+    ids: tuple[int, ...] = ()
+    at = 8
+    while at + 8 <= len(b):
+        kind, head, size = struct.unpack_from("<HHI", b, at)
+        if size < 8:
+            break
+        if kind == 1:
+            pool = _pool_strings(b, at)
+        elif kind == 0x180:
+            ids = struct.unpack_from(f"<{(size - head) // 4}I", b, at + head)
+        elif kind == 0x102:
+            e = at + head
+            tag, start, step, count = struct.unpack_from("<IHHH", b, e + 4)
+            attrs: dict = {}
+            for i in range(count):
+                name, _raw, typ, val = struct.unpack_from("<IIxxxBI", b, e + start + i * step + 4)
+                key = ids[name] if name < len(ids) and ids[name] else pool[name]
+                attrs[key] = (typ, pool[val] if typ == 3 and val < len(pool) else val)
+            node = [pool[tag] if tag < len(pool) else "", attrs, []]
+            stack[-1][2].append(node)
+            stack.append(node)
+        elif kind == 0x103:
+            if len(stack) > 1:
+                stack.pop()
+        at += size
+    if not root[2]:
+        raise Problem("APK manifest is empty", 3)
+    return root[2][0]
+
+
+class _Resources:
+    def __init__(self, b: bytes):
+        self.entries: dict[int, list[tuple[int, bool, int, int, object]]] = {}
+        if not b:
+            return
+        (at,) = struct.unpack_from("<H", b, 2)
+        pool: list[str] = []
+        while at + 8 <= len(b):
+            kind, head, size = struct.unpack_from("<HHI", b, at)
+            if size < 8:
+                break
+            if kind == 1:
+                pool = _pool_strings(b, at)
+            elif kind == 0x200:
+                self._package(b, at, head, size, pool)
+            at += size
+
+    def _package(self, b: bytes, at: int, head: int, size: int, pool: list[str]) -> None:
+        (pid,) = struct.unpack_from("<I", b, at + 8)
+        p = at + head
+        while p + 8 <= at + size:
+            kind, h, n = struct.unpack_from("<HHI", b, p)
+            if n < 8:
+                break
+            if kind == 0x201:
+                self._types(b, p, h, pid, pool)
+            p += n
+
+    def _types(self, b: bytes, p: int, h: int, pid: int, pool: list[str]) -> None:
+        tid, flags, count, start = struct.unpack_from("<BBxxII", b, p + 8)
+        c = p + 20
+        language = b[c + 8 : c + 10]
+        (density,) = struct.unpack_from("<H", b, c + 14)
+        (sdk,) = struct.unpack_from("<H", b, c + 24)
+        night = len(b) > c + 29 and (b[c + 29] & 0x30) == 0x20
+        if flags & 1:
+            offs = [(i, o * 4) for i, o in struct.iter_unpack("<HH", b[p + h : p + h + 4 * count])]
+        elif flags & 2:
+            offs = [
+                (i, o * 4)
+                for i, (o,) in enumerate(struct.iter_unpack("<H", b[p + h : p + h + 2 * count]))
+                if o != 0xFFFF
+            ]
+        else:
+            offs = [
+                (i, o)
+                for i, (o,) in enumerate(struct.iter_unpack("<I", b[p + h : p + h + 4 * count]))
+                if o != 0xFFFFFFFF
+            ]
+        for i, o in offs:
+            e = p + start + o
+            if e + 8 > len(b):
+                continue
+            size, fl = struct.unpack_from("<HH", b, e)
+            if fl & 8:
+                typ, val = fl >> 8, struct.unpack_from("<I", b, e + 4)[0]
+            elif fl & 1:
+                continue
+            else:
+                if e + size + 8 > len(b):
+                    continue
+                typ, val = struct.unpack_from("<BI", b, e + size + 3)
+            if typ == 3:
+                val = pool[val] if isinstance(val, int) and val < len(pool) else ""
+            self.entries.setdefault(pid << 24 | tid << 16 | i, []).append(
+                (density, language == b"\0\0" and not night, sdk, typ, val)
+            )
+
+    def get(self, value: tuple[int, object], depth: int = 0) -> tuple[int, object]:
+        typ, val = value
+        if typ != 1 or depth > 8 or not isinstance(val, int):
+            return value
+        found = self.entries.get(val)
+        if not found:
+            return 0, val
+        best = max(
+            found,
+            key=lambda f: (f[1], f[0] == 0xFFFE, f[2] if f[0] == 0xFFFE else 0, f[0] if f[0] < 0xFFFE else 0),
+        )
+        return self.get((best[3], best[4]), depth + 1)
+
+
+def _clean_label(s: str) -> str:
+    return " ".join("".join(c if c.isprintable() else " " for c in s).split())[:80]
+
+
+def _parse_single_apk_zip(zf: zipfile.ZipFile, is_bundle: bool = False) -> dict:
+    names = set(zf.namelist())
+    if "AndroidManifest.xml" not in names:
+        raise Problem("file has no AndroidManifest.xml", 3)
+    manifest = _axml_tree(zf.read("AndroidManifest.xml"))
+    res = _Resources(zf.read("resources.arsc") if "resources.arsc" in names else b"")
+    attrs = manifest[1]
+    pkg = attrs.get("package", (3, ""))[1]
+    if not isinstance(pkg, str) or not valid_package(pkg):
+        raise Problem("APK has no valid package name", 3)
+
+    version_name_raw = res.get(attrs[ATTR_VERSION_NAME])[1] if ATTR_VERSION_NAME in attrs else None
+    version_code_raw = res.get(attrs[ATTR_VERSION_CODE])[1] if ATTR_VERSION_CODE in attrs else None
+    version = str(version_name_raw) if version_name_raw not in (None, "") else (
+        str(version_code_raw) if version_code_raw is not None else "?"
+    )
+
+    permissions = sorted(
+        {
+            str(n[1][ATTR_NAME][1])
+            for n in manifest[2]
+            if n[0].startswith("uses-permission") and ATTR_NAME in n[1] and n[1][ATTR_NAME][1]
+        }
+    )
+
+    min_sdk = None
+    target_sdk = None
+    for n in manifest[2]:
+        if n[0] == "uses-sdk":
+            if ATTR_MIN_SDK in n[1]:
+                min_sdk = int(n[1][ATTR_MIN_SDK][1])
+            if ATTR_TARGET_SDK in n[1]:
+                target_sdk = int(n[1][ATTR_TARGET_SDK][1])
+
+    app = next((n for n in manifest[2] if n[0] == "application"), ["", {}, []])
+    main = next(
+        (
+            a
+            for a in app[2]
+            if a[0] in ("activity", "activity-alias")
+            for f in a[2]
+            if f[0] == "intent-filter"
+            and any(c[1].get(ATTR_NAME, (3, ""))[1] == "android.intent.category.LAUNCHER" for c in f[2])
+        ),
+        None,
+    )
+    label = pkg
+    for node in (app, main):
+        if node and ATTR_LABEL in node[1]:
+            got = res.get(node[1][ATTR_LABEL])
+            if got[0] == 3 and isinstance(got[1], str) and got[1].strip():
+                label = _clean_label(got[1])
+                break
+
+    abis = sorted(
+        {
+            n.split("/")[1]
+            for n in names
+            if n.startswith("lib/") and n.endswith(".so") and len(n.split("/")) >= 3
+        }
+    )
+
+    return {
+        "package": pkg,
+        "version": version,
+        "version_code": version_code_raw if isinstance(version_code_raw, int) else None,
+        "label": label,
+        "permissions": permissions,
+        "min_sdk": min_sdk,
+        "target_sdk": target_sdk,
+        "launchable": main is not None,
+        "abis": abis,
+        "is_split": "split" in attrs,
+        "is_bundle": is_bundle,
+    }
+
+
+def inspect_apk(path: Path) -> dict:
+    if not path.is_file():
+        raise Problem(f"file not found: {path}", 3)
+    try:
+        with zipfile.ZipFile(path) as zf:
+            names = zf.namelist()
+            is_ext_bundle = path.suffix.lower() in (".apks", ".xapk", ".apkm")
+            if not is_ext_bundle and "AndroidManifest.xml" in names:
+                return _parse_single_apk_zip(zf, is_bundle=False)
+            apk_members = [n for n in names if n.lower().endswith(".apk")]
+            if not apk_members:
+                raise Problem(f"not an Android APK or bundle: {path}", 3)
+            # Prefer base.apk / base-master.apk, else first non-split APK
+            ordered = sorted(
+                apk_members,
+                key=lambda n: (
+                    0 if Path(n).name.lower() in ("base.apk", "base-master.apk") else 1,
+                    len(n),
+                ),
+            )
+            base_info = None
+            all_abis: set[str] = set()
+            for member in ordered:
+                data = zf.read(member)
+                try:
+                    with zipfile.ZipFile(io.BytesIO(data)) as inner:
+                        inames = inner.namelist()
+                        all_abis.update(
+                            n.split("/")[1]
+                            for n in inames
+                            if n.startswith("lib/") and n.endswith(".so") and len(n.split("/")) >= 3
+                        )
+                        if base_info is None and "AndroidManifest.xml" in inames:
+                            parsed = _parse_single_apk_zip(inner, is_bundle=True)
+                            if not parsed["is_split"]:
+                                base_info = parsed
+                except (zipfile.BadZipFile, Problem):
+                    continue
+            if base_info is None:
+                raise Problem(f"bundle has no base APK with a valid manifest: {path}", 3)
+            base_info["abis"] = sorted(all_abis)
+            base_info["is_bundle"] = True
+            return base_info
+    except (zipfile.BadZipFile, struct.error, IndexError, OSError, RuntimeError, zlib.error, ValueError) as e:
+        raise Problem(f"cannot read {path}: {e}", 3) from e
+
+
+def inspect_apk_quiet(path: Path) -> dict | None:
+    try:
+        return inspect_apk(path)
+    except Problem:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# State file (one small JSON file)
+# ---------------------------------------------------------------------------
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def load_state() -> dict:
+    p = state_path()
+    if not p.is_file():
+        return {"version": STATE_VERSION, "apps": {}, "failures": {}}
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raise ValueError("not a JSON object")
+        apps = raw.get("apps") if isinstance(raw.get("apps"), dict) else {}
+        failures = raw.get("failures") if isinstance(raw.get("failures"), dict) else {}
+        return {"version": STATE_VERSION, "apps": apps, "failures": failures}
+    except (OSError, ValueError) as e:
+        raise Problem(f"cannot read state file {p}: {e}") from e
+
+
+def save_state(state: dict) -> None:
+    p = state_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".new")
+    text = json.dumps(state, indent=2, sort_keys=True) + "\n"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, p)
+
+
+def scrub_line(line: str) -> str:
+    cleaned = " ".join("".join(c if c.isprintable() else " " for c in line).split())
+    if len(cleaned) > MAX_LINE_LEN:
+        return cleaned[: MAX_LINE_LEN - 3] + "..."
+    return cleaned
+
+
+def extract_error_lines(text: str, limit: int = MAX_FAILURE_LINES) -> list[str]:
+    lines = [scrub_line(l) for l in text.splitlines() if l.strip()]
+    if not lines:
+        return []
+    hits = [l for l in lines if CRASH_RE.search(l)]
+    chosen = hits[-limit:] if hits else lines[-limit:]
+    return chosen
+
+
+def record_failure(pkg: str, runtime: str | None, op: str, rc: int, summary: str, output: str = "") -> None:
+    if not valid_package(pkg):
+        return
+    state = load_state()
+    state.setdefault("failures", {})[pkg] = {
+        "op": op,
+        "runtime": runtime,
+        "rc": rc,
+        "time": now_iso(),
+        "summary": scrub_line(summary),
+        "lines": extract_error_lines(output),
+    }
+    save_state(state)
+
+
+# ---------------------------------------------------------------------------
+# Runtime discovery & desktop entries
+# ---------------------------------------------------------------------------
+
+
+def parse_desktop_file(path: Path) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    try:
+        in_main = False
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            s = line.strip()
+            if s.startswith("["):
+                in_main = s == "[Desktop Entry]"
+                continue
+            if in_main and "=" in line:
+                k, v = line.split("=", 1)
+                fields.setdefault(k.strip(), v.strip())
+    except OSError:
+        pass
+    return fields
+
+
+def scan_desktop_entries() -> dict[str, dict[str, dict]]:
+    """Return {pkg: {runtime: {path, name, version, exec, hidden}}}."""
+    out: dict[str, dict[str, dict]] = {}
+    d = applications_dir()
+    if not d.is_dir():
+        return out
+    for path in sorted(d.glob("*.desktop")):
+        fields = parse_desktop_file(path)
+        hidden = fields.get("NoDisplay", "").lower() == "true" or fields.get("Hidden", "").lower() == "true"
+        if "X-AHL-Package" in fields:
+            pkg = fields["X-AHL-Package"]
+            if valid_package(pkg) and ".shortcut." not in path.stem:
+                out.setdefault(pkg, {})["ahl"] = {
+                    "path": path,
+                    "name": fields.get("Name", pkg),
+                    "version": fields.get("X-AHL-Version", "?"),
+                    "exec": fields.get("Exec", ""),
+                    "hidden": hidden,
+                }
+        if "X-ATL-Package" in fields:
+            pkg = fields["X-ATL-Package"]
+            if valid_package(pkg):
+                out.setdefault(pkg, {})["atl"] = {
+                    "path": path,
+                    "name": fields.get("Name", pkg),
+                    "version": fields.get("X-ATL-Version", "?"),
+                    "exec": fields.get("Exec", ""),
+                    "hidden": hidden,
+                }
+    return out
+
+
+def _run(cmd: list[str], timeout: int = RUNTIME_TIMEOUT) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def query_ahl_list() -> dict[str, dict[str, str]] | None:
+    """Return {pkg: {label, version}} from `ahl --list`, or None if unavailable/failed."""
+    cmd = find_ahl()
+    if not cmd or os.environ.get("ANDROID_APP_AHL_OFFLINE") == "1":
+        return None
+    try:
+        res = _run([cmd, "--list"], timeout=LIST_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for line in res.stdout.splitlines():
+        if not line.strip():
+            continue
+        if "\t" in line:
+            parts = line.split("\t")
+            pkg = parts[0].strip()
+            label = parts[1].strip() if len(parts) > 1 else pkg
+            version = parts[2].strip() if len(parts) > 2 else "?"
+        else:
+            parts = line.split()
+            pkg = parts[0].strip()
+            label = pkg
+            version = parts[1].strip() if len(parts) > 1 else "?"
+        if valid_package(pkg):
+            out[pkg] = {"label": label or pkg, "version": version or "?"}
+    return out
+
+
+def query_atl_list() -> dict[str, dict[str, str]] | None:
+    """Return {pkg: {label, version}} from `atl-app list`, or None if unavailable/failed."""
+    cmd = find_atl_app()
+    if not cmd:
+        return None
+    try:
+        res = _run([cmd, "list"], timeout=LIST_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for line in res.stdout.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        pkg = parts[0].strip()
+        version = parts[1].strip() if len(parts) > 1 else "?"
+        label = parts[2].strip() if len(parts) > 2 else pkg
+        if valid_package(pkg):
+            out[pkg] = {"label": label or pkg, "version": version or "?"}
+    return out
+
+
+def find_installed_apk(pkg: str, runtime: str, state_entry: dict | None = None) -> Path | None:
+    if runtime == "atl":
+        cand = atl_data_dir() / pkg / f"{pkg}.apk"
+        if cand.is_file():
+            return cand
+    elif runtime == "ahl":
+        reg = ahl_data_dir() / "reg"
+        if reg.is_dir():
+            for match in sorted(reg.glob(f"*/{pkg}-*/base.apk")):
+                if match.is_file():
+                    return match
+            for match in sorted(reg.glob(f"*/{pkg}/base.apk")):
+                if match.is_file():
+                    return match
+    if state_entry and state_entry.get("apk"):
+        cand = Path(state_entry["apk"])
+        if cand.is_file():
+            return cand
+    return None
+
+
+def installed_runtimes_for(
+    pkg: str,
+    desktop: dict[str, dict[str, dict]] | None = None,
+    ahl_list: dict[str, dict[str, str]] | None = None,
+    atl_list: dict[str, dict[str, str]] | None = None,
+) -> set[str]:
+    found: set[str] = set()
+    if desktop is None:
+        desktop = scan_desktop_entries()
+    found.update(desktop.get(pkg, {}).keys())
+    if ahl_list is not None and pkg in ahl_list:
+        found.add("ahl")
+    if atl_list is not None and pkg in atl_list:
+        found.add("atl")
+    if find_installed_apk(pkg, "atl") is not None:
+        found.add("atl")
+    if (ahl_data_dir() / "reg").is_dir():
+        for match in (ahl_data_dir() / "reg").glob(f"*/{pkg}-*/base.apk"):
+            if match.is_file():
+                found.add("ahl")
+                break
+    return found
+
+
+def dir_size_bytes(path: Path) -> int:
+    total = 0
+    if not path.exists():
+        return 0
+    for root, dirs, files in os.walk(path, followlinks=False):
+        for name in files:
+            p = Path(root) / name
+            try:
+                if not p.is_symlink():
+                    total += p.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def format_bytes(n: int) -> str:
+    if n < 1024:
+        return f"{n} B"
+    val = float(n)
+    for unit in ("KiB", "MiB", "GiB", "TiB"):
+        val /= 1024.0
+        if val < 1024.0:
+            return f"{val:.1f} {unit}"
+    return f"{val:.1f} PiB"
+
+
+def app_data_size(pkg: str, runtime: str) -> tuple[int, Path]:
+    if runtime == "ahl":
+        p = ahl_data_dir() / "apps" / pkg
+        return dir_size_bytes(p), p
+    p = atl_data_dir() / pkg
+    total = 0
+    for sub in ("data", "cache"):
+        total += dir_size_bytes(p / sub)
+    return total, p / "data"
+
+
+# ---------------------------------------------------------------------------
+# Runtime selection rule
+# ---------------------------------------------------------------------------
+
+
+def choose_runtime(apk: dict, requested: str | None, existing_managed: dict | None, unmanaged: set[str]) -> tuple[str, str]:
+    pkg = apk["package"]
+    if existing_managed:
+        current = existing_managed["runtime"]
+        if requested and requested != current:
+            raise Problem(
+                f"{pkg} is already installed on {current} by android-app; "
+                f"will not switch or move data to {requested}. "
+                f"Remove it first if you really want to start over: android-app remove {pkg}"
+            )
+        if not runtime_cmd(current):
+            raise Problem(f"{pkg} uses {current}, which is not available on this machine")
+        return current, existing_managed.get("reason", f"kept on {current}")
+
+    other_unmanaged = unmanaged - ({requested} if requested else set())
+    if unmanaged:
+        where = ", ".join(sorted(unmanaged))
+        if requested and requested in unmanaged:
+            raise Problem(
+                f"{pkg} is already installed on {requested} outside android-app; "
+                "refusing to touch an installation android-app did not make"
+            )
+        if other_unmanaged:
+            raise Problem(
+                f"{pkg} is already installed on {where} outside android-app; "
+                "refusing to install a second copy (would duplicate its icon and split data)"
+            )
+        raise Problem(
+            f"{pkg} is already installed on {where} outside android-app; "
+            "refusing to touch an installation android-app did not make"
+        )
+
+    has_ahl = find_ahl() is not None
+    has_atl = find_atl_app() is not None
+
+    if requested:
+        if requested == "ahl" and not has_ahl:
+            raise Problem("runtime 'ahl' requested, but ahl was not found (set AHL_CMD or install ahl)")
+        if requested == "atl" and not has_atl:
+            raise Problem("runtime 'atl' requested, but atl-app was not found (set ATL_APP_CMD or install atl-app)")
+        if requested == "atl" and apk.get("is_bundle"):
+            raise Problem("ATL only supports single .apk files, not split bundles; use --runtime ahl")
+        if requested == "atl" and apk.get("abis") and HOST_ABI and HOST_ABI not in apk["abis"]:
+            raise Problem(
+                f"ATL cannot run {pkg}: native code is for {', '.join(apk['abis'])}, host is {HOST_ABI}"
+            )
+        return requested, f"requested via --runtime {requested}"
+
+    # Check 32-bit-only APKs
+    abis = set(apk.get("abis") or [])
+    if abis and HOST_ABI == "x86_64" and not (abis & {"x86_64", "arm64-v8a"}):
+        raise Problem(f"{pkg} only has 32-bit native code ({', '.join(sorted(abis))}); neither AHL nor ATL supports it")
+    if abis and HOST_ABI == "aarch64" and "arm64-v8a" not in abis:
+        raise Problem(f"{pkg} has native code only for {', '.join(sorted(abis))}, not {HOST_ABI}")
+
+    if not has_ahl and not has_atl:
+        raise Problem("no Android runtime found (install ahl or atl-app, or set AHL_CMD / ATL_APP_CMD)")
+
+    if has_ahl and not has_atl:
+        return "ahl", "default: only ahl is available"
+    if has_atl and not has_ahl:
+        if apk.get("is_bundle"):
+            raise Problem("only ATL is available, and ATL does not support split APK bundles")
+        if abis and HOST_ABI and HOST_ABI not in abis:
+            raise Problem(f"only ATL is available, and {pkg} lacks {HOST_ABI} native code ({', '.join(sorted(abis))})")
+        return "atl", "default: only atl is available"
+
+    # Both runtimes are available
+    if apk.get("is_bundle"):
+        return "ahl", "default: split bundle requires ahl"
+    if abis and HOST_ABI == "x86_64" and "x86_64" not in abis and "arm64-v8a" in abis:
+        return "ahl", "default: arm64-only apk needs ahl translator on x86_64"
+    return "ahl", "default: ahl preferred when both runtimes are available"
+
+
+# ---------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------
+
+
+def cmd_install(args: list[str]) -> int:
+    apk_arg = None
+    requested = None
+    allow_old_target = False
+    net_flag = None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--runtime":
+            if i + 1 >= len(args) or args[i + 1] not in ("ahl", "atl"):
+                raise Problem("--runtime expects 'ahl' or 'atl'", 2)
+            requested = args[i + 1]
+            i += 2
+        elif a.startswith("--runtime="):
+            val = a.split("=", 1)[1]
+            if val not in ("ahl", "atl"):
+                raise Problem("--runtime expects 'ahl' or 'atl'", 2)
+            requested = val
+            i += 1
+        elif a == "--allow-old-target":
+            allow_old_target = True
+            i += 1
+        elif a == "--net":
+            net_flag = True
+            i += 1
+        elif a == "--no-net":
+            net_flag = False
+            i += 1
+        elif a.startswith("-"):
+            raise Problem(f"unknown option: {a}", 2)
+        else:
+            if apk_arg is not None:
+                raise Problem("install accepts one APK or bundle path", 2)
+            apk_arg = a
+            i += 1
+
+    if not apk_arg:
+        raise Problem("usage: android-app install APK [--runtime ahl|atl]", 2)
+
+    apk_path = Path(apk_arg).expanduser().resolve()
+    apk = inspect_apk(apk_path)
+    pkg = apk["package"]
+    if apk["is_split"]:
+        raise Problem(f"{apk_path.name} is one part of a split app; pass the full bundle or single APK", 3)
+
+    state = load_state()
+    existing = state["apps"].get(pkg)
+    desktop = scan_desktop_entries()
+    ahl_list = query_ahl_list() if not existing and find_ahl() else None
+    atl_list = query_atl_list() if not existing and find_atl_app() else None
+    unmanaged = installed_runtimes_for(pkg, desktop, ahl_list, atl_list) if not existing else set()
+
+    runtime, reason = choose_runtime(apk, requested, existing, unmanaged)
+    if runtime == "atl" and allow_old_target:
+        pass  # ATL ignores target SDK block
+    if runtime == "ahl" and net_flag is False:
+        raise Problem("--no-net is only supported on ATL today; omit it for AHL", 2)
+
+    if runtime == "ahl":
+        cmd = [find_ahl() or "ahl"]
+        if allow_old_target:
+            cmd.append("--allow-old-target")
+        cmd.extend(["--install", str(apk_path)])
+    else:
+        cmd = [find_atl_app() or "atl-app", "install", str(apk_path)]
+        if net_flag is True:
+            cmd.append("--net")
+        elif net_flag is False:
+            cmd.append("--no-net")
+
+    try:
+        res = _run(cmd, timeout=RUNTIME_TIMEOUT)
+    except subprocess.TimeoutExpired as e:
+        out = ((e.stdout or "") + "\n" + (e.stderr or "")).strip()
+        record_failure(pkg, runtime, "install", 124, f"install timed out after {RUNTIME_TIMEOUT}s", out)
+        raise Problem(f"install of {pkg} on {runtime} timed out after {RUNTIME_TIMEOUT}s") from e
+    except OSError as e:
+        record_failure(pkg, runtime, "install", 127, f"failed to run {runtime}: {e}")
+        raise Problem(f"failed to run {runtime}: {e}") from e
+
+    combined = "\n".join(x for x in (res.stdout.strip(), res.stderr.strip()) if x)
+    if res.returncode != 0:
+        hint = ""
+        if runtime == "ahl" and res.returncode == 8:
+            hint = " (retry with --allow-old-target if you trust it)"
+        summary = (extract_error_lines(combined, 1) or [f"{runtime} exited with {res.returncode}"])[0]
+        record_failure(pkg, runtime, "install", res.returncode, summary, combined)
+        raise Problem(f"install failed on {runtime} (exit {res.returncode}){hint}: {summary}", res.returncode or 1)
+
+    state = load_state()
+    action = "Updated" if existing else "Installed"
+    state["apps"][pkg] = {
+        "runtime": runtime,
+        "reason": reason,
+        "version": apk["version"],
+        "label": apk["label"],
+        "apk": str(apk_path),
+        "installed_at": now_iso(),
+        "permissions": apk["permissions"],
+        "abis": apk["abis"],
+    }
+    if runtime == "atl" and net_flag is not None:
+        state["apps"][pkg]["net"] = net_flag
+    state.get("failures", {}).pop(pkg, None)
+    save_state(state)
+
+    print(f"{action} {apk['label']} ({pkg}) {apk['version']} on {runtime} ({reason})")
+
+    # Check if an extra desktop entry exists on the other runtime (do not modify it)
+    after_desktop = scan_desktop_entries().get(pkg, {})
+    visible = sorted(rt for rt, info in after_desktop.items() if not info.get("hidden"))
+    if len(visible) > 1:
+        print(
+            f"warning: {pkg} has launcher entries on both {' and '.join(visible)}; "
+            "leaving the unmanaged entry untouched",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def cmd_list(args: list[str]) -> int:
+    as_json = False
+    for a in args:
+        if a == "--json":
+            as_json = True
+        else:
+            raise Problem(f"unknown option: {a}", 2)
+
+    state = load_state()
+    managed = state["apps"]
+    desktop = scan_desktop_entries()
+    ahl_list = query_ahl_list()
+    atl_list = query_atl_list()
+
+    rows: list[dict] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    def add_row(pkg: str, runtime: str, version: str, label: str, is_managed: bool, dup_icon: bool) -> None:
+        key = (pkg, runtime)
+        if key in seen_pairs:
+            return
+        seen_pairs.add(key)
+        rows.append(
+            {
+                "package": pkg,
+                "runtime": runtime,
+                "version": version or "?",
+                "label": label or pkg,
+                "managed": is_managed,
+                "duplicate_icon": dup_icon,
+            }
+        )
+
+    def has_dup(pkg: str) -> bool:
+        ents = desktop.get(pkg, {})
+        visible = [rt for rt, info in ents.items() if not info.get("hidden")]
+        return len(visible) > 1
+
+    # Managed apps first
+    for pkg, rec in sorted(managed.items()):
+        rt = rec["runtime"]
+        live = ahl_list if rt == "ahl" else atl_list
+        dent = desktop.get(pkg, {}).get(rt, {})
+        ver = (live.get(pkg, {}).get("version") if live and pkg in live else None) or rec.get("version") or dent.get("version") or "?"
+        lbl = (live.get(pkg, {}).get("label") if live and pkg in live else None) or rec.get("label") or dent.get("name") or pkg
+        add_row(pkg, rt, ver, lbl, True, has_dup(pkg))
+
+    # Unmanaged apps discovered from live runtime lists
+    for rt, live in (("ahl", ahl_list), ("atl", atl_list)):
+        if not live:
+            continue
+        for pkg, info in sorted(live.items()):
+            add_row(pkg, rt, info.get("version", "?"), info.get("label", pkg), False, has_dup(pkg))
+
+    # Unmanaged apps discovered from desktop entries (covers offline AHL)
+    for pkg, ents in sorted(desktop.items()):
+        for rt, dent in sorted(ents.items()):
+            add_row(pkg, rt, dent.get("version", "?"), dent.get("name", pkg), False, has_dup(pkg))
+
+    rows.sort(key=lambda r: (r["package"], r["runtime"]))
+    if as_json:
+        print(json.dumps(rows, indent=2))
+        return 0
+    if not rows:
+        print("No Android apps installed.")
+        return 0
+    for r in rows:
+        tags = []
+        if not r["managed"]:
+            tags.append("unmanaged")
+        if r["duplicate_icon"]:
+            tags.append("duplicate icon")
+        suffix = f"  [{', '.join(tags)}]" if tags else ""
+        print(f"{r['package']}\t{r['runtime']}\t{r['version']}\t{r['label']}{suffix}")
+    return 0
+
+
+def _resolve_target_runtime(pkg: str, requested: str | None) -> tuple[str, bool, dict | None]:
+    if not valid_package(pkg):
+        raise Problem(f"invalid package name: {pkg}", 2)
+    state = load_state()
+    rec = state["apps"].get(pkg)
+    if rec:
+        rt = rec["runtime"]
+        if requested and requested != rt:
+            raise Problem(f"{pkg} is managed on {rt}, not {requested}")
+        return rt, True, rec
+    desktop = scan_desktop_entries()
+    ahl_list = query_ahl_list() if find_ahl() else None
+    atl_list = query_atl_list() if find_atl_app() else None
+    found = installed_runtimes_for(pkg, desktop, ahl_list, atl_list)
+    if requested:
+        if requested not in found:
+            raise Problem(f"{pkg} is not installed on {requested}")
+        return requested, False, None
+    if not found:
+        raise Problem(f"{pkg} is not installed")
+    if len(found) > 1:
+        raise Problem(
+            f"{pkg} is installed on multiple runtimes ({', '.join(sorted(found))}); specify --runtime"
+        )
+    return next(iter(found)), False, None
+
+
+def cmd_launch(args: list[str]) -> int:
+    pkg = None
+    requested = None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--runtime":
+            if i + 1 >= len(args) or args[i + 1] not in ("ahl", "atl"):
+                raise Problem("--runtime expects 'ahl' or 'atl'", 2)
+            requested = args[i + 1]
+            i += 2
+        elif a.startswith("--runtime="):
+            val = a.split("=", 1)[1]
+            if val not in ("ahl", "atl"):
+                raise Problem("--runtime expects 'ahl' or 'atl'", 2)
+            requested = val
+            i += 1
+        elif a.startswith("-"):
+            raise Problem(f"unknown option: {a}", 2)
+        else:
+            if pkg is not None:
+                raise Problem("launch accepts one package name", 2)
+            pkg = a
+            i += 1
+
+    if not pkg:
+        raise Problem("usage: android-app launch PKG [--runtime ahl|atl]", 2)
+
+    runtime, managed, rec = _resolve_target_runtime(pkg, requested)
+
+    if runtime == "ahl":
+        ahl = find_ahl()
+        if not ahl:
+            raise Problem("ahl was not found (set AHL_CMD or install ahl)")
+        cmd = [ahl, "start", pkg]
+    else:
+        atl_open = find_atl_open()
+        if not atl_open:
+            raise Problem("atl-open was not found (set ATL_OPEN_CMD or install atl-open)")
+        apk = find_installed_apk(pkg, "atl", rec)
+        if apk is None:
+            raise Problem(f"cannot find installed APK for {pkg} in ATL")
+        cmd = [atl_open, pkg, str(apk)]
+        no_net = (atl_data_dir() / pkg / "no-net").exists()
+        perms = set(rec.get("permissions", [])) if rec else set()
+        if not perms:
+            info = inspect_apk_quiet(apk)
+            if info:
+                perms = set(info["permissions"])
+        if not no_net and "android.permission.INTERNET" in perms:
+            cmd.append("net")
+
+    try:
+        res = _run(cmd, timeout=RUNTIME_TIMEOUT)
+    except subprocess.TimeoutExpired as e:
+        out = ((e.stdout or "") + "\n" + (e.stderr or "")).strip()
+        record_failure(pkg, runtime, "launch", 124, f"launch timed out after {RUNTIME_TIMEOUT}s", out)
+        raise Problem(f"launch of {pkg} on {runtime} timed out after {RUNTIME_TIMEOUT}s") from e
+    except OSError as e:
+        record_failure(pkg, runtime, "launch", 127, f"failed to run {runtime}: {e}")
+        raise Problem(f"failed to run {runtime}: {e}") from e
+
+    combined = "\n".join(x for x in (res.stdout.strip(), res.stderr.strip()) if x)
+    if res.returncode != 0:
+        summary = (extract_error_lines(combined, 1) or [f"{runtime} exited with {res.returncode}"])[0]
+        record_failure(pkg, runtime, "launch", res.returncode, summary, combined)
+        raise Problem(f"launch failed on {runtime} (exit {res.returncode}): {summary}", res.returncode or 1)
+
+    if res.stdout.strip():
+        print(res.stdout.strip())
+    if not managed:
+        print(f"Launched {pkg} on {runtime} (unmanaged)")
+    return 0
+
+
+def cmd_remove(args: list[str]) -> int:
+    pkg = None
+    keep_data = False
+    for a in args:
+        if a == "--keep-data":
+            keep_data = True
+        elif a.startswith("-"):
+            raise Problem(f"unknown option: {a}", 2)
+        else:
+            if pkg is not None:
+                raise Problem("remove accepts one package name", 2)
+            pkg = a
+    if not pkg:
+        raise Problem("usage: android-app remove PKG [--keep-data]", 2)
+    if not valid_package(pkg):
+        raise Problem(f"invalid package name: {pkg}", 2)
+
+    state = load_state()
+    rec = state["apps"].get(pkg)
+    if not rec:
+        desktop = scan_desktop_entries()
+        unmanaged = installed_runtimes_for(
+            pkg,
+            desktop,
+            query_ahl_list() if find_ahl() else None,
+            query_atl_list() if find_atl_app() else None,
+        )
+        if unmanaged:
+            where = ", ".join(sorted(unmanaged))
+            raise Problem(
+                f"{pkg} is installed on {where} outside android-app; "
+                "refusing to remove an installation android-app did not make"
+            )
+        raise Problem(f"{pkg} is not managed by android-app")
+
+    runtime = rec["runtime"]
+    if runtime == "ahl":
+        ahl = find_ahl()
+        if not ahl:
+            raise Problem("ahl was not found (set AHL_CMD or install ahl)")
+        cmd = [ahl, "--remove", pkg]
+        if not keep_data:
+            cmd.append("--purge")
+    else:
+        atl_app = find_atl_app()
+        if not atl_app:
+            raise Problem("atl-app was not found (set ATL_APP_CMD or install atl-app)")
+        cmd = [atl_app, "remove", pkg]
+        if keep_data:
+            cmd.append("--keep-data")
+
+    try:
+        res = _run(cmd, timeout=RUNTIME_TIMEOUT)
+    except subprocess.TimeoutExpired as e:
+        out = ((e.stdout or "") + "\n" + (e.stderr or "")).strip()
+        record_failure(pkg, runtime, "remove", 124, f"remove timed out after {RUNTIME_TIMEOUT}s", out)
+        raise Problem(f"remove of {pkg} on {runtime} timed out after {RUNTIME_TIMEOUT}s") from e
+    except OSError as e:
+        record_failure(pkg, runtime, "remove", 127, f"failed to run {runtime}: {e}")
+        raise Problem(f"failed to run {runtime}: {e}") from e
+
+    combined = "\n".join(x for x in (res.stdout.strip(), res.stderr.strip()) if x)
+    if res.returncode != 0:
+        summary = (extract_error_lines(combined, 1) or [f"{runtime} exited with {res.returncode}"])[0]
+        record_failure(pkg, runtime, "remove", res.returncode, summary, combined)
+        raise Problem(f"remove failed on {runtime} (exit {res.returncode}): {summary}", res.returncode or 1)
+
+    state = load_state()
+    state["apps"].pop(pkg, None)
+    state.get("failures", {}).pop(pkg, None)
+    save_state(state)
+    print(f"Removed {pkg} from {runtime}{', data kept' if keep_data else ' and its data'}")
+    return 0
+
+
+def cmd_info(args: list[str]) -> int:
+    pkg = None
+    as_json = False
+    for a in args:
+        if a == "--json":
+            as_json = True
+        elif a.startswith("-"):
+            raise Problem(f"unknown option: {a}", 2)
+        else:
+            if pkg is not None:
+                raise Problem("info accepts one package name", 2)
+            pkg = a
+    if not pkg:
+        raise Problem("usage: android-app info PKG [--json]", 2)
+
+    runtime, managed, rec = _resolve_target_runtime(pkg, None)
+    desktop = scan_desktop_entries().get(pkg, {})
+    dent = desktop.get(runtime, {})
+    apk = find_installed_apk(pkg, runtime, rec)
+    apk_info = inspect_apk_quiet(apk) if apk else None
+
+    version = (rec.get("version") if rec else None) or (apk_info["version"] if apk_info else None) or dent.get("version") or "?"
+    label = (rec.get("label") if rec else None) or (apk_info["label"] if apk_info else None) or dent.get("name") or pkg
+    permissions = (apk_info["permissions"] if apk_info else None)
+    if permissions is None and rec:
+        permissions = rec.get("permissions", [])
+    permissions = permissions or []
+
+    size_bytes, data_path = app_data_size(pkg, runtime)
+    visible_icons = sorted(rt for rt, info in desktop.items() if not info.get("hidden"))
+    net_blocked = runtime == "atl" and (atl_data_dir() / pkg / "no-net").exists()
+
+    payload = {
+        "package": pkg,
+        "label": label,
+        "runtime": runtime,
+        "managed": managed,
+        "reason": rec.get("reason") if rec else None,
+        "version": version,
+        "permissions": permissions,
+        "net_blocked": net_blocked,
+        "data_bytes": size_bytes,
+        "data_size": format_bytes(size_bytes),
+        "data_path": str(data_path),
+        "launcher_entries": visible_icons,
+    }
+    if as_json:
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    print(f"Package:  {pkg} ({label})")
+    tag = "managed" if managed else "unmanaged"
+    reason_txt = f" ({rec['reason']})" if rec and rec.get("reason") else ""
+    print(f"Runtime:  {runtime} [{tag}]{reason_txt}")
+    print(f"Version:  {version}")
+    if permissions:
+        extra = " (internet blocked by ATL)" if net_blocked and "android.permission.INTERNET" in permissions else ""
+        print(f"Permissions ({len(permissions)}){extra}: {', '.join(permissions)}")
+    else:
+        print("Permissions: none listed")
+    print(f"Data:     {format_bytes(size_bytes)} ({size_bytes} bytes)")
+    if len(visible_icons) > 1:
+        print(f"Icons:    warning: launcher entries on both {' and '.join(visible_icons)}")
+    return 0
+
+
+def _read_ahl_log_failure(pkg: str) -> dict | None:
+    log_dir = ahl_data_dir() / "log"
+    if not log_dir.is_dir():
+        return None
+    for name in (f"{pkg}.log", f"{pkg}.log.1"):
+        p = log_dir / name
+        if not p.is_file():
+            continue
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        hits = [scrub_line(l) for l in text.splitlines() if AHL_LOG_CRASH_RE.search(l)]
+        if hits:
+            mtime = dt.datetime.fromtimestamp(p.stat().st_mtime, dt.timezone.utc).replace(microsecond=0)
+            return {
+                "source": name,
+                "time": mtime.isoformat().replace("+00:00", "Z"),
+                "lines": hits[-5:],
+            }
+    broker = log_dir / "broker.log"
+    if broker.is_file():
+        try:
+            text = broker.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        hits = [scrub_line(l) for l in text.splitlines() if pkg in l and CRASH_RE.search(l)]
+        if hits:
+            mtime = dt.datetime.fromtimestamp(broker.stat().st_mtime, dt.timezone.utc).replace(microsecond=0)
+            return {
+                "source": "broker.log",
+                "time": mtime.isoformat().replace("+00:00", "Z"),
+                "lines": hits[-3:],
+            }
+    return None
+
+
+def cmd_doctor(args: list[str]) -> int:
+    pkg = None
+    as_json = False
+    for a in args:
+        if a == "--json":
+            as_json = True
+        elif a.startswith("-"):
+            raise Problem(f"unknown option: {a}", 2)
+        else:
+            if pkg is not None:
+                raise Problem("doctor accepts one package name", 2)
+            pkg = a
+    if not pkg:
+        raise Problem("usage: android-app doctor PKG [--json]", 2)
+    if not valid_package(pkg):
+        raise Problem(f"invalid package name: {pkg}", 2)
+
+    state = load_state()
+    rec = state["apps"].get(pkg)
+    failure = state.get("failures", {}).get(pkg)
+    desktop = scan_desktop_entries().get(pkg, {})
+    runtime = rec["runtime"] if rec else (failure.get("runtime") if failure else None)
+    if not runtime and desktop:
+        runtime = sorted(desktop.keys())[0]
+    managed = rec is not None
+    log_failure = _read_ahl_log_failure(pkg) if runtime == "ahl" else None
+    visible_icons = sorted(rt for rt, info in desktop.items() if not info.get("hidden"))
+
+    payload = {
+        "package": pkg,
+        "runtime": runtime,
+        "managed": managed,
+        "last_failure": failure,
+        "log_failure": log_failure,
+        "duplicate_icons": visible_icons if len(visible_icons) > 1 else [],
+    }
+    if as_json:
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    status = "managed" if managed else ("unmanaged" if runtime else "not installed")
+    print(f"{pkg}: {runtime or 'unknown'} [{status}]")
+    if len(visible_icons) > 1:
+        print(f"Warning: duplicate launcher icons on {' and '.join(visible_icons)}")
+    if not failure and not log_failure:
+        print("No failures recorded.")
+        return 0
+    if failure:
+        print(
+            f"Last failure: {failure['op']} failed (exit {failure['rc']}) at {failure['time']}: {failure['summary']}"
+        )
+        for line in failure.get("lines", [])[:4]:
+            print(f"  {line}")
+    if log_failure:
+        print(f"Runtime log ({log_failure['source']}, {log_failure['time']}):")
+        for line in log_failure["lines"][:4]:
+            print(f"  {line}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    cmd, rest = argv[0], argv[1:]
+    dispatch = {
+        "install": cmd_install,
+        "list": cmd_list,
+        "launch": cmd_launch,
+        "remove": cmd_remove,
+        "info": cmd_info,
+        "doctor": cmd_doctor,
+    }
+    fn = dispatch.get(cmd)
+    if not fn:
+        raise Problem(f"unknown command: {cmd}\n\n{__doc__.strip()}", 2)
+    return fn(rest)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Problem as e:
+        print(f"android-app: {e}", file=sys.stderr)
+        sys.exit(e.exit_code)
