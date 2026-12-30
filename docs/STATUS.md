@@ -1,6 +1,6 @@
 # Status and plan
 
-As of 2026-12-30, 14:00. **The phone is connected and runs today's updates.** Android apps got the day; AHL is now being looked at seriously: see [the track page](ANDROID-APPS.md).
+As of 2026-12-30, 14:00. **The phone is connected and runs today's updates.** Android apps got the day; AHL is now the target and ATL is frozen: see [the track page](ANDROID-APPS.md).
 
 **In one line:** the 7a works well with our own builds. A stranger's 7a still has no Wi-Fi and no sound. Sensors are merged (2026-12-27) and come with the next image.
 
@@ -8,7 +8,7 @@ As of 2026-12-30, 14:00. **The phone is connected and runs today's updates.** An
 
 | | [Hardware](HARDWARE.md) | [Everyday use](EVERYDAY.md) | [Android apps](ANDROID-APPS.md) |
 |---|---|---|---|
-| **State** | First in the next run | Second | Looking at AHL |
+| **State** | First in the next run | Second | AHL is the target; ATL frozen |
 | **Done** | USB, Wi-Fi, Bluetooth, sound, calls, mobile data, GPS and fingerprint, with our builds | Calls ring; pick up to wake, twist for the light and steps work | AHL opens 10 of 10 test apps on the 7a |
 | **Goal** | A fresh install has Wi-Fi: 1 of 4 steps | [A stranger's 7a behaves like ours](HARDWARE.md#what-a-strangers-7a-lacks-today) | Apps usable every day |
 
@@ -92,7 +92,7 @@ At most three new requests at once, and only after what is open has moved.
 
 ### If everything above waits on somebody
 1. Other people's open fixes the 7a can test: `gh pr list -R omamobile/omamobile --search "7a"`, and those that say they never ran on a phone.
-2. Android apps: [the next pieces](ANDROID-APPS.md#ideas-in-order-of-use).
+2. Android apps: [AHL](ANDROID-APPS.md#next). ATL is frozen.
 3. A new idea gets a quick look and one line on the board, then a decision.
 
 ## Triggers: when this happens, do that
@@ -106,7 +106,7 @@ At most three new requests at once, and only after what is open has moved.
 | An answer on the **memory limit**, [#255](https://github.com/omamobile/linux-omamobile/pull/255) | Send that change in the shape they choose. Nothing before |
 | [#1011](https://github.com/omamobile/omamobile/pull/1011) is settled (**3 restarts and it's back in Android**, [#804](https://github.com/omamobile/omamobile/issues/804)) | Make the same for the 7a. Logan runs that write |
 | A new **release** or image | Correct [the stranger's list](HARDWARE.md#what-a-strangers-7a-lacks-today); step 5 |
-| [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) gets an answer | Offer the next small fix there |
+| [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) gets an answer | Answer it. No new ATL work: [frozen](ANDROID-APPS.md) |
 | **Tokalot** has a release with the keyboard | Offer it in Omamobile's keyboard choice |
 
 **Theirs, nothing to do:** [#429](https://github.com/omamobile/linux-omamobile/pull/429) (approved: push nothing), [#1638](https://github.com/omamobile/omamobile/pull/1638), [#1659](https://github.com/omamobile/omamobile/pull/1659), [#1669](https://github.com/omamobile/omamobile/pull/1669), [#1727](https://github.com/omamobile/omamobile/pull/1727), [#1737](https://github.com/omamobile/omamobile/pull/1737) (phone service at boot, sent 2026-12-28), [omatel #22](https://github.com/omamobile/omatel/pull/22). Leave alone: [#864](https://github.com/omamobile/omamobile/pull/864), [#1617](https://github.com/omamobile/omamobile/issues/1617), [#1504](https://github.com/omamobile/omamobile/pull/1504), [#1457](https://github.com/omamobile/omamobile/pull/1457).

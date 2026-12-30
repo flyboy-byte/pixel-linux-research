@@ -1,8 +1,7 @@
 # Is AHL ready to show to Omamobile?
 
 **Today (2026-12-30): no. 1 of 9 pass (line 4).** When every line says PASS and Logan says so, that is the time to talk to the
-Omamobile maintainer about AHL next to Waydroid. Not before. AHL is being investigated, not yet chosen; ATL is kept
-either way ([ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md)).
+Omamobile maintainer about AHL next to Waydroid. Not before. AHL is the target (Logan, 2026-12-30); ATL is kept, frozen ([ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md)).
 
 The numbers are PROPOSED (Claude), set before the results are known. Changing one needs a date and a reason here.
 A line passes only with a date, the build and where the evidence is, **measured on the 7a**.
