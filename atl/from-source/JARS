@@ -1,0 +1,4 @@
+# Maven jars the ATL build needs, fixed here instead of whatever Maven has today: sha256  path on Maven Central
+ae4e6e10d59d0a1500317764b21881ad883f8550e33c66e6142f7032c6fb566c  org/ow2/asm/asm/9.11.1/asm-9.11.1.jar
+2b15c3c1b288a9fad3bb2cd6d988ba9521554914ed1f2a2029141fa3f483154a  org/ow2/asm/asm-tree/9.11.1/asm-tree-9.11.1.jar
+f09dc6369ffc4fe4362cbd49b6ac6c4a7471375ac5d884c71b0a625a889c38c4  gnu/getopt/java-getopt/1.0.13/java-getopt-1.0.13.jar

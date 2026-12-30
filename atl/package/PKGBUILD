@@ -1,7 +1,7 @@
 # Android apps in ordinary windows, through ATL. The launcher half: ATL itself is a package of its own (runtime/) or a separate system in /home/atl-app-root.
 pkgname=atl-apps
 pkgver=0.1.0
-pkgrel=5
+pkgrel=6
 pkgdesc="Install Android apps and run them sandboxed through ATL (launcher only; the runtime is separate)"
 arch=(any)
 license=(MIT)

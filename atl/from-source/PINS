@@ -1,0 +1,12 @@
+# What a build is made of. Change a pin here and nowhere else.
+BASE_IMAGE=archlinux:base-devel@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36
+ARCH_SNAPSHOT=2026/12/29            # x86_64 only; Arch Linux ARM has no dated archive
+# package                      AUR recipe commit                          source commit (our patches go on top)
+RECIPES="
+wolfssl-jni                    a5bdb8be2cadb16553e7f0fc3aa624a04a52b7c9   -
+libopensles-standalone         b364d7979daa005bd113c0be7117a4aec0861131   -
+bionic_translation-git         5c25a99af4303ffb8df056e9c3306a9089249e9a   764bd6c823fb1270dd1f19f4d23570fc7e4c7e43
+bsd-compat-headers             cb51c2ef3769d0ad86368a2baaba500c0c8749f8   -
+art_standalone-git             8a28d20f30a153c035ac9c49a7f23667bc0140e1   381138f5
+android_translation_layer-git  5338233dee1379a53267d2a9f8455ea1ee0b51da   2db81583
+"

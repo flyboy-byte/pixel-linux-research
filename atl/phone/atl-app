@@ -127,6 +127,9 @@ def signer(path):
             certificate = parts(certificates)[0]
             usable = {struct.unpack_from('<I', s)[0]: parts(s[4:])[0] for s in parts(signatures)}
             algorithm = next((x for x in sorted(usable, reverse=True) if x in ALGORITHMS), None)
+            # a signature for every digest and no other: dropping the stronger of a pair is not allowed
+            if sorted(usable) != sorted(struct.unpack_from('<I', d)[0] for d in parts(digests)):
+                raise ValueError('the signatures and the digests do not match')
             if algorithm is None:
                 raise Problem('the file is signed in a way this cannot check')
             if not holds(key, usable[algorithm], signed, algorithm):
