@@ -8,9 +8,10 @@ Pause and stop apart: the new screen is there before the old one stops, and one 
 onRestart() before a stopped one starts again. A result goes back when the screen closes, before the caller resumes.
 onSaveInstanceState() is called when a screen stops, and recreate() hands that state, with what was typed, to the next.
 ---
- src/api-impl-jni/app/android_app_Activity.c | 130 +++++++++++++++-----
- src/api-impl/android/app/Activity.java      |  79 ++++++++++--
- 2 files changed, 164 insertions(+), 45 deletions(-)
+ src/api-impl-jni/app/android_app_Activity.c   | 130 +++++++++++++-----
+ .../generated_headers/android_app_Activity.h  |  16 +++
+ src/api-impl/android/app/Activity.java        |  79 +++++++++--
+ 3 files changed, 180 insertions(+), 45 deletions(-)
 
 diff --git a/src/api-impl-jni/app/android_app_Activity.c b/src/api-impl-jni/app/android_app_Activity.c
 index 386cfb5..ba58100 100644
@@ -236,6 +237,33 @@ index 386cfb5..ba58100 100644
  JNIEXPORT void JNICALL Java_android_app_Activity_nativeStartActivity(JNIEnv *env, jclass class, jobject activity)
  {
  	activity_start(env, activity);
+diff --git a/src/api-impl-jni/generated_headers/android_app_Activity.h b/src/api-impl-jni/generated_headers/android_app_Activity.h
+index 0bb01f8..f175f18 100644
+--- a/src/api-impl-jni/generated_headers/android_app_Activity.h
++++ b/src/api-impl-jni/generated_headers/android_app_Activity.h
+@@ -27,6 +27,22 @@ extern "C" {
+ #define android_app_Activity_RESULT_CANCELED 0L
+ #undef android_app_Activity_RESULT_OK
+ #define android_app_Activity_RESULT_OK -1L
++/*
++ * Class:     android_app_Activity
++ * Method:    nativeStop
++ * Signature: (Landroid/app/Activity;)V
++ */
++JNIEXPORT void JNICALL Java_android_app_Activity_nativeStop
++  (JNIEnv *, jclass, jobject);
++
++/*
++ * Class:     android_app_Activity
++ * Method:    nativeReplace
++ * Signature: (Landroid/app/Activity;Landroid/app/Activity;)V
++ */
++JNIEXPORT void JNICALL Java_android_app_Activity_nativeReplace
++  (JNIEnv *, jclass, jobject, jobject);
++
+ /*
+  * Class:     android_app_Activity
+  * Method:    isTaskRoot
 diff --git a/src/api-impl/android/app/Activity.java b/src/api-impl/android/app/Activity.java
 index 3c64665..485a0d6 100644
 --- a/src/api-impl/android/app/Activity.java
