@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Delete what a build can make again. Runs by itself after scripts/build-set and our-build; safe to run any time.
+# Never touched: source trees, the phone's radio backups, factory images, downloaded apps, Codex's checkout.
+#   tidy [-n]      -n: only say what would go
+set -euo pipefail
+shopt -s nullglob
+repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd); u=$repo/upstream; sets=$u/work/tonight
+dry=${1:-}
+if pgrep -f 'tools/build-packages|bin/omamobile (kernel|modules|initramfs|images)|makepkg' >/dev/null; then echo "a build is running; not tidying"; exit 0; fi
+drop() { local p; for p; do [[ -e $p ]] || continue; du -sh "$p" 2>/dev/null | cut -f1,2; [[ $dry == -n ]] || rm -rf -- "$p" || echo "  could not remove all of $p"; done; }
+
+# Ready-to-flash kernels: 0-undo and the newest 4 stay, each with its own driver archive
+keep=(0-undo); mapfile -t -O 1 keep < <(cd "$sets" 2>/dev/null && ls -td -- */ | tr -d / | grep -vx 0-undo | head -4)
+for s in "${keep[@]}"; do
+  [[ -r $sets/$s/RELEASE ]] || continue
+  a=modules-$(< "$sets/$s/RELEASE").tar.zst
+  [[ -e $sets/$s/$a ]] && continue
+  for o in "$u"/kernel-tonight/out "$u"/kernel/out; do [[ -e $o/$a ]] && { [[ $dry == -n ]] || cp "$o/$a" "$sets/$s/"; break; }; done
+  [[ $dry == -n || -e $sets/$s/$a ]] || { echo "STOP: no driver archive for $s; nothing deleted"; exit 1; }
+done
+for d in "$sets"/*/; do s=$(basename "$d"); [[ " ${keep[*]} " == *" $s "* ]] || drop "${d%/}"; done
+
+# Kernel and Rust build output, build scratch
+drop "$u"/kernel-tonight/{out,athtest} "$u"/kernel-tonight/build-ath11k*/ "$u"/kernel/out "$u"/work/tmp
+for d in "$u"/*/; do [[ -f $d/Cargo.toml ]] && drop "${d}target"; done
+# Android-app test caches (results/cache-heap stays: ask before removing it)
+r=$u/wt-atl/atl/results
+drop "$r"/{cache,cache-nofill,cache-patched,cache-ctl,cache-dlgfix,nofill}
+# Our own temporary files
+drop "$repo"/private/tmp/{tmp.*,omamobile-*-test-*,sysroot-aarch64,microg/build} /tmp/omamobile-*-test-*
+[[ $dry == -n ]] || du -sh "$repo" 2>/dev/null | sed 's/^/project now: /'

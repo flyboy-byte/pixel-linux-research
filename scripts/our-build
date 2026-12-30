@@ -87,4 +87,5 @@ cd "$k"
 import=()
 if ! compgen -G 'out/lynx/repo/aarch64/hyprland-*.zst' >/dev/null; then tools/fetch-published out/lynx/published; import=(--import out/lynx/published); fi
 # the ones others depend on first; what is built already is skipped
-exec tools/build-packages ${OURS_BUILD_FLAGS:-} --local lynx "${import[@]}" $(printf 'packages/%s\n' omamobile-sensors omamobile-device-lynx $changed | awk '!seen[$0]++')
+tools/build-packages ${OURS_BUILD_FLAGS:-} --local lynx "${import[@]}" $(printf 'packages/%s\n' omamobile-sensors omamobile-device-lynx $changed | awk '!seen[$0]++')
+"$repo/scripts/tidy" >/dev/null || echo "tidy failed; run scripts/tidy to see why"

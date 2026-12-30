@@ -33,5 +33,7 @@ new=$(mktemp -d "$SETS/.new.XXXX")
 for i in boot init_boot vendor_boot vendor_kernel_boot dtbo; do cp "$KERNEL_OUT/images/$i.img" "$new/"; done
 echo "$rel" > "$new/RELEASE"; { git -C "$KERNEL_DIR" log -1 --format='%H %s'; echo "overlays: $over"; } > "$new/SOURCE"
 chmod 755 "$new"; mv -T "$new" "$SETS/$name"
+cp "$KERNEL_OUT/modules-$rel.tar.zst" "$SETS/$name/"
 (cd "$SETS" && sha256sum "$name"/*.img >> SHA256SUMS)
+"$repo/scripts/tidy" >/dev/null || echo "tidy failed; run scripts/tidy to see why"
 echo "ready: phone flash $name   ($rel)"

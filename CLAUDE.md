@@ -13,6 +13,7 @@ scripts/phone flash [SET]          # list kernels, or flash one to slot B
 scripts/our-build kernel NAME      # newest upstream kernel plus everything in recipes/kernel.list, built
 scripts/our-build packages         # the same for the packages: recipes/packages.list
 python3 -m unittest discover tests # the offline port tools and dictation
+scripts/tidy -n                    # what a cleanup would delete; it runs by itself after every build
 ```
 
 - `docs/`: status, three track pages, [the two phones](docs/DEVICES-AND-UNLOCK.md), `archive/` (history).
