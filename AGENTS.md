@@ -1,5 +1,6 @@
-# Agent instructions
+# This is the frozen ATL branch
 
-Contribute to Omamobile upstream; do not create another distribution. Read upstream AGENTS.md, device notes and issues. Pin source revisions. Compare stock Android and Linux evidence, test competing hypotheses, make minimal patches, and record actual results. No hardware support claims without physical testing. Obtain approval before device access, flashing, unlocking, wiping, firmware changes, register writes or power/radio experiments. Preserve recovery and hardware safety limits. Never commit vendor binaries, identifiers, credentials or raw logs. Prefer existing upstream tools.
+**No ATL development** (Logan, 2026-12-30) unless Logan reopens it. Answering people upstream is fine. Everything here is kept.
 
-Keep the two device tracks separate. Read docs/DEVICES-AND-UNLOCK.md before device work. Device A is the stock reference and eligibility investigation; Device B is the intended Linux bench. Confirm the physical target before every operation. Do not interpret a carrier-unlocked phone as bootloader-unlockable. Respect documented authorization and unlocking controls.
+The current rules, plan and goals are on `main`, not here: `git show origin/main:AGENTS.md`, `git show origin/main:docs/STATUS.md`.
+The older pages on this branch are history. Where ATL stood: [docs/ATL-DIRECTION.md](docs/ATL-DIRECTION.md).
