@@ -28,6 +28,8 @@ Installed as `~/Applications/ahl-aarch64.AppImage`; Beta 1 is `ahl-beta1.AppImag
 - Works: keyboard, file picker, notifications, 300 switches. Cold start 9.7 s, warm 0.6 s. No window: 0.24 cores, ~1 GB private, 166 processes.
 - Open: typed text lost on return (activity relaunches); sound not tested.
 
+Sound (2026-12-31): a Fossify Clock preview tone reached the phone's speaker through its own PipeWire stream (recorded from the sink, peak 0.12 at 40% volume); the streams cork afterwards and the sink suspends. The microphone and calls inside Android apps are not tested.
+
 ## Next
 1. Get omamobile#1770 merged: covered windows are told they are suspended, for every app.
 2. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
