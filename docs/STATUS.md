@@ -17,14 +17,7 @@ As of 2026-12-30, 14:00. **The phone is connected and runs today's updates.** An
 **2026-12-30:** packages updated; #1744, #1745 tested and posted. Android apps: ATL now builds from pinned sources on the phone, and that build is installed (rotation, app screens, caches, nine apps' crashes). Next and detail: branch `atl/probe`, `docs/ATL-DIRECTION.md`. Since: #1636 and #1682 are merged too; owed to #1682: ignore pick-ups for 2 to 3 s after the screen goes dark. Android apps are stopped for [an outside review](ANDROID-AUDIT-2026-12-30.md). Since: ATL paused ([why](ANDROID-APPS.md)). #1727 and omatel #22 are merged; #1737 has the checks Derek asked for. Not done yet: the Gestures settings page on the phone.
 
 ## What Logan wants
-Said by Logan, 2026-12-25 and 26:
-- Things that work right after an install, and polish, before big new features.
-- Try new things nobody on mobile Linux has.
-- Run on our own build, kept on the newest upstream.
-- Test other people's fixes on the 7a.
-- Android apps without Waydroid keep moving, but no hours on one app's looks.
-
-The order of the steps below is Claude's proposal from that. One word from Logan changes it.
+[GOALS.md](GOALS.md): the long-term goals. The order of the steps below is Claude's proposal; one word from Logan changes it.
 
 ## Before you start
 1. `date`, then `herdr-usage claude`: is there room for a long run? The weekly limit resets on 2026-12-28 at 00:00.
