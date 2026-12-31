@@ -11,8 +11,9 @@ As of **2026-12-31**. Where it is all going: [GOALS.md](GOALS.md). Change lines 
 ## Next
 The order is Claude's proposal; one word from Logan changes it.
 
-1. **Answer upstream** first, whatever is new: `scripts/phone upstream`.
-2. **AHL 2026.12.31-0003 is on the phone** (2026-12-31) and tested: hidden 2.0 to 0.30 cores, covered 0.28, locked 0.17 with our lock hint and 1.6 without. It needs our fixed Mali Vulkan driver (omamobile#1780), put in by hand: `pacman` overwrites it; original at `/root/libvulkan_panfrost.so.orig`. Idle: hardware vsync stays on with nothing shown, about 200 wakeups/s ([AHL #7](https://github.com/Jimbambuli/ahl/issues/7), needs the author's build). Idle memory is mostly Android's system server, so lazy-starting HALs isn't worth it on a phone. The helpers' splash change was dropped: it changes nothing on this phone. [Track](ANDROID-APPS.md#next).
+1. **Answer upstream** first, whatever is new: `scripts/phone upstream`, and the AHL threads.
+2. **Deep sleep** ([Sleep](SLEEP.md), job B): the modem costs nothing asleep, so this is what's left. Start from [the 9a plan](https://github.com/omamobile/omamobile/issues/988) with a read-only look at what our power firmware does.
+2a. **When AHL's next version is out** (the author, 2026-12-31: our #5 and #6, the typed-text fix, maybe the idle vsync): install it and test each on the phone. Until then nothing new to them. The phone runs 0003 with our fixed Mali driver put in by hand (`pacman` overwrites it; original at `/root/libvulkan_panfrost.so.orig`). [Track](ANDROID-APPS.md#next).
 3. **The follow-up Derek asked for** (#1682): branch `pickup-settle` in `upstream/wt-pickup-settle`, tests pass, installed on the phone 2026-12-30 (by hand). Send after a real pick-up shows it works.
 4. **Send what is ready,** at most three at once: the table below.
 5. **A stranger's 7a:** a clean install to prove [what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today). Needs Logan's yes (it erases the phone's Linux).
