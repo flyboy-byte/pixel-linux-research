@@ -12,7 +12,7 @@ As of **2026-12-30**. Where it is all going: [GOALS.md](GOALS.md). Change lines 
 The order is Claude's proposal; one word from Logan changes it.
 
 1. **Answer upstream** first, whatever is new: `scripts/phone upstream`.
-2. **AHL:** hidden apps stop now; next covered windows, then use it by hand (typing, Back, sound), then memory. [Track](ANDROID-APPS.md#next).
+2. **AHL:** hidden apps stop now; next covered windows, then use it by hand (typing, Back, sound), then memory. Covered windows: a patched Hyprland 3.9 is built (`upstream/hypr-covered/out`, with the #1658 keyboard fix, against the phone's libraries), **not installed**: install, restart, measure. [Track](ANDROID-APPS.md#next).
 3. **The follow-up Derek asked for** (#1682): branch `pickup-settle` in `upstream/wt-pickup-settle`, tests pass, installed on the phone 2026-12-30 (by hand). Send after a real pick-up shows it works.
 4. **Send what is ready,** at most three at once: the table below.
 5. **A stranger's 7a:** a clean install to prove [what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today). Needs Logan's yes (it erases the phone's Linux).
