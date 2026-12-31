@@ -1,6 +1,6 @@
 # Long-term goals
 
-2026-12-30. The plan for this week is in [STATUS.md](STATUS.md); this page is where it is all going.
+2026-12-30. **Something to work toward, not a contract.** It is Logan thinking out loud, written down; change it whenever something better shows up. The plan for now is in [STATUS.md](STATUS.md).
 
 ## What we have to work with
 One Pixel 7a, a 16 GB laptop, no desktop, and no money for more phones (Logan, 2026-12-30). So: favour work that

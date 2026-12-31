@@ -16,6 +16,8 @@ As of 2026-12-30. State: **[AHL](https://github.com/Jimbambuli/ahl) is the targe
 **Stopped here 2026-12-30** for an outside review: [the page for it](ANDROID-AUDIT-2026-12-30.md).
 
 ## Next
+**Memory with no app open, measured 2026-12-30:** 138 processes, about 560 MB of private memory (the rest of the ~1 GB they map is file cache the system can take back). Biggest: one `app_process64` at 310 MB. Services that look removable on a phone desktop, none tried: two Bluetooth processes, telephony, calendar provider, settings (about 125 MB together).
+
 1. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
 2. Stop hidden apps drawing (Hyprland never tells AHL they are away).
 3. Sleep and battery draw.
