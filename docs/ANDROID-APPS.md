@@ -7,22 +7,25 @@ As of 2026-12-30. **[AHL](https://github.com/Jimbambuli/ahl) is the target** (Lo
 ## Where it stands
 | | |
 |---|---|
-| **On the 7a** | AHL 1.0 Beta 1 in `~/Applications`, ten apps in the launcher, kernel `45-ahl` |
-| **Our additions** | `phone-lockhint` (AHL goes quiet when locked), `ahl-idle` (stops AHL after 10 idle minutes), `android-app` (install, list, open, remove) |
-| **Works** | First screens of 10 of 10 apps in 1.1 to 1.6 s; 812 app switches in an hour without a failure; rotation |
-| **Not tried** | Typing, Back, sound, notifications, file picking, sleep and battery draw |
+| **On the 7a** | AHL 1.0 Beta 1, ten apps in the launcher, kernel `45-ahl`. The launcher starts **our patched copy** (hidden apps stop) |
+| **Our additions** | `phone-lockhint` (quiet when locked), `ahl-idle` (stops AHL after 10 idle minutes), `android-app` (install, list, open, remove), the hidden-app stop |
+| **Works** | First screens of 10 of 10 apps in 1.1 to 1.6 s; 812 app switches in an hour without a failure; rotation; music on while hidden |
+| **Not tried** | Typing, Back, sound by hand, notifications, calls and downloads while hidden, file picking, sleep and battery draw |
+
+**The patched copy** is `~/ahl-patched` on the phone; `~/.local/share/ahl.AppImage` links into it. Back to the released one: point that link at `~/Applications/ahl-aarch64.AppImage` again, then `ahl stop`. An AHL update may move the link back by itself.
 
 ## Measured 2026-12-30
-- **Hidden apps keep drawing.** AHL marks a window on a hidden workspace as away but leaves the app running: 1.6 cores for an animating app. Stopping that task by hand (`ahl shell cmd ahl.desktop_tasks to-back ID`, in our patched copy) gave **0.38**, and it came back drawing. The automatic version doesn't trigger yet; whether music and downloads survive is untested.
+- **Hidden apps:** an animating app cost 1.86 cores shown and 1.6 hidden. With our change, **0.30 hidden**, and it comes back drawing. Sent to AHL's author on [#1](https://github.com/Jimbambuli/ahl/issues/1).
+- **A covered window** (two apps on one workspace) still draws, about 1.9 cores: Hyprland doesn't call it suspended.
 - **Locked:** 0.25 cores with two apps (1.6 before `phone-lockhint`).
 - **Idle memory:** about 560 MB private across 138 processes with no app open; the biggest is one `app_process64` at 310 MB. Two Bluetooth processes, telephony, calendar provider and settings (about 125 MB) look removable; none tried.
 - **Cold start** 11 s, warm 1.3 s. Stopped, it holds nothing, but sends no notifications.
 
 ## Next
-1. Make the automatic stop work and measure it; check that music and calls go on. Handoff: `private/tmp/ahl-check/HANDOFF.md`.
+1. Covered windows: fix in Hyprland, which helps every app, not only Android ones.
 2. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
 3. Cut idle memory.
-4. Offer what holds up to AHL ([#1](https://github.com/Jimbambuli/ahl/issues/1); posting more needs Logan's word).
+4. Whatever AHL's author answers. Make the patcher part of `phone setup` if we keep needing it.
 
 ## Building AHL
 A full build wants 250 GB and 32 GB of memory, which we don't have. What works on our laptop (found 2026-12-30):

@@ -6,21 +6,20 @@ As of **2026-12-30**. Where it is all going: [GOALS.md](GOALS.md). Change lines 
 - **The phone:** Pixel 7a on our kernel `45-ahl` and our packages of 2026-12-29. Every check passed on 2026-12-30.
 - **Main target:** Android apps with AHL: how far can it go? ([track](ANDROID-APPS.md), Logan's direction.)
 - **Frozen:** ATL. No work on it unless Logan reopens it.
-- **Upstream:** 26 of our requests merged in Omamobile's repositories, 5 open. Merged isn't released: the newest image is from 2026-11-24.
+- **Upstream:** 26 of our requests merged in Omamobile's repositories, 6 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## Next
 The order is Claude's proposal; one word from Logan changes it.
 
 1. **Answer upstream** first, whatever is new: `scripts/phone upstream`.
-2. **AHL:** stop hidden apps automatically, then use it by hand (typing, Back, sound), then memory. [Track](ANDROID-APPS.md#next).
-3. **Owed to Derek** (#1682 review): ignore pick-ups for 2 to 3 s after the screen goes dark, as a small follow-up.
+2. **AHL:** hidden apps stop now; next covered windows, then use it by hand (typing, Back, sound), then memory. [Track](ANDROID-APPS.md#next).
+3. **The follow-up Derek asked for** (#1682): written and tested offline, branch `pickup-settle` in `upstream/wt-pickup-settle`. Try it on the phone, then send.
 4. **Send what is ready,** at most three at once: the table below.
 5. **A stranger's 7a:** a clean install to prove [what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today). Needs Logan's yes (it erases the phone's Linux).
 6. **Battery:** [the modem's share, then real deep sleep](SLEEP.md).
 
 | Ready to send | Where | First |
 |---|---|---|
-| The sound card | branch `lynx-sound` in `upstream/wt-lynx-sound` | Rebase, test |
 | Twist for the light, then steps | `twist-torch.patch`, `steps.patch` in `recipes/packages` | Steps need a real walk |
 | Volume key or turning over silences a call | `silence-ring.patch` | omatel #22 is merged |
 | Wi-Fi link rests while the modem is on | `wifi-link-rests-lynx.patch` | [Kernel #510](https://github.com/omamobile/linux-omamobile/pull/510) merges |
@@ -29,6 +28,7 @@ The order is Claude's proposal; one word from Logan changes it.
 ## Waiting on others
 | What | Waits for |
 |---|---|
+| [#1766](https://github.com/omamobile/omamobile/pull/1766), the sound card (sent 2026-12-30) | Derek |
 | [#1737](https://github.com/omamobile/omamobile/pull/1737), modem starts at boot | Derek. Rebased and answered 2026-12-30 |
 | Wi-Fi out of the box: [kernel #473](https://github.com/omamobile/linux-omamobile/pull/473), [#1643](https://github.com/omamobile/omamobile/pull/1643) (draft) | [kernel #254](https://github.com/omamobile/linux-omamobile/pull/254), then an answer on the memory limit (kernel #255) |
 | [kernel #429](https://github.com/omamobile/linux-omamobile/pull/429), USB stays up | Approved: push nothing |
