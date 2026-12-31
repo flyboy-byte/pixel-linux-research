@@ -1,9 +1,9 @@
 # Status: start here
 
-As of **2026-12-30**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
+As of **2026-12-31**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
 
 ## Now
-- **The phone:** Pixel 7a on our kernel `45-ahl` and our packages of 2026-12-29. Every check passed on 2026-12-30.
+- **The phone:** Pixel 7a on our kernel `45-ahl` and our packages of 2026-12-29. Every check passed on 2026-12-31.
 - **Main target:** Android apps with AHL: how far can it go? ([track](ANDROID-APPS.md), Logan's direction.)
 - **Frozen:** ATL. No work on it unless Logan reopens it.
 - **Upstream:** 26 of our requests merged in Omamobile's repositories, 7 open. Merged isn't released: the newest image is from 2026-11-24.
@@ -12,7 +12,7 @@ As of **2026-12-30**. Where it is all going: [GOALS.md](GOALS.md). Change lines 
 The order is Claude's proposal; one word from Logan changes it.
 
 1. **Answer upstream** first, whatever is new: `scripts/phone upstream`.
-2. **AHL:** hidden and covered apps stop now; next use it by hand (typing, Back, sound), then memory. Covered windows: (2026-12-30): Hyprland 3.9 on the phone, 1.9 to 0.55 cores; sent as omamobile#1770. Way back: `pacman -U /root/pkgs/hyprland-0.57.0-3.8-aarch64.pkg.tar.xz`. [Track](ANDROID-APPS.md#next).
+2. **AHL:** hidden and covered apps stop now; **its release 2026.12.31-0003 pauses hidden apps itself** (our finding, AHL#1): try it on the phone and answer the author's four questions, then drop our patched copy. Then use it by hand (typing, Back, sound), then memory. Covered windows (2026-12-30): Hyprland 3.9 on the phone, 1.9 to 0.55 cores; sent as omamobile#1770. Way back: `pacman -U /root/pkgs/hyprland-0.57.0-3.8-aarch64.pkg.tar.xz`. [Track](ANDROID-APPS.md#next).
 3. **The follow-up Derek asked for** (#1682): branch `pickup-settle` in `upstream/wt-pickup-settle`, tests pass, installed on the phone 2026-12-30 (by hand). Send after a real pick-up shows it works.
 4. **Send what is ready,** at most three at once: the table below.
 5. **A stranger's 7a:** a clean install to prove [what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today). Needs Logan's yes (it erases the phone's Linux).
@@ -28,7 +28,8 @@ The order is Claude's proposal; one word from Logan changes it.
 ## Waiting on others
 | What | Waits for |
 |---|---|
-| [#1766](https://github.com/omamobile/omamobile/pull/1766), the sound card (sent 2026-12-30) | Derek |
+| [#1766](https://github.com/omamobile/omamobile/pull/1766), the sound card (sent 2026-12-30) | Derek: reviewed, good to go. CI red is a timing-bound `omamobile-sensors` test, not this change |
+| [#1770](https://github.com/omamobile/omamobile/pull/1770), covered windows are suspended (sent 2026-12-30) | Derek |
 | [#1737](https://github.com/omamobile/omamobile/pull/1737), modem starts at boot | Derek. Rebased and answered 2026-12-30 |
 | Wi-Fi out of the box: [kernel #473](https://github.com/omamobile/linux-omamobile/pull/473), [#1643](https://github.com/omamobile/omamobile/pull/1643) (draft) | [kernel #254](https://github.com/omamobile/linux-omamobile/pull/254), then an answer on the memory limit (kernel #255) |
 | [kernel #429](https://github.com/omamobile/linux-omamobile/pull/429), USB stays up | Approved: push nothing |
