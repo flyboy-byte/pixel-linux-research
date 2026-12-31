@@ -21,6 +21,13 @@ As of 2026-12-30. **[AHL](https://github.com/Jimbambuli/ahl) is the target** (Lo
 - **Idle memory:** about 560 MB private across 138 processes with no app open; the biggest is one `app_process64` at 310 MB. Two Bluetooth processes, telephony, calendar provider and settings (about 125 MB) look removable; none tried.
 - **Cold start** 11 s, warm 1.3 s. Stopped, it holds nothing, but sends no notifications.
 
+## AHL 2026.12.31-0003 (tested 2026-12-31)
+Installed as `~/Applications/ahl-aarch64.AppImage`; Beta 1 is `ahl-beta1.AppImage.keep`, app data backup `~/ahl-data-beta1.tar`. Pauses hidden apps by itself, so the patched Beta 1 copy (`~/ahl-patched`) is no longer used.
+- Needs the fixed `libvulkan_panfrost.so` (Mesa 26.2.x crashes, 26.3.0 doesn't; omamobile#1780, AHL#3).
+- Cores busy, KeePassDX: shown 2.02, hidden 0.30, covered 0.28; locked 0.17 with `phone-lockhint`, 1.6 without.
+- Works: keyboard, file picker, notifications, 300 switches. Cold start 9.7 s, warm 0.6 s. No window: 0.24 cores, ~1 GB private, 166 processes.
+- Open: typed text lost on return (activity relaunches); sound not tested.
+
 ## Next
 1. Get omamobile#1770 merged: covered windows are told they are suspended, for every app.
 2. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
