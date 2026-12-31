@@ -1,6 +1,6 @@
 # Sleep: from 11 hours to days
 
-As of 2026-12-28. The biggest problem for daily use, on every Tensor phone here. **Now:** about 192 mA asleep with fixes 1 to 3 below (they are in our build; upstreaming in part). Next: the modem's share, then job B.
+As of 2026-12-31. The biggest problem for daily use, on every Tensor phone here. **Now:** about 192 mA asleep with fixes 1 to 3 below (they are in our build; upstreaming in part). Next: the modem's share, then job B.
 
 ## Where we are
 | Phone, state | Battery current | Full battery lasts |
@@ -23,7 +23,7 @@ As of 2026-12-28. The biggest problem for daily use, on every Tensor phone here.
 | 1 | **The dark screen keeps drawing** | 60 black frames a second with the screen off, and the display driver has no step that stops them for sleep. With `screen_off=2` it is 0, and 60 again after waking, three out of three | `gs_decon screen_off=2`, as the 7 Pro, 8 Pro and 9a have it: `recipes/packages/screen-off-lynx.patch` | 6 Pro: about 67 mA, awake with a dark screen |
 | 2 | **The Wi-Fi link never rests** | Link saving reads 0, the policy reads `performance` | Two halves. `omamobile-modem-start` turns link saving off for every device: it should do that for the modem only. And the 7a's board file lacks `supports-clkreq` ([kernel #269](https://github.com/omamobile/linux-omamobile/pull/269)) | Pixel 7: 177 mW, about 45 mA, awake with a dark screen. On the 9a the lighter state alone saved nothing |
 | 3 | **Memory stays fast** | 1352 MHz, the lowest our driver allows, for the display's sake | 421 MHz, only while asleep. Needs fix 1, or the display starves | 9a: 371 to 314 mA asleep, but from 2028 MHz. From our 1352 it will be less |
-| 4 | **The modem** | On during the trip | None yet: measure first | 7 Pro: about 80 mA less with the modem off and Wi-Fi unloaded together |
+| 4 | **The modem** | On during the trip | **Measured 2026-12-31: nothing that shows** (192, 193 mA on; 192, 192 off) | 7 Pro: about 80 mA less with the modem off and Wi-Fi unloaded together |
 | 5 | **The sensor chip** | Runs for pick-up, twist and steps, new since that day | None yet: measure first | Not known |
 
 **Measured 2026-12-28,** asleep with the screen dark and SIM and Wi-Fi on, 8-minute stretches run from the battery (the gauge resolves about 15 mA over that):
@@ -49,7 +49,7 @@ With `input_off` the battery gauge shows what the phone really uses, with the ca
 If `input_off` doesn't work, measure awake with a dark screen below 80 % charge: one busy core shows clearly there.
 
 ### Left
-Suspect 4, the modem: measure it stopped against running. Then send what is still only ours (step list in [STATUS](STATUS.md#next)). Measuring script: `private/tools/sleepab.sh`, run with `systemd-run` and no ssh session open. **Stop** when two things in a row save under 10 mA; then job B is the better use of time.
+**Job A is done.** The modem, measured stopped against running on 2026-12-31 (`omamobile-sitd` and `omamobile-modem` stopped, the CP logged OFFLINE; 8 minutes each, on a SIM registered to LTE), costs under the gauge's 15 mA. What is left is job B. Upstream already has [a plan for deep sleep](https://github.com/omamobile/omamobile/issues/988) (9a), [slower memory with the screen off](https://github.com/omamobile/omamobile/issues/1210) and [quieter modem polling](https://github.com/omamobile/omamobile/pull/1202): join those, don't build our own. Measuring script: `private/tools/sleepab.sh` (needs kernel `44-sleep-b` for `input_off`), run with `systemd-run` and no ssh session open. **Stop** when two things in a row save under 10 mA; then job B is the better use of time.
 
 ## Job B: real deep sleep
 Nobody in this project has it on our chip. The 7 Pro's plan (its section 5) lists what Linux lacks, from Google's published source, and says it was entered repeatedly outside this project, at 32 to 50 mA. A development kernel for the 9 Pro XL measured 65 mA inside sleep.
