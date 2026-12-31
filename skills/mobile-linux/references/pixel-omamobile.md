@@ -43,7 +43,7 @@ Always name the slot. If a write fails, don't reboot.
 1. Wait 2 minutes. The watchdog may restart it.
 2. Unplug and replug the cable once.
 3. Hold Power for 30 s, then press Power.
-4. Hold Volume Down and add Power, keep both for 20 s: the bootloader. Then `phone flash 32-wifi-keep`.
+4. Hold Volume Down and add Power, keep both for 20 s: the bootloader. Then `phone flash` the fallback that `docs/STATUS.md` names.
 5. **It shows Android recovery:** usually the boot tries ran out and nothing is broken. Go to the bootloader and run `fastboot --set-active=b`. Don't start stock Android; its first boot can wipe the Linux data.
 
 This bootloader can't mark slot B as good (#804), so each boot spends a try. `phone tries` shows them, `phone tries reset` refills.

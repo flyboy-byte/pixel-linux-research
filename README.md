@@ -2,13 +2,13 @@
 
 Running [Omamobile](https://github.com/omamobile/omamobile) (mobile Linux) on a Pixel 7a, and sending what we fix upstream.
 
-**[Where it stands](docs/STATUS.md)**: three tracks, with what's done, the state upstream, our contribution and the goal.
+**[Where it stands](docs/STATUS.md)** and **[where it is going](docs/GOALS.md)**. Three tracks:
 
 | Track | |
 |---|---|
 | [Hardware](docs/HARDWARE.md) | Wi-Fi, USB, modem, sound |
 | [Everyday use](docs/EVERYDAY.md) | Settings, controls, the desktop |
-| [Android apps](docs/ANDROID-APPS.md) | Android apps in ordinary windows, without Waydroid |
+| [Android apps](docs/ANDROID-APPS.md) | Android apps in ordinary windows with AHL, without Waydroid |
 
 ## Use this for your own phone
 - **[The mobile Linux skill](skills/mobile-linux/SKILL.md)**: how the parts of a phone fit together, where bugs hide, and how to get a fix merged. Written for AI agents, readable by people.

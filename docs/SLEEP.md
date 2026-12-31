@@ -1,11 +1,12 @@
 # Sleep: from 11 hours to days
 
-As of 2026-12-26. The biggest problem for daily use, and the same one on every Tensor phone here.
+As of 2026-12-28. The biggest problem for daily use, on every Tensor phone here. **Now:** about 192 mA asleep with fixes 1 to 3 below (they are in our build; upstreaming in part). Next: the modem's share, then job B.
 
 ## Where we are
 | Phone, state | Battery current | Full battery lasts |
 |---|---|---|
-| **Our 7a asleep**, mobile network on, Wi-Fi out of range (2026-12-26, seven stretches, 381 to 416 mA) | **393 mA** | 11 h |
+| **Our 7a asleep with our three fixes**, dark screen, SIM and Wi-Fi on (2026-12-28, 8-minute stretches) | **192 mA** | about 22 h |
+| Our 7a before them, outdoors (2026-12-26) | 393 mA | 11 h |
 | 7 Pro asleep, Wi-Fi kept ([its plan](https://github.com/omamobile/omamobile/blob/main/device/cheetah/SUSPEND-PLAN.md)) | 312 mA | 16 h |
 | 7 Pro asleep, modem off, two nights | 228 and 234 mA | 21 h |
 | Stock Android asleep, 7 Pro | 32 to 50 mA | days |
@@ -15,8 +16,8 @@ As of 2026-12-26. The biggest problem for daily use, and the same one on every T
 - Our kind of sleep (s2idle) stops the processor cores, but the chip around them, the memory and the power rails stay on. That is a floor of about 230 to 310 mA on the same chip.
 - So there are two jobs. **A:** the 80 to 160 mA we use above that floor. **B:** the floor itself, which only real deep sleep (SYS_SLEEP) removes.
 
-## Job A: what the 7a wastes above the floor
-### What we know (2026-12-26)
+## Job A: what the 7a wastes above the floor (1 to 3 done, 4 open)
+### The suspects, as found 2026-12-26
 | | What stays on | Seen on our phone | Fix | Saved elsewhere, not measured here |
 |---|---|---|---|---|
 | 1 | **The dark screen keeps drawing** | 60 black frames a second with the screen off, and the display driver has no step that stops them for sleep. With `screen_off=2` it is 0, and 60 again after waking, three out of three | `gs_decon screen_off=2`, as the 7 Pro, 8 Pro and 9a have it: `recipes/packages/screen-off-lynx.patch` | 6 Pro: about 67 mA, awake with a dark screen |
@@ -47,15 +48,8 @@ With `input_off` the battery gauge shows what the phone really uses, with the ca
 
 If `input_off` doesn't work, measure awake with a dark screen below 80 % charge: one busy core shows clearly there.
 
-### The steps
-1. The test kernel is `44-sleep-b` (branch `ours/44-sleep2`, switches `sleep_low` and `input_off`). Way back: `scripts/phone flash 44-ours`. The measuring script is `private/tools/sleepab.sh`; run it with `systemd-run` on the phone and keep off ssh, or the phone won't sleep. `hl.dsp.dpms("off")` toggles; use `action = "disable"`.
-2. **Fix 1.** Set `screen_off` to 0, then 2. It counts from the next time the screen goes dark.
-3. **Fix 3,** with fix 1 on.
-4. **Fix 2, at run time first:** write 0 to the modem's `link/l1_aspm`, then `powersupersave` to `/sys/module/pcie_aspm/parameters/policy`. Check that the modem's link stays at 0 after a sleep, that Wi-Fi keeps its connection, and that the mobile network is still there. For the final fix the kernel has a per-device setting, `aspm-no-l1`.
-5. **Suspects 4 and 5:** the modem stopped; the three sensor features off.
-6. What helps goes into `recipes/`, then upstream (step 4 of [the run](STATUS.md#step-4-send-what-is-ready)). Upstream's 7a doesn't switch the memory driver on at all, only the 7 does.
-
-**Stop** when all five have a number, or when two things in a row save less than 10 mA. Then job B is the better use of time.
+### Left
+Suspect 4, the modem: measure it stopped against running. Then send what is still only ours (step list in [STATUS](STATUS.md#next)). Measuring script: `private/tools/sleepab.sh`, run with `systemd-run` and no ssh session open. **Stop** when two things in a row save under 10 mA; then job B is the better use of time.
 
 ## Job B: real deep sleep
 Nobody in this project has it on our chip. The 7 Pro's plan (its section 5) lists what Linux lacks, from Google's published source, and says it was entered repeatedly outside this project, at 32 to 50 mA. A development kernel for the 9 Pro XL measured 65 mA inside sleep.

@@ -1,5 +1,7 @@
 # Archive
 
+**History only: nothing here is a current instruction.** Current work: [STATUS](../STATUS.md). Added 2026-12-30: [the run plan](RUN-2026-12-28.md), [everyday tables](EVERYDAY-2026-12-26.md), [Device A](DEVICE-A-AND-UNLOCK.md), [the Android audit page](ANDROID-AUDIT-2026-12-30.md), [the direction given](DIRECTION-2026-12-30.md).
+
 Plans, test logs and research up to 2026-12-26. **History, not instructions:** states and "next steps" in here are out of date. Where we are now is in [STATUS.md](../STATUS.md).
 
 | Looking for | Page |

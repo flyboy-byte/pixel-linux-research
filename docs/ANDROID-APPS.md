@@ -1,30 +1,37 @@
 # Track: Android apps
 
-As of 2026-12-30. State: **[AHL](https://github.com/Jimbambuli/ahl) is the target** (Logan, 2026-12-30). It runs Android's own framework without Waydroid, a VM or root.
+As of 2026-12-30. **[AHL](https://github.com/Jimbambuli/ahl) is the target** (Logan): Android's own framework on Linux, no VM, Waydroid or root. The question now is how far it can go: speed, memory, battery, upkeep, being able to build it, and fitting into the phone.
 
-**ATL is frozen: no fixes, no new patches, no upkeep, until Logan reopens it.** Everything stays (branch `atl/probe`, patch series, builds, tests, the install on the 7a). Answering people upstream is fine. It is a pause in strategy, not a goodbye: keep `android-app` able to drive both, and don't build things that rule out a mix later. Don't build the mix now.
+**ATL is frozen:** no fixes, patches or upkeep until Logan reopens it. Everything is kept. Answering people upstream is fine. A mix of the two stays possible, so keep `android-app` able to drive both; don't build the mix.
 
-**Now:** find out how far AHL can go: speed, memory and battery, upkeep, being able to build it, and fitting into the phone.
-
+## Where it stands
 | | |
 |---|---|
-| **On the 7a** | Kernel `45-ahl` (udmabuf), AHL Beta 1 in `~/Applications`, ten apps in the launcher; `phone-lockhint` tells AHL when the screen is locked |
-| **Measured** | First screens in 1.1 to 1.6 s; rotation works; locked, 0.25 cores busy with two apps (1.6 before the fix) |
-| **Worst problem** | Unlocked, an animating app keeps drawing while hidden: up to 1.9 cores |
-| **ATL** | Paused, still installed on the 7a. [!411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) waits there; what is left is in [ATL-DIRECTION](https://github.com/flyboy-byte/pixel-linux-research/blob/atl/probe/docs/ATL-DIRECTION.md) |
+| **On the 7a** | AHL 1.0 Beta 1 in `~/Applications`, ten apps in the launcher, kernel `45-ahl` |
+| **Our additions** | `phone-lockhint` (AHL goes quiet when locked), `ahl-idle` (stops AHL after 10 idle minutes), `android-app` (install, list, open, remove) |
+| **Works** | First screens of 10 of 10 apps in 1.1 to 1.6 s; 812 app switches in an hour without a failure; rotation |
+| **Not tried** | Typing, Back, sound, notifications, file picking, sleep and battery draw |
 
-**Stopped here 2026-12-30** for an outside review: [the page for it](ANDROID-AUDIT-2026-12-30.md).
+## Measured 2026-12-30
+- **Hidden apps keep drawing.** AHL marks a window on a hidden workspace as away but leaves the app running: 1.6 cores for an animating app. Stopping that task by hand (`ahl shell cmd ahl.desktop_tasks to-back ID`, in our patched copy) gave **0.38**, and it came back drawing. The automatic version doesn't trigger yet; whether music and downloads survive is untested.
+- **Locked:** 0.25 cores with two apps (1.6 before `phone-lockhint`).
+- **Idle memory:** about 560 MB private across 138 processes with no app open; the biggest is one `app_process64` at 310 MB. Two Bluetooth processes, telephony, calendar provider and settings (about 125 MB) look removable; none tried.
+- **Cold start** 11 s, warm 1.3 s. Stopped, it holds nothing, but sends no notifications.
 
 ## Next
-**Memory with no app open, measured 2026-12-30:** 138 processes, about 560 MB of private memory (the rest of the ~1 GB they map is file cache the system can take back). Biggest: one `app_process64` at 310 MB. Services that look removable on a phone desktop, none tried: two Bluetooth processes, telephony, calendar provider, settings (about 125 MB together).
+1. Make the automatic stop work and measure it; check that music and calls go on. Handoff: `private/tmp/ahl-check/HANDOFF.md`.
+2. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
+3. Cut idle memory.
+4. Offer what holds up to AHL ([#1](https://github.com/Jimbambuli/ahl/issues/1); posting more needs Logan's word).
 
-1. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
-2. Stop hidden apps drawing (Hyprland never tells AHL they are away).
-3. Sleep and battery draw.
-4. Answer AHL's author on [#1](https://github.com/Jimbambuli/ahl/issues/1) and [#2](https://github.com/Jimbambuli/ahl/issues/2). If it holds: offer linux-omamobile the locked flag (and the kernel option, if the next AHL still needs it).
+## Building AHL
+A full build wants 250 GB and 32 GB of memory, which we don't have. What works on our laptop (found 2026-12-30):
+- The released Beta 1's Java broker can be edited without Android's sources (baksmali/smali) and swapped into an unpacked copy.
+- Beta 2's Linux side (Rust), bubblewrap and virglrenderer build natively; much of it cross-compiles to arm64 without a sysroot.
+- Not without the full build: the composer (C++).
 
-The checklist before anything goes to Omamobile: [AHL-READY](AHL-READY.md).
+Details and the patcher are local, unpushed: `upstream/ahl-build/ours/build/`; the stop patch is in `upstream/ahl-integ/ours/phone-idle/`.
 
-## Where it lives
-Branch `atl/probe` of this repository: `docs/ATL.md` (how it works), `docs/ATL-APPS.md` (which apps), `docs/ATL-READY.md` (the 8 checks).
-Read them without another checkout: `git show atl/probe:docs/ATL-READY.md`.
+## More
+- Ready to show Omamobile? [AHL-READY](AHL-READY.md).
+- ATL, frozen: branch `atl/probe` (`git show atl/probe:docs/ATL-DIRECTION.md`).

@@ -1,5 +1,7 @@
 # Android apps on our Pixel 7a: where we are, for an outside review (2026-12-30)
 
+> A snapshot written for an outside review. The review is done: its outcome is the [direction of 2026-12-30](DIRECTION-2026-12-30.md). Current: [the Android track](../ANDROID-APPS.md).
+
 **The question:** which should run Android apps on [Omamobile](https://github.com/omamobile/omamobile) (mobile Linux, Hyprland):
 [AHL](https://github.com/Jimbambuli/ahl) (Android 16's real framework, no VM, no root), our ATL work
 ([android_translation_layer](https://gitlab.com/android_translation_layer/android_translation_layer) plus 115 patches), or both?
@@ -38,7 +40,7 @@ Fennec failed on both: only an ARM build was at hand.
 
 ## Not tested
 Typing, Back, sound, camera, notifications, file picking, real sleep and battery draw, signing in to anything, Play services,
-a clean install on upstream's image, safety of the sandbox. The readiness checklist is at 1 of 9: [AHL-READY](AHL-READY.md).
+a clean install on upstream's image, safety of the sandbox. The readiness checklist is at 1 of 9: [AHL-READY](../AHL-READY.md).
 
 ## What would change the recommendation
 - AHL fails in hand use (input, sound, sleep) in ways the author will not fix: go back to ATL for the apps it runs.
