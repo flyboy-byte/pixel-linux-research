@@ -13,7 +13,7 @@ The order is Claude's proposal; one word from Logan changes it.
 
 1. **Answer upstream** first, whatever is new: `scripts/phone upstream`.
 2. **AHL:** hidden apps stop now; next covered windows, then use it by hand (typing, Back, sound), then memory. [Track](ANDROID-APPS.md#next).
-3. **The follow-up Derek asked for** (#1682): written and tested offline, branch `pickup-settle` in `upstream/wt-pickup-settle`. Try it on the phone, then send.
+3. **The follow-up Derek asked for** (#1682): branch `pickup-settle` in `upstream/wt-pickup-settle`, tests pass, installed on the phone 2026-12-30 (by hand). Send after a real pick-up shows it works.
 4. **Send what is ready,** at most three at once: the table below.
 5. **A stranger's 7a:** a clean install to prove [what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today). Needs Logan's yes (it erases the phone's Linux).
 6. **Battery:** [the modem's share, then real deep sleep](SLEEP.md).
@@ -39,7 +39,7 @@ The order is Claude's proposal; one word from Logan changes it.
 When #254 gets its fix, test it that day. When something of ours merges, delete its line in `recipes/*.list` (`pr 1636` is due).
 
 ## Waiting on Logan
-- A ten-minute walk with the phone locked in a pocket (Derek's last question on pick-up, and the step count).
+- A ten-minute walk with the phone locked in a pocket (Derek's last question on pick-up, and the step count). At the start: press power and lay it down at once; it should stay dark.
 - Two short sounds at the ear ("ear" starts them).
 - A yes to send the Wi-Fi sleep fix (kernel #474) to the kernel mailing lists; Derek asked.
 - One Google sign-in on the phone.
