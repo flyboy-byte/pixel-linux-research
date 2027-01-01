@@ -13,6 +13,7 @@ The order is Claude's proposal; one word from Logan changes it.
 
 1. **Answer upstream** first, whatever is new: `scripts/phone upstream`, and the AHL threads.
 2. **Deep sleep** ([Sleep](SLEEP.md), job B): the modem costs nothing asleep, so this is what's left. Start from [the 9a plan](https://github.com/omamobile/omamobile/issues/988) with a read-only look at what our power firmware does.
+2b. **Lock hint (omamobile#1782):** replace the polling with a `hyprland-lock-notify-v1` client (reviewer, 2027-01-01), run it on the phone, push.
 2a. **When AHL's next version is out** (the author, 2026-12-31: our #5 and #6, the typed-text fix, maybe the idle vsync): install it and test each on the phone. Until then nothing new to them. The phone runs 0003 with our fixed Mali driver put in by hand (`pacman` overwrites it; original at `/root/libvulkan_panfrost.so.orig`). [Track](ANDROID-APPS.md#next).
 3. **The follow-up Derek asked for** (#1682): branch `pickup-settle` in `upstream/wt-pickup-settle`, tests pass, installed on the phone 2026-12-30 (by hand). Send after a real pick-up shows it works.
 4. **Send what is ready,** at most three at once: the table below.
@@ -37,7 +38,7 @@ The order is Claude's proposal; one word from Logan changes it.
 | Wi-Fi out of the box: [kernel #473](https://github.com/omamobile/linux-omamobile/pull/473), [#1643](https://github.com/omamobile/omamobile/pull/1643) (draft) | [kernel #254](https://github.com/omamobile/linux-omamobile/pull/254), then an answer on the memory limit (kernel #255) |
 | [kernel #429](https://github.com/omamobile/linux-omamobile/pull/429), USB stays up | Approved: push nothing |
 | [kernel #510](https://github.com/omamobile/linux-omamobile/pull/510) | Review |
-| AHL [#1](https://github.com/Jimbambuli/ahl/issues/1), [#2](https://github.com/Jimbambuli/ahl/issues/2), [#3](https://github.com/Jimbambuli/ahl/issues/3) (Mali crash), [#4](https://github.com/Jimbambuli/ahl/issues/4) (keyboard resize loses typed text; the author will fix it), our [#5](https://github.com/Jimbambuli/ahl/pull/5) (storage wakeups; **accepted**, ships in the next version) and [#6](https://github.com/Jimbambuli/ahl/pull/6) (check), sent 2026-12-31; sound plays and the sink suspends after, microphone untested | Its author |
+| AHL [#1](https://github.com/Jimbambuli/ahl/issues/1), [#2](https://github.com/Jimbambuli/ahl/issues/2), [#3](https://github.com/Jimbambuli/ahl/issues/3) (Mali crash), [#4](https://github.com/Jimbambuli/ahl/issues/4) (keyboard resize loses typed text; the author will fix it), our [#5](https://github.com/Jimbambuli/ahl/pull/5) and [#6](https://github.com/Jimbambuli/ahl/pull/6) merged 2027-01-01; sound plays and the sink suspends after, microphone untested | Its author |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) | Answer if asked; no new work |
 
 When #254 gets its fix, test it that day. When something of ours merges, delete its line in `recipes/*.list` (`pr 1636` is due).
