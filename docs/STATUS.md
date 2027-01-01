@@ -15,11 +15,11 @@ The order is Claude's proposal; one word from Logan changes it. Upstream swept 2
 1. Answer upstream: `scripts/phone upstream`, and the AHL threads.
 2. Lock hint (omamobile#1782): an event-driven `hyprland-lock-notify-v1` client (`upstream/wt-locknotify`). Push after it has run on the phone.
 3. Torch twist and steps: ported to the merged pick-up code (2027-01-01) and in `recipes/packages`, which applies again; not built or run on the phone.
-4. Kernel `46-ours` (today's upstream plus our recipe), then a test set with [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) added.
+4. Built 2027-01-01, not flashed: kernel `46-ours` (that day's upstream plus our recipe) and `47-ours-aoc` (the same plus [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546)).
 5. [Deep sleep](SLEEP.md) (job B): read [the 9a plan](https://github.com/omamobile/omamobile/issues/988) and the driver code; write what to read from the power firmware.
 
 **With the phone, in this order**
-1. `phone test`, flash `46-ours`, test again.
+1. `phone test`, flash `46-ours`, test again; then `47-ours-aoc` for #546.
 2. Others' changes that no 7a has run: [#1794](https://github.com/omamobile/omamobile/pull/1794) (one try per sleep), [#1814](https://github.com/omamobile/omamobile/pull/1814) (restart during start), [#1800](https://github.com/omamobile/omamobile/pull/1800) (updates work again; `pacman` overwrites our hand-put Mali driver and Hyprland), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound open).
 3. Then by hand: lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) and [#1809](https://github.com/omamobile/omamobile/pull/1809), the PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808), shell fixes #1786 to #1789.
 4. Ours: the lock hint, twist and steps, the pick-up follow-up (`upstream/wt-pickup-settle`, needs a real pick-up).
