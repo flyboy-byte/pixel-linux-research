@@ -20,7 +20,7 @@ The order is Claude's proposal; one word from Logan changes it. Upstream swept 2
 
 **With the phone**
 - Done 2027-01-01, all checks pass: kernels `46-ours` and `47-ours-aoc` flashed (the phone now runs **47**); [#1794](https://github.com/omamobile/omamobile/pull/1794) (two sleeps), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound playing; not compared without it) and our new lock hint ([#1782](https://github.com/omamobile/omamobile/pull/1782), pushed) work on the 7a.
-- Packages from 2027-01-01's upstream plus our recipe are installed (old `omamobile-gnss` kept: its prebuilt shim is missing in the build tree). Twist and steps start; a real twist and a walk are untested. **Lost:** the Speaker button in a call ([#1276](https://github.com/omamobile/omamobile/pull/1276) no longer fits).
+- Packages from 2027-01-01's upstream plus our recipe are installed (old `omamobile-gnss` kept: its prebuilt shim is missing in the build tree). Twist and steps start; a real twist and a walk are untested. The Speaker button ([#1276](https://github.com/omamobile/omamobile/pull/1276)) is back, its test clash solved in the laptop's `git rerere`; not tried on a call. Do not restart `omamobile-sitd` by hand with data up: reboot.
 - Next by hand: the lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) / [#1809](https://github.com/omamobile/omamobile/pull/1809) and PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808).
 - Not run: [#1814](https://github.com/omamobile/omamobile/pull/1814) (needs a restart inside a few seconds of boot), [#1800](https://github.com/omamobile/omamobile/pull/1800) (`pacman -Syu` would also overwrite our patched Hyprland).
 - The pick-up follow-up (`upstream/wt-pickup-settle`) needs a real pick-up.
@@ -59,7 +59,7 @@ The phone runs 0003 with our fixed Mali driver (original: `/root/libvulkan_panfr
 | AHL [#1](https://github.com/Jimbambuli/ahl/issues/1), [#2](https://github.com/Jimbambuli/ahl/issues/2), [#3](https://github.com/Jimbambuli/ahl/issues/3) (Mali crash), [#4](https://github.com/Jimbambuli/ahl/issues/4) (keyboard resize loses typed text; the author will fix it), our [#5](https://github.com/Jimbambuli/ahl/pull/5) and [#6](https://github.com/Jimbambuli/ahl/pull/6) merged 2027-01-01; sound plays and the sink suspends after, microphone untested | Its author |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) | Answer if asked; no new work |
 
-When #254 gets its fix, test it that day. When something of ours merges, delete its line in `recipes/*.list` (`pr 1276` and `pr 1679` are parked until their authors fix conflicts).
+When #254 gets its fix, test it that day. When something of ours merges, delete its line in `recipes/*.list` (`pr 1276` and `pr 1679` clash with upstream in test files only; `git rerere` on the laptop solves it).
 
 ## Waiting on Logan
 - A ten-minute walk with the phone locked in a pocket (Derek's last question on pick-up, and the step count). At the start: press power and lay it down at once; it should stay dark.
