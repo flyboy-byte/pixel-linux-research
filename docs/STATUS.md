@@ -3,7 +3,7 @@
 As of **2027-01-01**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
 
 ## Now
-- **The phone:** Pixel 7a on our kernel `45-ahl` and our packages of 2026-12-29. Every check passed on 2026-12-31.
+- **The phone:** Pixel 7a on our kernel `47-ours-aoc` and our packages of 2026-12-29. Every check passed on 2027-01-01.
 - **Main target:** Android apps with AHL: how far can it go? ([track](ANDROID-APPS.md), Logan's direction.)
 - **Frozen:** ATL. No work on it unless Logan reopens it.
 - **Upstream:** 26 of our requests merged in Omamobile's repositories, 10 open. Merged isn't released: the newest image is from 2026-11-24.
@@ -18,11 +18,11 @@ The order is Claude's proposal; one word from Logan changes it. Upstream swept 2
 4. Built 2027-01-01, not flashed: kernel `46-ours` (that day's upstream plus our recipe) and `47-ours-aoc` (the same plus [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546)).
 5. [Deep sleep](SLEEP.md) (job B): read [the 9a plan](https://github.com/omamobile/omamobile/issues/988) and the driver code; write what to read from the power firmware.
 
-**With the phone, in this order**
-1. `phone test`, flash `46-ours`, test again; then `47-ours-aoc` for #546.
-2. Others' changes that no 7a has run: [#1794](https://github.com/omamobile/omamobile/pull/1794) (one try per sleep), [#1814](https://github.com/omamobile/omamobile/pull/1814) (restart during start), [#1800](https://github.com/omamobile/omamobile/pull/1800) (updates work again; `pacman` overwrites our hand-put Mali driver and Hyprland), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound open).
-3. Then by hand: lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) and [#1809](https://github.com/omamobile/omamobile/pull/1809), the PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808), shell fixes #1786 to #1789.
-4. Ours: the lock hint, twist and steps, the pick-up follow-up (`upstream/wt-pickup-settle`, needs a real pick-up).
+**With the phone**
+- Done 2027-01-01, all checks pass: kernels `46-ours` and `47-ours-aoc` flashed (the phone now runs **47**); [#1794](https://github.com/omamobile/omamobile/pull/1794) (two sleeps), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound playing; not compared without it) and our new lock hint ([#1782](https://github.com/omamobile/omamobile/pull/1782), pushed) work on the 7a.
+- Next: our packages from today's upstream on the phone (`scripts/our-build packages`), then twist, steps and the lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) / [#1809](https://github.com/omamobile/omamobile/pull/1809) and PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808).
+- Not run: [#1814](https://github.com/omamobile/omamobile/pull/1814) (needs a restart inside a few seconds of boot), [#1800](https://github.com/omamobile/omamobile/pull/1800) (`pacman -Syu` would also overwrite our patched Hyprland).
+- The pick-up follow-up (`upstream/wt-pickup-settle`) needs a real pick-up.
 
 **AHL, when its next version is out** (announced in its repository, not released 2027-01-01)
 1. Install; redo the idle wakeups (#7) and the hidden-window drawing with "Pause hidden apps" (#1).
