@@ -3,7 +3,7 @@
 As of **2027-01-01**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
 
 ## Now
-- **The phone:** Pixel 7a on our kernel `47-ours-aoc` and our packages of 2026-12-29. Every check passed on 2027-01-01.
+- **The phone:** Pixel 7a on our kernel `47-ours-aoc` and our packages of 2027-01-01. Every check passed on 2027-01-01.
 - **Main target:** Android apps with AHL: how far can it go? ([track](ANDROID-APPS.md), Logan's direction.)
 - **Frozen:** ATL. No work on it unless Logan reopens it.
 - **Upstream:** 26 of our requests merged in Omamobile's repositories, 10 open. Merged isn't released: the newest image is from 2026-11-24.
@@ -20,7 +20,8 @@ The order is Claude's proposal; one word from Logan changes it. Upstream swept 2
 
 **With the phone**
 - Done 2027-01-01, all checks pass: kernels `46-ours` and `47-ours-aoc` flashed (the phone now runs **47**); [#1794](https://github.com/omamobile/omamobile/pull/1794) (two sleeps), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound playing; not compared without it) and our new lock hint ([#1782](https://github.com/omamobile/omamobile/pull/1782), pushed) work on the 7a.
-- Next: our packages from today's upstream on the phone (`scripts/our-build packages`), then twist, steps and the lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) / [#1809](https://github.com/omamobile/omamobile/pull/1809) and PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808).
+- Packages from 2027-01-01's upstream plus our recipe are installed (old `omamobile-gnss` kept: its prebuilt shim is missing in the build tree). Twist and steps start; a real twist and a walk are untested. **Lost:** the Speaker button in a call ([#1276](https://github.com/omamobile/omamobile/pull/1276) no longer fits).
+- Next by hand: the lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) / [#1809](https://github.com/omamobile/omamobile/pull/1809) and PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808).
 - Not run: [#1814](https://github.com/omamobile/omamobile/pull/1814) (needs a restart inside a few seconds of boot), [#1800](https://github.com/omamobile/omamobile/pull/1800) (`pacman -Syu` would also overwrite our patched Hyprland).
 - The pick-up follow-up (`upstream/wt-pickup-settle`) needs a real pick-up.
 
