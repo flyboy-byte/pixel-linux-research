@@ -1,6 +1,6 @@
 # Status: start here
 
-As of **2026-12-31**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
+As of **2027-01-01**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
 
 ## Now
 - **The phone:** Pixel 7a on our kernel `45-ahl` and our packages of 2026-12-29. Every check passed on 2026-12-31.
@@ -9,16 +9,33 @@ As of **2026-12-31**. Where it is all going: [GOALS.md](GOALS.md). Change lines 
 - **Upstream:** 26 of our requests merged in Omamobile's repositories, 10 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## Next
-The order is Claude's proposal; one word from Logan changes it.
+The order is Claude's proposal; one word from Logan changes it. Upstream swept 2027-01-01.
 
-1. **Answer upstream** first, whatever is new: `scripts/phone upstream`, and the AHL threads.
-2. **Deep sleep** ([Sleep](SLEEP.md), job B): the modem costs nothing asleep, so this is what's left. Start from [the 9a plan](https://github.com/omamobile/omamobile/issues/988) with a read-only look at what our power firmware does.
-2b. **Lock hint (omamobile#1782):** replace the polling with a `hyprland-lock-notify-v1` client (reviewer, 2027-01-01), run it on the phone, push.
-2a. **When AHL's next version is out** (the author, 2026-12-31: our #5 and #6, the typed-text fix, maybe the idle vsync): install it and test each on the phone. Until then nothing new to them. The phone runs 0003 with our fixed Mali driver put in by hand (`pacman` overwrites it; original at `/root/libvulkan_panfrost.so.orig`). [Track](ANDROID-APPS.md#next).
-3. **The follow-up Derek asked for** (#1682): branch `pickup-settle` in `upstream/wt-pickup-settle`, tests pass, installed on the phone 2026-12-30 (by hand). Send after a real pick-up shows it works.
-4. **Send what is ready,** at most three at once: the table below.
-5. **A stranger's 7a:** a clean install to prove [what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today). Needs Logan's yes (it erases the phone's Linux).
-6. **Battery:** [the modem's share, then real deep sleep](SLEEP.md).
+**Without the phone (now)**
+1. Answer upstream: `scripts/phone upstream`, and the AHL threads.
+2. Lock hint (omamobile#1782): an event-driven `hyprland-lock-notify-v1` client (`upstream/wt-locknotify`). Push after it has run on the phone.
+3. Port the torch twist and steps onto the merged pick-up code (`upstream/wt-port-features`); their old patches no longer apply.
+4. Kernel `46-ours` (today's upstream plus our recipe), then a test set with [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) added.
+5. [Deep sleep](SLEEP.md) (job B): read [the 9a plan](https://github.com/omamobile/omamobile/issues/988) and the driver code; write what to read from the power firmware.
+
+**With the phone, in this order**
+1. `phone test`, flash `46-ours`, test again.
+2. Others' changes that no 7a has run: [#1794](https://github.com/omamobile/omamobile/pull/1794) (one try per sleep), [#1814](https://github.com/omamobile/omamobile/pull/1814) (restart during start), [#1800](https://github.com/omamobile/omamobile/pull/1800) (updates work again; `pacman` overwrites our hand-put Mali driver and Hyprland), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound open).
+3. Then by hand: lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) and [#1809](https://github.com/omamobile/omamobile/pull/1809), the PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808), shell fixes #1786 to #1789.
+4. Ours: the lock hint, twist and steps, the pick-up follow-up (`upstream/wt-pickup-settle`, needs a real pick-up).
+
+**AHL, when its next version is out** (announced in its repository, not released 2027-01-01)
+1. Install; redo the idle wakeups (#7) and the hidden-window drawing with "Pause hidden apps" (#1).
+2. Keyboard typing after a resize (#4); start on Mali without our driver (#3: it was only tried with a stand-in).
+3. The new alarm that wakes the computer, asleep on the phone; sound and microphone.
+4. The package split (`ahl-linux`, `ahl-core`, ...) on Arch Linux ARM.
+5. Report in the existing threads. Nothing new until then.
+The phone runs 0003 with our fixed Mali driver (original: `/root/libvulkan_panfrost.so.orig`). [Track](ANDROID-APPS.md#next).
+
+**After upstream merges**
+- #1800, then our #1770 needs a rebase to `0.57.0-3.10`. #1805 or #1759 and our #1780 share a Mesa number: the maintainer renumbers.
+
+**Later:** a clean install on a stranger's 7a ([what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today); erases the phone's Linux, needs Logan's yes).
 
 | Ready to send | Where | First |
 |---|---|---|
