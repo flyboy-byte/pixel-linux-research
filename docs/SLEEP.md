@@ -52,7 +52,7 @@ If `input_off` doesn't work, measure awake with a dark screen below 80 % charge:
 **Job A is done.** The modem, measured stopped against running on 2026-12-31 (`omamobile-sitd` and `omamobile-modem` stopped, the CP logged OFFLINE; 8 minutes each, on a SIM registered to LTE), costs under the gauge's 15 mA. What is left is job B. Upstream already has [a plan for deep sleep](https://github.com/omamobile/omamobile/issues/988) (9a), [slower memory with the screen off](https://github.com/omamobile/omamobile/issues/1210) and [quieter modem polling](https://github.com/omamobile/omamobile/pull/1202): join those, don't build our own. Measuring script: `private/tools/sleepab.sh` (needs kernel `44-sleep-b` for `input_off`), run with `systemd-run` and no ssh session open. **Stop** when two things in a row save under 10 mA; then job B is the better use of time.
 
 ## Job B: real deep sleep
-Nobody in this project has it on our chip. The 7 Pro's plan (its section 5) lists what Linux lacks, from Google's published source, and says it was entered repeatedly outside this project, at 32 to 50 mA. A development kernel for the 9 Pro XL measured 65 mA inside sleep.
+Nobody in this project has it on our chip. **2027-01-01:** the 9a work on #988 stopped 2026-11-22 with a series for idle states and SICD built, never run and not pushed; we asked its author for a branch and offered the 7a. The 7 Pro's plan (its section 5) lists what Linux lacks, from Google's published source, and says it was entered repeatedly outside this project, at 32 to 50 mA. A development kernel for the 9 Pro XL measured 65 mA inside sleep.
 
 | | Part | Good enough to go on when |
 |---|---|---|
