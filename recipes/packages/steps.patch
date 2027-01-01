@@ -1,29 +1,46 @@
-From 925b7535c44d0c3793dc4f640136cf53848e999a Mon Sep 17 00:00:00 2001
+From f90427d574304efacfae5606891c9f1b9c5c4546 Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
-Date: Sat, 26 Dec 2026 13:11:38 -0700
-Subject: [PATCH 1/3] omamobile-sensors: the sensor hub's step counter over
- D-Bus
+Date: Fri, 1 Jan 2027 10:06:58 -0700
+Subject: [PATCH 2/2] omamobile-sensors, omamobile-shell: the day's step count,
+ opt-in
 
-Also a test that the D-Bus policy allows every interface the proxy offers.
+Expose the AoC sensor hub's step counter (USF type 30, non-wakeup, on-change)
+over D-Bus as org.omamobile.SensorProxy.Steps1, unpacking its uint32 total
+from the float slot with step_total(). Add a D-Bus policy test ensuring every
+org.omamobile.SensorProxy.* interface in sensor_proxy.py is allowed.
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+Add omamobile-steps and its graphical-session user unit (off until
+~/.config/omamobile/steps exists), keeping one count per day for 31 days in
+~/.local/state/omamobile/steps.json.
+
+Combines the three commits of steps.patch, ported onto upstream #1682
+(1d870d42).
 ---
- packages/omamobile-sensors/README.md          |  8 +++
+ packages/omamobile-sensors/README.md          |  8 ++
  .../dbus/net.hadess.SensorProxy.conf          |  1 +
- .../omamobile-sensors/lib/sensor_proxy.py     | 52 +++++++++++++++++--
- packages/omamobile-sensors/lib/usf_backend.py | 21 +++++++-
- packages/omamobile-sensors/test/all           | 17 ++++++
- packages/omamobile-sensors/test/steps.py      | 51 ++++++++++++++++++
- 6 files changed, 146 insertions(+), 4 deletions(-)
+ .../omamobile-sensors/lib/sensor_proxy.py     | 52 ++++++++++-
+ packages/omamobile-sensors/lib/usf_backend.py | 30 +++++-
+ packages/omamobile-sensors/test/all           | 17 ++++
+ packages/omamobile-sensors/test/steps.py      | 51 +++++++++++
+ packages/omamobile-shell/README.md            |  1 +
+ packages/omamobile-shell/bin/omamobile-steps  | 91 +++++++++++++++++++
+ packages/omamobile-shell/install              |  2 +
+ .../systemd/user/omamobile-steps.service      | 15 +++
+ packages/omamobile-shell/test/all             |  2 +
+ packages/omamobile-shell/test/steps.py        | 47 ++++++++++
+ 12 files changed, 313 insertions(+), 4 deletions(-)
  create mode 100644 packages/omamobile-sensors/test/steps.py
+ create mode 100755 packages/omamobile-shell/bin/omamobile-steps
+ create mode 100644 packages/omamobile-shell/systemd/user/omamobile-steps.service
+ create mode 100644 packages/omamobile-shell/test/steps.py
 
 diff --git a/packages/omamobile-sensors/README.md b/packages/omamobile-sensors/README.md
-index 91970b22..a7f865c5 100644
+index 39e54434..e7ca2c19 100644
 --- a/packages/omamobile-sensors/README.md
 +++ b/packages/omamobile-sensors/README.md
-@@ -18,6 +18,14 @@ It provides and conflicts with `iio-sensor-proxy`, whose daemon would take
- the same bus name. `monitor-sensor` (from iio-sensor-proxy's source) works
- against it.
+@@ -38,6 +38,14 @@ next time the gesture is seen.
+ `omamobile-doubletap` (omamobile-shell) uses `pickup` to wake the screen and
+ `double-twist` to switch the torch.
  
 +## Step counter (`org.omamobile.SensorProxy.Steps1`)
 +
@@ -37,22 +54,22 @@ index 91970b22..a7f865c5 100644
  
  For the camera's video stabilisation: every gyroscope sample, at up to
 diff --git a/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf b/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf
-index fda7d823..7468164f 100644
+index cc55b51d..ae33ae31 100644
 --- a/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf
 +++ b/packages/omamobile-sensors/dbus/net.hadess.SensorProxy.conf
 @@ -15,6 +15,7 @@
      <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Gyro1"/>
-     <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Accel1"/>
      <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Gestures1"/>
+     <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Accel1"/>
 +    <allow send_destination="net.hadess.SensorProxy" send_interface="org.omamobile.SensorProxy.Steps1"/>
      <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Introspectable"/>
      <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Properties"/>
      <allow send_destination="net.hadess.SensorProxy" send_interface="org.freedesktop.DBus.Peer"/>
 diff --git a/packages/omamobile-sensors/lib/sensor_proxy.py b/packages/omamobile-sensors/lib/sensor_proxy.py
-index 04eb3065..686f864f 100644
+index e9d8bef9..818fa7f1 100644
 --- a/packages/omamobile-sensors/lib/sensor_proxy.py
 +++ b/packages/omamobile-sensors/lib/sensor_proxy.py
-@@ -115,6 +115,21 @@ GESTURE_XML = '''<node>
+@@ -117,6 +117,21 @@ GESTURE_XML = '''<node>
  </node>'''
  GESTURE_PATH = PATH + '/Gestures'
  GESTURE_IFACE = 'org.omamobile.SensorProxy.Gestures1'
@@ -71,10 +88,10 @@ index 04eb3065..686f864f 100644
 +</node>'''
 +STEPS_PATH = PATH + '/Steps'
 +STEPS_IFACE = 'org.omamobile.SensorProxy.Steps1'
- # stream -> (object path below PATH, interface, the sensor's name in its members)
- STREAMS = {
-     'gyro': ('/Gyro', 'org.omamobile.SensorProxy.Gyro1', 'Gyroscope'),
-@@ -235,7 +250,7 @@ def tilt(x, y, z):
+ # A claimed gesture wakes a sleeping phone, so the owner's switch decides, whoever asks: a file in the caller's
+ # ~/.config/omamobile. A gesture without a switch here can't be claimed.
+ GESTURE_SWITCH = {'pickup': 'pickup-wake', 'double-twist': 'twist-torch'}
+@@ -241,7 +256,7 @@ def tilt(x, y, z):
  class TestBackend:
      """Scripted readings, to exercise the D-Bus side without sensors."""
      has = {'accel': True, 'light': True, 'proximity': True, 'compass': True, 'gyro': True,
@@ -83,7 +100,7 @@ index 04eb3065..686f864f 100644
  
      gestures = {'pickup': None}
  
-@@ -274,10 +289,12 @@ class TestBackend:
+@@ -280,10 +295,12 @@ class TestBackend:
              print(f'test backend: {kind} stopped', file=sys.stderr, flush=True)
  
      def start(self, kind):
@@ -97,7 +114,7 @@ index 04eb3065..686f864f 100644
  
      def start_gesture(self, name):
          def once():
-@@ -301,6 +318,8 @@ class TestBackend:
+@@ -307,6 +324,8 @@ class TestBackend:
              self.report('light', 100.0 + self.step)
          elif kind == 'compass':
              self.report('compass', (10.0 * self.step) % 360)
@@ -106,7 +123,7 @@ index 04eb3065..686f864f 100644
          else:
              self.report('proximity', self.step % 4 < 2)
          return True
-@@ -310,7 +329,8 @@ class Proxy:
+@@ -316,7 +335,8 @@ class Proxy:
      def __init__(self, bus, backend, runtime='/run/user'):
          self.bus = bus
          self.backend = backend
@@ -116,8 +133,8 @@ index 04eb3065..686f864f 100644
          self.streams = {kind: {} for kind in STREAMS}          # sender -> StreamClient
          self.stream_period = {kind: None for kind in STREAMS}  # the period each runs at
          # The watch calls from its own thread; the proxy acts in the main loop.
-@@ -325,6 +345,8 @@ class Proxy:
-         self.gestures = {name: set() for name in backend.gestures}   # gesture -> senders
+@@ -331,6 +351,8 @@ class Proxy:
+         self.gestures = {name: {} for name in backend.gestures}   # gesture -> {sender: its switch file}
          gesture = Gio.DBusNodeInfo.new_for_xml(GESTURE_XML).interfaces[0]
          bus.register_object_with_closures2(GESTURE_PATH, gesture, self._gesture_call, self._gesture_get, None)
 +        steps = Gio.DBusNodeInfo.new_for_xml(STEPS_XML).interfaces[0]
@@ -125,7 +142,7 @@ index 04eb3065..686f864f 100644
          self.stream_of = {}      # interface -> stream
          for kind, (path, iface, sensor) in STREAMS.items():
              self.stream_of[iface] = kind
-@@ -375,6 +397,25 @@ class Proxy:
+@@ -381,6 +403,25 @@ class Proxy:
              self._release('compass', sender)
          invocation.return_value(None)
  
@@ -151,7 +168,7 @@ index 04eb3065..686f864f 100644
      def _gesture_get(self, conn, sender, path, iface, prop):
          return GLib.Variant('as', sorted(self.gestures))
  
-@@ -532,6 +573,11 @@ class Proxy:
+@@ -556,6 +597,11 @@ class Proxy:
                  self.bus.emit_signal(sender, GESTURE_PATH, GESTURE_IFACE, 'Gesture', GLib.Variant('(s)', (kind,)))
              GLib.idle_add(self._gesture_again, kind)
              return
@@ -164,10 +181,18 @@ index 04eb3065..686f864f 100644
              if not self.lock.open:
                  return
 diff --git a/packages/omamobile-sensors/lib/usf_backend.py b/packages/omamobile-sensors/lib/usf_backend.py
-index ac75ac07..4a190db7 100644
+index ac75ac07..d5efb877 100644
 --- a/packages/omamobile-sensors/lib/usf_backend.py
 +++ b/packages/omamobile-sensors/lib/usf_backend.py
-@@ -60,6 +60,8 @@ KINDS = {
+@@ -21,6 +21,7 @@ proxy, with its timestamp moved from the AoC's clock to CLOCK_MONOTONIC
+ import glob
+ import os
+ import subprocess
++import struct
+ import sys
+ import tempfile
+ import time
+@@ -60,6 +61,8 @@ KINDS = {
  # gesture -> USF sensor type: detectors the AoC runs by itself. Each reports once
  # and is then started again. They may wake the phone from sleep.
  GESTURES = {'pickup': 17, 'double-twist': 18}
@@ -176,7 +201,22 @@ index ac75ac07..4a190db7 100644
  # kind -> USF sensor type, for the sample streams (all physical sensors).
  STREAMS = {'gyro': usf.SENSOR_GYRO, 'accel_stream': usf.SENSOR_ACCEL}
  CLIENT_ID = 0x4F4D5350   # "OMSP"
-@@ -292,6 +294,8 @@ class UsfBackend:
+@@ -89,6 +92,14 @@ def log(msg):
+     print(f'omamobile-sensor-proxy: {msg}', file=sys.stderr, flush=True)
+ 
+ 
++def step_total(vals):
++    """The step counter's total. It comes as an integer in the place of a
++    float; one read as a float is far below 1 until a billion steps."""
++    if vals[0] >= 1:
++        return int(vals[0])
++    return struct.unpack('<I', struct.pack('<f', vals[0]))[0]
++
++
+ def read_text(path, default=''):
+     try:
+         with open(path) as f:
+@@ -292,6 +303,8 @@ class UsfBackend:
          self.has.update({kind: kind in self.stream_info for kind in STREAMS})
          self.gestures = {name: h for name, stype in GESTURES.items()
                           for h, info in sorted(self.infos.items(), reverse=True) if info['type'] == stype}
@@ -185,7 +225,7 @@ index ac75ac07..4a190db7 100644
          self.clock = clock or AocClock(get_time=self._aoc_time)
          self.sampling = {}     # kind -> sampling id
          self.kind_of = {}      # sampling id -> kind
-@@ -416,6 +420,9 @@ class UsfBackend:
+@@ -416,6 +429,9 @@ class UsfBackend:
          return False
  
      def start(self, kind):
@@ -195,7 +235,7 @@ index ac75ac07..4a190db7 100644
          stype, period, mode, _ = KINDS[kind]
          if kind in DISPLAY_SYNCED:
              self._send_display()
-@@ -436,12 +443,22 @@ class UsfBackend:
+@@ -436,12 +452,22 @@ class UsfBackend:
              return
          self.kind_of.pop(sid, None)
          try:
@@ -219,20 +259,21 @@ index ac75ac07..4a190db7 100644
      def start_gesture(self, name):
          info = self.infos[self.gestures[name]]
          sid = self.client.start_sampling(self.gestures[name], info['min_period_ns'], 0,
-@@ -497,3 +514,5 @@ class UsfBackend:
+@@ -497,3 +523,5 @@ class UsfBackend:
                  self.report('proximity', vals[0] < self.max_range['proximity'])
              elif kind == 'compass':
                  self.report('compass', vals[0] % 360.0)
 +            elif kind == 'steps':
-+                self.report('steps', int(vals[0]))
++                self.report('steps', step_total(vals))
 diff --git a/packages/omamobile-sensors/test/all b/packages/omamobile-sensors/test/all
-index 330ea92c..4588db50 100755
+index 42e1375f..62193b2e 100755
 --- a/packages/omamobile-sensors/test/all
 +++ b/packages/omamobile-sensors/test/all
-@@ -343,6 +343,23 @@ if command -v dbus-run-session >/dev/null; then
-   pass "the pickup gesture over D-Bus"
+@@ -275,6 +275,23 @@ sys.argv[1:] = [\"--backend\", \"test\", \"--session\"]; sensor_proxy.main()" "$
+   PYTHONPATH=lib python3 -B test/gesture_retry.py 2>/dev/null || fail "a gesture the hub refused is tried again"
+   pass "a gesture the hub refused is tried again"
  fi
- 
++
 +# every interface the proxy offers may be called on the system bus
 +while read -r iface; do
 +  grep -q "send_interface=\"$iface\"" dbus/net.hadess.SensorProxy.conf || fail "$iface is missing in the D-Bus policy"
@@ -249,10 +290,9 @@ index 330ea92c..4588db50 100755
 +  [[ $(tail -n 1 "$tmp/steps-proxy.log") == "test backend: steps stopped" ]] || fail "the last claim's end stops the step counter"
 +  pass "the step counter over D-Bus"
 +fi
-+
- # gyroscope over D-Bus: an fd stream, the fastest claim sets the rate, and
- # closing the socket, dying and ReleaseGyroscope all end a claim
- if command -v dbus-run-session >/dev/null; then
+ # the lock check: only a clear "unlocked" from every compositor that answers opens the stream
+ mkdir -p "$tmp/lock"
+ PYTHONPATH=lib python3 - "$tmp/lock" <<'PY' || fail "lock check"
 diff --git a/packages/omamobile-sensors/test/steps.py b/packages/omamobile-sensors/test/steps.py
 new file mode 100644
 index 00000000..aeeb3e08
@@ -310,40 +350,17 @@ index 00000000..aeeb3e08
 +call(other, 'ClaimSteps')
 +other.close_sync()                   # leaving the bus ends the claim too
 +wait(700)
--- 
-2.98.0
-
-
-From 01577eb84e83b8e3143ddee3bef8bb2b0715fd3b Mon Sep 17 00:00:00 2001
-From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
-Date: Sat, 26 Dec 2026 13:11:38 -0700
-Subject: [PATCH 2/3] omamobile-shell: omamobile-steps keeps the day's steps,
- opt-in
-
-Co-Authored-By: Claude Code <noreply@anthropic.com>
----
- packages/omamobile-shell/README.md            |  1 +
- packages/omamobile-shell/bin/omamobile-steps  | 91 +++++++++++++++++++
- packages/omamobile-shell/install              |  2 +
- .../systemd/user/omamobile-steps.service      | 15 +++
- packages/omamobile-shell/test/all             |  2 +
- packages/omamobile-shell/test/steps.py        | 47 ++++++++++
- 6 files changed, 158 insertions(+)
- create mode 100755 packages/omamobile-shell/bin/omamobile-steps
- create mode 100644 packages/omamobile-shell/systemd/user/omamobile-steps.service
- create mode 100644 packages/omamobile-shell/test/steps.py
-
 diff --git a/packages/omamobile-shell/README.md b/packages/omamobile-shell/README.md
-index 4d35f807..331cfb68 100644
+index 658d1f92..ca4826a3 100644
 --- a/packages/omamobile-shell/README.md
 +++ b/packages/omamobile-shell/README.md
 @@ -29,6 +29,7 @@ Omamobile's phone profile for Omarchy's own shell. It isn't a fork: these are or
  | `bin/omamobile-screenshot-edit` | Tensaku as Omarchy opens a screenshot in it (`tensaku-edit`), with GTK's simple input-method context so the on-screen keyboard doesn't come up over the image (show it by hand for the text tool). `omamobile-setup-user` gives Tensaku's own entry (drawer, Loupe's Open With) the same context once, and `hypr/phone.lua` maximizes its window, which Omarchy floats by class |
  | `bin/omamobile-osk-guard` | Turns the on-screen keyboard (`screen-keyboard-enabled`) back on when it was left off with no screensaver running (a user unit for every graphical session) |
- | `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session With `~/.config/omamobile/twist-torch` (`touch` it, then restart the service; off by default) turning the wrist twice, quickly, switches the torch, screen lit or dark, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `double-twist` gesture and a `white:torch` LED |
+ | `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session. With `~/.config/omamobile/pickup-wake` (`touch` it, then restart the service; off by default) picking the phone up wakes a dark screen too, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `pickup` gesture. With `~/.config/omamobile/twist-torch` (`touch` it, then restart the service; off by default) turning the wrist twice, quickly, switches the torch, screen lit or dark, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `double-twist` gesture and a `white:torch` LED |
 +| `bin/omamobile-steps` | The day's steps from the phone's own step counter (omamobile-sensors' `org.omamobile.SensorProxy.Steps1`), which also counts while the phone sleeps. One number a day in `~/.local/state/omamobile/steps.json`, 31 days, sent nowhere; `omamobile-steps today` prints today's. Off by default: `touch ~/.config/omamobile/steps`, then `systemctl --user start omamobile-steps` |
  | `bin/omamobile-longpress-menu` | Long press for the context menu in Chromium-family browsers (Brave, Chromium, Chrome, Vivaldi, Edge, Thorium) and their app windows, which Omarchy's web apps are (class `chrome-<host>__…-Default`, `brave-…`); Electron apps report their own class and are not matched. On Wayland these never open one from touch, so a phone has no "open link in new tab". **Off by default**: Settings > Accessibility creates `~/.local/state/omarchy/toggles/omamobile-longpress-menu`, and the user unit runs only while it exists. It reads the touchscreen without a grab (the user is in the `input` group), and on one finger held still for 0.5 s asks Hyprland where that is in its layout (the monitor's position, scale and transform, so a rotated screen works). It acts only over a Chromium-family window and under no open shell surface, so the shell's own long presses and foot's selection are untouched: the overlays the shell keeps mapped with an input mask (launcher, notifications, dock, bar, back edges, home) count only while they take the keyboard (an open drawer, a reply), and any other top or overlay layer (quick settings, a call, a sheet) always does; keyboard interactivity comes from `hyprctl repl`, which `hyprctl -j layers` leaves out. When the finger lifts (Chromium drops pointer input while a touch is down) it moves the pointer there (`hl.dsp.cursor.move`) and right-clicks through `wlrctl`'s virtual pointer (`packages/wlrctl`, patched so a click reaches the surface under the pointer); without `wlrctl` it does nothing. `OMAMOBILE_LONGPRESS_DEBUG=1` logs each hold and cancel. Runs as the user; no uinput |
- | `bin/omamobile-sleepd` | Sleep (s2idle) once the screen has been off behind a secure lock for `OMAMOBILE_SLEEP_AFTER_OFF` s (30), and again 5 s after a dark resume; `now` for the power key (`omamobile-keys`), `check` to see what holds it awake. Refuses with the screen on, Stay awake on, an SSH session open, a logind sleep block inhibitor (calls, GNSS) or a RUNNING PipeWire sink. A user unit for every graphical session, **off until `omarchy-toggle omamobile-sleep on`** (device/cheetah/SUSPEND-PLAN.md 6.2) |
+ | `bin/omamobile-sleepd` | Sleep (s2idle) once the screen has been off behind a secure lock for `OMAMOBILE_SLEEP_AFTER_OFF` s (30), and again 5 s after a dark resume (`OMAMOBILE_SLEEP_NET_GRACE` s, 30, after a Wi-Fi wake); `now` for the power key (`omamobile-keys`), `check` to see what holds it awake. Refuses with the screen on, Stay awake on, an SSH session open, a logind sleep block inhibitor (calls, GNSS) or a RUNNING PipeWire sink. A user unit for every graphical session, **off until `omarchy-toggle omamobile-sleep on`** (device/cheetah/SUSPEND-PLAN.md 6.2) |
  | `bin/omamobile-weather` | The current weather for the lock screen's glance (`~/.local/state/omamobile/weather.json`, with the `source` it used) from Open-Meteo, at login and every 30 minutes (`omamobile-weather.timer`, a user unit for every graphical session). Where, in order: the phone's position from GeoClue at city accuracy, at most every 3 h and only while the Location switch is on and GeoClue has an agent for the user (omamobile-gnss's unit, or any other instance of GeoClue's demo agent the user runs; never a prompt); the setting `~/.config/omamobile/weather.json` (`omamobile-weather set "State College, PA" F`, or `{"latitude", "longitude"}`; `"location": "fixed"` puts it before the position); the home screen's today widget's city, or the weather widget's named place. Unit: the setting's, else the locale's. A failure keeps the old reading; a run that starts before the network is back (login, or the catch-up run on resume) tries again with backoff for up to 75 s and then gives up without failing the unit. `omamobile-weather show` says where it would look |
 diff --git a/packages/omamobile-shell/bin/omamobile-steps b/packages/omamobile-shell/bin/omamobile-steps
 new file mode 100755
@@ -477,10 +494,10 @@ index 00000000..bce7484e
 +[Install]
 +WantedBy=graphical-session.target
 diff --git a/packages/omamobile-shell/test/all b/packages/omamobile-shell/test/all
-index 2fa0b46a..dcc6411e 100755
+index e013cec2..c02f8203 100755
 --- a/packages/omamobile-shell/test/all
 +++ b/packages/omamobile-shell/test/all
-@@ -1515,6 +1515,8 @@ bash test/sleepd.sh || fail "omamobile-sleepd"
+@@ -1603,6 +1603,8 @@ bash test/sleepd.sh || fail "omamobile-sleepd"
  python3 -B -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/omamobile-doubletap || fail "omamobile-doubletap parses"
  python3 -B test/doubletap.py >/dev/null || { python3 -B test/doubletap.py | grep -v '^ok'; fail "omamobile-doubletap"; }
  pass "omamobile-doubletap: double taps and the touchscreen by its capabilities"
@@ -542,53 +559,6 @@ index 00000000..870e0a1e
 +    check("a broken file starts over", st.load(path)["days"] == {})
 +
 +sys.exit(1 if failures else 0)
--- 
-2.98.0
-
-
-From 2eb93b525146dfe8750dc34c31de6d6503f56052 Mon Sep 17 00:00:00 2001
-From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
-Date: Sat, 26 Dec 2026 19:01:08 -0700
-Subject: [PATCH 3/3] omamobile-sensors: the step total is an integer, not a
- float
-
----
- packages/omamobile-sensors/lib/usf_backend.py | 11 ++++++++++-
- 1 file changed, 10 insertions(+), 1 deletion(-)
-
-diff --git a/packages/omamobile-sensors/lib/usf_backend.py b/packages/omamobile-sensors/lib/usf_backend.py
-index 4a190db7..d5efb877 100644
---- a/packages/omamobile-sensors/lib/usf_backend.py
-+++ b/packages/omamobile-sensors/lib/usf_backend.py
-@@ -21,6 +21,7 @@ proxy, with its timestamp moved from the AoC's clock to CLOCK_MONOTONIC
- import glob
- import os
- import subprocess
-+import struct
- import sys
- import tempfile
- import time
-@@ -91,6 +92,14 @@ def log(msg):
-     print(f'omamobile-sensor-proxy: {msg}', file=sys.stderr, flush=True)
- 
- 
-+def step_total(vals):
-+    """The step counter's total. It comes as an integer in the place of a
-+    float; one read as a float is far below 1 until a billion steps."""
-+    if vals[0] >= 1:
-+        return int(vals[0])
-+    return struct.unpack('<I', struct.pack('<f', vals[0]))[0]
-+
-+
- def read_text(path, default=''):
-     try:
-         with open(path) as f:
-@@ -515,4 +524,4 @@ class UsfBackend:
-             elif kind == 'compass':
-                 self.report('compass', vals[0] % 360.0)
-             elif kind == 'steps':
--                self.report('steps', int(vals[0]))
-+                self.report('steps', step_total(vals))
 -- 
 2.98.0
 

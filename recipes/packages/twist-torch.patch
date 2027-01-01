@@ -1,34 +1,70 @@
-From 3541b7bbb4a87391dce4be1e23fcd15d00e73da0 Mon Sep 17 00:00:00 2001
+From b95a113bf2a92c9028542d90af9f9b69ac2eb1aa Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
-Date: Sat, 26 Dec 2026 13:02:13 -0700
-Subject: [PATCH] omamobile-shell: a double twist switches the torch
+Date: Fri, 1 Jan 2027 10:05:11 -0700
+Subject: [PATCH 1/2] omamobile-sensors, omamobile-shell: a double twist
+ switches the torch
 
-~/.config/omamobile/twist-torch turns it on. The sensor hub sees the twist,
-omamobile-doubletap switches the quick settings tile's LED and buzzes. Not
-with something close to the screen: a pocket, or the ear in a call.
+~/.config/omamobile/twist-torch turns it on, enforced in sensor_proxy.py's
+GESTURE_SWITCH alongside pickup-wake. The sensor hub sees the double-twist
+gesture, and omamobile-doubletap switches the white:torch LED and buzzes,
+skipping when proximity is near (a pocket, or the ear in a call).
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+Ported onto upstream #1682 (1d870d42), keeping upstream's shape, names, and
+HOME-based switch lookup (~/.config/omamobile/).
 ---
+ packages/omamobile-sensors/README.md          |  5 +-
+ .../omamobile-sensors/lib/sensor_proxy.py     |  2 +-
  packages/omamobile-shell/README.md            |  2 +-
- .../omamobile-shell/bin/omamobile-doubletap   | 93 +++++++++++++------
+ .../omamobile-shell/bin/omamobile-doubletap   | 94 ++++++++++++++-----
  packages/omamobile-shell/test/doubletap.py    | 59 +++++++++---
- 3 files changed, 112 insertions(+), 42 deletions(-)
+ 5 files changed, 117 insertions(+), 45 deletions(-)
 
+diff --git a/packages/omamobile-sensors/README.md b/packages/omamobile-sensors/README.md
+index 9b02f774..39e54434 100644
+--- a/packages/omamobile-sensors/README.md
++++ b/packages/omamobile-sensors/README.md
+@@ -32,10 +32,11 @@ claimed wakes it. Object `/net/hadess/SensorProxy/Gestures` on
+ | `Gestures` as | property: what this phone's AoC offers of `pickup` and `double-twist` |
+ 
+ The switch is a file in the caller's home, `~/.config/omamobile/pickup-wake` for
+-`pickup`, and it decides for every program. Taking it away ends the claims the
++`pickup` and `twist-torch` for `double-twist`, and it decides for every program. Taking it away ends the claims the
+ next time the gesture is seen.
+ 
+-`omamobile-doubletap` (omamobile-shell) uses `pickup` to wake the screen.
++`omamobile-doubletap` (omamobile-shell) uses `pickup` to wake the screen and
++`double-twist` to switch the torch.
+ 
+ ## Gyroscope stream (`org.omamobile.SensorProxy.Gyro1`)
+ 
+diff --git a/packages/omamobile-sensors/lib/sensor_proxy.py b/packages/omamobile-sensors/lib/sensor_proxy.py
+index f0e78281..e9d8bef9 100644
+--- a/packages/omamobile-sensors/lib/sensor_proxy.py
++++ b/packages/omamobile-sensors/lib/sensor_proxy.py
+@@ -119,7 +119,7 @@ GESTURE_PATH = PATH + '/Gestures'
+ GESTURE_IFACE = 'org.omamobile.SensorProxy.Gestures1'
+ # A claimed gesture wakes a sleeping phone, so the owner's switch decides, whoever asks: a file in the caller's
+ # ~/.config/omamobile. A gesture without a switch here can't be claimed.
+-GESTURE_SWITCH = {'pickup': 'pickup-wake'}
++GESTURE_SWITCH = {'pickup': 'pickup-wake', 'double-twist': 'twist-torch'}
+ GESTURE_RETRY_S = 30             # after the hub refused to start a claimed gesture
+ # stream -> (object path below PATH, interface, the sensor's name in its members)
+ STREAMS = {
 diff --git a/packages/omamobile-shell/README.md b/packages/omamobile-shell/README.md
-index 9cba5aff..4d35f807 100644
+index e4700040..658d1f92 100644
 --- a/packages/omamobile-shell/README.md
 +++ b/packages/omamobile-shell/README.md
 @@ -28,7 +28,7 @@ Omamobile's phone profile for Omarchy's own shell. It isn't a fork: these are or
  | `bin/omamobile-screenshot-open` | What a screenshot toast's tap ("Tap to view", patch 0020) opens on a phone (`OMARCHY_SCREENSHOT_EDITOR`, set in `environment.d/30-omamobile-screenshot.conf`; Omarchy passes the saved file's path): the screenshot in Loupe (omamobile-apps), fitted, with touch zoom, pan and swipe, and Loupe's copy, share and delete. Tensaku, Omarchy's default, can't be panned or zoomed by touch; without Loupe it is the fallback, through `omamobile-screenshot-edit` |
  | `bin/omamobile-screenshot-edit` | Tensaku as Omarchy opens a screenshot in it (`tensaku-edit`), with GTK's simple input-method context so the on-screen keyboard doesn't come up over the image (show it by hand for the text tool). `omamobile-setup-user` gives Tensaku's own entry (drawer, Loupe's Open With) the same context once, and `hypr/phone.lua` maximizes its window, which Omarchy floats by class |
  | `bin/omamobile-osk-guard` | Turns the on-screen keyboard (`screen-keyboard-enabled`) back on when it was left off with no screensaver running (a user unit for every graphical session) |
--| `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session |
-+| `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session With `~/.config/omamobile/twist-torch` (`touch` it, then restart the service; off by default) turning the wrist twice, quickly, switches the torch, screen lit or dark, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `double-twist` gesture and a `white:torch` LED |
+-| `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session. With `~/.config/omamobile/pickup-wake` (`touch` it, then restart the service; off by default) picking the phone up wakes a dark screen too, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `pickup` gesture |
++| `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session. With `~/.config/omamobile/pickup-wake` (`touch` it, then restart the service; off by default) picking the phone up wakes a dark screen too, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `pickup` gesture. With `~/.config/omamobile/twist-torch` (`touch` it, then restart the service; off by default) turning the wrist twice, quickly, switches the torch, screen lit or dark, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `double-twist` gesture and a `white:torch` LED |
  | `bin/omamobile-longpress-menu` | Long press for the context menu in Chromium-family browsers (Brave, Chromium, Chrome, Vivaldi, Edge, Thorium) and their app windows, which Omarchy's web apps are (class `chrome-<host>__…-Default`, `brave-…`); Electron apps report their own class and are not matched. On Wayland these never open one from touch, so a phone has no "open link in new tab". **Off by default**: Settings > Accessibility creates `~/.local/state/omarchy/toggles/omamobile-longpress-menu`, and the user unit runs only while it exists. It reads the touchscreen without a grab (the user is in the `input` group), and on one finger held still for 0.5 s asks Hyprland where that is in its layout (the monitor's position, scale and transform, so a rotated screen works). It acts only over a Chromium-family window and under no open shell surface, so the shell's own long presses and foot's selection are untouched: the overlays the shell keeps mapped with an input mask (launcher, notifications, dock, bar, back edges, home) count only while they take the keyboard (an open drawer, a reply), and any other top or overlay layer (quick settings, a call, a sheet) always does; keyboard interactivity comes from `hyprctl repl`, which `hyprctl -j layers` leaves out. When the finger lifts (Chromium drops pointer input while a touch is down) it moves the pointer there (`hl.dsp.cursor.move`) and right-clicks through `wlrctl`'s virtual pointer (`packages/wlrctl`, patched so a click reaches the surface under the pointer); without `wlrctl` it does nothing. `OMAMOBILE_LONGPRESS_DEBUG=1` logs each hold and cancel. Runs as the user; no uinput |
- | `bin/omamobile-sleepd` | Sleep (s2idle) once the screen has been off behind a secure lock for `OMAMOBILE_SLEEP_AFTER_OFF` s (30), and again 5 s after a dark resume; `now` for the power key (`omamobile-keys`), `check` to see what holds it awake. Refuses with the screen on, Stay awake on, an SSH session open, a logind sleep block inhibitor (calls, GNSS) or a RUNNING PipeWire sink. A user unit for every graphical session, **off until `omarchy-toggle omamobile-sleep on`** (device/cheetah/SUSPEND-PLAN.md 6.2) |
+ | `bin/omamobile-sleepd` | Sleep (s2idle) once the screen has been off behind a secure lock for `OMAMOBILE_SLEEP_AFTER_OFF` s (30), and again 5 s after a dark resume (`OMAMOBILE_SLEEP_NET_GRACE` s, 30, after a Wi-Fi wake); `now` for the power key (`omamobile-keys`), `check` to see what holds it awake. Refuses with the screen on, Stay awake on, an SSH session open, a logind sleep block inhibitor (calls, GNSS) or a RUNNING PipeWire sink. A user unit for every graphical session, **off until `omarchy-toggle omamobile-sleep on`** (device/cheetah/SUSPEND-PLAN.md 6.2) |
  | `bin/omamobile-weather` | The current weather for the lock screen's glance (`~/.local/state/omamobile/weather.json`, with the `source` it used) from Open-Meteo, at login and every 30 minutes (`omamobile-weather.timer`, a user unit for every graphical session). Where, in order: the phone's position from GeoClue at city accuracy, at most every 3 h and only while the Location switch is on and GeoClue has an agent for the user (omamobile-gnss's unit, or any other instance of GeoClue's demo agent the user runs; never a prompt); the setting `~/.config/omamobile/weather.json` (`omamobile-weather set "State College, PA" F`, or `{"latitude", "longitude"}`; `"location": "fixed"` puts it before the position); the home screen's today widget's city, or the weather widget's named place. Unit: the setting's, else the locale's. A failure keeps the old reading; a run that starts before the network is back (login, or the catch-up run on resume) tries again with backoff for up to 75 s and then gives up without failing the unit. `omamobile-weather show` says where it would look |
 diff --git a/packages/omamobile-shell/bin/omamobile-doubletap b/packages/omamobile-shell/bin/omamobile-doubletap
-index 16f48ba0..8f4b631e 100755
+index f7b0fcc5..efb008a8 100755
 --- a/packages/omamobile-shell/bin/omamobile-doubletap
 +++ b/packages/omamobile-shell/bin/omamobile-doubletap
 @@ -25,6 +25,10 @@ Picking the phone up wakes it the same way, pocket check included, when
@@ -73,7 +109,7 @@ index 16f48ba0..8f4b631e 100755
              return
          bus.signal_subscribe(Proximity.NAME, self.IFACE, "Gesture", self.PATH, None,
                               Gio.DBusSignalFlags.NONE, self._seen)
-@@ -237,23 +244,48 @@ class Pickup:
+@@ -237,23 +244,49 @@ class Pickup:
          GLib.MainLoop(context).run()
  
      def _claim(self, bus, _name, _owner):
@@ -107,10 +143,11 @@ index 16f48ba0..8f4b631e 100755
  
  
 -def pickup_wanted():
--    config = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
--    return os.path.exists(config + "/omamobile/pickup-wake")
+-    # the same file the sensor service looks at, which cannot see XDG_CONFIG_HOME
+-    return os.path.exists(os.path.expanduser("~/.config/omamobile/pickup-wake"))
 +def gestures_wanted():
-+    config = (os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")) + "/omamobile/"
++    # the same files the sensor service looks at, which cannot see XDG_CONFIG_HOME
++    config = os.path.expanduser("~/.config/omamobile/")
 +    return [name for name, switch in (("pickup", "pickup-wake"), ("double-twist", "twist-torch"))
 +            if os.path.exists(config + switch)]
 +
@@ -134,7 +171,7 @@ index 16f48ba0..8f4b631e 100755
  
  
  def wake():
-@@ -287,8 +319,8 @@ def poll_timeout(was_dark, claimed):
+@@ -287,8 +320,8 @@ def poll_timeout(was_dark, claimed):
      return DARK_IDLE_POLL if (was_dark and not claimed) else DARK_POLL
  
  
@@ -145,7 +182,7 @@ index 16f48ba0..8f4b631e 100755
      try:
          taps = DoubleTap(DIST_MAX * x_range(fd))
          last_touch = 0.0
-@@ -311,9 +343,9 @@ def watch(fd, prox, pickup=None):
+@@ -311,9 +344,9 @@ def watch(fd, prox, pickup=None):
                  if prox.claimed_at is not None and time.monotonic() - last_touch >= RELEASE_AFTER:
                      prox.release()
                  continue
@@ -158,7 +195,7 @@ index 16f48ba0..8f4b631e 100755
                      last_touch = time.monotonic()
                      prox.claim()
                      if prox.near():
-@@ -321,6 +353,14 @@ def watch(fd, prox, pickup=None):
+@@ -321,6 +354,14 @@ def watch(fd, prox, pickup=None):
                      else:
                          print("omamobile-doubletap: picked up", flush=True)
                          wake()
@@ -173,7 +210,7 @@ index 16f48ba0..8f4b631e 100755
                  if fd not in ready:
                      continue
              data = os.read(fd, EVENT.size * 64)
-@@ -345,9 +385,10 @@ def watch(fd, prox, pickup=None):
+@@ -345,9 +386,10 @@ def watch(fd, prox, pickup=None):
  def main():
      said = ""
      prox = Proximity()
@@ -187,7 +224,7 @@ index 16f48ba0..8f4b631e 100755
  
      def say(text):
          # Once per change, not every WAIT seconds into the journal.
-@@ -371,7 +412,7 @@ def main():
+@@ -371,7 +413,7 @@ def main():
              continue
          say("watching " + path)
          try:
@@ -197,7 +234,7 @@ index 16f48ba0..8f4b631e 100755
              # Gone (the driver reloaded): look again.
              say("%s: %s" % (path, e))
 diff --git a/packages/omamobile-shell/test/doubletap.py b/packages/omamobile-shell/test/doubletap.py
-index 48c9e6fa..123de65d 100644
+index 0e57c5a6..c8fa8f93 100644
 --- a/packages/omamobile-shell/test/doubletap.py
 +++ b/packages/omamobile-shell/test/doubletap.py
 @@ -162,33 +162,62 @@ check("poll_timeout: dark with proximity claim uses fast poll",
@@ -245,8 +282,8 @@ index 48c9e6fa..123de65d 100644
 +check("a double twist while dark: the torch, once, and no wake", gesture("double-twist", False, "Off\n") == ["torch"])
 +check("a double twist while lit: the torch", gesture("double-twist", False, "On\n") == ["torch"])
 +check("a double twist in a pocket: nothing", gesture("double-twist", True, "Off\n") == [])
- with tempfile.TemporaryDirectory() as config:
-     os.environ["XDG_CONFIG_HOME"] = config
+ with tempfile.TemporaryDirectory() as home:
+     os.environ["HOME"], config = home, home + "/.config"
 -    check("pick up to wake is off by default", not dt.pickup_wanted())
 +    check("no gesture is on by default", dt.gestures_wanted() == [])
      os.makedirs(config + "/omamobile")
