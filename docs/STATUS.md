@@ -14,7 +14,7 @@ The order is Claude's proposal; one word from Logan changes it. Upstream swept 2
 **Without the phone (now)**
 1. Answer upstream: `scripts/phone upstream`, and the AHL threads.
 2. Lock hint (omamobile#1782): an event-driven `hyprland-lock-notify-v1` client (`upstream/wt-locknotify`). Push after it has run on the phone.
-3. Port the torch twist and steps onto the merged pick-up code (`upstream/wt-port-features`); their old patches no longer apply.
+3. Torch twist and steps: ported to the merged pick-up code (2027-01-01) and in `recipes/packages`, which applies again; not built or run on the phone.
 4. Kernel `46-ours` (today's upstream plus our recipe), then a test set with [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) added.
 5. [Deep sleep](SLEEP.md) (job B): read [the 9a plan](https://github.com/omamobile/omamobile/issues/988) and the driver code; write what to read from the power firmware.
 
@@ -58,7 +58,7 @@ The phone runs 0003 with our fixed Mali driver (original: `/root/libvulkan_panfr
 | AHL [#1](https://github.com/Jimbambuli/ahl/issues/1), [#2](https://github.com/Jimbambuli/ahl/issues/2), [#3](https://github.com/Jimbambuli/ahl/issues/3) (Mali crash), [#4](https://github.com/Jimbambuli/ahl/issues/4) (keyboard resize loses typed text; the author will fix it), our [#5](https://github.com/Jimbambuli/ahl/pull/5) and [#6](https://github.com/Jimbambuli/ahl/pull/6) merged 2027-01-01; sound plays and the sink suspends after, microphone untested | Its author |
 | [ATL !411](https://gitlab.com/android_translation_layer/android_translation_layer/-/merge_requests/411) | Answer if asked; no new work |
 
-When #254 gets its fix, test it that day. When something of ours merges, delete its line in `recipes/*.list` (`pr 1636` is due).
+When #254 gets its fix, test it that day. When something of ours merges, delete its line in `recipes/*.list` (`pr 1276` and `pr 1679` are parked until their authors fix conflicts).
 
 ## Waiting on Logan
 - A ten-minute walk with the phone locked in a pocket (Derek's last question on pick-up, and the step count). At the start: press power and lay it down at once; it should stay dark.
