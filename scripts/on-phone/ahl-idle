@@ -12,24 +12,26 @@ MINUTES = float(os.environ.get('AHL_IDLE_MINUTES', 10))
 COMPOSER = 'composer3-service.ranchu'   # AHL's process behind every one of its windows
 
 
-def out(*cmd):
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+def out(*cmd, check=True):
+    # a failed question must not read as an empty answer: nothing playing
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=20, check=check).stdout
 
 
 def in_use(composers):
     """True when a window of AHL is open or any sound plays; True as well when the desktop can't be asked."""
     try:
-        instance = sorted(os.listdir(os.path.join(os.environ['XDG_RUNTIME_DIR'], 'hypr')))[-1]
+        hypr = os.path.join(os.environ['XDG_RUNTIME_DIR'], 'hypr')   # a dead Hyprland leaves its folder: the newest
+        instance = max(os.listdir(hypr), key=lambda d: os.path.getmtime(os.path.join(hypr, d)))
         windows = json.loads(out('hyprctl', '-i', instance, '-j', 'clients'))
-        streams = json.loads(out('pactl', '-f', 'json', 'list', 'sink-inputs') or '[]')
-    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+        streams = json.loads(out('pactl', '-f', 'json', 'list', 'sink-inputs'))
+    except (OSError, ValueError, subprocess.SubprocessError):
         return True
     return any(w['pid'] in composers for w in windows) or any(not s.get('corked') for s in streams)
 
 
 since = None
 while True:
-    composers = {int(p) for p in out('pgrep', '-u', str(os.getuid()), '-f', COMPOSER).split()}
+    composers = {int(p) for p in out('pgrep', '-u', str(os.getuid()), '-f', COMPOSER, check=False).split()}  # 1: none
     if not composers or in_use(composers):
         since = None
     else:

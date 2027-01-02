@@ -1,0 +1,606 @@
+From 3472c4b819f2028a4c9661d2c1dfc5bdadbe61a3 Mon Sep 17 00:00:00 2001
+From: H0R1Z0N <5923207+H0R1Z0N@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 09:01:09 -0700
+Subject: [PATCH] omamobile-modem-sit: use the eSIM when the tray is empty
+ (#1207, brought up to main)
+
+---
+ device/cheetah/MODEM-CLIENT.md                |  15 +-
+ device/cheetah/MODEM-SIT-RESEARCH.md          |   2 +
+ .../etc/omamobile/modem-sit.conf              |   7 +
+ packages/omamobile-modem-sit/lib/bringup.py   | 139 ++++++++++++-
+ packages/omamobile-modem-sit/lib/paths.py     |   4 +-
+ packages/omamobile-modem-sit/lib/sit.py       |   8 +-
+ .../test/test_attach_bearer.py                |  13 ++
+ .../omamobile-modem-sit/test/test_bringup.py  | 187 ++++++++++++++++++
+ .../test/test_carrier_manifest.py             |  13 ++
+ tools/sit-sim                                 |  16 +-
+ 10 files changed, 395 insertions(+), 9 deletions(-)
+
+diff --git a/device/cheetah/MODEM-CLIENT.md b/device/cheetah/MODEM-CLIENT.md
+index 6148cce0..512eaef9 100644
+--- a/device/cheetah/MODEM-CLIENT.md
++++ b/device/cheetah/MODEM-CLIENT.md
+@@ -78,7 +78,16 @@ checks the CP helper's parsers on made-up inputs.
+ 
+ What registered this phone model, kept as is:
+ 
+-1. Wait (`sim_timeout`, 120 s) for GET_SIM_STATUS to show the USIM
++1. `sim_slot` (default `modem`: nothing is sent; a device file can set
++   another): with `auto`, GET_SLOT_STATUS, then, when needed,
++   SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING so this stack (`umts_ipc0`,
++   logical slot 0) uses the tray when it holds a card, else the eSIM
++   (physical slot 0) when a profile is enabled on it. `tray` or `esim`
++   forces one. Only card states and the mapping are read or logged. If no
++   card shows up 10 s into the next step, the slots are checked once more,
++   unless a mapping got no answer within 30 s. No mapping is sent while
++   `omamobile-esim` holds the eSIM's stack.
++   Wait (`sim_timeout`, 120 s) for GET_SIM_STATUS to show the USIM
+    application READY (type 2, state 5). Only card and application
+    type/state are logged.
+ 2. `AT+CFUN=0`; SET_INITIAL_ATTACH_APN with the APN; SET_DATA_PROFILE
+@@ -148,8 +157,8 @@ registration indication), unless `ims_required = yes`.
+ | Warm CP restart | None: about one fresh start in twenty crashed during registration on this phone model; the crash is recorded and the phone needs a reboot |
+ | Carrier values | The IMS hidden-menu items and IMS PDN layout are the ones that registered on a T-Mobile-network MVNO; other carriers may need different values |
+ | Suspend with the modem on | Not handled (CPIF's suspend refusal, the pull on cp2ap-wakeup, the receive-ring check after link wake: MODEM-PLAN 6) |
+-| SIM PIN entry, the eSIM | None: take the PIN lock off in another phone; the RIL speaks only to the physical slot (`umts_ipc0`; `umts_ipc1` is the eSIM's) |
+-| The eSIM's profiles | `omamobile-esim` (lpac through SIT logical channels to the ISD-R) downloads, enables (with lpac's refresh flag the modem sees the USIM at once), disables and deletes profiles and sends their notifications ([NOTES](NOTES.md) 2026-12-07, with a test profile). A profile gives service only once sitd's stack carries the eUICC (the slot mapping) |
++| SIM PIN entry | None: take the PIN lock off in another phone |
++| The eSIM's profiles | `omamobile-esim` (lpac through SIT logical channels to the ISD-R) downloads, enables (with lpac's refresh flag the modem sees the USIM at once), disables and deletes profiles and sends their notifications ([NOTES](NOTES.md) 2026-12-07, with a test profile). A profile gives service only once sitd's stack carries the eUICC (`sim_slot`, section 1.1) |
+ 
+ ### 1.4 Which SIM for the first test
+ 
+diff --git a/device/cheetah/MODEM-SIT-RESEARCH.md b/device/cheetah/MODEM-SIT-RESEARCH.md
+index b70598d6..379cf2dd 100644
+--- a/device/cheetah/MODEM-SIT-RESEARCH.md
++++ b/device/cheetah/MODEM-SIT-RESEARCH.md
+@@ -214,6 +214,8 @@ START_NETWORK, 1 for STOP_NETWORK.
+ | 0x0208 | SIM_IO | request len 572: 0x0c u8 command (B0/B2/C0/D6/DC/F2), 0x0d u8 application type (RIL_AppType, from the AID's entry in the SIM status; ISIM 5), 0x0e u16 file ID (LE), 0x10 u8 path length in bytes, 0x11 path (12 bytes, each 16-bit ID little-endian: 3F007FFF is 00 3F FF 7F), 0x1d P1, 0x1e P2, 0x1f P3, 0x20 u16 data length, 0x22 data (512), 0x222 u8 PIN2 length, 0x223 PIN2 (8), 0x22b u8 AID length, 0x22c AID (16). Response: 0x0c SW1, 0x0d SW2, 0x0e s16 response length (at most 512), 0x10 response. omamobile-modem-sit 0.3.18 sends only GET RESPONSE and READ RECORD on the ISIM's EF_PCSCF (6F09), checked in `sit.check` | high (offsets), medium (application type values, the GET RESPONSE format the CP returns) | `ProtocolSimBuilder::BuildSimIO`, `ProtocolSimIOAdapter::GetSw1/GetSw2/GetResponseLength/GetResponse`, `SimIoService::DoSimIo` |
+ | 0x0401 / 0x0402 | GET_IMEI / GET_IMEISV | bare header (len 12) | high | `ProtocolDeviceInfoBuilder::GetIMEI/GetIMEISV` |
+ | 0x0250 | SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING | len 17: 0x0c u8 count, 0x0d.. one u8 physical slot per logical slot (4 bytes) | high (layout), medium (meaning) | `ProtocolRadioConfigBuilder::BuildSimSetLogicalSlotMapping` |
++| 0x0250 | SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING, port form | len 21: 0x0c u8 count, then four pairs of u8 physical slot and u8 port, one pair per logical slot; the unused pairs zero | high: accepted by a Pixel 7 Pro (#1207) and a Pixel 10a (#1184) | the form `omamobile-modem-sit` sends |
++| 0x024d | GET_SLOT_STATUS, reply | u8 count, then 105-byte records, one per physical slot: +0 card state (0 absent, 1 present, 2 error), +1 ATR length, +2 ATR (33), +0x23 EID length (0 for a plain tray), +0x24 EID (16), +0x34 port count, then 13-byte ports: +0 ICCID length, +1 ICCID (10), +11 logical slot (0xff unmapped), +12 active. A Pixel 10a sends four records for a count of 2 | high (layout) | `fillSlotStatusDataFromModemData`; sitd reads only the card state, the two lengths and the logical slot, never the ATR, EID or ICCID |
+ 
+ ### 3.3 Network registration
+ 
+diff --git a/packages/omamobile-modem-sit/etc/omamobile/modem-sit.conf b/packages/omamobile-modem-sit/etc/omamobile/modem-sit.conf
+index 8379e6d9..52bfc695 100644
+--- a/packages/omamobile-modem-sit/etc/omamobile/modem-sit.conf
++++ b/packages/omamobile-modem-sit/etc/omamobile/modem-sit.conf
+@@ -79,6 +79,13 @@ nr = off
+ # and then never registers (packet state 20). Off: before radio on, and
+ # after it only when the modem refuses it then.
+ nr_after_radio_on = no
++# Which SIM this service uses on a phone with a tray and an eSIM (eUICC):
++# modem (leave the modem's own choice alone, and ask it nothing), tray, esim,
++# or auto: the tray when it holds a card, so a card left there wins over the
++# eSIM, else the eSIM when a profile is enabled on it (only its first port is
++# looked at), else the modem's choice. The device package sets the default
++# (modem without one). omamobile-esim downloads and enables profiles.
++#sim_slot = auto
+ # Seconds to wait for the SIM, then for packet registration.
+ sim_timeout = 120
+ register_timeout = 180
+diff --git a/packages/omamobile-modem-sit/lib/bringup.py b/packages/omamobile-modem-sit/lib/bringup.py
+index 07707fb1..c3e8ba38 100644
+--- a/packages/omamobile-modem-sit/lib/bringup.py
++++ b/packages/omamobile-modem-sit/lib/bringup.py
+@@ -42,6 +42,8 @@ step up to the internet bearer ends start-up; the service exits and the
+ modem stays up for diagnosis. An IMS step that fails leaves the service
+ running with data only, unless [network] ims_required = yes.
+ """
++import fcntl
++import os
+ import time
+ 
+ from at import radio, radio_state
+@@ -49,6 +51,7 @@ import carrier_apn
+ from data_call import APN_TYPES, activate, attach_bearer, configured_profiles, entries, initial_attach
+ from data_call import owned_ids, provision_profiles, record_modem_owned, summary
+ import data_call
++import paths
+ from data_call import paths as bearer_paths
+ from ims import register, start_stack
+ from isim import bearer_dns, ipv6_pcscf, resolve_on_bearer, resolve_system
+@@ -105,6 +108,128 @@ def sim_ready(payload):
+         for i in range(3, 3 + payload[2] * 63, 63))
+ 
+ 
++# GET_SLOT_STATUS (stock fillSlotStatusDataFromModemData, port layout): a
++# count, then 105-byte records, one per physical slot: card state (0 absent,
++# 1 present, 2 error), ATR length and 33 ATR bytes, EID length (0 for a plain
++# tray) and 16 EID bytes, a port count, then 13-byte ports: ICCID length and
++# 10 ICCID bytes, the logical slot (0xff unmapped), port active. Only the
++# card state, the two lengths and the port's logical slot are read here:
++# the ATR, EID and ICCID bytes are never kept or logged.
++SLOT_RECORD = 105
++PORT = 0x35
++SLOT_MODES = ('modem', 'auto', 'tray', 'esim')
++SLOT_RECHECK = 10
++# A Pixel 10a's modem took more than 30 s to answer a mapping it had applied.
++SLOT_TIMEOUT = 30
++SLOT_STATUS_WAIT = 20  # seconds for a usable slot status after the modem's start
++
++
++def slot_status(payload):
++    """[(physical slot, card state, is eUICC, profile on port 0, logical slot of port 0)]."""
++    if not payload or not 1 <= payload[0] <= 4 or len(payload) < 1 + payload[0] * SLOT_RECORD:
++        raise ValueError('Unexpected slot status layout')
++    slots = []
++    for index in range(payload[0]):
++        record = payload[1 + index * SLOT_RECORD:1 + (index + 1) * SLOT_RECORD]
++        has_port = record[PORT - 1] >= 1
++        slots.append((index, record[0], record[0x23] > 0,
++                      has_port and record[PORT] > 0, record[PORT + 11] if has_port else 0xff))
++    return slots
++
++
++def slot_target(slots, mode):
++    """The physical slot the SIM stack should use, or None to leave it.
++    tray: the first slot without an EID; esim: the first eUICC. auto: the
++    tray when it holds a card, else an eUICC with an enabled profile, else
++    nothing (a single-slot phone, or nothing to use)."""
++    tray = next((s for s in slots if not s[2]), None)
++    euicc = next((s for s in slots if s[2]), None)
++    if mode == 'tray':
++        return tray
++    if mode == 'esim':
++        return euicc
++    if tray and tray[1] == 1:
++        return tray
++    if euicc and euicc[1] == 1 and euicc[3]:
++        return euicc
++    return None
++
++
++def lock_esim_stack():
++    """omamobile-esim's lock on the eSIM's stack, taken without waiting: a
++    file descriptor, or None while a download or another profile change holds
++    it. The caller closes it."""
++    os.makedirs(paths.RUN, mode=0o700, exist_ok=True)
++    fd = os.open(paths.RUN / 'ipc1.lock', os.O_CREAT | os.O_RDWR | os.O_CLOEXEC, 0o600)
++    try:
++        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
++    except BlockingIOError:
++        os.close(fd)
++        return None
++    return fd
++
++
++def choose_slot(client, net):
++    """[network] sim_slot: map logical slot 0 (this service's SIM stack) to
++    the tray or the eUICC before the SIM wait, with stock's one-entry
++    SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING (count, then physical slot and port
++    pairs, four of them). modem, the default, sends nothing at all. A modem
++    without slot status keeps its mapping. Returns False when a mapping got
++    no answer, so it is never sent twice; else True."""
++    mode = net.get('sim_slot', 'modem').strip().lower()
++    if mode not in SLOT_MODES:
++        print(f"sim_slot = {mode!r} isn't one of {', '.join(SLOT_MODES)}; "
++              "keeping the modem's mapping", flush=True)
++        return True
++    if mode == 'modem':
++        return True
++    # Right after the modem's start the status can come back without its slots
++    # (lynx, 2026-12-24): going on then would register with the other SIM.
++    deadline = time.monotonic() + SLOT_STATUS_WAIT
++    while True:
++        try:
++            slots = slot_status(client.request(0x024d))
++            break
++        except ValueError as error:
++            if time.monotonic() < deadline:
++                time.sleep(1)
++                continue
++            reason = error
++        except (ModemError, TimeoutError) as error:
++            reason = error
++        if mode == 'esim':
++            raise RuntimeError(f'sim_slot = esim, but the modem gave no slot status ({reason}); '
++                               'not starting on another SIM')
++        print(f'SIM slots: no slot status ({reason}); keeping the modem\'s mapping', flush=True)
++        return True
++    print('SIM slots (physical, card state, eUICC, profile, logical):', slots, flush=True)
++    target = slot_target(slots, mode)
++    if target is None:
++        print(f'SIM slots: {mode}: nothing to switch to; keeping the modem\'s mapping', flush=True)
++        return True
++    name = 'eUICC' if target[2] else 'tray'
++    if target[4] == 0:
++        print(f'SIM slots: the {name} (physical {target[0]}) is already this stack\'s SIM', flush=True)
++        return True
++    lock = lock_esim_stack()
++    if lock is None:
++        print('SIM slots: omamobile-esim is using the eSIM; keeping the modem\'s mapping', flush=True)
++        return True
++    try:
++        client.request(0x0250, bytes([1, target[0], 0]) + bytes(6), timeout=SLOT_TIMEOUT)
++    except ModemError as error:
++        print(f'SIM slots: switching to the {name} (physical {target[0]}) refused ({error})', flush=True)
++        return True
++    except TimeoutError:
++        print(f'SIM slots: no answer within {SLOT_TIMEOUT} s to switching to the {name} '
++              f'(physical {target[0]}); it may still have happened', flush=True)
++        return False
++    finally:
++        os.close(lock)
++    print(f'SIM slots: this stack now uses the {name} (physical {target[0]})', flush=True)
++    return True
++
++
+ # AOSP RIL_AppState values that need the user (the RIL has no PIN entry):
+ # PIN, PUK and subscription personalisation (a network lock).
+ LOCKS = {2: 'PIN', 3: 'PUK', 4: 'network'}
+@@ -350,14 +475,25 @@ def start(service, settings, stopped=lambda: False):
+     locked = None
+     last = b''
+     sim_already_ready = False
++    slot_check = None
+ 
+     def usim_ready():
+-        nonlocal previous, locked, last, sim_already_ready
++        nonlocal previous, locked, last, sim_already_ready, slot_check
+         payload = client.request(0x0200)
+         ready = sim_ready(payload)
+         last = payload
+         if previous is None and ready:
+             sim_already_ready = True
++        # Still no card SLOT_RECHECK s into the wait: the slot status read
++        # before it may have been stale (a mapping still settling), or the
++        # eUICC was slow to come up. Choose once more, but never after a
++        # mapping the modem didn't answer: it may still have happened.
++        if payload[:1] == b'\0' and slot_again and slot_check != 'done':
++            if slot_check is None:
++                slot_check = time.monotonic()
++            elif time.monotonic() - slot_check >= SLOT_RECHECK:
++                slot_check = 'done'
++                choose_slot(client, net)
+         # Card state and application type/state only: never AIDs or labels.
+         state = (payload[0], tuple((payload[i], payload[i + 1])
+                  for i in range(3, 3 + payload[2] * 63, 63)))
+@@ -375,6 +511,7 @@ def start(service, settings, stopped=lambda: False):
+             raise RuntimeError('SIM not usable: ' + LOCK_ADVICE[lock])
+         return ready
+     service.stage('sim')
++    slot_again = choose_slot(client, net)
+     print('Startup: waiting for physical USIM ready', flush=True)
+     timeout = net.getint('sim_timeout', 120)
+     try:
+diff --git a/packages/omamobile-modem-sit/lib/paths.py b/packages/omamobile-modem-sit/lib/paths.py
+index 7cf232ef..6d065e96 100644
+--- a/packages/omamobile-modem-sit/lib/paths.py
++++ b/packages/omamobile-modem-sit/lib/paths.py
+@@ -42,7 +42,7 @@ DEFAULTS = {
+                 'ims_required': 'no', 'ims_pcscf_required': 'yes',
+                 'ims_pcscf_from_isim': 'yes', 'ims_first': 'auto', 'internet_cid': 'auto',
+                 'carrier_manifest': '', 'carrier_manifest_timeout': '60', 'ims_timeout': '120',
+-                'nr': 'off', 'sim_timeout': '120', 'register_timeout': '180'},
++                'nr': 'off', 'sim_slot': 'modem', 'sim_timeout': '120', 'register_timeout': '180'},
+     # Extra modem-managed data profiles, one per line (data_call.parse_profile).
+     'profiles': {},
+     'data': {'route': 'yes', 'metric': '700', 'roaming': 'yes'},
+@@ -66,6 +66,8 @@ def config(path=None):
+             continue
+         if device.has_section('audio'):
+             parser.read_dict({'audio': dict(device['audio'])})
++        if device.has_option('network', 'sim_slot'):
++            parser.read_dict({'network': {'sim_slot': device['network']['sim_slot']}})
+         if device.has_option('control', 'follow_screen'):
+             parser.read_dict({'control': {'follow_screen': device['control']['follow_screen']}})
+     parser.read(path or CONFIG)
+diff --git a/packages/omamobile-modem-sit/lib/sit.py b/packages/omamobile-modem-sit/lib/sit.py
+index bf05981b..00f4d68d 100644
+--- a/packages/omamobile-modem-sit/lib/sit.py
++++ b/packages/omamobile-modem-sit/lib/sit.py
+@@ -25,9 +25,11 @@ from sit_names import NAMES
+ # ACK. No SIM I/O (but the one ISIM file below), PIN, subscription, APDU or vendor NV requests.
+ # GET_IMSI (0x0400, read-only, from 0.3.29) is sent once at start-up for the SIM's home
+ # network code, to choose the carrier settings; its answer is never logged or kept.
+-ALLOWED = {0x0000, 0x0102, 0x0108, 0x0200, 0x0400, 0x0600, 0x0601, 0x0602, 0x0603, 0x0613,
+-           0x061a, 0x061b, 0x0625, 0x0700, 0x0701, 0x0702, 0x0703, 0x0704, 0x070a,
+-           0x070b, 0x0710, 0x0711, 0x0800, 0x0801, 0x0748, 0x0749, 0x0750, 0x0902,
++# GET_SLOT_STATUS and SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING (0x024d, 0x0250) choose
++# the tray or the eUICC at start-up ([network] sim_slot); only card states are read.
++ALLOWED = {0x0000, 0x0102, 0x0108, 0x0200, 0x024d, 0x0250, 0x0400, 0x0600, 0x0601, 0x0602,
++           0x0603, 0x0613, 0x061a, 0x061b, 0x0625, 0x0700, 0x0701, 0x0702, 0x0703, 0x0704,
++           0x070a, 0x070b, 0x0710, 0x0711, 0x0800, 0x0801, 0x0748, 0x0749, 0x0750, 0x0902,
+            0x091b, 0x0928, 0x0930, 0x0953, 0x0956, 0x0957, 0x0d07, 0x0d08, 0x0d1d,
+            0x0d38, 0x0d39, 0x0d3a}
+ SMS = {0x0d1b}                              # AIMS_SEND_SMS
+diff --git a/packages/omamobile-modem-sit/test/test_attach_bearer.py b/packages/omamobile-modem-sit/test/test_attach_bearer.py
+index f6145e7a..70c13da3 100644
+--- a/packages/omamobile-modem-sit/test/test_attach_bearer.py
++++ b/packages/omamobile-modem-sit/test/test_attach_bearer.py
+@@ -19,6 +19,19 @@ import ims
+ import paths
+ 
+ 
++# These fake modems don't answer GET_SLOT_STATUS; the slot choice has its
++# own tests (test_bringup.SlotTests).
++SLOT_PATCH = patch.object(bringup, 'choose_slot')
++
++
++def setUpModule():
++    SLOT_PATCH.start()
++
++
++def tearDownModule():
++    SLOT_PATCH.stop()
++
++
+ def item(cid, pdp=2, active=2, pcscf=3, dns=2, status=0, size=292):
+     """A data-call item as the modem lists it: the stock attach bearer had
+     type IPv6, three IPv6 P-CSCF addresses and two IPv6 DNS servers."""
+diff --git a/packages/omamobile-modem-sit/test/test_bringup.py b/packages/omamobile-modem-sit/test/test_bringup.py
+index 91683279..1f3dc0e2 100644
+--- a/packages/omamobile-modem-sit/test/test_bringup.py
++++ b/packages/omamobile-modem-sit/test/test_bringup.py
+@@ -2,6 +2,7 @@
+ import env  # noqa: F401  (paths and sys.path first)
+ import contextlib
+ import io
++import os
+ import tempfile
+ from pathlib import Path
+ import unittest
+@@ -14,6 +15,18 @@ SETTINGS = paths.config('/nonexistent')
+ SETTINGS['network']['apn'] = 'internet.example'
+ SETTINGS['network']['attach_apn'] = 'internet.example'
+ OVERRIDES = str(Path(__file__).resolve().parent.parent / 'share' / 'apn-overrides.conf')
++# The other start-up tests' fake modems don't answer GET_SLOT_STATUS: the
++# slot choice is left out of them and tested on its own (SlotTests).
++CHOOSE_SLOT = bringup.choose_slot
++SLOT_PATCH = patch.object(bringup, 'choose_slot')
++
++
++def setUpModule():
++    SLOT_PATCH.start()
++
++
++def tearDownModule():
++    SLOT_PATCH.stop()
+ 
+ 
+ def sim_with_aid():
+@@ -424,6 +437,180 @@ class OrderTests(unittest.TestCase):
+                       '(the radio was already on), RAT 14', lines)
+ 
+ 
++def slots(*records):
++    """GET_SLOT_STATUS with (card, eUICC, profile, logical slot) records;
++    identifier bytes are filled with 0xee to show they are never read."""
++    payload = bytes([len(records)])
++    for card, euicc, profile, logical in records:
++        record = bytearray(b'\xee' * 105)
++        record[0], record[1] = card, 4
++        record[0x23] = 16 if euicc else 0
++        record[0x34] = 1
++        record[0x35] = 10 if profile else 0
++        record[0x35 + 11], record[0x35 + 12] = logical, 1
++        payload += bytes(record)
++    return payload
++
++
++class SlotTests(unittest.TestCase):
++    """[network] sim_slot on a phone with an eUICC (physical 0) and a tray
++    (physical 1), as the Pixel 7 Pro reports them."""
++
++    def run_choose(self, payload, mode='auto', mapping=None):
++        client = Mock()
++        sent = self.requests = []
++        self.timeouts = {}
++
++        def request(ident, data=b'', **k):
++            sent.append((ident, data))
++            self.timeouts[ident] = k.get('timeout')
++            if ident == 0x024d:
++                answer = payload.pop(0) if isinstance(payload, list) else payload
++                if isinstance(answer, Exception):
++                    raise answer
++                return answer
++            if mapping:
++                raise mapping
++            return b''
++        client.request.side_effect = request
++        net = {} if mode is None else dict(sim_slot=mode)
++        now = [0]
++        with patch('builtins.print') as out, \
++             patch.object(bringup.time, 'monotonic', side_effect=lambda: now[0]), \
++             patch.object(bringup.time, 'sleep', side_effect=lambda s: now.__setitem__(0, now[0] + s)):
++            self.again = CHOOSE_SLOT(client, net)
++        lines = ' '.join(str(c.args) for c in out.call_args_list)
++        return [s for s in sent if s[0] == 0x0250], lines
++
++    def test_empty_tray_switches_to_the_esim_with_a_profile(self):
++        sent, lines = self.run_choose(slots((1, True, True, 1), (0, False, False, 0)))
++        self.assertEqual(sent, [(0x0250, bytes([1, 0, 0]) + bytes(6))])
++        self.assertIn('now uses the eUICC', lines)
++
++    def test_a_card_in_the_tray_wins_in_auto(self):
++        sent, _ = self.run_choose(slots((1, True, True, 0), (1, False, False, 1)))
++        self.assertEqual(sent, [(0x0250, bytes([1, 1, 0]) + bytes(6))])
++
++    def test_already_mapped_sends_nothing(self):
++        sent, lines = self.run_choose(slots((1, True, True, 1), (1, False, False, 0)))
++        self.assertEqual(sent, [])
++        self.assertIn('already', lines)
++
++    def test_esim_without_a_profile_is_left_in_auto_but_taken_when_asked(self):
++        payload = slots((1, True, False, 1), (0, False, False, 0))
++        self.assertEqual(self.run_choose(payload)[0], [])
++        self.assertEqual(self.run_choose(payload, 'esim')[0], [(0x0250, bytes([1, 0, 0]) + bytes(6))])
++
++    def test_tray_mode_switches_back(self):
++        sent, _ = self.run_choose(slots((1, True, True, 0), (0, False, False, 0xff)), 'tray')
++        self.assertEqual(sent, [(0x0250, bytes([1, 1, 0]) + bytes(6))])
++
++    def test_no_slot_status_or_a_refusal_keeps_going(self):
++        self.assertEqual(self.run_choose(ModemError(6, b''))[0], [])
++        sent, lines = self.run_choose(slots((1, True, True, 1), (0, False, False, 0)),
++                                      mapping=ModemError(2, b''))
++        self.assertEqual(len(sent), 1)
++        self.assertIn('refused', lines)
++
++    def test_identifier_bytes_are_never_logged(self):
++        _, lines = self.run_choose(slots((1, True, True, 1), (0, False, False, 0)))
++        self.assertNotIn('238', lines)
++        self.assertNotIn('ee', lines.replace('refused', ''))
++
++    def test_the_default_sends_nothing_at_all(self):
++        payload = slots((1, True, True, 1), (0, False, False, 0))
++        for mode in (None, 'modem', SETTINGS['network']['sim_slot']):
++            with self.subTest(mode=mode):
++                self.run_choose(payload, mode)
++                self.assertEqual(self.requests, [])
++                self.assertTrue(self.again)
++
++    def test_a_bad_mode_is_logged_and_sends_nothing(self):
++        _, lines = self.run_choose(slots((1, True, True, 1), (0, False, False, 0)), 'sim2')
++        self.assertEqual(self.requests, [])
++        self.assertIn("isn't one of", lines)
++
++    def test_a_short_payload_keeps_the_mapping(self):
++        self.assertEqual(self.run_choose(bytes([2]) + bytes(105))[0], [])
++
++    def test_a_status_without_its_slots_is_asked_for_again(self):
++        # Right after the modem's start on a 7a (2026-12-24).
++        short = bytes([2]) + bytes(105)
++        good = slots((1, True, True, 1), (0, False, False, 0))
++        self.assertEqual(len(self.run_choose([short, short, good], 'esim')[0]), 1)
++
++    def test_esim_mode_never_goes_on_with_another_sim(self):
++        for answer in (bytes([2]) + bytes(105), ModemError(6, b''), TimeoutError('no answer')):
++            with self.subTest(answer=answer), self.assertRaisesRegex(RuntimeError, 'not starting on another SIM'):
++                self.run_choose(answer, 'esim')
++
++    def test_more_records_than_the_count_are_accepted(self):
++        payload = slots((1, True, True, 1), (0, False, False, 0)) + bytes(210)   # a Pixel 10a's 421 bytes
++        self.assertEqual(len(self.run_choose(payload)[0]), 1)
++
++    def test_no_answer_is_not_a_refusal_and_is_not_sent_again(self):
++        payload = slots((1, True, True, 1), (0, False, False, 0))
++        sent, lines = self.run_choose(payload, mapping=TimeoutError('no answer'))
++        self.assertEqual(len(sent), 1)
++        self.assertEqual(self.timeouts[0x0250], 30)
++        self.assertIn('may still have happened', lines)
++        self.assertNotIn('refused', lines)
++        self.assertFalse(self.again)
++        self.run_choose(payload, mapping=ModemError(2, b''))
++        self.assertTrue(self.again)
++
++    def test_no_mapping_while_an_esim_session_holds_its_stack(self):
++        payload = slots((1, True, True, 1), (0, False, False, 0))
++        held = bringup.lock_esim_stack()
++        try:
++            sent, lines = self.run_choose(payload)
++            self.assertEqual(sent, [])
++            self.assertIn('omamobile-esim', lines)
++        finally:
++            os.close(held)
++        self.assertEqual(len(self.run_choose(payload)[0]), 1)
++        after = bringup.lock_esim_stack()           # let go of again after the mapping
++        self.assertIsNotNone(after)
++        os.close(after)
++
++    def test_a_device_file_sets_the_default_and_the_owner_wins(self):
++        packaged = Path(__file__).resolve().parent.parent / 'etc/omamobile/modem-sit.conf'
++        with tempfile.TemporaryDirectory() as directory:
++            device = Path(directory, 'device')
++            device.mkdir()
++            (device / '50-device.conf').write_text('[network]\nsim_slot = auto\napn = not.taken\n')
++            owner = Path(directory, 'owner.conf')
++            owner.write_text('[network]\nsim_slot = esim\n')
++            with patch.object(paths, 'DEVICE_DEFAULTS', device):
++                shipped = paths.config(packaged)
++                self.assertEqual(shipped['network']['sim_slot'], 'auto')
++                self.assertNotEqual(shipped['network']['apn'], 'not.taken')
++                self.assertEqual(paths.config(owner)['network']['sim_slot'], 'esim')
++            with patch.object(paths, 'DEVICE_DEFAULTS', Path(directory, 'none')):
++                self.assertEqual(paths.config(packaged)['network']['sim_slot'], 'modem')
++
++
++class SlotRecheckTests(unittest.TestCase):
++    def choices(self, again):
++        service = Mock()
++        service.client.request.side_effect = [sim(0)] * 30 + [sim(1, (2, 5))]
++        service.client.next_indication.return_value = None
++        choose = Mock(return_value=again)
++        with patch.object(bringup.time, 'monotonic', side_effect=clock()), \
++             patch.object(bringup, 'choose_slot', choose), \
++             patch.object(bringup, 'radio_state', side_effect=InterruptedError), \
++             patch('builtins.print'):
++            with self.assertRaises(InterruptedError):
++                bringup.start(service, SETTINGS)
++        return choose.call_count
++
++    def test_no_card_after_the_first_choice_chooses_once_more(self):
++        self.assertEqual(self.choices(True), 2)
++
++    def test_an_unanswered_mapping_is_not_chosen_again(self):
++        self.assertEqual(self.choices(False), 1)
++
++
+ class SimStageTests(unittest.TestCase):
+     def run_sim_stage(self, payload):
+         service = Mock()
+diff --git a/packages/omamobile-modem-sit/test/test_carrier_manifest.py b/packages/omamobile-modem-sit/test/test_carrier_manifest.py
+index 4e41950d..552de352 100644
+--- a/packages/omamobile-modem-sit/test/test_carrier_manifest.py
++++ b/packages/omamobile-modem-sit/test/test_carrier_manifest.py
+@@ -16,6 +16,19 @@ import paths
+ import service as app_service
+ import sit
+ 
++
++# These fake modems don't answer GET_SLOT_STATUS; the slot choice has its
++# own tests (test_bringup.SlotTests).
++SLOT_PATCH = patch.object(bringup, 'choose_slot')
++
++
++def setUpModule():
++    SLOT_PATCH.start()
++
++
++def tearDownModule():
++    SLOT_PATCH.stop()
++
+ FAKE = '0123456789abcdef0123456789abcdef01234567'
+ 
+ 
+diff --git a/tools/sit-sim b/tools/sit-sim
+index f00031a3..a4064fb2 100755
+--- a/tools/sit-sim
++++ b/tools/sit-sim
+@@ -71,7 +71,8 @@ DENIED_FAMILIES = (0x0E, 0x13)
+ # Expected request lengths (the stock builders').
+ LENGTHS = {0x0600: 983, 0x0603: 251, 0x0613: 246, 0x0d00: 12 + 679, 0x0d1b: 272,
+            0x0d08: 12 + 679, 0x0102: 21, 0x0d1d: 21, 0x0748: 13, 0x0710: 13, 0x0625: 14,
+-           0x061b: 16, 0x0d39: 14, 0x0d03: 15, 0x0d02: 18, 0x0d0a: 15, 0x0902: 16, 0x0928: 16, 0x0400: 29}
++           0x061b: 16, 0x0d39: 14, 0x0d03: 15, 0x0d02: 18, 0x0d0a: 15, 0x0902: 16, 0x0928: 16, 0x0400: 29,
++           0x0250: 21}
+ 
+ 
+ def addr(text):
+@@ -173,6 +174,19 @@ class Sim:
+         app[59], app[60] = 3, 10                 # PIN and PUK tries left
+         self.respond(mid, token, 0, bytes([1, 0, 1]) + bytes(app))
+ 
++    def r_024d(self, mid, token, p):            # GET_SLOT_STATUS
++        # One tray slot (no EID), mapped to logical slot 0; a card in it
++        # unless --no-sim. ATR and ICCID stay zero.
++        record = bytearray(105)
++        record[0] = 0 if self.a.no_sim else 1
++        record[0x34] = 1                         # one port
++        record[0x35 + 11], record[0x35 + 12] = 0, 1   # logical slot 0, active
++        self.respond(mid, token, 0, bytes([1]) + bytes(record))
++
++    def r_0250(self, mid, token, p):            # SET_LOGICAL_TO_PHYSICAL_SLOT_MAPPING
++        self.log(violation='slot mapping changed on a single-slot phone', id=mid)
++        self.respond(mid, token, 2)
++
+     def r_0400(self, mid, token, p):            # GET_IMSI
+         aid = p[1:1 + p[0]] if p and p[0] <= 16 else b''
+         if aid != TEST_AID:
+-- 
+2.98.0
+

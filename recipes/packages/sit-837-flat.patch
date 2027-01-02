@@ -1,0 +1,457 @@
+From 09f348062ba4277ff1eddd9f249f008beaefadc9 Mon Sep 17 00:00:00 2001
+From: W4HO-ham <87742609+W4HO-ham@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 09:02:40 -0700
+Subject: [PATCH] omamobile-modem-sit: mobile data back at once after a wake
+ with no Wi-Fi (#837, brought up to main)
+
+---
+ .../omamobile-modem-sit/lib/data_network.py   |  37 ++++-
+ packages/omamobile-modem-sit/lib/service.py   |  74 ++++++++-
+ .../test/test_data_call_change.py             | 144 ++++++++++++++++++
+ .../test/test_data_network.py                 |  45 ++++++
+ 4 files changed, 289 insertions(+), 11 deletions(-)
+
+diff --git a/packages/omamobile-modem-sit/lib/data_network.py b/packages/omamobile-modem-sit/lib/data_network.py
+index eb0182e4..8242c512 100644
+--- a/packages/omamobile-modem-sit/lib/data_network.py
++++ b/packages/omamobile-modem-sit/lib/data_network.py
+@@ -347,7 +347,12 @@ class SleepHold:
+     goes at logind's announcement. After the sleep it waits for something
+     else to lead out again, or for RETURN_GRACE without that: put back at
+     once, it carried a few seconds of traffic at every wake, and the answers
+-    to that traffic ended the next sleeps early.
++    to that traffic ended the next sleeps early. That wait is for Wi-Fi, so
++    it applies only when something else led out before the sleep: when the
++    bearer was already the only way out (Wi-Fi off or out of reach), the
++    route comes back at once, or mobile data would be off for the first
++    RETURN_GRACE seconds of every wake (2026-11-15, the 9a with Wi-Fi off:
++    a ping 5 s after each of 155 wakes got only its last echo back).
+     """
+ 
+     def __init__(self, grace=RETURN_GRACE):
+@@ -355,18 +360,37 @@ class SleepHold:
+         self.sleeping = False
+         self.held = False       # the route is ours to bring back
+         self.back_at = None     # when it returns if nothing else leads out
++        self.alone = False      # the bearer was the only way out before the sleep
++        self.path_alone = False # ... at the last check that counts (seen)
+ 
+     @property
+     def active(self):
+         """True while the route's presence is this class's business."""
+         return self.sleeping or self.back_at is not None
+ 
+-    def announced(self, routed):
+-        """A sleep is starting. True when the route has to go now."""
++    def seen(self, alone):
++        """A check found the bearer the only way out, or not. Only checks made
++        while the route is its own business count: with the route away for a
++        sleep, or in the half second between its return and the next check,
++        the answer from before stands, so a sleep announced right then
++        doesn't wait RETURN_GRACE for a Wi-Fi that was never there."""
++        if not self.active:
++            self.path_alone = bool(alone)
++
++    def announced(self, routed, alone=None):
++        """A sleep is starting. True when the route has to go now. alone:
++        the bearer was the only way out just before it; left out, what the
++        last check that counts saw (read before the announcement, since
++        NetworkManager takes Wi-Fi down at the same signal)."""
+         if self.sleeping:
+             return False
++        if alone is None:
++            alone = self.path_alone
+         self.sleeping = True
+-        # Still waiting to return after the last sleep counts as held.
++        # Still waiting to return after the last sleep counts as held, and
++        # keeps what was known about Wi-Fi before that sleep.
++        if self.back_at is None:
++            self.alone = routed and alone
+         self.held = routed or self.back_at is not None
+         self.back_at = None
+         return routed
+@@ -377,7 +401,7 @@ class SleepHold:
+             return
+         self.sleeping = False
+         if self.held and allowed:
+-            self.back_at = now + self.grace
++            self.back_at = now + (0 if self.alone else self.grace)
+         self.held = False
+ 
+     def returns(self, others, now):
+@@ -456,6 +480,7 @@ def main():
+                     print('The cellular default route is back', 'behind Wi-Fi' if others else 'as the only way out', flush=True)
+                     last = None
+                 return
++            hold.seen(cellular)
+             if not routed and not others:
+                 run('ip', 'route', 'add', 'default', 'dev', dev, 'src', address, 'metric', '700')
+                 print('Nothing else leads out; the cellular default route is back', flush=True)
+@@ -473,6 +498,8 @@ def main():
+                 return
+             routes = json.loads(run('ip', '-j', 'route', 'show', 'default'))
+             routed = any(r.get('dev') == dev and r.get('metric') == 700 for r in routes)
++            # Whether cellular was the only way out is what the last check
++            # saw (hold.seen), before NetworkManager heard of the sleep.
+             if hold.announced(routed):
+                 run('ip', 'route', 'del', 'default', 'dev', dev, 'metric', '700')
+                 print('Sleep announced; the cellular default route is away until it is over', flush=True)
+diff --git a/packages/omamobile-modem-sit/lib/service.py b/packages/omamobile-modem-sit/lib/service.py
+index e61ef71f..27fa4636 100644
+--- a/packages/omamobile-modem-sit/lib/service.py
++++ b/packages/omamobile-modem-sit/lib/service.py
+@@ -102,6 +102,14 @@ EMERGENCY_NO_SIM = ('000', '08', '110', '118', '119', '999')
+ SUBSCRIBERS = 8
+ 
+ 
++# A reconnect that comes back IPv6 only is released and tried again this many
++# times in a row, no more. On a network that only ever grants IPv6 for the
++# APN, every try sets the bearer up and releases it, holding sitd's loop each
++# time (an incoming call is presented late meanwhile), so after these the
++# bearer is kept as the network gave it.
++IPV6_ONLY_RELEASES = 3
++
++
+ class UnconfirmedRelease(RuntimeError):
+     """Fatal call ownership failure; never turn this into a socket reply."""
+ 
+@@ -339,6 +347,12 @@ class Service:
+         self.reconnect_tries = 0
+         self.reconnecting = False
+         self.reconnect_data = False
++        # Setups in a row that came back IPv6 only when IPv4 was asked for:
++        # the first IPV6_ONLY_RELEASES are released and tried again, and
++        # from then on such a bearer is kept, until a setup brings IPv4.
++        self.ipv6_only_grants = 0
++        # Such a bearer was to be released and the release did not go through
++        self.ipv6_release_owed = False
+         self.sim = dict(state='unknown')
+         self.radio = 'unknown'
+         self.current_stage = 'starting'
+@@ -594,6 +608,11 @@ class Service:
+             # Not resent: the modem's own status (0x4601) or a reboot decides.
+             print('Carrier manifest not accepted:', error, flush=True)
+ 
++    def ipv6_only(self, response_path):
++        """The bearer's setup record says IPv6 only though IPv4 was asked for."""
++        pdp = response_path.read_bytes()[4:5] if response_path.exists() else b''
++        return self.internet_setup['ip_type'] != 'ipv6' and pdp == b'\x02'
++
+     def reconnect(self):
+         """Set the internet bearer up again once the modem dropped it (listed
+         it gone). Waits while a call is live and while not packet-registered;
+@@ -602,7 +621,11 @@ class Service:
+         is stopped (it holds rmnet's configuration), a bearer the modem still
+         lists without a setup record (a setup that timed out) is released
+         through its ownership record, a record the modem no longer lists is
+-        cleared, and the bearer is set up with start-up's APN and IP type.
++        cleared, and the bearer is set up with start-up's APN and IP type; one
++        that comes back IPv6 only when IPv4 was asked for is released and
++        counts as a failed try, IPV6_ONLY_RELEASES times in a row at most:
++        after that such a bearer is kept as it is, and the next ones too,
++        until a setup brings IPv4 again.
+         The route service is started again only if it was running when the
+         bearer dropped (mobile data on). A failed try comes back after 15 s,
+         doubling to 5 minutes, and every 30 minutes after the twelfth. A try
+@@ -627,15 +650,25 @@ class Service:
+                 return
+             items = data_call.entries(self.client.request(0x0602, timeout=10))
+             listed = next((i for i in items if i[2] == cid), None)
++            unreleased = False
+             if listed is not None and response_path.exists():
+-                print('Internet bearer listed again by the modem; no setup needed', flush=True)
+-                self.reconnect_at = None
+-                return
++                # One that is still IPv6 only was to be released, and the
++                # release did not go through: it is not the bearer asked for.
++                unreleased = self.ipv6_release_owed and self.ipv6_only(response_path)
++                if not unreleased:
++                    print('Internet bearer listed again by the modem; no setup needed', flush=True)
++                    self.reconnect_at = None
++                    return
+             # Mobile data turned on since the drop counts too.
+             self.reconnect_data = self.reconnect_data or subprocess.run(
+                 ['systemctl', 'is-active', '--quiet', 'omamobile-sit-data.service'], check=False).returncode == 0
+             subprocess.run(['systemctl', 'stop', 'omamobile-sit-data.service'], check=False)
+-            if listed is not None:
++            if unreleased:
++                print('Internet bearer still listed IPv6 only (its release did not go through); releasing it first',
++                      flush=True)
++                data_call.deactivate(self.client, cid)
++                self.ipv6_release_owed = False
++            elif listed is not None:
+                 # Held by the modem with no setup response: a setup that timed
+                 # out. Released through its record before a new one.
+                 print('Internet bearer listed without its setup; releasing it first', flush=True)
+@@ -647,6 +680,9 @@ class Service:
+             else:
+                 state_path.unlink(missing_ok=True)
+                 response_path.unlink(missing_ok=True)
++                # Gone from the modem's list, it holds nothing to release: a
++                # release owed from a try that failed is owed no more.
++                self.ipv6_release_owed = False
+             # The network can end the IMS bearer together with the internet
+             # one (2026-11-18 02:25, an empty list): its record then names a
+             # CID the modem no longer lists, and activate() refused every try
+@@ -657,12 +693,33 @@ class Service:
+                 print('IMS bearer record cleared: the modem no longer lists CID', data_call.IMS_CID, flush=True)
+                 ims_state.unlink()
+                 ims_response.unlink(missing_ok=True)
++            kept_ipv6_only = False
+             self.reconnecting = True
+             try:
+                 data_call.activate(self.client, self.internet_setup['apn'],
+                                    ip_type=self.internet_setup['ip_type'], on_event=self.event)
+             finally:
+                 self.reconnecting = False
++            # The network may grant less than asked: on the 9a (2026-11-15) a
++            # reconnect asked for IPv4v6 came back IPv6 only, which the route
++            # service can't use (it needs IPv4), so mobile data stayed down.
++            # Released and tried again, as a failed setup, but not for ever:
++            # see IPV6_ONLY_RELEASES.
++            if self.ipv6_only(response_path):
++                self.ipv6_only_grants += 1
++                if self.ipv6_only_grants <= IPV6_ONLY_RELEASES:
++                    print('Internet bearer came back IPv6 only; releasing it to try again', flush=True)
++                    self.ipv6_release_owed = True
++                    data_call.deactivate(self.client, cid)
++                    self.ipv6_release_owed = False
++                    raise ValueError('the internet bearer came back without IPv4')
++                if self.ipv6_only_grants == IPV6_ONLY_RELEASES + 1:
++                    print('Internet bearer came back IPv6 only', self.ipv6_only_grants,
++                          'times in a row; keeping it as it is, and the next ones, until a setup brings IPv4',
++                          flush=True)
++                kept_ipv6_only = True
++            else:
++                self.ipv6_only_grants = 0
+         except (ModemError, TimeoutError, RuntimeError, ValueError, OSError) as error:
+             self.reconnect_tries += 1
+             # After twelve, every 30 minutes: the record is gone by then, so
+@@ -675,7 +732,12 @@ class Service:
+         self.reconnect_at = None
+         self.reconnect_tries = 0
+         print('Internet bearer set up again', flush=True)
+-        if self.reconnect_data:
++        if self.reconnect_data and kept_ipv6_only:
++            # The route service needs IPv4: started on this bearer it fails,
++            # and systemd starts it again every 10 s for the rest of the boot.
++            # Mobile data stays wanted, so the next bearer with IPv4 starts it.
++            print('Mobile data not started on an IPv6-only bearer: the route needs IPv4', flush=True)
++        elif self.reconnect_data:
+             subprocess.run(['systemctl', 'start', 'omamobile-sit-data.service'], check=False)
+         self.publish()
+ 
+diff --git a/packages/omamobile-modem-sit/test/test_data_call_change.py b/packages/omamobile-modem-sit/test/test_data_call_change.py
+index ae548969..6bb0bac9 100644
+--- a/packages/omamobile-modem-sit/test/test_data_call_change.py
++++ b/packages/omamobile-modem-sit/test/test_data_call_change.py
+@@ -170,6 +170,150 @@ class Reconnect(unittest.TestCase):
+         calls = [c.args[0] for c in app_service.subprocess.run.call_args_list]
+         self.assertNotIn(['systemctl', 'start', 'omamobile-sit-data.service'], calls)
+ 
++    def test_ipv6_only_is_released_and_tried_again(self):
++        app_service.subprocess.run.return_value.returncode = 0     # mobile data on
++        self.service.event(self.indication(listing(item(2))))
++        self.service.reconnect_at = 0
++
++        def granted(pdp):
++            def setup(*a, **k):
++                record = bytearray(item(3))
++                record[4] = pdp
++                self.response.write_bytes(bytes(record))
++            return setup
++        with patch.object(data_call, 'activate', side_effect=granted(2)), \
++                patch.object(data_call, 'deactivate') as release:
++            self.service.reconnect()
++        release.assert_called_once_with(self.client, 3)
++        self.assertEqual(self.service.reconnect_tries, 1)
++        self.assertIsNotNone(self.service.reconnect_at)
++        calls = [c.args[0] for c in app_service.subprocess.run.call_args_list]
++        self.assertNotIn(['systemctl', 'start', 'omamobile-sit-data.service'], calls)
++        self.service.reconnect_at = 0
++        with patch.object(data_call, 'activate', side_effect=granted(3)), \
++                patch.object(data_call, 'deactivate') as release:
++            self.service.reconnect()
++        release.assert_not_called()
++        self.assertIsNone(self.service.reconnect_at)
++        calls = [c.args[0] for c in app_service.subprocess.run.call_args_list]
++        self.assertEqual(calls[-1], ['systemctl', 'start', 'omamobile-sit-data.service'])
++
++    def granting(self, pdp, order=None):
++        def setup(*a, **k):
++            record = bytearray(item(3))
++            record[4] = pdp
++            self.response.write_bytes(bytes(record))
++            if order is not None:
++                order.append('setup')
++        return setup
++
++    def drop(self):
++        self.service.event(self.indication(listing(item(2))))
++        self.service.reconnect_at = 0
++
++    def test_ipv6_only_releases_are_bounded(self):
++        """A network that only ever grants IPv6 for the APN: a few releases,
++        then the bearer is kept, and so are the next ones."""
++        app_service.subprocess.run.return_value.returncode = 0     # mobile data on
++        limit = app_service.IPV6_ONLY_RELEASES
++        with patch.object(data_call, 'activate', side_effect=self.granting(2)), \
++                patch.object(data_call, 'deactivate') as release:
++            self.drop()
++            for n in range(1, limit + 1):
++                self.service.reconnect()
++                self.assertEqual(release.call_count, n)
++                self.assertIsNotNone(self.service.reconnect_at)      # a failed try, to come back
++                self.service.reconnect_at = 0
++            app_service.subprocess.run.reset_mock()
++            self.service.reconnect()                                 # one more IPv6-only grant: kept
++            self.assertEqual(release.call_count, limit)
++            self.assertIsNone(self.service.reconnect_at)
++            self.assertEqual(self.service.reconnect_tries, 0)
++            calls = [c.args[0] for c in app_service.subprocess.run.call_args_list]
++            # kept, but the route service (IPv4 only) isn't started on it
++            self.assertNotIn(['systemctl', 'start', 'omamobile-sit-data.service'], calls)
++            for _ in range(5):                                       # later drops on the same network
++                self.drop()
++                self.service.reconnect()
++                self.assertIsNone(self.service.reconnect_at)
++            self.assertEqual(release.call_count, limit)
++        said = [' '.join(str(a) for a in c.args) for c in print.call_args_list]
++        self.assertEqual(sum('keeping it as it is' in line for line in said), 1)
++        self.assertTrue(any('not started on an IPv6-only bearer' in line for line in said))
++        # IPv4 again: mobile data was still wanted, and starts on that bearer
++        with patch.object(data_call, 'activate', side_effect=self.granting(3)), \
++                patch.object(data_call, 'deactivate'):
++            self.drop()
++            app_service.subprocess.run.reset_mock()
++            self.service.reconnect()
++        calls = [c.args[0] for c in app_service.subprocess.run.call_args_list]
++        self.assertEqual(calls[-1], ['systemctl', 'start', 'omamobile-sit-data.service'])
++
++    def test_ipv4_again_starts_the_count_afresh(self):
++        limit = app_service.IPV6_ONLY_RELEASES
++        self.service.ipv6_only_grants = limit + 3                    # kept for a while
++        with patch.object(data_call, 'activate', side_effect=self.granting(3)), \
++                patch.object(data_call, 'deactivate') as release:
++            self.drop()
++            self.service.reconnect()
++        release.assert_not_called()
++        self.assertEqual(self.service.ipv6_only_grants, 0)
++        with patch.object(data_call, 'activate', side_effect=self.granting(2)), \
++                patch.object(data_call, 'deactivate') as release:
++            self.drop()
++            self.service.reconnect()
++        release.assert_called_once_with(self.client, 3)
++
++    def test_a_release_owed_ends_when_the_modem_drops_the_bearer(self):
++        """A release that failed, then the modem dropped the bearer itself:
++        nothing is owed any more, and a kept bearer listed later is left alone."""
++        with patch.object(data_call, 'activate', side_effect=self.granting(2)), \
++                patch.object(data_call, 'deactivate', side_effect=RuntimeError('no answer')):
++            self.drop()
++            self.service.reconnect()
++        self.assertTrue(self.service.ipv6_release_owed)
++        self.listed = listing(item(2))                               # the internet bearer (CID 3) is gone
++        self.service.reconnect_at = 0
++        with patch.object(data_call, 'activate', side_effect=self.granting(3)), \
++                patch.object(data_call, 'deactivate') as release:
++            self.service.reconnect()
++        release.assert_not_called()
++        self.assertFalse(self.service.ipv6_release_owed)
++
++    def test_a_release_that_fails_is_done_before_the_next_setup(self):
++        with patch.object(data_call, 'activate', side_effect=self.granting(2)), \
++                patch.object(data_call, 'deactivate', side_effect=RuntimeError('no answer')):
++            self.drop()
++            self.service.reconnect()
++        self.assertTrue(self.service.ipv6_release_owed)
++        self.assertEqual(self.service.reconnect_tries, 1)
++        self.listed = listing(item(2), item(3))                      # the modem still has it, IPv6 only
++        self.service.reconnect_at = 0
++        order = []
++        with patch.object(data_call, 'deactivate', side_effect=lambda *a: order.append('release')), \
++                patch.object(data_call, 'activate', side_effect=self.granting(3, order)):
++            self.service.reconnect()
++        self.assertEqual(order, ['release', 'setup'])
++        self.assertFalse(self.service.ipv6_release_owed)
++        self.assertIsNone(self.service.reconnect_at)
++        said = [' '.join(str(a) for a in c.args) for c in print.call_args_list]
++        self.assertTrue(any('still listed IPv6 only' in line for line in said))
++        self.assertFalse(any('no setup needed' in line for line in said))
++
++    def test_an_ipv6_only_bearer_the_modem_lists_again_is_left_alone(self):
++        """One nobody meant to release (the network's grant at start-up, or
++        one kept after the bound) is not released for being listed again."""
++        record = bytearray(item(3))
++        record[4] = 2
++        self.response.write_bytes(bytes(record))
++        self.listed = listing(item(2), item(3))
++        self.service.reconnect_at = 0
++        with patch.object(data_call, 'activate') as activate, patch.object(data_call, 'deactivate') as release:
++            self.service.reconnect()
++        activate.assert_not_called()
++        release.assert_not_called()
++        self.assertIsNone(self.service.reconnect_at)
++
+     def test_held_without_its_setup_is_released_first(self):
+         self.listed = listing(item(2), item(3))
+         self.response.unlink()                       # a setup that timed out kept only the record
+diff --git a/packages/omamobile-modem-sit/test/test_data_network.py b/packages/omamobile-modem-sit/test/test_data_network.py
+index 63bc12c2..75420913 100644
+--- a/packages/omamobile-modem-sit/test/test_data_network.py
++++ b/packages/omamobile-modem-sit/test/test_data_network.py
+@@ -51,6 +51,51 @@ class RouteTests(unittest.TestCase):
+         self.assertFalse(hold.returns(others=False, now=109.9))
+         self.assertTrue(hold.returns(others=False, now=110))
+ 
++    def test_with_nothing_else_before_the_sleep_the_route_returns_at_once(self):
++        hold = SleepHold(grace=10)
++        self.assertTrue(hold.announced(routed=True, alone=True))
++        self.assertFalse(hold.returns(others=False, now=50))     # not while asleep
++        hold.over(now=100)
++        self.assertTrue(hold.returns(others=False, now=100))
++        self.assertFalse(hold.active)
++
++    def test_wifi_before_the_sleep_still_waits_for_it(self):
++        hold = SleepHold(grace=10)
++        hold.announced(routed=True, alone=False)
++        hold.over(now=100)
++        self.assertFalse(hold.returns(others=False, now=100))
++        self.assertTrue(hold.returns(others=False, now=110))
++
++    def test_a_sleep_during_the_wait_keeps_what_was_known_before(self):
++        hold = SleepHold(grace=10)
++        hold.announced(routed=True, alone=False)
++        hold.over(now=100)
++        hold.announced(routed=False, alone=True)   # the route is away for the wait, so alone reads True
++        hold.over(now=200)
++        self.assertFalse(hold.returns(others=False, now=205))
++        self.assertTrue(hold.returns(others=False, now=210))
++
++    def test_the_last_check_says_whether_the_bearer_was_alone(self):
++        hold = SleepHold(grace=10)
++        hold.seen(True)
++        self.assertTrue(hold.announced(routed=True))
++        hold.seen(False)                             # the route is away for the sleep: this check doesn't count
++        hold.over(now=100)
++        self.assertTrue(hold.returns(others=False, now=100))     # at once: nothing else led out before
++        # A sleep announced in the half second before the next check still knows
++        self.assertTrue(hold.announced(routed=True))
++        hold.over(now=200)
++        self.assertTrue(hold.returns(others=False, now=200))
++
++    def test_wifi_at_the_last_check_waits_for_it(self):
++        hold = SleepHold(grace=10)
++        hold.seen(True)
++        hold.seen(False)                             # Wi-Fi came up before the sleep
++        hold.announced(routed=True)
++        hold.over(now=100)
++        self.assertFalse(hold.returns(others=False, now=100))
++        self.assertTrue(hold.returns(others=False, now=110))
++
+     def test_a_route_that_was_not_there_is_not_brought_back(self):
+         hold = SleepHold(grace=10)
+         self.assertFalse(hold.announced(routed=False))   # removed earlier: silent bearer, roaming
+-- 
+2.98.0
+

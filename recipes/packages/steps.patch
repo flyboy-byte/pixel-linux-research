@@ -1,7 +1,7 @@
-From f90427d574304efacfae5606891c9f1b9c5c4546 Mon Sep 17 00:00:00 2001
+From d26335c7fce52309bfd178fb7e027bb6f25cece6 Mon Sep 17 00:00:00 2001
 From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
 Date: Fri, 1 Jan 2027 10:06:58 -0700
-Subject: [PATCH 2/2] omamobile-sensors, omamobile-shell: the day's step count,
+Subject: [PATCH] omamobile-sensors, omamobile-shell: the day's step count,
  opt-in
 
 Expose the AoC sensor hub's step counter (USF type 30, non-wakeup, on-change)
@@ -266,10 +266,10 @@ index ac75ac07..d5efb877 100644
 +            elif kind == 'steps':
 +                self.report('steps', step_total(vals))
 diff --git a/packages/omamobile-sensors/test/all b/packages/omamobile-sensors/test/all
-index 42e1375f..62193b2e 100755
+index 6f70504e..f967415c 100755
 --- a/packages/omamobile-sensors/test/all
 +++ b/packages/omamobile-sensors/test/all
-@@ -275,6 +275,23 @@ sys.argv[1:] = [\"--backend\", \"test\", \"--session\"]; sensor_proxy.main()" "$
+@@ -281,6 +281,23 @@ sys.argv[1:] = [\"--backend\", \"test\", \"--session\"]; sensor_proxy.main()" "$
    PYTHONPATH=lib python3 -B test/gesture_retry.py 2>/dev/null || fail "a gesture the hub refused is tried again"
    pass "a gesture the hub refused is tried again"
  fi
@@ -351,17 +351,17 @@ index 00000000..aeeb3e08
 +other.close_sync()                   # leaving the bus ends the claim too
 +wait(700)
 diff --git a/packages/omamobile-shell/README.md b/packages/omamobile-shell/README.md
-index 658d1f92..ca4826a3 100644
+index 27c9b9f3..df503201 100644
 --- a/packages/omamobile-shell/README.md
 +++ b/packages/omamobile-shell/README.md
-@@ -29,6 +29,7 @@ Omamobile's phone profile for Omarchy's own shell. It isn't a fork: these are or
- | `bin/omamobile-screenshot-edit` | Tensaku as Omarchy opens a screenshot in it (`tensaku-edit`), with GTK's simple input-method context so the on-screen keyboard doesn't come up over the image (show it by hand for the text tool). `omamobile-setup-user` gives Tensaku's own entry (drawer, Loupe's Open With) the same context once, and `hypr/phone.lua` maximizes its window, which Omarchy floats by class |
+@@ -30,6 +30,7 @@ Omamobile's phone profile for Omarchy's own shell. It isn't a fork: these are or
  | `bin/omamobile-osk-guard` | Turns the on-screen keyboard (`screen-keyboard-enabled`) back on when it was left off with no screensaver running (a user unit for every graphical session) |
  | `bin/omamobile-doubletap` | Double tap to wake, as on Android: two taps within 0.4 s and about 150 px of each other (14 % of the touchscreen's width) on a dark phone wake it as a short power press does (`omamobile-keys double-tap`, which leaves a lit screen alone). `hypr/phone.lua` turns Hyprland's `misc:mouse_move_enables_dpms` off, so a single touch no longer lights the screen; on the lock no touch wakes it either (patch 0029), and this daemon wakes it through `omamobile-keys double-tap`. With the phone in a pocket (proximity near, through iio-sensor-proxy, claimed only from the first dark tap until 2 s after the last) the double tap is skipped; without a proximity sensor it wakes as before. A screen that goes dark while unlocked (an idle blank, the panel powered off by hand) is locked at once (`omamobile-keys dark-unlocked`), as on Android: Hyprland sends a touch to the window under it whatever the screen's state, so on a dark unlocked phone it reached an app no one could see. It works while the phone is awake: a double tap can't wake it from sleep (with the sleep toggle on, the first 30 s after the screen goes off). It times a double tap from one lift to the next touch, and it only wakes: the lock itself ignores touches while dark (0029). The touchscreen is the first input device with `INPUT_PROP_DIRECT`, `BTN_TOUCH` and `ABS_MT_POSITION_X`, read without a grab (the user is in the `input` group). A user unit for every graphical session. With `~/.config/omamobile/pickup-wake` (`touch` it, then restart the service; off by default) picking the phone up wakes a dark screen too, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `pickup` gesture. With `~/.config/omamobile/twist-torch` (`touch` it, then restart the service; off by default) turning the wrist twice, quickly, switches the torch, screen lit or dark, unless something is close to the screen. It needs a sensor hub with omamobile-sensors' `double-twist` gesture and a `white:torch` LED |
+ | `bin/omamobile-longpress-menu` | Long press for the context menu in Chromium-family browsers (Brave, Brave Origin, Chromium, Chrome, Vivaldi, Edge, Thorium) and their app windows, which Omarchy's web apps are (class `chrome-<host>__…-Default`, `brave-…`); Electron apps report their own class and are not matched. On Wayland these never open one from touch, so a phone has no "open link in new tab". **Off by default**: Settings > Accessibility creates `~/.local/state/omarchy/toggles/omamobile-longpress-menu`, and the user unit runs only while it exists. It reads the touchscreen without a grab (the user is in the `input` group), and on one finger held still for 0.5 s asks Hyprland where that is in its layout (the monitor's position, scale and transform, so a rotated screen works). It acts only over a Chromium-family window and under no open shell surface, so the shell's own long presses and foot's selection are untouched: the overlays the shell keeps mapped with an input mask (launcher, notifications, dock, bar, back edges, home) count only while they take the keyboard (an open drawer, a reply), and any other top or overlay layer (quick settings, a call, a sheet) always does; keyboard interactivity comes from `hyprctl repl`, which `hyprctl -j layers` leaves out. When the finger lifts (Chromium drops pointer input while a touch is down) it moves the pointer there (`hl.dsp.cursor.move`) and right-clicks through `wlrctl`'s virtual pointer (`packages/wlrctl`, patched so a click reaches the surface under the pointer); without `wlrctl` it does nothing. `OMAMOBILE_LONGPRESS_DEBUG=1` logs each hold and cancel. Runs as the user; no uinput |
 +| `bin/omamobile-steps` | The day's steps from the phone's own step counter (omamobile-sensors' `org.omamobile.SensorProxy.Steps1`), which also counts while the phone sleeps. One number a day in `~/.local/state/omamobile/steps.json`, 31 days, sent nowhere; `omamobile-steps today` prints today's. Off by default: `touch ~/.config/omamobile/steps`, then `systemctl --user start omamobile-steps` |
- | `bin/omamobile-longpress-menu` | Long press for the context menu in Chromium-family browsers (Brave, Chromium, Chrome, Vivaldi, Edge, Thorium) and their app windows, which Omarchy's web apps are (class `chrome-<host>__…-Default`, `brave-…`); Electron apps report their own class and are not matched. On Wayland these never open one from touch, so a phone has no "open link in new tab". **Off by default**: Settings > Accessibility creates `~/.local/state/omarchy/toggles/omamobile-longpress-menu`, and the user unit runs only while it exists. It reads the touchscreen without a grab (the user is in the `input` group), and on one finger held still for 0.5 s asks Hyprland where that is in its layout (the monitor's position, scale and transform, so a rotated screen works). It acts only over a Chromium-family window and under no open shell surface, so the shell's own long presses and foot's selection are untouched: the overlays the shell keeps mapped with an input mask (launcher, notifications, dock, bar, back edges, home) count only while they take the keyboard (an open drawer, a reply), and any other top or overlay layer (quick settings, a call, a sheet) always does; keyboard interactivity comes from `hyprctl repl`, which `hyprctl -j layers` leaves out. When the finger lifts (Chromium drops pointer input while a touch is down) it moves the pointer there (`hl.dsp.cursor.move`) and right-clicks through `wlrctl`'s virtual pointer (`packages/wlrctl`, patched so a click reaches the surface under the pointer); without `wlrctl` it does nothing. `OMAMOBILE_LONGPRESS_DEBUG=1` logs each hold and cancel. Runs as the user; no uinput |
  | `bin/omamobile-sleepd` | Sleep (s2idle) once the screen has been off behind a secure lock for `OMAMOBILE_SLEEP_AFTER_OFF` s (30), and again 5 s after a dark resume (`OMAMOBILE_SLEEP_NET_GRACE` s, 30, after a Wi-Fi wake); `now` for the power key (`omamobile-keys`), `check` to see what holds it awake. Refuses with the screen on, Stay awake on, an SSH session open, a logind sleep block inhibitor (calls, GNSS) or a RUNNING PipeWire sink. A user unit for every graphical session, **off until `omarchy-toggle omamobile-sleep on`** (device/cheetah/SUSPEND-PLAN.md 6.2) |
  | `bin/omamobile-weather` | The current weather for the lock screen's glance (`~/.local/state/omamobile/weather.json`, with the `source` it used) from Open-Meteo, at login and every 30 minutes (`omamobile-weather.timer`, a user unit for every graphical session). Where, in order: the phone's position from GeoClue at city accuracy, at most every 3 h and only while the Location switch is on and GeoClue has an agent for the user (omamobile-gnss's unit, or any other instance of GeoClue's demo agent the user runs; never a prompt); the setting `~/.config/omamobile/weather.json` (`omamobile-weather set "State College, PA" F`, or `{"latitude", "longitude"}`; `"location": "fixed"` puts it before the position); the home screen's today widget's city, or the weather widget's named place. Unit: the setting's, else the locale's. A failure keeps the old reading; a run that starts before the network is back (login, or the catch-up run on resume) tries again with backoff for up to 75 s and then gives up without failing the unit. `omamobile-weather show` says where it would look |
+ | `bin/omamobile-fp-enroll` | fprintd enrollment helper the fingerprint screen runs (JSON lines) |
 diff --git a/packages/omamobile-shell/bin/omamobile-steps b/packages/omamobile-shell/bin/omamobile-steps
 new file mode 100755
 index 00000000..14aa238a
@@ -494,10 +494,10 @@ index 00000000..bce7484e
 +[Install]
 +WantedBy=graphical-session.target
 diff --git a/packages/omamobile-shell/test/all b/packages/omamobile-shell/test/all
-index e013cec2..c02f8203 100755
+index 2ae6f23d..4443e4e1 100755
 --- a/packages/omamobile-shell/test/all
 +++ b/packages/omamobile-shell/test/all
-@@ -1603,6 +1603,8 @@ bash test/sleepd.sh || fail "omamobile-sleepd"
+@@ -1633,6 +1633,8 @@ bash test/sleepd.sh || fail "omamobile-sleepd"
  python3 -B -c 'import ast,sys; ast.parse(open(sys.argv[1]).read())' bin/omamobile-doubletap || fail "omamobile-doubletap parses"
  python3 -B test/doubletap.py >/dev/null || { python3 -B test/doubletap.py | grep -v '^ok'; fail "omamobile-doubletap"; }
  pass "omamobile-doubletap: double taps and the touchscreen by its capabilities"

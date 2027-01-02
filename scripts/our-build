@@ -3,7 +3,7 @@
 #   our-build kernel [--no-build] NAME     e.g. our-build kernel 43-ours     then: phone flash 43-ours
 #   our-build packages [--no-build]        in upstream/ours-os; builds the packages that differ from upstream, into upstream/ours-os/out/lynx/repo
 # A conflict stops it and names the line of the recipe. Solve it in the tree, `git cherry-pick --continue` (or `git am --continue`), and
-# run it again: git remembers the solution.
+# run it again: git remembers the solution. Copy the new folder from the tree's .git/rr-cache to recipes/rr-cache and commit it.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$(readlink -f -- "$0")")/.." && pwd)
 # shellcheck source=devices/lynx.sh
@@ -22,8 +22,12 @@ fi
 g cherry-pick --quit 2>/dev/null || true
 [[ -z $(g status --porcelain --untracked-files=no) ]] || { echo "$k has uncommitted changes; commit them first"; exit 1; }
 
+# How our clashes were solved, so that a fresh clone solves them the same way (git rerere; recipes/rr-cache)
+rr=$(g rev-parse --path-format=absolute --git-common-dir)/rr-cache; mkdir -p "$rr"; cp -rn "$repo"/recipes/rr-cache/. "$rr"/
 up=refs/remotes/up refs=("+refs/heads/$main:refs/remotes/up/$main")
 for n in $(sed -n 's/^pr \([0-9]*\).*/\1/p' "$list"); do refs+=("+refs/pull/$n/head:$up/pr$n"); done
+# A shallow clone loses the merge base with older pull requests, and their whole history gets picked
+[[ $(g rev-parse --is-shallow-repository) == false ]] || g fetch -q --unshallow "$url" "$main"
 g fetch -q "$url" "${refs[@]}"
 while IFS=: read -r where ref; do g fetch -q "https://github.com/$where" "+refs/heads/$ref:$up/$ref"; done < <(sed -n 's/^branch \([^ ]*\).*/\1/p' "$list")
 g switch -q -C "$branch" "$up/$main"; echo "upstream: $(g log -1 --format='%h %cs %s')"

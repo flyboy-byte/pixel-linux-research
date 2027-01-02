@@ -2,16 +2,15 @@
 # pr N, branch OWNER/REPO:BRANCH, patch F (recipes/packages/F), as in kernel.list
 # local BRANCH   a branch in our own checkout that isn't sent yet
 # Version numbers and docs/RELEASES.md settle themselves. A fix upstream has merged is skipped: then delete its line.
-local ui-1228-flat    shell fixes by others: #553 #582 #887 #1059 #1150 #1444
+patch ui-1228-flat.patch    shell fixes by others: #553 #582 #887 #1059 #1150 #1444
 pr 1643      7a: Wi-Fi at boot 
 pr 1766      7a: sound card
-local lynx-modem-boot   7a: phone service at boot, to be sent
 pr 1675      speakers survive a quick restart (Somnius)
 patch earpiece-lynx.patch   calls may use the earpiece on the 7a
 patch screen-off-lynx.patch   a dark screen stops sending frames; upstream needs it once the 7a display driver (kernel 202) is in
 pr 1264      an orderly modem stop isn't a crash (davidsilvasmith)
-local sit-837-flat      mobile data is back at once after a wake (837, W4HO-ham, brought up to date)
-local esim-slot-flat    the eSIM is used when the tray is empty (1207, H0R1Z0N, brought up to date)
+patch sit-837-flat.patch      mobile data is back at once after a wake (837, W4HO-ham, brought up to date)
+patch esim-slot-flat.patch    the eSIM is used when the tray is empty (1207, H0R1Z0N, brought up to date)
 pr 1458      the modem follows the screen being off (marksikorsky)
 pr 1276      the Speaker button in a call (davidsilvasmith)
 pr 1551      a swipe down closes the panels (Somnius)

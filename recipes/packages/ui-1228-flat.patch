@@ -1,0 +1,1673 @@
+From 2eacc588d59133d066d10a1216f7571809df8546 Mon Sep 17 00:00:00 2001
+From: Logan Night <96597232+flyboy-byte@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 10:59:22 -0700
+Subject: [PATCH] ui-1228: the shell half of seven borrowed fixes (#553 #582
+ #887 #1059 #1150 #1444); #1006 is upstream, #1007's settings page is left out
+ until its author rebases it
+
+---
+ device/bluejay/NOTES.md                       |   8 +
+ docs/TOUCH-PLAN.md                            |   8 +
+ packages/omamobile-shell/README.md            |   2 +-
+ packages/omamobile-shell/plugins/README.md    |  15 +-
+ .../plugins/omamobile.back/Back.qml           |  23 ++-
+ .../plugins/omamobile.back/BackModel.js       |  16 +-
+ .../plugins/omamobile.home/HomeModel.js       |  15 +-
+ .../plugins/omamobile.keyboard/Keyboard.qml   |  13 +-
+ .../omamobile.keyboard/KeyboardModel.js       |  20 ++-
+ .../plugins/omamobile.launcher/Launcher.qml   |  55 +++++--
+ .../BluetoothPanel.qml                        |  70 +++++++-
+ .../omamobile.quicksettings/QuickSettings.qml |  48 +++++-
+ .../omamobile.quicksettings/WifiPanel.qml     |  70 +++++++-
+ .../omamobile.quicksettings/tile-state.sh     | 154 ++++++++++++------
+ .../plugins/omamobile.switcher/Switcher.qml   |  57 ++++++-
+ .../omamobile.switcher/SwitcherModel.js       |  27 ++-
+ .../plugins/omamobile.switcher/manifest.json  |   2 +-
+ packages/omamobile-shell/test/all             |  49 +++++-
+ packages/omamobile-shell/test/back-haptic.py  |   4 +-
+ packages/omamobile-shell/test/back-model.js   |  38 +++++
+ .../omamobile-shell/test/back-navigation.py   | 131 +++++++++++++++
+ .../omamobile-shell/test/back-surfaces.py     |  18 +-
+ packages/omamobile-shell/test/home-model.js   |  22 +++
+ .../omamobile-shell/test/keyboard-model.js    |  26 ++-
+ packages/omamobile-shell/test/pill-touch.qml  |  77 +++++++++
+ .../omamobile-shell/test/switcher-model.js    |  15 ++
+ packages/omamobile-shell/test/tile-scripts.sh |  41 ++++-
+ 27 files changed, 912 insertions(+), 112 deletions(-)
+ create mode 100644 packages/omamobile-shell/test/back-navigation.py
+
+diff --git a/device/bluejay/NOTES.md b/device/bluejay/NOTES.md
+index 9eb4d379..3ceb47b0 100644
+--- a/device/bluejay/NOTES.md
++++ b/device/bluejay/NOTES.md
+@@ -50,6 +50,14 @@ keeps manual GS101 success marking on hold and requires a known-good image
+ flash before the boot that would spend B's final try. This note changes no
+ tool, guard, package or runbook and performs no phone operation.
+ 
++## 2026-11-11: physical Back gestures
++
++On November 11, both edges went back one page in Chromium on the Pixel 6a.
++With the keyboard open, the first Back hid it and left the page in place.
++A Qt dialog closed on Escape delivered through `wtype`. The phone ran
++`omamobile-shell 0.2.119-1` from the combined build at `83326ed6`.
++The revised package still needs its own handset run.
++
+ ## 2026-11-09: review split and slot-success audit (offline)
+ 
+ The development source remains inspectable in [#543](https://github.com/omamobile/omamobile/pull/543).
+diff --git a/docs/TOUCH-PLAN.md b/docs/TOUCH-PLAN.md
+index aa61f9f2..d300d87f 100644
+--- a/docs/TOUCH-PLAN.md
++++ b/docs/TOUCH-PLAN.md
+@@ -162,6 +162,14 @@ Hyprland transform 1 or 3 gives a 1040x480 logical px output (portrait is 480x10
+ 
+ **What remains after batch 4:** 1.11 (gum prompts as sheets: onboarding, PIN setup), 1.12's Nightlight and Reminder tiles, 2.1's per-token font seeds (the 12 px floor is in; the overrides need a theme-change check), 2.7 contrast (4.5:1 for placeholder and secondary text), 3.1 per-site web-app flags, 3.3's upstreamable `menu.d` patch (the rows are hidden by `omamobile-setup-user` for now), 3.6 haptics, 3.7 polish, and the Omarchy patches 3-6 below.
+ 
++## Browser history after native Back (1.2)
++
++On November 11, both edges went back one page in Chromium on the Pixel 6a.
++With the keyboard open, the first Back hid it and left the page in place.
++A Qt dialog closed on Escape delivered through `wtype`. The phone ran
++`omamobile-shell 0.2.119-1` from the combined build at `83326ed6`.
++The revised package still needs its own handset run.
++
+ ## Suggested order
+ 
+ 1. Phase 0 (one `omamobile-omarchy` and firstboot release, plus a `phone-smoke` lock check).
+diff --git a/packages/omamobile-shell/README.md b/packages/omamobile-shell/README.md
+index 9cba5aff..8a53de6a 100644
+--- a/packages/omamobile-shell/README.md
++++ b/packages/omamobile-shell/README.md
+@@ -7,7 +7,7 @@ Omamobile's phone profile for Omarchy's own shell. It isn't a fork: these are or
+ | `plugins/omamobile.bar` | Phone status bar (a full `bar` plugin) |
+ | `plugins/omamobile.quicksettings` | Pull-down quick settings |
+ | `plugins/omamobile.launcher` | Home bar: app search, app grid and a prompt to the user's Omarchy default agent; over an app, the home pill in a 44 px strip that reserves its height, so apps end above it (as on Android it is just the pill: double-tap for the keyboard, hold for the voice bar) |
+-| `plugins/omamobile.switcher` | Recent apps: swipe up on the dock, or swipe up and hold on the home pill over an app; hold a card to show the app with another one, or give it its own screen again |
++| `plugins/omamobile.switcher` | Recent apps, the last used first: swipe up on the dock, or swipe up and hold on the home pill over an app; hold a card to show the app with another one, or give it its own screen again |
+ | `plugins/omamobile.home` | Home screens: pages of apps and widgets on the wallpaper, with an edit mode. The built-ins include every widget in Simon Schubert's [omarchy-widgets](https://github.com/SimonSchubert/omarchy-widgets) `widgets/simonschubert/` (MIT): the OWL originals, from the `omamobile-owl-widgets` package, run by our own OWL runtime (`owl/`, see `owl/SPEC-NOTES.md`). `widgets/OWL.md` is his OWL language guide (MIT, `widgets/LICENSE-owl-guide`) |
+ | `plugins/omamobile.keyboard` | The on-screen keyboard's show and hide calls, for the home pill (double-tap it), the keyboard's Hide key and scripts; a keyboard shown by hand goes away when the home screen comes up; the language sheet for the keyboard's globe key |
+ | `squeekboard/keyboards/` | squeekboard's layouts (GPL-3.0-or-later, portrait and landscape) with an action row of Mic, Paste, Emoji and Hide, XF86 keysyms that `hypr/phone.lua` binds for squeekboard's virtual keyboard only (docs/VOICE-PLAN.md): the US terminal layout by hand, every language's (and the email and URL layouts) made from squeekboard 1.43.1's own by `squeekboard/generate`; `squeekboard/generate --check` (in `test/all`) proves each is upstream's plus the row and the globe key, which sends `XF86MediaLanguageMenu` (the language sheet) instead of opening squeekboard's popover |
+diff --git a/packages/omamobile-shell/plugins/README.md b/packages/omamobile-shell/plugins/README.md
+index 02c5720b..347cea32 100644
+--- a/packages/omamobile-shell/plugins/README.md
++++ b/packages/omamobile-shell/plugins/README.md
+@@ -380,8 +380,9 @@ The home surface, after Omalauncher: one bar along the bottom of the screen.
+ * **Home pill (over an app, where the dock is hidden).** A light bar with a
+   dark outline, centred in a 44 px bar-coloured strip along the bottom edge
+   (`omamobile-home-strip`, bottom layer). Swipe up from anywhere along it to
+-  go home; swipe up and hold, or further, for recent apps; double-tap it for
+-  the keyboard.
++  go home, however far; swipe up and hold still for recent apps, as on iOS
++  and Android (up to 0.2.133 a swipe past 120 px opened recent apps too, and
++  an ordinary swipe is longer than that); double-tap it for the keyboard.
+ 
+   The strip reserves its height (an exclusive zone), as Android's gesture-nav
+   inset does, so windows end above it and nothing of the app is under the
+@@ -639,7 +640,8 @@ the format and repairs what it reads: unknown widgets and broken items are
+ dropped, sizes are clamped, overlapping items move to the first free cell.
+ An unreadable file is left alone and the default is shown; the next edit
+ saves the old file as `home.json.bad` first. The first start puts a clock and
+-the first four of a short list of installed apps on page 1, and the media and
++the first four of a short list of installed apps on page 1, Settings (when
++installed) in the first free cell above that row, and the media and
+ battery widgets on page 2.
+ 
+ Why a layer surface and not Hyprland workspaces. Each page could be an empty
+@@ -1253,3 +1255,10 @@ What upstream needs instead, smallest first:
+   `omarchy.notifications` only to full bars. Quick settings calls the
+   `notifications` IPC target on its own shell instance (`qs ipc -p
+   Quickshell.shellDir`) instead.
++
++Browser history follows the native Back handlers. Both edges use Alt+Left for
++an activated Chrome/Chromium window whose current Wayland and Hyprland handles
++agree with the window captured at gesture start. Modal, changed or uncertain
++focus uses the existing Escape/Home path. Quick settings, drawer and recents
++register active handlers with BackLink so navigation stays in their topmost
++surface.
+diff --git a/packages/omamobile-shell/plugins/omamobile.back/Back.qml b/packages/omamobile-shell/plugins/omamobile.back/Back.qml
+index ddb68fcc..4c080486 100644
+--- a/packages/omamobile-shell/plugins/omamobile.back/Back.qml
++++ b/packages/omamobile-shell/plugins/omamobile.back/Back.qml
+@@ -5,14 +5,15 @@ import Quickshell.Hyprland
+ import Quickshell.Wayland
+ import qs.Commons
+ import qs.Commons as Commons
+-import "BackModel.js" as BackModel
+ import "BackLink.js" as BackLink
++import "BackModel.js" as BackModel
+ 
+ // The back gesture, as on Android (TOUCH-PLAN 1.2): swipe in from the left
+ // or right edge of the screen and let go to go back. "Back" is Escape, sent
+ // to whatever has the keyboard focus (BackModel.js has how): it closes app
+ // dialogs, menus and popovers that have no other way out on a touch screen,
+-// and the shell's own sheets and drawer, which all close on Escape. An app
++// and the shell's own sheets and drawer. After native handling, an activated
++// Chrome/Chromium window goes back in browser history from either edge. An app
+ // goes back one level on it, and at its top level asks for the home screen
+ // (omamobile-home), as Back at an app's first screen does on Android.
+ //
+@@ -42,14 +43,21 @@ Item {
+   // `shell call omamobile.back back ''`: the same as the gesture. One Back
+   // does one thing (BackLink.js): the on-screen keyboard is put away, or
+   // else the topmost shell surface that registered closes, or else Escape
+-  // goes to the focused window. Returns what used it.
+-  function back() {
++  // goes to the focused window, with history Back for a coherent browser.
++  // Returns what used it.
++  function back(payloadJson, startedToplevel) {
+     var used = BackLink.back()
+     if (used !== "") {
+       console.log("omamobile-back:", used)
+       return used
+     }
+-    Quickshell.execDetached(BackModel.ESCAPE_ARGV)
++    var active = ToplevelManager.activeToplevel
++    var started = startedToplevel === undefined ? active : startedToplevel
++    var hypr = Hyprland.activeToplevel
++    var browser = !!active && active === started
++      && active.activated === true && !active.parent
++      && !!hypr && hypr.wayland === active && BackModel.isBrowser(active.appId)
++    Quickshell.execDetached(browser ? BackModel.BROWSER_BACK_ARGV : BackModel.ESCAPE_ARGV)
+     return "ok"
+   }
+ 
+@@ -170,6 +178,7 @@ Item {
+           readonly property bool armed: BackModel.fires(inward, across, BackModel.THRESHOLD)
+           property real atY: 0
+           property bool wasArmed: false
++          property var startedToplevel: null
+           onCentroidChanged: if (active) atY = centroid.position.y
+           // One threshold tick per gesture, even if the finger crosses back.
+           property bool feedbackSent: false
+@@ -182,9 +191,9 @@ Item {
+             }
+           }
+           onActiveChanged: {
+-            if (active) { atY = centroid.position.y; wasArmed = false; feedbackSent = false; return }
++            if (active) { startedToplevel = ToplevelManager.activeToplevel; atY = centroid.position.y; wasArmed = false; feedbackSent = false; return }
+             console.log("omamobile-back: swipe", win.rightEdge ? "right" : "left", wasArmed ? "back" : "")
+-            if (wasArmed) root.back()
++            if (wasArmed) root.back("", startedToplevel)
+           }
+         }
+       }
+diff --git a/packages/omamobile-shell/plugins/omamobile.back/BackModel.js b/packages/omamobile-shell/plugins/omamobile.back/BackModel.js
+index 2fc787fa..2f32e0d4 100644
+--- a/packages/omamobile-shell/plugins/omamobile.back/BackModel.js
++++ b/packages/omamobile-shell/plugins/omamobile.back/BackModel.js
+@@ -47,6 +47,20 @@ var ESCAPE_ARGV = ["sh", "-c",
+ // asks. `shell call omamobile.back home ''` runs it too.
+ var HOME_ARGV = ["omamobile-home"]
+ 
++// Browser history is chosen in QML after native Back handlers. Use the same
++// virtual keyboard as Escape; retain the ordered dispatch pair as fallback.
++var BROWSER_BACK_ARGV = ["sh", "-c",
++  'if command -v wtype >/dev/null 2>&1; then exec wtype -M alt -k Left -m alt; fi; ' +
++  'hyprctl dispatch "$1" >/dev/null; sleep 0.05; hyprctl dispatch "$2" >/dev/null', "sh",
++  'hl.dsp.send_key_state({ mods = "ALT", key = "code:113", state = "down" })',
++  'hl.dsp.send_key_state({ mods = "ALT", key = "code:113", state = "up" })']
++
++function isBrowser(appId) {
++  var id = String(appId || "")
++  return ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "org.chromium.Chromium", "com.google.Chrome"].indexOf(id) !== -1
++    || /^chrome-.+-(?:Default|Profile(?:_\d+)?)$/.test(id)
++}
++
+ // How far the finger has to come in from the edge (logical px), and how far
+ // a swipe may wander along the edge for each pixel it comes in: a mostly
+ // vertical drag that starts on the strip is not a back.
+@@ -73,7 +87,7 @@ function inwardFor(rightEdge, translationX) {
+ }
+ 
+ if (typeof module !== "undefined") {
+-  module.exports = { TERMINALS: TERMINALS, isTerminal: isTerminal,
++  module.exports = { BROWSER_BACK_ARGV: BROWSER_BACK_ARGV, isBrowser: isBrowser, TERMINALS: TERMINALS, isTerminal: isTerminal,
+     ESCAPE_DOWN: ESCAPE_DOWN, ESCAPE_UP: ESCAPE_UP, ESCAPE_ARGV: ESCAPE_ARGV, HOME_ARGV: HOME_ARGV, THRESHOLD: THRESHOLD,
+     progress: progress, fires: fires, inwardFor: inwardFor
+   }
+diff --git a/packages/omamobile-shell/plugins/omamobile.home/HomeModel.js b/packages/omamobile-shell/plugins/omamobile.home/HomeModel.js
+index 85eb0f1d..d40110ff 100644
+--- a/packages/omamobile-shell/plugins/omamobile.home/HomeModel.js
++++ b/packages/omamobile-shell/plugins/omamobile.home/HomeModel.js
+@@ -189,11 +189,15 @@ function portPlacements(raw) {
+   return out
+ }
+ 
+-// What a fresh home gets, before the user changes anything: a clock and the
+-// first of these apps that are installed along the bottom row.
+-var DEFAULT_APPS = ["chromium", "Alacritty", "org.gnome.Nautilus", "omarchy-menu", "org.omarchy.settings",
++// What a fresh home gets, before the user changes anything: a clock, the
++// first of these apps that are installed along the bottom row, and Settings
++// (when installed) in the first free cell above that row.
++var DEFAULT_APPS = ["chromium", "Alacritty", "org.gnome.Nautilus", "omarchy-menu",
+                     "foot", "org.gnome.Calculator", "omawrite", "nvim", "localsend"]
+ 
++// Desktop id of the Settings app (packages/omamobile-settings), case kept.
++var SETTINGS_APP = "org.omamobile.Settings"
++
+ function clampInt(value, lo, hi, fallback) {
+   var n = Math.round(Number(value))
+   if (!isFinite(n)) n = fallback
+@@ -359,6 +363,11 @@ function defaultLayout(availableApps, grid) {
+                                  x: x, y: grid.rows - 1, w: 1, h: 1 })
+     x += 1
+   }
++  if (have[SETTINGS_APP]) {
++    var spot = freeSpot(layout.pages[0].items, { columns: grid.columns, rows: grid.rows - 1 }, 1, 1)
++    if (spot) layout.pages[0].items.push({ id: takeId(layout, "a"), kind: "app", app: SETTINGS_APP,
++                                           x: spot.x, y: spot.y, w: 1, h: 1 })
++  }
+   layout.pages.push({ items: [] })
+   var battery = REGISTRY.battery, media = REGISTRY.media
+   layout.pages[1].items.push({ id: takeId(layout, "w"), kind: "widget", type: "media", x: 0, y: 0,
+diff --git a/packages/omamobile-shell/plugins/omamobile.keyboard/Keyboard.qml b/packages/omamobile-shell/plugins/omamobile.keyboard/Keyboard.qml
+index 1dd9a961..012e09cb 100644
+--- a/packages/omamobile-shell/plugins/omamobile.keyboard/Keyboard.qml
++++ b/packages/omamobile-shell/plugins/omamobile.keyboard/Keyboard.qml
+@@ -202,7 +202,18 @@ Item {
+     shownByHand = KeyboardModel.shownByHandAfter(shownByHand, oskOpen)
+     checkHome()
+   }
+-  onHomeOnScreenChanged: checkHome()
++  // Any keyboard still up as the home screen comes up goes too
++  // (KeyboardModel.js has why): the application under it may have kept its
++  // text field.
++  property bool wasHome: false
++  onHomeOnScreenChanged: {
++    if (KeyboardModel.hideAsHomeComesUp(wasHome, homeOnScreen, oskOpen)) {
++      console.log("omamobile.keyboard: home screen up, hiding the keyboard")
++      setVisible(false)
++    }
++    wasHome = homeOnScreen
++    checkHome()
++  }
+ 
+   Process {
+     id: oskWatch
+diff --git a/packages/omamobile-shell/plugins/omamobile.keyboard/KeyboardModel.js b/packages/omamobile-shell/plugins/omamobile.keyboard/KeyboardModel.js
+index b84741f6..bdb8f9bd 100644
+--- a/packages/omamobile-shell/plugins/omamobile.keyboard/KeyboardModel.js
++++ b/packages/omamobile-shell/plugins/omamobile.keyboard/KeyboardModel.js
+@@ -10,8 +10,17 @@
+ // changes no input method, so the keyboard stayed up over the home screen
+ // (and a second double tap could re-show it on the way: "random"). So the
+ // plugin remembers that it showed the keyboard, and puts such a keyboard
+-// away when the home screen comes up. A keyboard squeekboard showed on its
+-// own is left to squeekboard, which hides it when the field goes away.
++// away when the home screen comes up.
++//
++// A keyboard that came up for a text field mostly goes by itself: GTK and
++// the browser give their text field up when their window loses the keyboard
++// focus, and the input method deactivates. An application that keeps it (a
++// GPUI one did, on a Pixel 9a with Hyprland 0.57) leaves the input method
++// active when an empty workspace takes the focus, and the keyboard stayed up
++// over the home screen after a swipe home. So whatever keyboard is up at
++// the moment the home screen comes up is put away too (hideAsHomeComesUp).
++// One that comes up later, for the drawer's search field, is not touched:
++// the home screen was up already.
+ 
+ // Whether the keyboard is still one shown by hand after a visibility report
+ // from omamobile-osk-watch: hiding ends it, showing keeps what we knew.
+@@ -34,6 +43,12 @@ function shouldHide(shownByHand, visible, home) {
+   return !!(shownByHand && visible && home)
+ }
+ 
++// Hide now: the home screen has just come up (it was not up before) and a
++// keyboard is still showing, whoever showed it.
++function hideAsHomeComesUp(wasHome, home, visible) {
++  return !!(!wasHome && home && visible)
++}
++
+ // The pill's double tap: show the keyboard when it is down, hide it when
+ // it is up. Its visibility reaches the plugin a moment after a show or a
+ // hide (omamobile-osk-watch, on the session bus), so a second double tap
+@@ -97,6 +112,7 @@ function addRows(listing) {
+ 
+ if (typeof module !== "undefined") {
+   module.exports = { shownByHandAfter: shownByHandAfter, homeOnScreen: homeOnScreen, shouldHide: shouldHide,
++                     hideAsHomeComesUp: hideAsHomeComesUp,
+                      TOGGLE_SETTLE_MS: TOGGLE_SETTLE_MS, toggleTarget: toggleTarget,
+                      parseListing: parseListing, languageRows: languageRows, addRows: addRows }
+ }
+diff --git a/packages/omamobile-shell/plugins/omamobile.launcher/Launcher.qml b/packages/omamobile-shell/plugins/omamobile.launcher/Launcher.qml
+index b933dca2..81701783 100644
+--- a/packages/omamobile-shell/plugins/omamobile.launcher/Launcher.qml
++++ b/packages/omamobile-shell/plugins/omamobile.launcher/Launcher.qml
+@@ -52,6 +52,23 @@ Item {
+ 
+   // `opened` is the drawer; the dock is always on screen.
+   property bool opened: false
++
++  Loader {
++    source: Qt.resolvedUrl("../omamobile.back/BackLinkClient.qml")
++    onLoaded: {
++      item.name = "app drawer"
++      item.handler = function() { return root.navigationBack() }
++      item.active = Qt.binding(function() { return root.opened })
++    }
++  }
++
++  function navigationBack() {
++    if (!opened) return false
++    if (input.activeFocus && query) query = ""
++    else dismiss(0)
++    return true
++  }
++
+   property string query: ""
+   property var apps: []
+   property int appsRevision: 0
+@@ -481,8 +498,8 @@ Item {
+ 
+   // Over an app, where the dock is hidden: a thin bar-coloured strip with a
+   // pill, as on iOS. Swipe up on it to go home (the empty workspace, where
+-  // the dock is back); swipe up and hold (or a long swipe) for recent apps,
+-  // as on Android.
++  // the dock is back); swipe up and hold for recent apps, as on iOS and
++  // Android.
+   //
+   // It reserves its height (an exclusive zone), as Android's gesture-nav
+   // inset does, so windows end above it: with no zone, the pill covered the
+@@ -1200,15 +1217,21 @@ Item {
+     }
+   }
+ 
+-  // Where a home swipe starts. Swipe up and let go: home. Swipe up and hold
+-  // still for a moment (or swipe far up): recent apps, while the finger is
+-  // still down, as Android's gesture navigation does. Double-tap: show or
+-  // hide the on-screen keyboard. Hold still: ask the agent by voice
+-  // (omamobile.voice) until the finger lets go. strip names the surface in
+-  // the log: "pill" over an app, "keyboard" under the keyboard.
++  // Where a home swipe starts. Swipe up and let go: home, however far the
++  // finger went. Swipe up and hold still for a moment: recent apps, while
++  // the finger is still down, as iOS's and Android's gesture navigation do.
++  // Up to 0.2.133 a swipe further than 120 px opened recent apps too, and an
++  // ordinary swipe is longer than that, so going home took a deliberately
++  // short flick. Double-tap: show or hide the on-screen keyboard. Hold still:
++  // ask the agent by voice (omamobile.voice) until the finger lets go. strip
++  // names the surface in the log: "pill" over an app, "keyboard" under the
++  // keyboard.
+   component HomeSwipe: Item {
+     id: swipeArea
+     property string strip: "pill"
++    // A resting finger still shifts a little: the hold's wait starts again
++    // only when the finger has moved on by more than this.
++    readonly property int holdSlop: 8
+     // Items over the strip whose taps are their own: a tap there is never
+     // half of a double tap, and a hold there isn't the pill's. None since
+     // 0.2.61 (the pill is the whole bar), kept for keys a layout may add.
+@@ -1257,21 +1280,22 @@ Item {
+       xAxis.enabled: false
+       property real swipeY: 0
+       property bool recents: false
++      // Where the finger was when the hold's wait last began
++      property real restY: 0
+       onActiveTranslationChanged: {
+         swipeY = activeTranslation.y
+         // Over the open drawer a swipe only closes it: recent apps from
+         // there left the drawer half open over the next app.
+         if (recents || root.opened) return
+-        if (swipeY < -120) {
+-          recents = true
++        if (swipeY >= -24) {
+           hold.stop()
+-          root.showRecents()
+-        } else if (swipeY < -24) {
++        } else if (!hold.running || Math.abs(swipeY - restY) > swipeArea.holdSlop) {
++          restY = swipeY
+           hold.restart()
+         }
+       }
+       onActiveChanged: {
+-        if (active) { swipeY = 0; recents = false; return }
++        if (active) { swipeY = 0; restY = 0; recents = false; return }
+         hold.stop()
+         console.log("omamobile-home-indicator: swipe", Math.round(swipeY), recents ? "recents" : "", "(" + swipeArea.strip + ")")
+         if (!recents && swipeY < -24 && root.opened) {
+@@ -1288,9 +1312,12 @@ Item {
+       }
+     }
+ 
++    // How long the finger rests before recent apps open. At 350 ms the cards
++    // came half a second after the finger stopped, with nothing on screen
++    // meanwhile; 200 is still longer than a swipe home's slowest moment.
+     Timer {
+       id: hold
+-      interval: 350
++      interval: 200
+       onTriggered: {
+         if (!swipe.active || swipe.recents || root.opened) return
+         swipe.recents = true
+diff --git a/packages/omamobile-shell/plugins/omamobile.quicksettings/BluetoothPanel.qml b/packages/omamobile-shell/plugins/omamobile.quicksettings/BluetoothPanel.qml
+index c9a9aeaf..24cbbb8e 100644
+--- a/packages/omamobile-shell/plugins/omamobile.quicksettings/BluetoothPanel.qml
++++ b/packages/omamobile-shell/plugins/omamobile.quicksettings/BluetoothPanel.qml
+@@ -609,6 +609,32 @@ Item {
+       onClicked: root.close()
+     }
+ 
++    // Swipe up from the bottom edge closes the panel. Full screen on the
++    // home screen, it covers the dock that takes that swipe there, so
++    // without this only the back arrow got out. The page's body ends
++    // above the strip, so it never lies over the end of the list, where a
++    // scroll would close the page instead. (The panel's bottom inset alone
++    // was too thin to hit: the phone has no outer gap.) The strip is as
++    // tall as the launcher's home strip (Launcher.qml's touch), so the
++    // band that closes the page is the same with the home strip up or not.
++    Item {
++      id: swipeStrip
++      z: 100
++      anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
++      height: Math.max(44, Style.space(44))
++
++      DragHandler {
++        target: null
++        xAxis.enabled: false
++        property real swipeY: 0
++        onActiveTranslationChanged: swipeY = activeTranslation.y
++        onActiveChanged: {
++          if (active) swipeY = 0
++          else if (swipeY < -24) root.close()
++        }
++      }
++    }
++
+     BorderSurface {
+       id: panel
+ 
+@@ -638,7 +664,7 @@ Item {
+         anchors.fill: parent
+         anchors.topMargin: panel.contentTopInset
+         anchors.rightMargin: panel.contentRightInset
+-        anchors.bottomMargin: panel.contentBottomInset
++        anchors.bottomMargin: Math.max(panel.contentBottomInset, swipeStrip.height)
+         anchors.leftMargin: panel.contentLeftInset
+ 
+         // ---------- Header: back, title, rescan
+@@ -1104,6 +1130,48 @@ Item {
+     }
+   }
+ 
++  // Over an app the window above fits inside the home strip's reserved zone
++  // (ExclusionMode.Normal), so the bottommost rows of the screen still
++  // belonged to the strip: a swipe up there opened Recents over the page
++  // instead of closing it. While the page is up this window ignores that
++  // zone and takes the same band as the page's strip at the true bottom
++  // edge, and closes the page the same way. The strip is the home strip's
++  // own height, so over an app this window covers all of the zone the home
++  // strip reserves; on the home screen, where the page already reaches the
++  // bottom, it lies right over the page's own strip and never reaches the
++  // end of the list. While a sheet is up it
++  // steps back: the pairing and rename sheets bring the on-screen
++  // keyboard, and the home strip is the keyboard's strip then.
++  PanelWindow {
++    visible: root.opened && root.activeSheet === ""
++    anchors { left: true; right: true; bottom: true }
++    implicitHeight: swipeStrip.height
++    exclusionMode: ExclusionMode.Ignore
++    color: "transparent"
++    WlrLayershell.namespace: "omamobile-bluetooth-edge"
++    WlrLayershell.layer: WlrLayer.Top
++    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
++
++    // On an Item: pointer handlers straight on a window get no events.
++    Item {
++      anchors.fill: parent
++
++      // A tap out here is a tap outside the panel: close, like the scrim.
++      MouseArea { anchors.fill: parent; onClicked: root.close() }
++
++      DragHandler {
++        target: null
++        xAxis.enabled: false
++        property real swipeY: 0
++        onActiveTranslationChanged: swipeY = activeTranslation.y
++        onActiveChanged: {
++          if (active) swipeY = 0
++          else if (swipeY < -24) root.close()
++        }
++      }
++    }
++  }
++
+   // ---------------------------------------------------------------- parts
+ 
+   // A tile-like row with a label, a detail line and a switch; the whole row
+diff --git a/packages/omamobile-shell/plugins/omamobile.quicksettings/QuickSettings.qml b/packages/omamobile-shell/plugins/omamobile.quicksettings/QuickSettings.qml
+index 9ca74b62..91040d55 100644
+--- a/packages/omamobile-shell/plugins/omamobile.quicksettings/QuickSettings.qml
++++ b/packages/omamobile-shell/plugins/omamobile.quicksettings/QuickSettings.qml
+@@ -53,6 +53,36 @@ Item {
+   property var manifest: null
+ 
+   property bool opened: false
++
++  Loader {
++    source: Qt.resolvedUrl("../omamobile.back/BackLinkClient.qml")
++    onLoaded: {
++      item.name = "quick settings"
++      item.handler = function() { return root.navigationBack() }
++      item.active = Qt.binding(function() { return root.navigationOpen })
++    }
++  }
++
++  readonly property bool navigationOpen: opened || wifiPicker.opened || bluetoothPanelItem.opened || recordPanelItem.opened
++
++  function navigationBack() {
++    if (wifiPicker.opened) {
++      if (wifiPicker.sheet) wifiPicker.cancelSheet()
++      else wifiPicker.backRequested()
++      return true
++    }
++    if (bluetoothPanelItem.opened) {
++      if (bluetoothPanelItem.activeSheet) bluetoothPanelItem.cancelSheet()
++      else bluetoothPanelItem.backRequested()
++      return true
++    }
++    if (recordPanelItem.opened) { recordPanelItem.backRequested(); return true }
++    if (!opened) return false
++    if (editing) finishEditing()
++    else dismiss()
++    return true
++  }
++
+   readonly property string pluginId: (manifest && manifest.id) || "omamobile.quicksettings"
+ 
+   // ---------------------------------------------------------------- lifecycle
+@@ -2043,7 +2073,20 @@ Item {
+       padding: root.pad
+ 
+       // Taps on the card stay off the scrim, which would close the sheet.
+-      MouseArea { anchors.fill: parent }
++      // A swipe up on the card moves both cards with the finger and puts
++      // them away, as the sheet's own swipe does: drag.offset moves the
++      // sheet, and this card hangs under it.
++      MouseArea {
++        anchors.fill: parent
++        property real startY: 0
++        onPressed: function(mouse) { startY = mouse.y; drag.offset = 0 }
++        onPositionChanged: function(mouse) { drag.offset = Math.min(0, mouse.y - startY) }
++        onReleased: {
++          if (drag.offset < -Style.space(60)) root.dismiss()
++          drag.offset = 0
++        }
++        onCanceled: drag.offset = 0
++      }
+ 
+       Column {
+         id: shadeColumn
+@@ -2116,6 +2159,9 @@ Item {
+           height: Math.max(0, shade.height - shade.insets - shade.mediaRoom - shadeHeader.height - shadeColumn.spacing)
+           contentWidth: width
+           contentHeight: shadeRows.implicitHeight
++          // Only when the list is longer than the card: a short list leaves
++          // the swipe up to the card, which closes the shade.
++          interactive: contentHeight > height + 1
+           boundsBehavior: Flickable.StopAtBounds
+           clip: true
+ 
+diff --git a/packages/omamobile-shell/plugins/omamobile.quicksettings/WifiPanel.qml b/packages/omamobile-shell/plugins/omamobile.quicksettings/WifiPanel.qml
+index 7f5d2e6f..e51ca315 100644
+--- a/packages/omamobile-shell/plugins/omamobile.quicksettings/WifiPanel.qml
++++ b/packages/omamobile-shell/plugins/omamobile.quicksettings/WifiPanel.qml
+@@ -438,6 +438,32 @@ Item {
+       onClicked: root.close()
+     }
+ 
++    // Swipe up from the bottom edge closes the panel. Full screen on the
++    // home screen, it covers the dock that takes that swipe there, so
++    // without this only the back arrow got out. The page's body ends
++    // above the strip, so it never lies over the end of the list, where a
++    // scroll would close the page instead. (The panel's bottom inset alone
++    // was too thin to hit: the phone has no outer gap.) The strip is as
++    // tall as the launcher's home strip (Launcher.qml's touch), so the
++    // band that closes the page is the same with the home strip up or not.
++    Item {
++      id: swipeStrip
++      z: 100
++      anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
++      height: Math.max(44, Style.space(44))
++
++      DragHandler {
++        target: null
++        xAxis.enabled: false
++        property real swipeY: 0
++        onActiveTranslationChanged: swipeY = activeTranslation.y
++        onActiveChanged: {
++          if (active) swipeY = 0
++          else if (swipeY < -24) root.close()
++        }
++      }
++    }
++
+     BorderSurface {
+       id: panel
+ 
+@@ -467,7 +493,7 @@ Item {
+         anchors.fill: parent
+         anchors.topMargin: panel.contentTopInset
+         anchors.rightMargin: panel.contentRightInset
+-        anchors.bottomMargin: panel.contentBottomInset
++        anchors.bottomMargin: Math.max(panel.contentBottomInset, swipeStrip.height)
+         anchors.leftMargin: panel.contentLeftInset
+ 
+         // ---------- Header: back, title, rescan
+@@ -902,4 +928,46 @@ Item {
+       }
+     }
+   }
++
++  // Over an app the window above fits inside the home strip's reserved zone
++  // (ExclusionMode.Normal), so the bottommost rows of the screen still
++  // belonged to the strip: a swipe up there opened Recents over the page
++  // instead of closing it. While the page is up this window ignores that
++  // zone and takes the same band as the page's strip at the true bottom
++  // edge, and closes the page the same way. The strip is the home strip's
++  // own height, so over an app this window covers all of the zone the home
++  // strip reserves; on the home screen, where the page already reaches the
++  // bottom, it lies right over the page's own strip and never reaches the
++  // end of the list. While a sheet is up it
++  // steps back: the password sheet brings the on-screen keyboard, and the
++  // home strip is the keyboard's strip then.
++  PanelWindow {
++    visible: root.opened && root.sheet === ""
++    anchors { left: true; right: true; bottom: true }
++    implicitHeight: swipeStrip.height
++    exclusionMode: ExclusionMode.Ignore
++    color: "transparent"
++    WlrLayershell.namespace: "omamobile-wifi-edge"
++    WlrLayershell.layer: WlrLayer.Top
++    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
++
++    // On an Item: pointer handlers straight on a window get no events.
++    Item {
++      anchors.fill: parent
++
++      // A tap out here is a tap outside the panel: close, like the scrim.
++      MouseArea { anchors.fill: parent; onClicked: root.close() }
++
++      DragHandler {
++        target: null
++        xAxis.enabled: false
++        property real swipeY: 0
++        onActiveTranslationChanged: swipeY = activeTranslation.y
++        onActiveChanged: {
++          if (active) swipeY = 0
++          else if (swipeY < -24) root.close()
++        }
++      }
++    }
++  }
+ }
+diff --git a/packages/omamobile-shell/plugins/omamobile.quicksettings/tile-state.sh b/packages/omamobile-shell/plugins/omamobile.quicksettings/tile-state.sh
+index 673aebe7..963687af 100755
+--- a/packages/omamobile-shell/plugins/omamobile.quicksettings/tile-state.sh
++++ b/packages/omamobile-shell/plugins/omamobile.quicksettings/tile-state.sh
+@@ -38,8 +38,33 @@
+ t() { timeout 3 "$@" 2>/dev/null; }
+ have() { command -v "$1" >/dev/null 2>&1; }
+ 
+-# airplane
+-if have rfkill; then
++# A private scratch directory for the concurrent probes. mktemp -d first, then
++# mktemp in the user's runtime directory; as a last resort a mkdir -m 700 with
++# no -p, which fails instead of accepting a directory someone else made first.
++rtd=${XDG_RUNTIME_DIR:-/tmp}
++tmp=$(mktemp -d 2>/dev/null) || tmp=$(mktemp -d -p "$rtd" 2>/dev/null) ||
++  { tmp="$rtd/omamobile-tile-state.$$"; mkdir -m 700 "$tmp" 2>/dev/null; } || {
++    echo "tile-state.sh: no private scratch directory" >&2; exit 1; }
++trap 'rm -rf "$tmp"' EXIT
++
++# airplane: read /sys/class/rfkill directly (zero fork) when present, falling
++# back to rfkill(8). OMAMOBILE_RFKILL_SYSFS overrides the sysfs path for tests.
++rfkill_dir=${OMAMOBILE_RFKILL_SYSFS:-/sys/class/rfkill}
++n_rf=0 b_rf=0
++for rf in "$rfkill_dir"/rfkill*; do
++  [ -r "$rf/type" ] && [ -r "$rf/soft" ] || continue
++  read -r rtype < "$rf/type"
++  case $rtype in
++    wlan|bluetooth|wwan)
++      n_rf=$((n_rf + 1))
++      read -r rsoft < "$rf/soft"
++      [ "$rsoft" = 1 ] && b_rf=$((b_rf + 1))
++      ;;
++  esac
++done
++if [ "$n_rf" -gt 0 ]; then
++  if [ "$b_rf" -eq "$n_rf" ]; then echo "airplane=on"; else echo "airplane=off"; fi
++elif have rfkill; then
+   t rfkill -rn -o TYPE,SOFT | awk '
+     $1 == "wlan" || $1 == "bluetooth" || $1 == "wwan" { n++; if ($2 == "blocked") b++ }
+     END { print "airplane=" (n == 0 ? "none" : (b == n ? "on" : "off")) }'
+@@ -47,38 +72,6 @@ else
+   echo "airplane=none"
+ fi
+ 
+-# hotspot
+-if have nmcli; then
+-  if t nmcli -t -f NAME connection show --active | grep -cx Hotspot >/dev/null; then
+-    echo "hotspot=on"
+-  else
+-    echo "hotspot=off"
+-  fi
+-else
+-  echo "hotspot=none"
+-fi
+-
+-# powerprofile
+-profile=$(have powerprofilesctl && t powerprofilesctl get)
+-echo "powerprofile=${profile:-none}"
+-
+-# theme
+-if have omarchy-theme-color; then
+-  echo "theme_mode=$(t omarchy-theme-color mode)"
+-fi
+-name_file="$HOME/.local/state/omarchy/current/theme.name"
+-[ -r "$name_file" ] && echo "theme_name=$(head -n1 "$name_file")"
+-
+-# nightlight
+-if have hyprsunset && have omarchy-toggle-nightlight; then
+-  case $(t omarchy-toggle-nightlight --status) in
+-    *'"enabled":true'*) echo "nightlight=on" ;;
+-    *) echo "nightlight=off" ;;
+-  esac
+-else
+-  echo "nightlight=none"
+-fi
+-
+ # stayawake
+ if [ -e "$HOME/.local/state/omarchy/indicators/stay-awake" ]; then
+   echo "stayawake=on"
+@@ -86,31 +79,86 @@ else
+   echo "stayawake=off"
+ fi
+ 
+-# record
+-if have omamobile-screenrecord && have wf-recorder; then
+-  echo "record=$(t omamobile-screenrecord status || echo off)"
+-else
+-  echo "record=none"
+-fi
++# theme_name
++name_file="$HOME/.local/state/omarchy/current/theme.name"
++[ -r "$name_file" ] && { read -r tname < "$name_file"; echo "theme_name=$tname"; }
++
++# Run IPC and CLI probes concurrently so the sheet doesn't wait for their
++# serial sum (especially Python powerprofilesctl, which is replaced by a direct
++# busctl D-Bus property read when busctl is available).
++(
++  if have nmcli; then
++    if t nmcli -t -f NAME connection show --active | grep -cx Hotspot >/dev/null; then
++      echo "hotspot=on"
++    else
++      echo "hotspot=off"
++    fi
++  else
++    echo "hotspot=none"
++  fi
++) > "$tmp/hotspot" &
++
++(
++  profile=""
++  if have busctl; then
++    raw=$(t busctl --system get-property org.freedesktop.UPower.PowerProfiles \
++      /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile)
++    case $raw in
++      's "'*'"') q='"'; profile=${raw#s $q}; profile=${profile%$q} ;;
++    esac
++  fi
++  [ -n "$profile" ] || profile=$(have powerprofilesctl && t powerprofilesctl get)
++  echo "powerprofile=${profile:-none}"
++) > "$tmp/powerprofile" &
++
++(
++  if have omarchy-theme-color; then
++    echo "theme_mode=$(t omarchy-theme-color mode)"
++  fi
++) > "$tmp/theme_mode" &
++
++(
++  if have hyprsunset && have omarchy-toggle-nightlight; then
++    case $(t omarchy-toggle-nightlight --status) in
++      *'"enabled":true'*) echo "nightlight=on" ;;
++      *) echo "nightlight=off" ;;
++    esac
++  else
++    echo "nightlight=none"
++  fi
++) > "$tmp/nightlight" &
++
++(
++  if have omamobile-screenrecord && have wf-recorder; then
++    echo "record=$(t omamobile-screenrecord status || echo off)"
++  else
++    echo "record=none"
++  fi
++) > "$tmp/record" &
+ 
+ # dictation: the daemon writes idle, recording or transcribing to its state
+ # file (state_file = "auto" in Omarchy's voxtype config). A stale file
+ # outlives a stopped daemon, so the user service has to be active too.
+-if have voxtype; then
+-  if t systemctl --user is-active --quiet voxtype.service; then
+-    vstate=
+-    [ -n "${XDG_RUNTIME_DIR:-}" ] && vstate=$(head -n1 "$XDG_RUNTIME_DIR/voxtype/state" 2>/dev/null)
+-    case $vstate in
+-      recording) echo "dictation=on" ;;
+-      transcribing) echo "dictation=busy" ;;
+-      *) echo "dictation=off" ;;
+-    esac
++(
++  if have voxtype; then
++    if t systemctl --user is-active --quiet voxtype.service; then
++      vstate=
++      [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -r "$XDG_RUNTIME_DIR/voxtype/state" ] && read -r vstate < "$XDG_RUNTIME_DIR/voxtype/state"
++      case $vstate in
++        recording) echo "dictation=on" ;;
++        transcribing) echo "dictation=busy" ;;
++        *) echo "dictation=off" ;;
++      esac
++    else
++      echo "dictation=down"
++    fi
+   else
+-    echo "dictation=down"
++    echo "dictation=none"
+   fi
+-else
+-  echo "dictation=none"
+-fi
++) > "$tmp/dictation" &
++
++wait
++cat "$tmp/hotspot" "$tmp/powerprofile" "$tmp/theme_mode" "$tmp/nightlight" "$tmp/record" "$tmp/dictation" 2>/dev/null
+ 
+ # data: the daemon's public state is world-readable; the bearer service's
+ # state is what "data on|off" switches.
+diff --git a/packages/omamobile-shell/plugins/omamobile.switcher/Switcher.qml b/packages/omamobile-shell/plugins/omamobile.switcher/Switcher.qml
+index 83d188e6..0b2a1131 100644
+--- a/packages/omamobile-shell/plugins/omamobile.switcher/Switcher.qml
++++ b/packages/omamobile-shell/plugins/omamobile.switcher/Switcher.qml
+@@ -42,13 +42,60 @@ Item {
+ 
+   property bool opened: false
+ 
+-  // Newest first, like Android's recents.
+-  readonly property var windows: {
+-    var list = ToplevelManager.toplevels.values.slice()
+-    list.reverse()
+-    return list
++  Loader {
++    source: Qt.resolvedUrl("../omamobile.back/BackLinkClient.qml")
++    onLoaded: {
++      item.name = "recent apps"
++      item.handler = function() { return root.navigationBack() }
++      item.active = Qt.binding(function() { return root.opened })
++    }
++  }
++
++  function navigationBack() {
++    if (!opened) return false
++    if (actionsOpen && actionPage === "pick") actionPage = "menu"
++    else if (actionsOpen) closeActions()
++    else dismiss()
++    return true
++  }
++
++  // Last used first, as iOS's app switcher and Android's recents order
++  // their cards: `used` is the windows by when each last had the focus, the
++  // latest first. A window that hasn't had it since the shell started comes
++  // after those, by Hyprland's own focus history where it is known, else the
++  // newest window first (SwitcherModel.byLastUse).
++  property var used: []
++
++  function noteUse(toplevel) {
++    if (!toplevel || used[0] === toplevel) return
++    var open = ToplevelManager.toplevels.values
++    var next = [toplevel]
++    for (var i = 0; i < used.length; i++)
++      if (used[i] !== toplevel && open.indexOf(used[i]) >= 0) next.push(used[i])
++    used = next
++  }
++
++  Connections {
++    target: ToplevelManager
++    function onActiveToplevelChanged() { root.noteUse(ToplevelManager.activeToplevel) }
+   }
+ 
++  Component.onCompleted: {
++    Hyprland.refreshToplevels()
++    noteUse(ToplevelManager.activeToplevel)
++  }
++
++  // Hyprland counts a window's place in its focus history from 0, the
++  // window that has the focus; -1 where it doesn't say.
++  function focusRank(toplevel) {
++    var hypr = hyprlandFor(toplevel)
++    var ipc = hypr ? (hypr.lastIpcObject || ({})) : ({})
++    var rank = Number(ipc.focusHistoryID)
++    return isFinite(rank) && rank >= 0 ? rank : -1
++  }
++
++  readonly property var windows: SwitcherModel.byLastUse(ToplevelManager.toplevels.values, used, focusRank)
++
+   // Host lifecycle (`shell summon` / `shell hide`).
+   function open(payloadJson) {
+     opened = true
+diff --git a/packages/omamobile-shell/plugins/omamobile.switcher/SwitcherModel.js b/packages/omamobile-shell/plugins/omamobile.switcher/SwitcherModel.js
+index 0caa1f05..3a2d1e4a 100644
+--- a/packages/omamobile-shell/plugins/omamobile.switcher/SwitcherModel.js
++++ b/packages/omamobile-shell/plugins/omamobile.switcher/SwitcherModel.js
+@@ -127,6 +127,31 @@ function appName(appId, title, entries) {
+   return c || "App"
+ }
+ 
++// The cards' order: last used first. `open` is the open windows, oldest
++// first (the Wayland foreign-toplevel list's order); `used` is the windows by
++// when each last had the focus, the latest first, as the switcher has seen
++// it; `rank(window)` is Hyprland's place for a window in its own focus
++// history (0 the latest, -1 unknown). Windows in `used` come first, in that
++// order; the others follow by rank, and those without one last, the newest
++// window first. A window in `used` that is no longer open is left out.
++function byLastUse(open, used, rank) {
++  var list = []
++  var seen = []
++  var i
++  for (i = 0; i < (used || []).length; i++) {
++    if (open.indexOf(used[i]) >= 0 && seen.indexOf(used[i]) < 0) { list.push(used[i]); seen.push(used[i]) }
++  }
++  var rest = []
++  for (i = open.length - 1; i >= 0; i--) {
++    if (seen.indexOf(open[i]) >= 0) continue
++    var r = typeof rank === "function" ? Number(rank(open[i])) : -1
++    rest.push({ window: open[i], rank: isFinite(r) && r >= 0 ? r : Infinity, age: rest.length })
++  }
++  rest.sort(function(a, b) { return a.rank !== b.rank ? a.rank - b.rank : a.age - b.age })
++  for (i = 0; i < rest.length; i++) list.push(rest[i].window)
++  return list
++}
++
+ if (typeof module !== "undefined") {
+-  module.exports = { entryFor: entryFor, appName: appName, webAppKey: webAppKey, webAppUrl: webAppUrl }
++  module.exports = { entryFor: entryFor, appName: appName, webAppKey: webAppKey, webAppUrl: webAppUrl, byLastUse: byLastUse }
+ }
+diff --git a/packages/omamobile-shell/plugins/omamobile.switcher/manifest.json b/packages/omamobile-shell/plugins/omamobile.switcher/manifest.json
+index 300f7743..179c9d72 100644
+--- a/packages/omamobile-shell/plugins/omamobile.switcher/manifest.json
++++ b/packages/omamobile-shell/plugins/omamobile.switcher/manifest.json
+@@ -5,7 +5,7 @@
+   "version": "0.2.0",
+   "author": "Omamobile",
+   "license": "MIT",
+-  "description": "Android-style recent apps: swipe up from the dock to see open windows as cards. Tap one to switch to it, flick it up to close it, hold it to show it with another app or move it back to its own screen, or go home.",
++  "description": "Android-style recent apps: swipe up from the dock to see open windows as cards, the last used first. Tap one to switch to it, flick it up to close it, hold it to show it with another app or move it back to its own screen, or go home.",
+   "kinds": [
+     "panel"
+   ],
+diff --git a/packages/omamobile-shell/test/all b/packages/omamobile-shell/test/all
+index 0e043324..10901dac 100755
+--- a/packages/omamobile-shell/test/all
++++ b/packages/omamobile-shell/test/all
+@@ -114,7 +114,7 @@ for sc in 3 '8 \/ 3' 1.25; do
+   t=$(printf 'local omarchy_monitor_scale = 2\n' | sed "s/^local omarchy_monitor_scale = .*/local omarchy_monitor_scale = $sc/")
+   [[ $t == 'local omarchy_monitor_scale = 3' || $t == 'local omarchy_monitor_scale = 8 / 3' || $t == 'local omarchy_monitor_scale = 1.25' ]] || fail "the seeded scale line ($t)"
+ done
+-grep -c 'Quickshell.execDetached(BackModel.ESCAPE_ARGV)' "$b" >/dev/null || fail "back sends Escape through BackModel"
++grep -c 'Quickshell.execDetached(browser ? BackModel.BROWSER_BACK_ARGV : BackModel.ESCAPE_ARGV)' "$b" >/dev/null || fail "back sends Escape through BackModel"
+ grep -c 'WlrLayershell.namespace: "omamobile-back"' "$b" >/dev/null || fail "back strips' namespace"
+ grep -c 'mask: Region { item: strip }' "$b" >/dev/null || fail "only the edge strip takes touches"
+ grep -c 'exclusionMode: ExclusionMode.Normal' "$b" >/dev/null || fail "back strips stay clear of the bar and the keyboard"
+@@ -241,11 +241,14 @@ if [[ $rc == 77 ]]; then
+ elif [[ $rc != 0 ]]; then
+   printf '%s\n' "$out" | grep -vE '^(PASS|QDEBUG)' >&2; fail "the home pill under touch (test/pill-touch)"
+ else
+-  pass "the home pill under touch: a double tap toggles the keyboard, a tap does nothing, swipes go home, the hide key, the reserved strip, the search pill, the hold for voice"
++  pass "the home pill under touch: a double tap toggles the keyboard, a tap does nothing, swipes of any length go home, a swipe held still opens recent apps, the hide key, the reserved strip, the search pill, the hold for voice"
+ fi
+ grep -c '} else if (!recents && swipeY < -24) root.goHome()' "$l" >/dev/null || fail "a short swipe goes home"
+ grep -c 'if (recents || root.opened) return' "$l" >/dev/null || fail "over the drawer a swipe opens no recent apps"
+-grep -c 'if (swipeY < -120) {' "$l" >/dev/null || fail "a long swipe opens recent apps"
++# A swipe goes home however long it is; only a finger held still opens recent
++# apps (up to 0.2.133 a swipe past 120 px did too, and an ordinary one is longer).
++grep -c 'swipeY < -120' "$l" >/dev/null && fail "a long swipe goes home, not to recent apps"
++grep -c '} else if (!hold.running || Math.abs(swipeY - restY) > swipeArea.holdSlop) {' "$l" >/dev/null || fail "the hold waits for a finger at rest, whatever small shifts it makes"
+ # Drawer: pull down to close, and a pull is not also a tap on an app.
+ grep -c 'if (LauncherModel.drawerEndsOpen(root.progress, speed, true)) root.settleTo(true, speed)' "$l" >/dev/null || fail "pulling the drawer down closes it"
+ grep -c 'onClicked: if (!root.pullMoved) cell.tapped()' "$l" >/dev/null || fail "a pull doesn't launch the app under it"
+@@ -399,6 +402,28 @@ grep -cF "omamobile-omarchy>=" PKGBUILD >/dev/null || fail "omamobile-shell need
+ # Qt 6.12 refuses to load a file that redeclares an Item's FINAL anchor
+ # lines (0.2.25's shade had "property real top", and quick settings didn't load).
+ if grep -nE 'property +[a-z]+ +(top|bottom|left|right|horizontalCenter|verticalCenter|baseline) *:' plugins/*/*.qml; then fail "no plugin redeclares an anchor line"; fi
++# A swipe up on the shade's card puts quick settings away like the sheet's
++# own swipe (it moves the sheet's drag.offset, which the card hangs under),
++# and a list shorter than the card doesn't take that swipe. The Wi-Fi and
++# Bluetooth panels close on a swipe up from their bottom edge, where the
++# home screen's dock is covered.
++grep -cF 'onPositionChanged: function(mouse) { drag.offset = Math.min(0, mouse.y - startY) }' "$qs" >/dev/null || fail "the shade's card follows a swipe up"
++grep -cF 'interactive: contentHeight > height + 1' "$qs" >/dev/null || fail "a short notification list leaves the swipe to the card"
++home_strip=$(sed -n 's/^ *readonly property int touch: //p' plugins/omamobile.launcher/Launcher.qml | sed -n 1p)
++[ -n "$home_strip" ] || fail "the launcher's home strip height (touch) is found"
++for panel in plugins/omamobile.quicksettings/WifiPanel.qml plugins/omamobile.quicksettings/BluetoothPanel.qml; do
++  grep -cF 'else if (swipeY < -24) root.close()' "$panel" >/dev/null || fail "$(basename "$panel" .qml) closes on a swipe up from its bottom edge"
++  # Over an app the page's window ends above the home strip's reserved zone,
++  # so the true bottom edge needs the page's companion window, which ignores
++  # that zone; without it a swipe there opens Recents over the page. It is
++  # the page strip's own height, so on the home screen, where it lies over
++  # that strip, it never reaches the end of the list. And the strip is the
++  # home strip's height, so over an app the companion covers all of the
++  # zone the home strip reserves (a shorter strip left a band above it).
++  grep -cF 'exclusionMode: ExclusionMode.Ignore' "$panel" >/dev/null || fail "$(basename "$panel" .qml) takes the true bottom edge over an app"
++  grep -cF 'implicitHeight: swipeStrip.height' "$panel" >/dev/null || fail "$(basename "$panel" .qml)'s edge window keeps to the strip's band"
++  grep -cF "height: $home_strip" "$panel" >/dev/null || fail "$(basename "$panel" .qml)'s strip is the home strip's height ($home_strip)"
++done
+ pass "notification shade, Settings gear, unread count and Clipboard wiring"
+ 
+ # Quick settings on its side (TOUCH-PLAN 2.4): the sheet keeps to 58% of
+@@ -583,19 +608,23 @@ grep -c '"sm.puri.OSK0", "SetVisible", "b", visible ? "true" : "false"' plugins/
+ pass "on-screen keyboard watcher and calls"
+ 
+ # A keyboard shown by hand (the pill's double tap) is put away when the home
+-# screen comes up; one squeekboard showed for a text field is left alone.
++# screen comes up, and so is any keyboard still up at that moment (its
++# application may have kept its text field).
+ k=plugins/omamobile.keyboard/Keyboard.qml
+ grep -c 'import "KeyboardModel.js" as KeyboardModel' "$k" >/dev/null || fail "the keyboard plugin imports its model"
+ grep -c 'readonly property bool homeOnScreen: KeyboardModel.homeOnScreen(Hyprland.focusedWorkspace)' "$k" >/dev/null || fail "the keyboard plugin follows the home screen"
+ grep -c 'if (!KeyboardModel.shouldHide(shownByHand, oskOpen, homeOnScreen)) return' "$k" >/dev/null || fail "the keyboard plugin hides by the model's rule"
+-grep -c 'onHomeOnScreenChanged: checkHome()' "$k" >/dev/null && grep -c 'shownByHand = KeyboardModel.shownByHandAfter(shownByHand, oskOpen)' "$k" >/dev/null \
++grep -A8 'onHomeOnScreenChanged: {' "$k" | grep -c 'checkHome()' >/dev/null && grep -c 'shownByHand = KeyboardModel.shownByHandAfter(shownByHand, oskOpen)' "$k" >/dev/null \
+   || fail "the rule is checked when the home screen or the keyboard changes"
++grep -A3 'onHomeOnScreenChanged: {' "$k" | grep -c 'if (KeyboardModel.hideAsHomeComesUp(wasHome, homeOnScreen, oskOpen)) {' >/dev/null \
++  && grep -A8 'onHomeOnScreenChanged: {' "$k" | grep -c 'wasHome = homeOnScreen' >/dev/null \
++  || fail "a keyboard still up as the home screen comes up is put away"
+ grep -A3 'function setVisible(visible) {' "$k" | grep -c 'shownByHand = visible' >/dev/null || fail "showing by hand is remembered"
+ grep -c 'var show = KeyboardModel.toggleTarget(oskOpen, lastRequest, Date.now() - lastRequestAt)' "$k" >/dev/null || fail "a second double tap hides the keyboard, even before the first show is reported"
+ if command -v node >/dev/null; then
+   node test/keyboard-model.js >/dev/null || { node test/keyboard-model.js; fail "keyboard model"; }
+ fi
+-pass "a keyboard shown by hand goes away on the home screen"
++pass "a keyboard shown by hand, or still up for an app, goes away as the home screen comes up"
+ 
+ # The keyboard in the Omarchy theme and its action row (Mic, Paste, Emoji,
+ # Hide): the stylesheet from a sample theme, the layouts as
+@@ -1681,3 +1710,11 @@ else
+   pass "Back threshold feedback: once per gesture, both edges and retreat"
+ fi
+ env -u OMAMOBILE_POWER_KEY_ANDROID bash test/power-overlap.sh || fail "overlapping power-key presses"
++rc=0; out=$(python3 -B test/back-navigation.py 2>&1) || rc=$?
++if [[ $rc == 77 ]]; then
++  pass "Back navigation # SKIP no qmltestrunner"
++elif [[ $rc != 0 ]]; then
++  printf '%s\n' "$out" >&2; fail "Back navigation"
++else
++  pass "Back navigation"
++fi
+diff --git a/packages/omamobile-shell/test/back-haptic.py b/packages/omamobile-shell/test/back-haptic.py
+index 594c3eb1..a1197995 100644
+--- a/packages/omamobile-shell/test/back-haptic.py
++++ b/packages/omamobile-shell/test/back-haptic.py
+@@ -28,7 +28,7 @@ def handler(name):
+     raise AssertionError("unterminated handler")
+ 
+ 
+-h = {"armed": handler("onArmedChanged"), "active": handler("onActiveChanged")}
++h = {"armed": handler("onArmedChanged"), "active": handler("onActiveChanged").replace("ToplevelManager.activeToplevel", "manager.activeToplevel")}
+ if args.negative:
+     h["armed"] = h["armed"].replace("armed && !feedbackSent", "armed")
+ 
+@@ -40,6 +40,7 @@ TestCase {
+  property int backs:0
+  function haptic(){ticks++}
+  function back(){backs++}
++ QtObject {id:manager;property var activeToplevel:null}
+  QtObject {id:win;property bool rightEdge:false}
+  QtObject {id:centroid;property point position:Qt.point(0,20)}
+  QtObject {
+@@ -48,6 +49,7 @@ TestCase {
+  property bool armed:false
+  property bool wasArmed:false
+  property bool feedbackSent:false
++ property var startedToplevel:null
+  property real atY:0
+  onArmedChanged: ARMED
+  onActiveChanged: ACTIVE
+diff --git a/packages/omamobile-shell/test/back-model.js b/packages/omamobile-shell/test/back-model.js
+index 975f7366..bb59d7be 100644
+--- a/packages/omamobile-shell/test/back-model.js
++++ b/packages/omamobile-shell/test/back-model.js
+@@ -58,6 +58,44 @@ test("a terminal gets no Escape: Back goes home; every other window gets the vir
+   assert.ok(M.isTerminal("foot") && M.isTerminal("org.omarchy.terminal") && !M.isTerminal("") && !M.isTerminal("Foot"))
+ })
+ 
++test("browser history uses the virtual keyboard with the ordered Alt+Left dispatch fallback", () => {
++  const [sh, c, script, name, down, up] = M.BROWSER_BACK_ARGV
++  assert.deepStrictEqual([sh, c, name], ["sh", "-c", "sh"])
++  assert.strictEqual(down, 'hl.dsp.send_key_state({ mods = "ALT", key = "code:113", state = "down" })')
++  assert.strictEqual(up, down.replace('"down"', '"up"'))
++  assert.ok(script.indexOf("exec wtype -M alt -k Left -m alt") < script.indexOf('hyprctl dispatch "$1"'))
++  assert.ok(script.indexOf('hyprctl dispatch "$1"') < script.indexOf("sleep 0.05"))
++  assert.ok(script.indexOf("sleep 0.05") < script.indexOf('hyprctl dispatch "$2"'))
++})
++
++test("browser Back releases Alt and runs only the selected key path", () => {
++  const fs = require("fs"), os = require("os"), cp = require("child_process")
++  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "back-browser-"))
++  const log = path.join(dir, "log")
++  const stub = (name, body) => fs.writeFileSync(path.join(dir, name), "#!/bin/sh\n" + body + "\n", { mode: 0o755 })
++  try {
++    const sleep = cp.execSync("command -v sleep", { shell: "/bin/sh" }).toString().trim()
++    fs.symlinkSync(sleep, path.join(dir, "sleep"))
++    stub("hyprctl", 'echo "hyprctl $*" >> "$LOG"')
++    stub("wtype", 'echo "wtype $*" >> "$LOG"')
++    const run = () => {
++      fs.writeFileSync(log, "")
++      cp.execFileSync("/bin/sh", M.BROWSER_BACK_ARGV.slice(1), { env: { PATH: dir, LOG: log } })
++      return fs.readFileSync(log, "utf8").trim().split("\n")
++    }
++    assert.deepStrictEqual(run(), ["wtype -M alt -k Left -m alt"])
++    fs.rmSync(path.join(dir, "wtype"))
++    assert.deepStrictEqual(run(), ["hyprctl dispatch " + M.BROWSER_BACK_ARGV[4], "hyprctl dispatch " + M.BROWSER_BACK_ARGV[5]])
++  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
++})
++
++test("browser matching includes installed apps without matching helpers or prompts", () => {
++  for (const id of ["google-chrome", "chromium", "chromium-browser", "chrome-mail.google.com__-Default", "chrome-abcdef-Profile_1"])
++    assert.ok(M.isBrowser(id), id)
++  for (const id of [null, "", "foot", "polkit", "chrome-password-dialog", "chromium-prompt", "google-chrome-helper"])
++    assert.ok(!M.isBrowser(id), id)
++})
++
+ test("home is the shell's one command, with nothing of Hyprland in it", () => {
+   assert.deepStrictEqual(M.HOME_ARGV, ["omamobile-home"])
+ })
+diff --git a/packages/omamobile-shell/test/back-navigation.py b/packages/omamobile-shell/test/back-navigation.py
+new file mode 100644
+index 00000000..8e6739c9
+--- /dev/null
++++ b/packages/omamobile-shell/test/back-navigation.py
+@@ -0,0 +1,131 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: MIT
++"""Run candidate routing and panel callbacks in Qt, with key injection stubbed."""
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++
++pkg = Path(__file__).resolve().parents[1]
++
++
++def function(path, name):
++    source = path.read_text()
++    start = source.index("  function " + name + "(")
++    brace = source.index("{", start)
++    depth = 0
++    for end in range(brace, len(source)):
++        if source[end] == "{":
++            depth += 1
++        elif source[end] == "}":
++            depth -= 1
++            if depth == 0:
++                return source[start:end + 1]
++    raise AssertionError("unterminated function")
++
++
++back = function(pkg / "plugins/omamobile.back/Back.qml", "back")
++back = back.replace("ToplevelManager.activeToplevel", "manager.activeToplevel").replace("Hyprland.activeToplevel", "hyprSource.activeToplevel").replace("Quickshell.execDetached", "root.record")
++quick = function(pkg / "plugins/omamobile.quicksettings/QuickSettings.qml", "navigationBack").replace("function navigationBack", "function quickBack")
++drawer = function(pkg / "plugins/omamobile.launcher/Launcher.qml", "navigationBack").replace("function navigationBack", "function drawerBack")
++recents = function(pkg / "plugins/omamobile.switcher/Switcher.qml", "navigationBack").replace("function navigationBack", "function recentsBack")
++qml = r'''import QtQuick
++import QtTest
++import "BackLink.js" as BackLink
++import "BackModel.js" as BackModel
++TestCase {
++ id: root; name: "BrowserBackRouting"; when: windowShown
++ property var calls: []
++ property bool opened: false
++ property bool editing: false
++ property string query: ""
++ property bool actionsOpen: false
++ property string actionPage: ""
++ property int dismissals: 0
++ property int returns: 0
++ QtObject { id: manager; property var activeToplevel: null }
++ QtObject { id: hyprSource; property var activeToplevel: null }
++ QtObject { id: input; property bool activeFocus: false }
++ QtObject { id: wifiPicker; property bool opened: false; property string sheet: ""; function cancelSheet(){sheet=""} function backRequested(){opened=false; root.opened=true; root.returns++} }
++ QtObject { id: bluetoothPanelItem; property bool opened: false; property string activeSheet: ""; function cancelSheet(){activeSheet=""} function backRequested(){opened=false; root.opened=true; root.returns++} }
++ QtObject { id: recordPanelItem; property bool opened: false; function backRequested(){opened=false; root.opened=true; root.returns++} }
++ function record(argv) { calls.push(argv) }
++ function dismiss(speed) { opened=false; dismissals++ }
++ function finishEditing() { editing=false }
++ function closeActions() { actionsOpen=false }
++ BACK
++ QUICK
++ DRAWER
++ RECENTS
++ function browser() { var w={appId:"chromium",activated:true,parent:null}; manager.activeToplevel=w; hyprSource.activeToplevel={wayland:w}; return w }
++ function init() {
++  BackLink.clear(); calls=[]; opened=false; editing=false; query=""; input.activeFocus=false; actionsOpen=false; actionPage=""; dismissals=0; returns=0
++  wifiPicker.opened=false; wifiPicker.sheet=""; bluetoothPanelItem.opened=false; bluetoothPanelItem.activeSheet=""; recordPanelItem.opened=false; browser()
++ }
++ function history() { compare(calls.length,1); compare(JSON.stringify(calls[0]),JSON.stringify(BackModel.BROWSER_BACK_ARGV)) }
++ function fallback() { compare(calls.length,1); compare(JSON.stringify(calls[0]),JSON.stringify(BackModel.ESCAPE_ARGV)) }
++ function test_bothEdgesBack() { var w=browser(); back("left",w); history(); calls=[]; back("right",w); history() }
++ function test_changedAndUnknownFocus() { var w=browser(); browser(); back("",w); fallback(); calls=[]; manager.activeToplevel=null; back(); fallback() }
++ function test_modalAndInactiveBrowser() { manager.activeToplevel.parent={}; back(); fallback(); calls=[]; browser().activated=false; back(); fallback() }
++ function test_otherAppAndDisagreement() { manager.activeToplevel.appId="foot"; back(); fallback(); calls=[]; browser(); hyprSource.activeToplevel=null; back(); fallback() }
++ Window { id: shellWindow; visible:true; width:20; height:20 }
++ function test_staleApplicationActiveDoesNotBlockBrowser() { shellWindow.requestActivate(); tryCompare(Qt.application,"state",Qt.ApplicationActive); browser(); back(); history() }
++ function test_keyboardBeforePanelBeforeHistory() {
++  var keyboard={}, panel={}; var hidden=0,closed=0
++  BackLink.register(panel,function(){closed++;BackLink.unregister(panel);return true},"surface","panel")
++  BackLink.register(keyboard,function(){hidden++;BackLink.unregister(keyboard);return true},"keyboard","keyboard")
++  compare(back(),"keyboard"); compare(hidden,1); compare(closed,0); compare(calls.length,0)
++  compare(back(),"panel"); compare(closed,1); compare(calls.length,0)
++  back(); history()
++ }
++ function test_quickSettingsNestedWifi() {
++  wifiPicker.opened=true; wifiPicker.sheet="password"
++  BackLink.register(root,root.quickBack,"surface","quick settings")
++  back(); compare(wifiPicker.sheet,""); verify(wifiPicker.opened); compare(calls.length,0)
++  back(); verify(!wifiPicker.opened); verify(opened); compare(returns,1)
++  back(); compare(dismissals,1); compare(calls.length,0)
++ }
++ function test_quickSettingsBluetoothRecordAndEditing() {
++  bluetoothPanelItem.opened=true; bluetoothPanelItem.activeSheet="confirm"
++  BackLink.register(root,root.quickBack,"surface","quick settings")
++  back(); compare(bluetoothPanelItem.activeSheet,""); back(); compare(returns,1)
++  opened=false; recordPanelItem.opened=true; back(); compare(returns,2)
++  editing=true; back(); verify(!editing); verify(opened); compare(calls.length,0)
++ }
++ function test_drawerSearchThenDismiss() {
++  opened=true; query="apps"; input.activeFocus=true
++  BackLink.register(root,root.drawerBack,"surface","app drawer")
++  back(); compare(query,""); verify(opened); back(); verify(!opened); compare(dismissals,1); compare(calls.length,0)
++ }
++ function test_recentsPickThenMenuThenDismiss() {
++  opened=true; actionsOpen=true; actionPage="pick"
++  BackLink.register(root,root.recentsBack,"surface","recent apps")
++  back(); compare(actionPage,"menu"); verify(actionsOpen)
++  back(); verify(!actionsOpen); verify(opened)
++  back(); verify(!opened); compare(dismissals,1); compare(calls.length,0)
++ }
++ function test_closedOrFailingHandlerUsesUpstreamFallbackOrder() {
++  BackLink.register({},function(){return false},"surface","closed")
++  BackLink.register({},function(){throw new Error("failed handler")},"surface","failed")
++  back(); history()
++ }
++}
++'''.replace("\n BACK\n", "\n" + back + "\n").replace("\n QUICK\n", "\n" + quick + "\n").replace("\n DRAWER\n", "\n" + drawer + "\n").replace("\n RECENTS\n", "\n" + recents + "\n")
++runner = shutil.which("qmltestrunner6") or shutil.which("/usr/lib/qt6/bin/qmltestrunner")
++if not runner:
++    raise SystemExit(77)
++with tempfile.TemporaryDirectory(prefix="browser-back-") as temporary:
++    directory = Path(temporary)
++    (directory / "runtime").mkdir(mode=0o700)
++    source = directory / "omamobile.back"
++    source.mkdir()
++    for name in ("BackLink.js", "BackModel.js"):
++        shutil.copyfile(pkg / "plugins/omamobile.back" / name, source / name)
++    (source / "tst_back.qml").write_text(qml)
++    env = os.environ.copy()
++    env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software", QT_QPA_PLATFORMTHEME="generic", XDG_RUNTIME_DIR=str(directory / "runtime"))
++    env.pop("QT_PLUGIN_PATH", None)
++    env.pop("QT_QPA_GENERIC_PLUGINS", None)
++    result = subprocess.run([runner, "-input", str(source / "tst_back.qml")], env=env)
++    raise SystemExit(result.returncode)
+diff --git a/packages/omamobile-shell/test/back-surfaces.py b/packages/omamobile-shell/test/back-surfaces.py
+index 39258735..b71f5404 100755
+--- a/packages/omamobile-shell/test/back-surfaces.py
++++ b/packages/omamobile-shell/test/back-surfaces.py
+@@ -31,6 +31,9 @@ EXPECT = {
+     "omamobile.voice/Voice.qml": ["voice settings", "voice result"],
+     "omamobile.home/Home.qml": ["home screen"],
+     "omamobile.home/OwlCell.qml": ["widget screen"],
++    "omamobile.quicksettings/QuickSettings.qml": ["quick settings"],
++    "omamobile.launcher/Launcher.qml": ["app drawer"],
++    "omamobile.switcher/Switcher.qml": ["recent apps"],
+ }
+ 
+ 
+@@ -86,6 +89,7 @@ FAKES = '''
+     property bool oskOpen: false
+     property bool languagesOpen: false
+     property bool opened: false
++    property bool navigationOpen: false
+     property bool screenOpen: false
+     property bool authPending: false
+     property string phase: "idle"
+@@ -94,6 +98,7 @@ FAKES = '''
+     property var layersOver: ({})
+     property var calls: []
+     function note(n) { calls = calls.concat([n]) }
++    function navigationBack() { note("navigationBack"); opened = false; navigationOpen = false; return true }
+     function hideKeyboard() { note("hideKeyboard"); oskOpen = false }
+     function closeLanguages() { note("closeLanguages"); languagesOpen = false }
+     function back() { note("back"); opened = false; screenOpen = false; return true }
+@@ -119,7 +124,8 @@ FAKES = '''
+ '''
+ 
+ back_source = (plugins / "omamobile.back/Back.qml").read_text()
+-back_fn = body_of(back_source, "  function back() {")
++back_fn = body_of(back_source, "  function back(payloadJson, startedToplevel) {")
++back_fn = back_fn.replace("ToplevelManager.activeToplevel", "manager.activeToplevel").replace("Hyprland.activeToplevel", "hyprSource.activeToplevel")
+ 
+ TEST = r'''import QtQuick
+ import QtTest
+@@ -133,7 +139,9 @@ TestCase {
+   name: "BackSurfaces"
+ 
+   // Back.qml's own back(), as written.
+-  function back() BACK_FN
++  function back(payloadJson, startedToplevel) BACK_FN
++  QtObject { id: manager; property var activeToplevel: null }
++  QtObject { id: hyprSource; property var activeToplevel: null }
+ 
+   function names() { return BackLink.names().join(",") }
+   function sent() { return Quickshell.executed.length }
+@@ -147,6 +155,9 @@ TestCase {
+   Component { id: home; SurfHomeScreen {} }
+   Component { id: wscreen; SurfWidgetScreen {} }
+   Component { id: plain; BackLinkClient {} }
++  Component { id: quick; SurfQuickSettings {} }
++  Component { id: drawer; SurfAppDrawer {} }
++  Component { id: recents; SurfRecentApps {} }
+ 
+   function init() { BackLink.clear(); Quickshell.executed = [] }
+ 
+@@ -167,6 +178,9 @@ TestCase {
+     compare(JSON.stringify(Quickshell.executed[0]), JSON.stringify(BackModel.ESCAPE_ARGV))
+   }
+ 
++  function test_quickSettings() { alone(make(quick), "quick settings", function(o) { o.fake.navigationOpen = true }, "navigationBack") }
++  function test_appDrawer() { alone(make(drawer), "app drawer", function(o) { o.fake.opened = true }, "navigationBack") }
++  function test_recentApps() { alone(make(recents), "recent apps", function(o) { o.fake.opened = true }, "navigationBack") }
+   function test_keyboard() { alone(make(kb), "keyboard", function(o) { o.fake.oskOpen = true }, "hideKeyboard") }
+   function test_permissionSheet() { alone(make(perm), "permission sheet", function(o) { o.fake.opened = true }, "back") }
+   function test_fingerprintSetup() { alone(make(finger), "fingerprint setup", function(o) { o.fake.screenOpen = true }, "back") }
+diff --git a/packages/omamobile-shell/test/home-model.js b/packages/omamobile-shell/test/home-model.js
+index 00a1dc7f..49b4501d 100644
+--- a/packages/omamobile-shell/test/home-model.js
++++ b/packages/omamobile-shell/test/home-model.js
+@@ -56,6 +56,28 @@ test("the default layout uses only installed apps", () => {
+   assert.deepStrictEqual(M.parse(M.serialize(l)), l)
+ })
+ 
++test("the default layout adds Settings above the bottom row", () => {
++  const installed = ["chromium", "Alacritty", "org.gnome.Nautilus", "omarchy-menu", "foot"]
++  const without = M.defaultLayout(installed, grid)
++  const l = M.defaultLayout(installed.concat(["org.omamobile.Settings.desktop"]), grid)
++  const bottom = (x) => x.pages[0].items.filter((i) => i.y === grid.rows - 1).map((i) => [i.app, i.x])
++  assert.deepStrictEqual(bottom(l), [["chromium", 0], ["Alacritty", 1], ["org.gnome.Nautilus", 2], ["omarchy-menu", 3]])
++  assert.deepStrictEqual(bottom(l), bottom(without))
++  const s = l.pages[0].items.filter((i) => i.app === "org.omamobile.Settings")
++  assert.strictEqual(s.length, 1)
++  assert.deepStrictEqual([s[0].x, s[0].y, s[0].w, s[0].h], [0, 2, 1, 1])
++  const items = l.pages[0].items
++  for (let i = 0; i < items.length; i++)
++    for (let j = i + 1; j < items.length; j++) assert.ok(!M.overlaps(items[i], items[j]), items[i].id + " " + items[j].id)
++  assert.ok(!without.pages[0].items.some((i) => i.app === "org.omamobile.Settings"))
++  assert.ok(!l.pages.slice(1).some((p) => p.items.some((i) => i.kind === "app")))
++  assert.deepStrictEqual(M.normalize(l), l)
++  assert.deepStrictEqual(M.parse(M.serialize(l)), l)
++  const few = M.defaultLayout(["foot", "org.omamobile.Settings"], grid).pages[0].items.filter((i) => i.kind === "app")
++  assert.deepStrictEqual(few.map((i) => [i.app, i.x, i.y]), [["foot", 0, 5], ["org.omamobile.Settings", 0, 2]])
++  assert.ok(!M.defaultLayout(["org.omamobile.settings"], grid).pages[0].items.some((i) => i.kind === "app"))
++})
++
+ test("garbage reads as no layout", () => {
+   for (const bad of ["", "{", "null", "[]", "{}", '{"pages": 3}'])
+     assert.strictEqual(M.parse(bad), null, bad)
+diff --git a/packages/omamobile-shell/test/keyboard-model.js b/packages/omamobile-shell/test/keyboard-model.js
+index b632b6df..0010145d 100644
+--- a/packages/omamobile-shell/test/keyboard-model.js
++++ b/packages/omamobile-shell/test/keyboard-model.js
+@@ -14,7 +14,11 @@ function plugin() {
+   p.check = () => { if (M.shouldHide(p.shownByHand, p.oskOpen, p.home)) p.setVisible(false) }
+   p.setVisible = (v) => { p.shownByHand = v; p.calls.push(v) }
+   p.report = (v) => { p.oskOpen = v; p.shownByHand = M.shownByHandAfter(p.shownByHand, v); p.check() }
+-  p.goHome = (h) => { p.home = h; p.check() }
++  p.goHome = (h) => {
++    if (M.hideAsHomeComesUp(p.home, h, p.oskOpen)) p.setVisible(false)
++    p.home = h
++    p.check()
++  }
+   return p
+ }
+ 
+@@ -41,13 +45,29 @@ test("the order doesn't matter: shown by hand just after home came up", () => {
+   assert.deepStrictEqual(p.calls, [true, false])
+ })
+ 
+-test("a keyboard squeekboard showed for a text field is left to squeekboard", () => {
++test("a keyboard up for a text field is put away too as the home screen comes up", () => {
++  const p = plugin()
++  p.report(true)              // a field took focus, and its application keeps it
++  p.goHome(true)
++  assert.deepStrictEqual(p.calls, [false])
++})
++
++test("one that comes up on the home screen, for the drawer's search field, stays", () => {
+   const p = plugin()
+-  p.report(true)              // a field took focus
+   p.goHome(true)
++  p.report(true)
++  assert.deepStrictEqual(p.calls, [])
++  p.goHome(true)              // still home: nothing came up
+   assert.deepStrictEqual(p.calls, [])
+ })
+ 
++test("the home screen coming up is the moment: not staying home, not leaving it", () => {
++  assert.strictEqual(M.hideAsHomeComesUp(false, true, true), true)
++  assert.strictEqual(M.hideAsHomeComesUp(true, true, true), false)
++  assert.strictEqual(M.hideAsHomeComesUp(true, false, true), false)
++  assert.strictEqual(M.hideAsHomeComesUp(false, true, false), false)
++})
++
+ test("hiding ends 'shown by hand': a later automatic keyboard on home stays", () => {
+   const p = plugin()
+   p.setVisible(true); p.report(true)
+diff --git a/packages/omamobile-shell/test/pill-touch.qml b/packages/omamobile-shell/test/pill-touch.qml
+index 6c34f542..5eea1dcd 100644
+--- a/packages/omamobile-shell/test/pill-touch.qml
++++ b/packages/omamobile-shell/test/pill-touch.qml
+@@ -296,6 +296,83 @@ Item {
+       compare(keyboardCalls("Keyboard"), 0, "a swipe is no tap")
+     }
+ 
++    // Home however far the finger went: an ordinary swipe is longer than the
++    // 120 px that opened recent apps up to 0.2.133.
++    function test_a_long_swipe_goes_home_too() {
++      var strip = find(harness, "pillStrip")
++      var x = strip.width / 2, y = strip.height / 2
++      var t = touchEvent(strip)
++      t.press(0, strip, x, y).commit()
++      for (var dy = 12; dy <= 360; dy += 12) {
++        t.move(0, strip, x, y - dy).commit()
++        wait(5)
++      }
++      t.release(0, strip, x, y - 360).commit()
++      wait(30)
++      compare(calls("omamobile.switcher"), 0, "no recent apps: " + JSON.stringify(Quickshell.executed))
++      compare(calls("hl.dsp.focus"), 1, "home")
++    }
++
++    // Recent apps while the finger is still down, as on iOS and Android. A
++    // finger at rest shifts by a pixel or two, which must not start the wait
++    // again.
++    function test_a_swipe_held_still_opens_recent_apps() {
++      var strip = find(harness, "pillStrip")
++      var x = strip.width / 2, y = strip.height / 2
++      var t = touchEvent(strip)
++      t.press(0, strip, x, y).commit()
++      for (var dy = 12; dy <= 180; dy += 12) {
++        t.move(0, strip, x, y - dy).commit()
++        wait(5)
++      }
++      compare(calls("omamobile.switcher"), 0, "not yet: " + JSON.stringify(Quickshell.executed))
++      for (var i = 0; i < 12; i++) {
++        t.move(0, strip, x + (i % 2), y - 180 - (i % 3)).commit()
++        wait(50)
++      }
++      compare(calls("omamobile.switcher"), 1, "recent apps, the finger still down: " + JSON.stringify(Quickshell.executed))
++      t.release(0, strip, x, y - 181).commit()
++      wait(30)
++      compare(calls("omamobile.switcher"), 1, "once")
++      compare(calls("hl.dsp.focus"), 0, "and not home as well")
++    }
++
++    function test_a_slow_swipe_is_no_hold() {
++      var strip = find(harness, "pillStrip")
++      var x = strip.width / 2, y = strip.height / 2
++      var t = touchEvent(strip)
++      t.press(0, strip, x, y).commit()
++      for (var dy = 12; dy <= 144; dy += 12) {
++        t.move(0, strip, x, y - dy).commit()
++        wait(100)
++      }
++      t.release(0, strip, x, y - 144).commit()
++      wait(30)
++      compare(calls("omamobile.switcher"), 0, "it kept moving: " + JSON.stringify(Quickshell.executed))
++      compare(calls("hl.dsp.focus"), 1, "home")
++    }
++
++    // Back down to where it began before it rests: neither.
++    function test_a_swipe_taken_back_does_nothing() {
++      var strip = find(harness, "pillStrip")
++      var x = strip.width / 2, y = strip.height / 2
++      var t = touchEvent(strip)
++      t.press(0, strip, x, y).commit()
++      for (var dy = 12; dy <= 96; dy += 12) {
++        t.move(0, strip, x, y - dy).commit()
++        wait(5)
++      }
++      for (dy = 84; dy >= 12; dy -= 12) {
++        t.move(0, strip, x, y - dy).commit()
++        wait(5)
++      }
++      wait(500)
++      t.release(0, strip, x, y - 12).commit()
++      wait(30)
++      compare(calls("omamobile.switcher"), 0, JSON.stringify(Quickshell.executed))
++      compare(calls("hl.dsp.focus"), 0)
++    }
++
+     function test_double_tap_in_the_keyboard_strip_toggles_the_keyboard() {
+       var strip = find(harness, "keyboardStrip")
+       tap(strip, strip.width / 2, strip.height / 2)
+diff --git a/packages/omamobile-shell/test/switcher-model.js b/packages/omamobile-shell/test/switcher-model.js
+index bd08d31a..5b2ace86 100644
+--- a/packages/omamobile-shell/test/switcher-model.js
++++ b/packages/omamobile-shell/test/switcher-model.js
+@@ -72,6 +72,21 @@ test("no entry: the title, then the class, then App", () => {
+   assert.strictEqual(M.appName("x", "t", [{ id: "x", name: "" }]), "t", "an entry with no name")
+ })
+ 
++test("the cards are in last-used order", () => {
++  const a = { n: "a" }, b = { n: "b" }, c = { n: "c" }, d = { n: "d" }
++  const open = [a, b, c, d] // oldest window first
++  const names = (list) => list.map((w) => w.n).join("")
++  assert.strictEqual(names(M.byLastUse(open, [b, d, a, c])), "bdac", "as used, whatever was opened when")
++  assert.strictEqual(names(M.byLastUse(open, [])), "dcba", "nothing seen yet: the newest window first")
++  assert.strictEqual(names(M.byLastUse(open, [a])), "adcb", "the one used, then the rest, newest first")
++  const rank = (w) => ({ a: 2, b: 0, c: -1, d: 1 })[w.n]
++  assert.strictEqual(names(M.byLastUse(open, [], rank)), "bdac", "unseen windows by Hyprland's focus history, those without a place last")
++  assert.strictEqual(names(M.byLastUse(open, [c], rank)), "cbda", "what the switcher saw comes before Hyprland's history")
++  const closed = { n: "x" }
++  assert.strictEqual(names(M.byLastUse(open, [closed, b, b, a])), "badc", "a closed window is left out, a repeat counted once")
++  assert.strictEqual(names(M.byLastUse([], [a])), "")
++})
++
+ let failed = 0
+ for (const [name, fn] of tests) {
+   try { fn(); console.log("ok - switcher model: " + name) } catch (e) { failed++; console.log("not ok - switcher model: " + name + "\n  " + (e.stack || e)) }
+diff --git a/packages/omamobile-shell/test/tile-scripts.sh b/packages/omamobile-shell/test/tile-scripts.sh
+index c2884244..c3fa2f0d 100755
+--- a/packages/omamobile-shell/test/tile-scripts.sh
++++ b/packages/omamobile-shell/test/tile-scripts.sh
+@@ -12,7 +12,7 @@ pass() { printf 'ok - %s\n' "$1"; }
+ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+ fake=$tmp/bin; basic=$tmp/basic; log=$tmp/log
+ mkdir -p "$fake" "$basic" "$tmp/home/.local/state/omarchy/current" "$tmp/state"
+-for tool in sh awk sort cat head grep mkdir rm timeout printf; do
++for tool in sh awk sort cat head grep mkdir mktemp rm timeout printf; do
+   ln -s "$(command -v "$tool")" "$basic/$tool"
+ done
+ : >"$log"
+@@ -40,7 +40,7 @@ stub omarchy-powerprofiles-set 'echo "powerprofiles $*" >>'"$log"
+ stub omamobile-sit 'echo "sit $*" >>'"$log"
+ stub pgrep 'exit 1'
+ 
+-run() { env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" PATH="$fake:$basic" sh "$@"; }
++run() { env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_RFKILL_SYSFS="$tmp/no-rfkill" PATH="$fake:$basic" sh "$@"; }
+ 
+ printf 'wlan unblocked\nbluetooth blocked\nnfc unblocked\n' >"$tmp/state/rfkill"
+ echo dark >"$tmp/state/mode"
+@@ -100,7 +100,7 @@ pass "tile-action.sh refuses unknown tiles and states"
+ # network code never reaches the status; an operator name does.
+ ln -sf "$(command -v python3)" "$basic/python3"
+ sit_state() { printf '%s\n' "$1" >"$tmp/state/sit.json"; env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" \
+-  OMAMOBILE_SIT_STATE="$tmp/state/sit.json" OMAMOBILE_SIT_CONFIG="$tmp/state/sit.conf" PATH="$fake:$basic" sh "$dir/tile-state.sh"; }
++  OMAMOBILE_RFKILL_SYSFS="$tmp/no-rfkill" OMAMOBILE_SIT_STATE="$tmp/state/sit.json" OMAMOBILE_SIT_CONFIG="$tmp/state/sit.conf" PATH="$fake:$basic" sh "$dir/tile-state.sh"; }
+ expect() { # output line description
+   grep -cxF "$2" <<<"$1" >/dev/null || fail "$3 (got: $(tr '\n' ' ' <<<"$1"))"
+ }
+@@ -181,7 +181,7 @@ pass "tile-state.sh says Roaming, paused when roaming with data roaming off"
+ # one line omamobile-modem-start leaves when it refuses to start the modem
+ # (/run/omamobile/modem-refused) becomes the status, cut to a tile's width;
+ # nothing else is printed without that file.
+-no_modem() { env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_SIT_STATE="$tmp/state/missing.json" \
++no_modem() { env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_RFKILL_SYSFS="$tmp/no-rfkill" OMAMOBILE_SIT_STATE="$tmp/state/missing.json" \
+   OMAMOBILE_MODEM_REFUSED="$tmp/state/refused" PATH="$fake:$basic" sh "$dir/tile-state.sh"; }
+ rm -f "$tmp/state/refused"
+ out=$(no_modem)
+@@ -201,7 +201,7 @@ expect "$out" "data_status=$(printf 'x%.0s' $(seq 48))" "the reason is cut to 48
+ rm -f "$tmp/state/refused"
+ mkdir -p "$tmp/switch"
+ switch_says() { printf '#!/bin/sh\necho %s\n' "'$1'" > "$tmp/switch/omamobile-modem-switch"; chmod +x "$tmp/switch/omamobile-modem-switch"; }
+-switched() { env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_SIT_STATE="$tmp/state/missing.json" \
++switched() { env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_RFKILL_SYSFS="$tmp/no-rfkill" OMAMOBILE_SIT_STATE="$tmp/state/missing.json" \
+   OMAMOBILE_MODEM_REFUSED="$tmp/state/refused" OMAMOBILE_MODEM_SWITCH="$tmp/switch/omamobile-modem-switch" \
+   PATH="$fake:$basic" sh "$dir/tile-state.sh"; }
+ switch_says '{"available": true, "enabled": false, "running": false, "started": false}'
+@@ -247,3 +247,34 @@ for line in "omamobile-voice start" "omamobile-voice done"; do
+   grep -cxF "$line" "$log" >/dev/null || fail "tile-action.sh runs: $line"
+ done
+ pass "dictation follows voxtype's service and state, opens and finishes the voice bar by direction"
++
++# Fast paths: direct /sys/class/rfkill read (zero fork) and busctl D-Bus
++# ActiveProfile read (avoids Python powerprofilesctl startup).
++mkdir -p "$tmp/rfkill-sysfs/rfkill0" "$tmp/rfkill-sysfs/rfkill1" "$tmp/rfkill-sysfs/rfkill2"
++echo wlan >"$tmp/rfkill-sysfs/rfkill0/type"; echo 1 >"$tmp/rfkill-sysfs/rfkill0/soft"
++echo bluetooth >"$tmp/rfkill-sysfs/rfkill1/type"; echo 1 >"$tmp/rfkill-sysfs/rfkill1/soft"
++echo nfc >"$tmp/rfkill-sysfs/rfkill2/type"; echo 0 >"$tmp/rfkill-sysfs/rfkill2/soft"
++stub busctl 'echo "busctl $*" >>'"$log"'; echo '\''s "power-saver"'\'''
++stub powerprofilesctl 'echo "powerprofilesctl-called" >>'"$log"'; echo balanced'
++: >"$log"
++out=$(env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_RFKILL_SYSFS="$tmp/rfkill-sysfs" PATH="$fake:$basic" sh "$dir/tile-state.sh")
++expect "$out" "airplane=on" "sysfs rfkill reads airplane=on while ignoring NFC"
++expect "$out" "powerprofile=power-saver" "busctl reads ActiveProfile without spawning powerprofilesctl"
++grep -q "powerprofilesctl-called" "$log" && fail "powerprofilesctl must not run when busctl succeeds"
++echo 0 >"$tmp/rfkill-sysfs/rfkill0/soft"
++out=$(env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_RFKILL_SYSFS="$tmp/rfkill-sysfs" PATH="$fake:$basic" sh "$dir/tile-state.sh")
++expect "$out" "airplane=off" "sysfs rfkill reads airplane=off when any radio is unblocked"
++stub busctl 'exit 1'
++: >"$log"
++out=$(env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" OMAMOBILE_RFKILL_SYSFS="$tmp/rfkill-sysfs" PATH="$fake:$basic" sh "$dir/tile-state.sh")
++expect "$out" "powerprofile=balanced" "tile-state.sh falls back to powerprofilesctl when busctl fails"
++pass "tile-state.sh reads rfkill via sysfs and powerprofile via busctl with fallback"
++
++# Without mktemp the probes still get a private scratch directory (mkdir -m 700,
++# no -p) in the runtime directory, and nothing is left behind.
++nomk=$tmp/nomktemp; mkdir -p "$nomk" "$tmp/run-nomk"
++for tool in "$basic"/*; do [ "${tool##*/}" = mktemp ] || ln -s "$(readlink "$tool")" "$nomk/${tool##*/}"; done
++out=$(env -i HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run-nomk" OMAMOBILE_RFKILL_SYSFS="$tmp/rfkill-sysfs" PATH="$fake:$nomk" sh "$dir/tile-state.sh")
++expect "$out" "powerprofile=balanced" "tile-state.sh works without mktemp"
++[ -z "$(ls -A "$tmp/run-nomk")" ] || fail "tile-state.sh leaves its scratch directory behind without mktemp"
++pass "tile-state.sh falls back to a private mkdir when mktemp is missing"
+-- 
+2.98.0
+
