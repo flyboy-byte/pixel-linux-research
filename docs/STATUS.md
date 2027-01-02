@@ -16,6 +16,8 @@ The order is Claude's proposal; one word from Logan changes it. Logan 2027-01-01
 2. [Deep sleep](SLEEP.md) (job B): after the first phone read of `modules/flexpmu-dbg`, idle states below C2 and SICD behind switches.
 3. AHL, when its next version is out (not yet 2027-01-01): install; redo idle wakeups (#7) and hidden apps (#1); typing after a resize (#4); Mali without our driver (#3); the alarm that wakes the computer; microphone; the package split. Report in the existing threads. [Track](ANDROID-APPS.md#next).
 
+4. **Browser scaling** (Logan, 2027-01-01: it could be better). Today `omamobile-browser-setup` starts Chromium and Electron apps with `--force-device-scale-factor` of screen width / 578 (at most 0.83), which shrinks text and buttons along with the layout. Find out what looks wrong on the 7a, compare factors and page zoom on the same pages, and send the better default upstream.
+
 **With the phone, in this order**
 1. `scripts/phone test`, then `scripts/phone setup` (the fixed `ahl-idle`).
 2. Install the eight packages built 2027-01-01 22:18 (`upstream/ours-os/out/lynx/repo`, tonight's upstream plus our recipe), test.
