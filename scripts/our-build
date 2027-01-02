@@ -92,6 +92,17 @@ import=()
 if ! compgen -G 'out/lynx/repo/aarch64/hyprland-*.zst' >/dev/null; then tools/fetch-published out/lynx/published; import=(--import out/lynx/published); fi
 # objects a test run left for the laptop's processor break the cross build
 git clean -qfdX -- 'packages/*/build/*'
+# omamobile-gnss ships Android-side libraries that need an NDK to build (packages/omamobile-gnss/bionic/Makefile). While their
+# sources are upstream's, take them from a package that has them: our last one, or upstream's published one.
+pre=packages/omamobile-gnss/bionic/prebuilt
+if [[ ! -e $pre/omamobile-fp-shim.so ]] && grep -qx omamobile-gnss <<<"$changed" && g diff --quiet "$up/$main" HEAD -- packages/omamobile-gnss/bionic fingerprint/shim; then
+  old=$(ls -t out/lynx/repo/aarch64/omamobile-gnss-*.pkg.tar.zst out/lynx/published/omamobile-gnss-*.pkg.tar.* out/lynx/published/aarch64/omamobile-gnss-*.pkg.tar.* 2>/dev/null | grep -v '\.sig$' | head -1 || true)
+  if [[ -n $old ]]; then
+    u=$(mktemp -d); bsdtar -xf "$old" -C "$u" usr/lib/omamobile-vendor
+    mkdir -p "$pre/stubs"; cp "$u"/usr/lib/omamobile-vendor/omamobile-fp-shim.so "$pre/"; cp "$u"/usr/lib/omamobile-vendor/stubs/*.so "$pre/stubs/"; rm -r "$u"
+    echo "omamobile-gnss: Android libraries taken from $(basename "$old")"
+  fi
+fi
 # the ones others depend on first; what is built already is skipped
 tools/build-packages ${OURS_BUILD_FLAGS:-} --local lynx "${import[@]}" $(printf 'packages/%s\n' omamobile-sensors omamobile-device-lynx $changed | awk '!seen[$0]++')
 "$repo/scripts/tidy" >/dev/null || echo "tidy failed; run scripts/tidy to see why"
