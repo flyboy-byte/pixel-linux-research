@@ -1,0 +1,1 @@
+obj-m := flexpmu_dbg_ro.o
