@@ -18,6 +18,11 @@ The order is Claude's proposal; one word from Logan changes it. Logan 2027-01-01
 
 4. **Browser scaling** (Logan, 2027-01-01: very usable, a little small). Today `omamobile-browser-setup` starts Chromium and Electron apps with `--force-device-scale-factor` of screen width / 578 (at most 0.83), which shrinks text and buttons along with the layout. Find out what looks wrong on the 7a, compare factors and page zoom on the same pages, and send the better default upstream.
 
+**Ideas from use** (Logan, 2027-01-01)
+- Desktop browsers on a phone: separate button size (browser factor) from text size (page zoom); try Firefox with postmarketOS's `mobile-config-firefox`; an Android browser through AHL; patching Chromium is not worth it.
+- Long press as right click: Chromium-family browsers have it (`omamobile-longpress-menu`); see where else it is missing.
+- A better clipboard: Omarchy's history is already a Quick Settings tile (Clipboard). If that is too far away, put a way to it on the keyboard (see omamobile#977, a Copy key).
+
 **With the phone, in this order**
 1. `scripts/phone test`, then `scripts/phone setup` (the fixed `ahl-idle`).
 2. Install the eight packages built 2027-01-01 22:18 (`upstream/ours-os/out/lynx/repo`, tonight's upstream plus our recipe), test.
