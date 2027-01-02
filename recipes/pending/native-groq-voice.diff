@@ -1,0 +1,135 @@
+diff --git a/packages/omamobile-shell/plugins/omamobile.voice/Voice.qml b/packages/omamobile-shell/plugins/omamobile.voice/Voice.qml
+index 885d0269..537816b3 100644
+--- a/packages/omamobile-shell/plugins/omamobile.voice/Voice.qml
++++ b/packages/omamobile-shell/plugins/omamobile.voice/Voice.qml
+@@ -181,6 +181,7 @@ Item {
+   property string downloading: ""
+   property string downloadText: ""
+   property string modelError: ""
++  property var remoteSpeech: ({ remote: false, model: "" })
+   readonly property var modelRows: VoiceModel.modelRows(modelId, installed)
+   readonly property string modelsDir: Quickshell.env("HOME") + "/.local/share/voxtype/models"
+ 
+@@ -191,10 +192,12 @@ Item {
+     onFileChanged: reload()
+     onLoaded: {
+       root.modelId = VoiceModel.configModel(text())
++      root.remoteSpeech = VoiceModel.configRemoteSpeech(text())
+       root.maxSeconds = VoiceModel.configMaxSeconds(text())
+     }
+     onLoadFailed: {
+       root.modelId = "base.en"
++      root.remoteSpeech = ({ remote: false, model: "" })
+       root.maxSeconds = VoiceModel.MAX_SECONDS
+     }
+   }
+@@ -594,7 +597,7 @@ Item {
+   Process {
+     id: previewProc
+     command: VoiceModel.PREVIEW_ARGV
+-    running: VoiceModel.previewRuns(root.phase, root.mine, root.settings.livePreview)
++    running: !root.remoteSpeech.remote && VoiceModel.previewRuns(root.phase, root.mine, root.settings.livePreview)
+     stdout: SplitParser {
+       onRead: function(line) {
+         var p = VoiceModel.parsePartial(line)
+@@ -1047,7 +1050,10 @@ Item {
+             Text {
+               width: parent.width
+               textFormat: Text.PlainText
+-              text: "Speech is turned into text on this phone. Nothing you say leaves it. To talk, hold the pill in an app, or the search bar on the home screen (double-tap the pill for the keyboard), or use the keyboard's Mic key or the Dictation tile."
++              text: (root.remoteSpeech.remote
++                ? "Speech is sent to the remote service configured in Voxtype. Text cleanup may also use a remote service. A network connection is required. "
++                : "Speech is turned into text on this phone. ")
++                + "To talk, hold the pill in an app, or the search bar on the home screen (double-tap the pill for the keyboard), or use the keyboard's Mic key or the Dictation tile."
+               color: root.foreground
+               opacity: 0.8
+               font.family: Style.font.family
+@@ -1055,10 +1061,17 @@ Item {
+               wrapMode: Text.Wrap
+             }
+ 
+-            SectionLabel { text: "Speech model" }
++            SectionLabel { text: root.remoteSpeech.remote ? "Remote speech model" : "Speech model" }
++
++            InfoRow {
++              width: parent.width
++              visible: root.remoteSpeech.remote
++              glyph: "󰖟"
++              text: root.remoteSpeech.model + " · configured in Voxtype; no local speech model required"
++            }
+ 
+             Repeater {
+-              model: root.modelRows
++              model: root.remoteSpeech.remote ? [] : root.modelRows
+               delegate: ModelRow {
+                 required property var modelData
+                 width: settingsColumn.width
+@@ -1109,7 +1122,7 @@ Item {
+             SectionLabel { text: "More" }
+ 
+             SettingRow { objectName: "setting-powerVolumeUp"; title: "Power + Volume Up"; note: "hold both to talk; not on the lock screen"; checked: root.settings.powerVolumeUp === true; onToggled: root.setSetting("powerVolumeUp", !checked) }
+-            SettingRow { objectName: "setting-livePreview"; title: "Show words as you speak"; note: "a rough draft from the Fast model while you talk; your speech model writes the final text. Uses more battery while listening"; checked: root.settings.livePreview !== false; onToggled: root.setSetting("livePreview", !checked) }
++            SettingRow { visible: !root.remoteSpeech.remote; objectName: "setting-livePreview"; title: "Show words as you speak"; note: "a rough draft from the Fast model while you talk; your speech model writes the final text. Uses more battery while listening"; checked: root.settings.livePreview !== false; onToggled: root.setSetting("livePreview", !checked) }
+             SettingRow { objectName: "setting-confirmSend"; title: "Check before asking the agent"; note: "off: on the home screen, what you say goes to the agent as soon as it is text"; checked: root.settings.confirmSend === true; onToggled: root.setSetting("confirmSend", !checked) }
+           }
+         }
+diff --git a/packages/omamobile-shell/plugins/omamobile.voice/VoiceModel.js b/packages/omamobile-shell/plugins/omamobile.voice/VoiceModel.js
+index 66dcf7a3..d969e6f5 100644
+--- a/packages/omamobile-shell/plugins/omamobile.voice/VoiceModel.js
++++ b/packages/omamobile-shell/plugins/omamobile.voice/VoiceModel.js
+@@ -415,6 +415,23 @@ function configModel(text) {
+   return "base.en"
+ }
+ 
++// Remote Whisper uses a server model, not one of the downloadable local models.
++function configRemoteSpeech(text) {
++  var lines = String(text || "").split("\n")
++  var section = "", backend = "local", model = "whisper-1"
++  for (var i = 0; i < lines.length; i++) {
++    var line = lines[i].trim()
++    var sec = line.match(/^\[([^\]]+)\]\s*(?:#.*)?$/)
++    if (sec) { section = sec[1].trim(); continue }
++    if (section !== "whisper") continue
++    var b = line.match(/^(?:mode|backend)\s*=\s*["']([^"']*)["']/)
++    var m = line.match(/^remote_model\s*=\s*["']([^"']*)["']/)
++    if (b) backend = b[1]
++    if (m) model = m[1]
++  }
++  return { remote: backend === "remote", model: model }
++}
++
+ // The recording cap from the user's voxtype config.toml: [audio]'s
+ // `max_duration_secs = N`, or Omarchy's 60.
+ function configMaxSeconds(text) {
+@@ -520,7 +537,7 @@ if (typeof module !== "undefined") {
+     themeWarning: themeWarning, SETTINGS_VERSION: SETTINGS_VERSION, DEFAULT_SETTINGS: DEFAULT_SETTINGS,
+     SETTING_KEYS: SETTING_KEYS, defaultSettings: defaultSettings, parseSettings: parseSettings,
+     withSetting: withSetting, serializeSettings: serializeSettings, MODELS: MODELS, modelFile: modelFile,
+-    configModel: configModel, configMaxSeconds: configMaxSeconds, durationRows: durationRows,
++    configModel: configModel, configRemoteSpeech: configRemoteSpeech, configMaxSeconds: configMaxSeconds, durationRows: durationRows,
+     durationArgv: durationArgv, installedModels: installedModels, modelRows: modelRows,
+     downloadArgv: downloadArgv, switchArgv: switchArgv, parseProgress: parseProgress,
+     HAPTIC_ARGV: HAPTIC_ARGV, ticks: ticks, DELIVERED_MS: DELIVERED_MS, PREVIEW_ARGV: PREVIEW_ARGV,
+diff --git a/packages/omamobile-shell/test/voice-model.js b/packages/omamobile-shell/test/voice-model.js
+index 8a8d41a1..cd8401b3 100644
+--- a/packages/omamobile-shell/test/voice-model.js
++++ b/packages/omamobile-shell/test/voice-model.js
+@@ -250,6 +250,18 @@ test("haptic ticks: listening starting and ending", () => {
+   assert.ok(M.HAPTIC_ARGV[2].includes("fbcli -E button-pressed"))
+ })
+ 
++test("remote speech reports the server model without selecting local downloads", () => {
++  assert.deepStrictEqual(M.configRemoteSpeech(""), { remote: false, model: "whisper-1" })
++  assert.deepStrictEqual(M.configRemoteSpeech('[whisper]\nbackend = "remote"\nremote_model = "whisper-large-v3-turbo"\n'),
++    { remote: true, model: "whisper-large-v3-turbo" })
++  assert.deepStrictEqual(M.configRemoteSpeech('[whisper]\nmode = "remote"\nremote_model = "whisper-large-v3-turbo"\n'),
++    { remote: true, model: "whisper-large-v3-turbo" })
++  assert.deepStrictEqual(M.configRemoteSpeech("[audio]\nbackend = 'remote'\n[whisper] # speech\nbackend = 'local'\n"),
++    { remote: false, model: "whisper-1" })
++  assert.deepStrictEqual(M.configRemoteSpeech("[whisper] # speech\nremote_model = 'turbo' # model\nbackend = 'remote' # cloud\n"),
++    { remote: true, model: "turbo" })
++})
++
+ let failed = 0
+ for (const [name, fn] of tests) {
+   try {

@@ -3,38 +3,31 @@
 As of **2027-01-01**. Where it is all going: [GOALS.md](GOALS.md). Change lines in place; history is in [archive/](archive/README.md).
 
 ## Now
-- **The phone:** Pixel 7a on our kernel `47-ours-aoc` and our packages of 2027-01-01. Every check passed on 2027-01-01.
+- **The phone:** Pixel 7a on our kernel and packages of 2027-01-01 (unplugged since that evening).
 - **Main target:** Android apps with AHL: how far can it go? ([track](ANDROID-APPS.md), Logan's direction.)
 - **Frozen:** ATL. No work on it unless Logan reopens it.
-- **Upstream:** 26 of our requests merged in Omamobile's repositories, 10 open. Merged isn't released: the newest image is from 2026-11-24.
+- **Upstream:** 29 of our requests merged in Omamobile's repositories, 7 open. Merged isn't released: the newest image is from 2026-11-24.
 
 ## Next
-The order is Claude's proposal; one word from Logan changes it. Upstream swept 2027-01-01.
+The order is Claude's proposal; one word from Logan changes it. Logan 2027-01-01: close things, deep sleep, AHL; no helpers this session.
 
-**Without the phone (now)**
+**Without the phone**
 1. Answer upstream: `scripts/phone upstream`, and the AHL threads.
-2. Lock hint (omamobile#1782): an event-driven `hyprland-lock-notify-v1` client (`upstream/wt-locknotify`). Push after it has run on the phone.
-3. Torch twist and steps: ported to the merged pick-up code (2027-01-01) and in `recipes/packages`, which applies again; not built or run on the phone.
-4. Built 2027-01-01, not flashed: kernel `46-ours` (that day's upstream plus our recipe) and `47-ours-aoc` (the same plus [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546)).
-5. [Deep sleep](SLEEP.md) (job B): read [the 9a plan](https://github.com/omamobile/omamobile/issues/988) and the driver code; write what to read from the power firmware.
+2. [Deep sleep](SLEEP.md) (job B): after the first phone read of `modules/flexpmu-dbg`, idle states below C2 and SICD behind switches.
+3. AHL, when its next version is out (not yet 2027-01-01): install; redo idle wakeups (#7) and hidden apps (#1); typing after a resize (#4); Mali without our driver (#3); the alarm that wakes the computer; microphone; the package split. Report in the existing threads. [Track](ANDROID-APPS.md#next).
 
-**With the phone**
-- Done 2027-01-01, all checks pass: kernels `46-ours` and `47-ours-aoc` flashed (the phone now runs **47**); [#1794](https://github.com/omamobile/omamobile/pull/1794) (two sleeps), [kernel #546](https://github.com/omamobile/linux-omamobile/pull/546) (restart with sound playing; not compared without it) and our new lock hint ([#1782](https://github.com/omamobile/omamobile/pull/1782), pushed) work on the 7a.
-- Packages from 2027-01-01's upstream plus our recipe are installed (old `omamobile-gnss` kept: its prebuilt shim is missing in the build tree). Twist and steps start; a real twist and a walk are untested. The Speaker button ([#1276](https://github.com/omamobile/omamobile/pull/1276)) is back, its test clash solved in the laptop's `git rerere`; not tried on a call. Do not restart `omamobile-sitd` by hand with data up: reboot.
-- Next by hand: the lock cards [#1816](https://github.com/omamobile/omamobile/pull/1816) / [#1809](https://github.com/omamobile/omamobile/pull/1809) and PIN pad [#1808](https://github.com/omamobile/omamobile/pull/1808).
-- Not run: [#1814](https://github.com/omamobile/omamobile/pull/1814) (needs a restart inside a few seconds of boot), [#1800](https://github.com/omamobile/omamobile/pull/1800) (`pacman -Syu` would also overwrite our patched Hyprland).
-- The pick-up follow-up (`upstream/wt-pickup-settle`) needs a real pick-up.
+**With the phone, in this order**
+1. `scripts/phone test`, then `scripts/phone setup` (the fixed `ahl-idle`).
+2. Install the eight packages built 2027-01-01 22:18 (`upstream/ours-os/out/lynx/repo`, tonight's upstream plus our recipe), test.
+3. `insmod` the [sleep record module](../modules/flexpmu-dbg/README.md) on kernel 47; read it before and after sleeps.
+4. `scripts/ahl-mem.py --stop`: the first comparable AHL memory figures.
+5. By hand, Logan or on request: a real twist and a walk (torch, steps), a call with the Speaker button, the pick-up follow-up.
 
-**AHL, when its next version is out** (announced in its repository, not released 2027-01-01)
-1. Install; redo the idle wakeups (#7) and the hidden-window drawing with "Pause hidden apps" (#1).
-2. Keyboard typing after a resize (#4); start on Mali without our driver (#3: it was only tried with a stand-in).
-3. The new alarm that wakes the computer, asleep on the phone; sound and microphone.
-4. The package split (`ahl-linux`, `ahl-core`, ...) on Arch Linux ARM.
-5. Report in the existing threads. Nothing new until then.
-The phone runs 0003 with our fixed Mali driver (original: `/root/libvulkan_panfrost.so.orig`). [Track](ANDROID-APPS.md#next).
+The phone last ran kernel `47-ours-aoc` with the afternoon's packages, every check passing (2027-01-01); the AHL there is 0003 with our fixed Mali driver (original: `/root/libvulkan_panfrost.so.orig`). Do not restart `omamobile-sitd` by hand with data up: reboot.
 
-**After upstream merges**
-- #1800, then our #1770 needs a rebase to `0.57.0-3.10`. #1805 or #1759 and our #1780 share a Mesa number: the maintainer renumbers.
+**Builds** work from a fresh clone (recipes hold the patches and the conflict solutions; checked 2027-01-01 on packages). Still needs an Android NDK only when `omamobile-gnss`'s Android sources change.
+
+**Saved, unsent** (`recipes/pending/`): the pick-up follow-up (#1682, needs a real pick-up); the ath11k resume series (7 commits, for the mailing lists once Logan says); a change to the dictation panel never finished (`native-groq-voice.diff`). Old experiment branches in `upstream/kernel-tonight` stay local.
 
 **Later:** a clean install on a stranger's 7a ([what is missing](HARDWARE.md#what-a-strangers-7a-lacks-today); erases the phone's Linux, needs Logan's yes).
 
