@@ -48,11 +48,9 @@ The phone runs 0003 with our fixed Mali driver (original: `/root/libvulkan_panfr
 ## Waiting on others
 | What | Waits for |
 |---|---|
-| [#1766](https://github.com/omamobile/omamobile/pull/1766), the sound card (sent 2026-12-30) | Derek: reviewed, good to go. CI red is a timing-bound `omamobile-sensors` test, not this change |
-| [#1770](https://github.com/omamobile/omamobile/pull/1770), covered windows are suspended (sent 2026-12-30) | Derek |
-| [#1780](https://github.com/omamobile/omamobile/pull/1780), PanVK crash fix in Mesa (sent 2026-12-31) | Derek |
-| [#1781](https://github.com/omamobile/omamobile/pull/1781), our flaky sensors test; [#1782](https://github.com/omamobile/omamobile/pull/1782), lock hint (sent 2026-12-31). Delete `phone-lockhint` when it merges | Derek |
-| [#1737](https://github.com/omamobile/omamobile/pull/1737), modem starts at boot | Derek. Rebased and answered 2026-12-30 |
+| [#1766](https://github.com/omamobile/omamobile/pull/1766) sound, [#1737](https://github.com/omamobile/omamobile/pull/1737) modem at boot, [#1780](https://github.com/omamobile/omamobile/pull/1780) PanVK | All approved 2027-01-01. Derek merges; sound waits for the next kernel release |
+| [#1770](https://github.com/omamobile/omamobile/pull/1770), covered windows are suspended | Derek tries it on a 7 Pro first |
+| [#1782](https://github.com/omamobile/omamobile/pull/1782), lock hint | Derek chooses between it and #1145 and asks for **no more work until then** (flaky test #1781 merged) |
 | Wi-Fi out of the box: [kernel #473](https://github.com/omamobile/linux-omamobile/pull/473), [#1643](https://github.com/omamobile/omamobile/pull/1643) (draft) | [kernel #254](https://github.com/omamobile/linux-omamobile/pull/254), then an answer on the memory limit (kernel #255) |
 | [kernel #429](https://github.com/omamobile/linux-omamobile/pull/429), USB stays up | Approved: push nothing |
 | [kernel #510](https://github.com/omamobile/linux-omamobile/pull/510) | Review |
