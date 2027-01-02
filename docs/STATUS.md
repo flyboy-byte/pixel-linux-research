@@ -14,7 +14,7 @@ The order is Claude's proposal; one word from Logan changes it. Logan 2027-01-01
 **Without the phone**
 1. Answer upstream: `scripts/phone upstream`, and the AHL threads.
 2. [Deep sleep](SLEEP.md) (job B): after the first phone read of `modules/flexpmu-dbg`, idle states below C2 and SICD behind switches.
-3. AHL, when its next version is out (not yet 2027-01-01): install; redo idle wakeups (#7) and hidden apps (#1); typing after a resize (#4); Mali without our driver (#3); the alarm that wakes the computer; microphone; the package split. Report in the existing threads. [Track](ANDROID-APPS.md#next).
+3. AHL 2027.01.02 tested and reported (2027-01-02). Next: idle memory, the alarm that wakes the computer, microphone, the package split. [Track](ANDROID-APPS.md#next).
 
 4. **Browser scaling** (Logan, 2027-01-01: very usable, a little small). Today `omamobile-browser-setup` starts Chromium and Electron apps with `--force-device-scale-factor` of screen width / 578 (at most 0.83), which shrinks text and buttons along with the layout. Find out what looks wrong on the 7a, compare factors and page zoom on the same pages, and send the better default upstream.
 
@@ -26,10 +26,10 @@ The order is Claude's proposal; one word from Logan changes it. Logan 2027-01-01
 **With the phone, in this order**
 1. `scripts/phone test`, then `scripts/phone setup` (the fixed `ahl-idle`).
 2. Sleep record: the module reset the phone (2027-01-01); read one offset at a time before using it again.
-4. `scripts/ahl-mem.py --stop`: the first comparable AHL memory figures.
+4. AHL memory: measure 0003 and 2027.01.02 after the same steps.
 5. By hand, Logan or on request: a real twist and a walk (torch, steps), a call with the Speaker button, the pick-up follow-up.
 
-The phone runs kernel `47-ours-aoc` with the packages built 2027-01-01 22:18, every check passing; the AHL there is 0003 with our fixed Mali driver (original: `/root/libvulkan_panfrost.so.orig`). Do not restart `omamobile-sitd` by hand with data up: reboot.
+The phone runs kernel `47-ours-aoc` with the packages built 2027-01-01 22:18, every check passing; the AHL there is 2027.01.02; our fixed Mali driver is still in (original: `/root/libvulkan_panfrost.so.orig`). Do not restart `omamobile-sitd` by hand with data up: reboot.
 
 **Builds** work from a fresh clone (recipes hold the patches and the conflict solutions; checked 2027-01-01 on packages). Still needs an Android NDK only when `omamobile-gnss`'s Android sources change.
 

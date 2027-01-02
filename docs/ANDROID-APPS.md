@@ -30,11 +30,18 @@ Installed as `~/Applications/ahl-aarch64.AppImage`; Beta 1 is `ahl-beta1.AppImag
 
 Sound (2026-12-31): a Fossify Clock preview tone reached the phone's speaker through its own PipeWire stream (recorded from the sink, peak 0.12 at 40% volume); the streams cork afterwards and the sink suspends. The microphone and calls inside Android apps are not tested.
 
+## AHL 2027.01.02 (tested 2027-01-02)
+Installed; 0003 is `~/Applications/ahl-0003.AppImage.keep`, app data backup `~/ahl-data-0003.tar`.
+- Starts and draws on the **unpatched** Mesa 26.2.4 driver, 100 workspace switches, no segfault (AHL#3). Our patched driver is back in place.
+- Keeps typed text across the keyboard and a workspace switch (AHL#4). Seen once: the file picker first laid out as if a hidden keyboard were up.
+- No window, screen on: about 19 wakeups/s for composer, `ahl_desktop`, SurfaceFlinger and `ahl`, from about 200 (AHL#7). Hardware vsync is off.
+- Memory after KeePassDX and the file picker: 160 processes, 1252 MB PSS, 995 MB private; stopping gave back 932 MB (`scripts/ahl-mem.py`). 0003 showed 807 MB private after a different sequence, so measure both the same way before calling it growth.
+
 ## Next
 1. Get omamobile#1770 merged: covered windows are told they are suspended, for every app.
-2. Use it by hand: touch, keyboard, Back, sound, sleep and wake.
+2. Use it by hand: touch, Back, sound, sleep and wake.
 3. Cut idle memory.
-4. Whatever AHL's author answers. Make the patcher part of `phone setup` if we keep needing it.
+4. Lock screen: hidden windows behind it are not told (AHL#1, closed; belongs in Hyprland).
 
 ## Building AHL
 A full build wants 250 GB and 32 GB of memory, which we don't have. What works on our laptop (found 2026-12-30):
