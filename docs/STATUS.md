@@ -21,16 +21,15 @@ The order is Claude's proposal; one word from Logan changes it. Logan 2027-01-01
 **Ideas from use** (Logan, 2027-01-01)
 - Desktop browsers on a phone: separate button size (browser factor) from text size (page zoom); try Firefox with postmarketOS's `mobile-config-firefox`; an Android browser through AHL; patching Chromium is not worth it.
 - Long press as right click: Chromium-family browsers have it (`omamobile-longpress-menu`); see where else it is missing.
-- A better clipboard: Omarchy's history is already a Quick Settings tile (Clipboard). If that is too far away, put a way to it on the keyboard (see omamobile#977, a Copy key).
+- A better clipboard: the history works on the 7a (checked 2027-01-01); its tile is at the end of Quick Settings' second page. Next if that is too far: move it up, or a key on the keyboard (omamobile#977).
 
 **With the phone, in this order**
 1. `scripts/phone test`, then `scripts/phone setup` (the fixed `ahl-idle`).
-2. Install the eight packages built 2027-01-01 22:18 (`upstream/ours-os/out/lynx/repo`, tonight's upstream plus our recipe), test.
-3. `insmod` the [sleep record module](../modules/flexpmu-dbg/README.md) on kernel 47; read it before and after sleeps.
+2. Sleep record: the module reset the phone (2027-01-01); read one offset at a time before using it again.
 4. `scripts/ahl-mem.py --stop`: the first comparable AHL memory figures.
 5. By hand, Logan or on request: a real twist and a walk (torch, steps), a call with the Speaker button, the pick-up follow-up.
 
-The phone last ran kernel `47-ours-aoc` with the afternoon's packages, every check passing (2027-01-01); the AHL there is 0003 with our fixed Mali driver (original: `/root/libvulkan_panfrost.so.orig`). Do not restart `omamobile-sitd` by hand with data up: reboot.
+The phone runs kernel `47-ours-aoc` with the packages built 2027-01-01 22:18, every check passing; the AHL there is 0003 with our fixed Mali driver (original: `/root/libvulkan_panfrost.so.orig`). Do not restart `omamobile-sitd` by hand with data up: reboot.
 
 **Builds** work from a fresh clone (recipes hold the patches and the conflict solutions; checked 2027-01-01 on packages). Still needs an Android NDK only when `omamobile-gnss`'s Android sources change.
 
@@ -48,7 +47,7 @@ The phone last ran kernel `47-ours-aoc` with the afternoon's packages, every che
 ## Waiting on others
 | What | Waits for |
 |---|---|
-| [#1766](https://github.com/omamobile/omamobile/pull/1766) sound, [#1737](https://github.com/omamobile/omamobile/pull/1737) modem at boot, [#1780](https://github.com/omamobile/omamobile/pull/1780) PanVK | All approved 2027-01-01. Derek merges; sound waits for the next kernel release |
+| [#1766](https://github.com/omamobile/omamobile/pull/1766) sound | Approved; Derek merges it with the next kernel release (#1737 and #1780 merged 2027-01-01) |
 | [#1770](https://github.com/omamobile/omamobile/pull/1770), covered windows are suspended | Derek tries it on a 7 Pro first |
 | [#1782](https://github.com/omamobile/omamobile/pull/1782), lock hint | Derek chooses between it and #1145 and asks for **no more work until then** (flaky test #1781 merged) |
 | Wi-Fi out of the box: [kernel #473](https://github.com/omamobile/linux-omamobile/pull/473), [#1643](https://github.com/omamobile/omamobile/pull/1643) (draft) | [kernel #254](https://github.com/omamobile/linux-omamobile/pull/254), then an answer on the memory limit (kernel #255) |
