@@ -25,7 +25,7 @@ As of 2026-12-30. **[AHL](https://github.com/Jimbambuli/ahl) is the target** (Lo
 Installed as `~/Applications/ahl-aarch64.AppImage`; Beta 1 is `ahl-beta1.AppImage.keep`, app data backup `~/ahl-data-beta1.tar`. Pauses hidden apps by itself, so the patched Beta 1 copy (`~/ahl-patched`) is no longer used.
 - Needs the fixed `libvulkan_panfrost.so` (Mesa 26.2.x crashes, 26.3.0 doesn't; omamobile#1780, AHL#3).
 - Cores busy, KeePassDX: shown 2.02, hidden 0.30, covered 0.28; locked 0.17 with `phone-lockhint`, 1.6 without.
-- Works: keyboard, file picker, notifications, 300 switches. Cold start 9.7 s, warm 0.6 s. No window: 0.24 cores, ~1 GB private, 166 processes.
+- Works: keyboard, file picker, notifications, 300 switches. Cold start 9.7 s, warm 0.6 s. No window: 0.24 cores; memory 1026 MB PSS, 807 MB private, 153 processes (an app opened and closed 90 s before). Not comparable with the 560 MB above, whose method was not kept, so no growth is shown; measure both the same way with `scripts/ahl-mem.py`.
 - Open: typed text lost on return (activity relaunches); sound not tested.
 
 Sound (2026-12-31): a Fossify Clock preview tone reached the phone's speaker through its own PipeWire stream (recorded from the sink, peak 0.12 at 40% volume); the streams cork afterwards and the sink suspends. The microphone and calls inside Android apps are not tested.
